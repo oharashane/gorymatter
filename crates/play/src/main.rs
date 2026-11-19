@@ -8,13 +8,16 @@
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
 mod arms;
+mod astride;
 mod autodrive;
+mod balance;
 mod base;
 mod bats;
 mod battery;
 mod beamcar;
 mod beamtools;
 mod breakables;
+mod bubble;
 mod bus;
 mod cab;
 mod cabshell;
@@ -65,11 +68,14 @@ mod map;
 mod monster;
 mod mounted;
 mod net;
+mod overheat;
 mod paint;
 mod pickup;
 mod plow;
 mod poise;
+mod police;
 mod prowl;
+mod pryout;
 mod pulse;
 mod puncture;
 mod pvp;
@@ -113,6 +119,7 @@ mod throw;
 mod tidy;
 mod tow;
 mod track;
+mod transit;
 mod trash;
 mod trooper;
 mod usable;
@@ -442,19 +449,6 @@ pub(crate) const OVER_REV: f32 = 1.5;
 pub(crate) const OVER_FOR: f32 = 3.0;
 /// A strain at or over this is the lit fuse; it blows a whole unit later.
 pub(crate) const FUSE: f32 = 2.0;
-/// On its red line (from where the limiter starts easing the gas, `LIMITER_BAND` under it)
-/// or past it for `RED_FOR` seconds all told, an engine blows, in gear or out of it (D-49; the
-/// owner, 2026-11-02: "i'd rather it just be after a certain time, few seconds", then "more
-/// like 7 seconds", "neutral should be 7 too, i just mean neutral should reach red line faster
-/// because there is no gear", which it does). Under it, the time runs back out in
-/// `STRAIN_COOL` seconds.
-pub(crate) const RED_FOR: f32 = 7.0;
-pub(crate) const STRAIN_COOL: f32 = 4.0;
-/// In gear, the time runs only while the road also turns the engine within this share of
-/// its redline: pulling away at full gas the needle sits on the limiter from well below it,
-/// the tyres spinning and Jolt's clutch slipping (a sedan's from 17 km/h in first, the road
-/// reaching 90% of the redline at 42).
-pub(crate) const RED_ROAD: f32 = 0.9;
 const STEER_FADE: f32 = 25.0;
 /// The engine's drag with the throttle shut, at its top rpm, as a share of its most torque
 /// (in proportion below that).
@@ -568,9 +562,13 @@ struct Input {
     /// 2 the wand's sword, 3 its gravity beam, 4 to 7 the wand's powers to come. 0: no change.
     #[serde(default)]
     slot: u8,
-    /// Reloads asked for (R).
+    /// Presses of R so far, and R held now (D-195: held to the end, a reload; let go early, it is
+    /// cancelled; a tap works the rifle's bolt or the shotgun's pump). The presses are counted so
+    /// a tap shorter than the page's input gap is not lost.
     #[serde(default)]
     reloads: u32,
+    #[serde(default)]
+    rh: bool,
     /// Stows asked for (G, the middle button): the gravity wand puts what it holds away.
     #[serde(default)]
     stows: u32,
@@ -617,6 +615,9 @@ struct Input {
     /// Presses of Q in a vehicle you drive: out, its engine left as it is (D-96).
     #[serde(default)]
     quits: u32,
+    /// Presses of the pause screen's Respawn: you die where you are and start again (D-196).
+    #[serde(default)]
+    respawns: u32,
     /// Where you look in the vehicle you drive, against its nose (yaw left positive, pitch up
     /// positive, rad): E with the engine off looking at your door gets you out (D-96).
     #[serde(default)]
@@ -829,12 +830,11 @@ fn shift_by_hand(
     (paddle(want, gear, ups, downs, top, lowest, fits), false)
 }
 
-/// One tick of an engine's strain (D-49) against its `redline`: `needle` the revs its dial
-/// shows, `road` the revs its speed turns the engine at through its gear (`None` out of
-/// gear). On its red line (and in gear the road near it, `RED_ROAD`) it fills in `RED_FOR`
-/// seconds; otherwise it empties in `STRAIN_COOL`. At `OVER_REV` (where Jolt holds it) it lights
-/// a fuse (`FUSE`) that burns down in `OVER_FOR` whatever the revs. Whether it blows: full, or
-/// the fuse burnt.
+/// One tick of an engine's fuse (D-47) against its `redline`: `needle` the revs its dial shows,
+/// `road` the revs its speed turns the engine at through its gear (`None` out of gear). At
+/// `OVER_REV` (where Jolt holds it) it lights a fuse (`FUSE`) that burns down in `OVER_FOR` whatever
+/// the revs. Whether it blows: the fuse burnt. (Its time on the red line, D-49, blew it too until
+/// D-188's fourth addition; the red line now heats it, `overheat`.)
 fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> bool {
     if *strain >= FUSE {
         *strain += DT / OVER_FOR;
@@ -842,16 +842,8 @@ fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> b
     }
     if needle.max(road.unwrap_or(0.0)) >= redline * (OVER_REV - 0.01) {
         *strain = FUSE;
-        return false;
     }
-    let on = needle >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
-        && road.is_none_or(|r| r >= redline * RED_ROAD);
-    if on {
-        *strain += DT / settings::now(settings::K::RedFor);
-    } else {
-        *strain = (*strain - DT / STRAIN_COOL).max(0.0);
-    }
-    *strain >= 1.0
+    false
 }
 
 /// Where a body is, or the origin.
@@ -963,10 +955,12 @@ struct Veh {
     wheels0: Vec<(Vec3, Vec3)>,
     bent: [f32; 4],
     engine: f32,
-    /// How near its engine is to blowing from turning past its redline, 0 to 1 (D-47), and
-    /// the revs it reads, rpm (the engine's own, or what the road forces past them).
+    /// Its fuse (D-47): `FUSE` and more once a gear dropped far past its red line has lit it, else
+    /// 0; and the revs it reads, rpm (the engine's own, or what the road forces past them).
     strain: f32,
     revs: f32,
+    /// A petrol engine's heat (D-188's fourth addition, `overheat`).
+    heat: overheat::Heat,
     /// A police car's light bar flashing (D-29: L while driving it; dark once torn off).
     siren: bool,
     /// Rounds taken in its nose, its speed over the last `RAM_TICKS`, and whether it has blown
@@ -1039,6 +1033,12 @@ enum Mode {
     Ride {
         car: seats::Car,
     },
+    /// Caught by a robot (D-194): frozen in its electric bubble (`obj` and `body` the bubble's,
+    /// the camera riding it), carried to a cell.
+    Bubble {
+        obj: usize,
+        body: BodyId,
+    },
     /// Bitten: your body lies where it fell (`obj` its head, for the camera) and you watch,
     /// for `DEAD_FOR` s, then start again (D-19: "respawn for now").
     Dead {
@@ -1055,6 +1055,8 @@ struct Player {
     acts: u32,
     /// Q presses seen (D-96).
     quits: u32,
+    /// Respawn presses seen (D-196).
+    respawns: u32,
     jumps: u32,
     mode: Mode,
     character: Option<CharacterId>,
@@ -1135,8 +1137,6 @@ struct Player {
     /// Held by a zombie: how long, and where it holds you from.
     grabbed: f32,
     grabber: Option<Vec3>,
-    /// Held by a robot of the base: where its hand holds you from (D-189).
-    robot_hold: Option<Vec3>,
     /// Whether it has had a snapshot with every pose in it (D-25: the rest send what moved).
     posed: bool,
     /// The siren presses seen (D-29).
@@ -1207,6 +1207,8 @@ struct Player {
     bare: hands::Bare,
     /// Getting into a seat by E (D-172, `doors`): brought from where you stood into it.
     entry: Option<doors::Entry>,
+    /// Getting in or out along a path (D-193, `transit`).
+    transit: Option<transit::Transit>,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -1216,6 +1218,8 @@ struct Stride {
     phase: f32,
     last: Option<Vec3>,
     pose: Option<Vec<(Vec3, Quat)>>,
+    /// Astride a bike (D-192): how far the feet are down (0 up, 1 down at a stop), eased.
+    feet: f32,
 }
 
 /// The players' body and its motion, loaded once: the LibreQuake Ranger (BSD-3), the walk
@@ -1543,6 +1547,12 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// Players get in and out along a path, not at once (D-193).
+    transit_on: bool,
+    /// For pictures (`PLAY_TRANSIT_DEMO`): the tick someone was first in, and whether it is set up.
+    transit_demo_from: Option<u64>,
+    transit_demo_done: bool,
+    transit_demo_moved: usize,
     /// Bodies of no account made last at the first step, 1 g boxes 5 cm across asleep far from
     /// everything: D-160's probe that bodies made elsewhere change no scene (`PLAY_PROBE_BOXES`,
     /// or a test's own number).
@@ -1604,10 +1614,17 @@ struct Game {
     collide: collide::Collide,
     /// The car doors opened by hand (D-172).
     doors: doors::Doors,
+    /// Who is stuck in a wrecked car, and what they pry at (D-196).
+    pry: pryout::Pry,
     /// The black robots (D-183).
     troopers: trooper::Troopers,
     /// The robots' base: its doors, bikes, the wanted, the jailed and the doomed (D-189).
     base: base::BaseState,
+    /// The robots' traffic: police cars and motorbikes about their business, and what they answer
+    /// (D-191).
+    police: police::Police,
+    /// The robots' electric bubbles round whoever they caught (D-194).
+    bubbles: bubble::Bubbles,
     /// The bats (D-181).
     bats: bats::Bats,
     /// How many of the meshes the pages already here have (their welcome's, and those sent since),
@@ -2408,6 +2425,10 @@ impl Game {
             kit_demo_grab: false,
             limos: Vec::new(),
             alleys_made: false,
+            transit_on: true,
+            transit_demo_from: None,
+            transit_demo_done: false,
+            transit_demo_moved: 0,
             extra_bodies: std::env::var("PLAY_PROBE_BOXES")
                 .ok()
                 .and_then(|s| s.parse().ok())
@@ -2455,11 +2476,17 @@ impl Game {
             solids: solid::Solids::default(),
             collide: collide::Collide::made(),
             doors: doors::Doors::default(),
+            pry: pryout::Pry::default(),
             troopers: trooper::Troopers::default(),
             base: base::BaseState {
                 on: !cfg!(test),
                 ..base::BaseState::default()
             },
+            police: police::Police {
+                on: !cfg!(test),
+                ..police::Police::default()
+            },
+            bubbles: bubble::Bubbles::default(),
             bats: bats::Bats {
                 on: !cfg!(test),
                 ..bats::Bats::default()
@@ -4042,6 +4069,10 @@ impl Game {
             {
                 v.engine = 0.0;
             }
+            // (overheated, it runs no more, D-188's fourth addition)
+            if v.heat.failed {
+                v.engine = 0.0;
+            }
         }
         let Ride::Car(id) = v.built.vehicle else {
             return;
@@ -4638,7 +4669,7 @@ impl Game {
         ];
         let v = &mut self.vehs[slot];
         // (nothing comes off the cyber truck, its doors neither, D-52, D-172's addition)
-        let steel = v.model == "cyber";
+        let steel = v.model == "cyber" || v.model == police::CYBER;
         for p in v.built.panels.iter_mut() {
             if p.weld.is_some() && !steel && !keep.iter().any(|k| p.id.starts_with(k)) {
                 p.detach(&mut self.world);
@@ -4716,7 +4747,11 @@ impl Game {
             self.tally_zombie(z, was, "zombies_blast", by);
         }
         // the loose panels of cars near it (none of the cyber truck's, D-52, D-172's addition)
-        for v in self.vehs.iter_mut().filter(|v| v.model != "cyber") {
+        for v in self
+            .vehs
+            .iter_mut()
+            .filter(|v| v.model != "cyber" && v.model != police::CYBER)
+        {
             let keep = [
                 "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
             ];
@@ -5497,6 +5532,13 @@ impl Game {
                 });
             // (the monster truck's frame is drawn as its tubes, D-132)
             let frame = model == "monster" && t.body == Some(built.chassis);
+            // (a bike's rider's panels: the player's own body is drawn astride over them, D-192)
+            let rider_panel = file.rider.as_ref().is_some_and(|r| {
+                built
+                    .panels
+                    .iter()
+                    .any(|p| Some(p.body) == t.body && r.panels.contains(&p.id))
+            });
             // (the helicopter's wheels are Jolt's alone, never drawn: its skids are, D-134; a
             // tracked machine's road wheels are inside its tracks' guards, D-142)
             let skid = (model == heli::MODEL || file.tracked().is_some()) && t.body.is_none();
@@ -5514,6 +5556,7 @@ impl Game {
                 || bar
                 || frame
                 || skid
+                || rider_panel
             {
                 json!({"hidden": true})
             } else if ebike_teal {
@@ -5695,6 +5738,7 @@ impl Game {
             engine: 1.0,
             strain: 0.0,
             revs: 0.0,
+            heat: overheat::Heat::default(),
             shots: 0,
             speeds: VecDeque::new(),
             burning: false,
@@ -6058,8 +6102,8 @@ impl Game {
     /// Every player's body posed for this tick (D-27): on foot from the walk, its phase
     /// carried on by the ground you cover (a stride that lengthens with speed, so the feet do
     /// not slide), standing still when you do, its swing grown toward a run, a stride's leap
-    /// in the air; seated on the driver's seat in a car; not drawn on the bike (its rider is
-    /// the bike's own), thrown or dead.
+    /// in the air; seated on the driver's seat in a car; astride a bike, over its rider's hidden
+    /// panels (D-192); curled thrown; not drawn dead.
     fn pose_puppets(&mut self) {
         let Some(kit) = self.pkit.as_ref() else {
             return;
@@ -6115,6 +6159,11 @@ impl Game {
                     // (its lowest part at the capsule's foot, on the ground or in the air)
                     let at = feet - fwd * 0.08;
                     let mut posed = puppet_pose(&kit.spec, at, facing, &action, true);
+                    // (the head nods to where they look, D-192: the body faces the look's way)
+                    let pitch = self.players[k].input.pitch;
+                    if pitch != 0.0 {
+                        astride::look_head(&mut posed, facing, 0.0, pitch);
+                    }
                     // leaning out: the body above the hips tipped and shifted that way
                     let lean = self.players[k].lean;
                     if lean != 0.0 && posed.len() > h::FOREARM_R {
@@ -6140,36 +6189,82 @@ impl Game {
                     Some(posed)
                 }
                 Mode::Drive { veh } => {
+                    let look = (p.input.look[0], p.input.look[1]);
+                    let id = p.id;
                     self.players[k].stride.last = None;
-                    match self.vehs.get(veh).and_then(|v| v.seat.as_ref()) {
+                    let v = self.vehs.get(veh);
+                    match (v, v.and_then(|v| v.seat.as_ref())) {
+                        // (astride a bike, its rider's panels hidden under the body, D-192; the
+                        // owner: "should come up (legs bent) when riding/moving")
+                        (Some(v), _)
+                            if v.built.rider.is_some() && astride::astride(v.model).is_some() =>
+                        {
+                            let model = v.model;
+                            let at = self.world.body(v.built.chassis).ok().map(|b| {
+                                let cr = (Vec3::from(b.position()), Quat::from(b.rotation()));
+                                let ahead = Vec3::from(b.linear_velocity()).dot(cr.1 * Vec3::Z);
+                                (cr, ahead)
+                            });
+                            at.and_then(|(cr, ahead)| {
+                                let st = &mut self.players[k].stride;
+                                let want = vehicle::feet_down(ahead);
+                                st.feet += (want - st.feet) * (DT / astride::FEET_EASE).min(1.0);
+                                let feet = st.feet;
+                                astride::astride_body(&kit.spec, &stand, cr, model, feet, look)
+                            })
+                        }
                         // (sitting as the car is built for, `seats::sit`)
-                        Some(seat) => pose(&self.world, seat.body).map(|cr| {
-                            seats::seated_body(&kit.spec, &stand, cr, self.vehs[veh].model)
-                        }),
-                        None => None,
+                        // (stuck in a wreck, free in the seat, off the wheel, D-196)
+                        (Some(v), Some(seat)) if self.pry.stuck.iter().any(|s| s.id == id) => {
+                            pose(&self.world, seat.body).map(|cr| {
+                                let mut posed = seats::seated_looking(
+                                    &kit.spec,
+                                    &stand,
+                                    cr,
+                                    v.model,
+                                    (0.0, 0.0),
+                                );
+                                pryout::free_in_seat(&mut posed, cr.1, look);
+                                posed
+                            })
+                        }
+                        (Some(v), Some(seat)) => pose(&self.world, seat.body)
+                            .map(|cr| seats::seated_looking(&kit.spec, &stand, cr, v.model, look)),
+                        _ => None,
                     }
                 }
                 Mode::Beam { car } => {
+                    let look = (p.input.look[0], p.input.look[1]);
                     self.players[k].stride.last = None;
                     let cr = self.beam_seat(car);
-                    Some(seats::seated_body(
+                    Some(seats::seated_looking(
                         &kit.spec,
                         &stand,
                         cr,
                         self.beams[car].model,
+                        look,
                     ))
                 }
-                // (riding shotgun, D-82: seated as a driver is, in the other seat)
+                // (riding shotgun, D-82: seated as a driver is, in the other seat; the head where
+                // they look, against the car's nose, D-192)
                 Mode::Ride { .. } => {
+                    let (yaw, pitch) = (p.input.yaw, p.input.pitch);
                     self.players[k].stride.last = None;
                     let model = self.riding(k).map(|car| self.car_model(car));
-                    self.rider_seat(k)
-                        .zip(model)
-                        .map(|(cr, m)| seats::seated_body(&kit.spec, &stand, cr, m))
+                    self.rider_seat(k).zip(model).map(|(cr, m)| {
+                        let look = (astride::yaw_in(cr.1, yaw), pitch);
+                        seats::seated_looking(&kit.spec, &stand, cr, m, look)
+                    })
+                }
+                // (in a robot's bubble: frozen as they were, its head turned where they look,
+                // D-194)
+                Mode::Bubble { .. } => {
+                    self.players[k].stride.last = None;
+                    self.bubble_body(k)
                 }
                 // (thrown from a seat, or pulled out of it, D-172: seated as they were, on the seat's
                 // body, while it is still in its seat; tumbling, curled up on it, D-171; the bike's
-                // rider is the bike's own panels)
+                // rider's panels hidden under it too, D-192)
                 Mode::Thrown { obj, body, .. } => {
                     self.players[k].stride.last = None;
                     let hidden = self.objs.get(obj).is_some_and(|o| {
@@ -6188,6 +6283,15 @@ impl Game {
             };
             self.players[k].stride.pose = pose;
         }
+        // (getting in or out along a path, D-193)
+        for k in 0..self.players.len() {
+            if let Some(posed) = self.transit_pose(k) {
+                self.players[k].stride.pose = Some(posed);
+                self.players[k].stride.last = None;
+            }
+        }
+        // (crawling out of a wreck, D-196)
+        self.crawl_poses();
         // (getting into a seat by E: brought from how they stood into it, D-172)
         for k in 0..self.players.len() {
             if self.players[k].entry.is_none() {
@@ -6266,6 +6370,7 @@ impl Game {
             input: Input::default(),
             acts: 0,
             quits: 0,
+            respawns: 0,
             jumps: 0,
             mode: Mode::Walk,
             character,
@@ -6315,7 +6420,6 @@ impl Game {
             swished: 0,
             grabbed: 0.0,
             grabber: None,
-            robot_hold: None,
             posed: false,
             use_told: Value::Null,
             sirens: 0,
@@ -6348,6 +6452,7 @@ impl Game {
             fell: VecDeque::new(),
             bare: hands::Bare::default(),
             entry: None,
+            transit: None,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -6686,6 +6791,10 @@ impl Game {
             if let Err(e) = self.make_base() {
                 eprintln!("play: the robots' base: {e}");
             }
+            // (and the robots' police cars and motorbikes after it, D-191)
+            if let Err(e) = self.make_police() {
+                eprintln!("play: the robots' traffic: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -6748,8 +6857,12 @@ impl Game {
         self.trooper_demo();
         // (for pictures, the robots' base at work, D-189)
         self.base_demo();
+        // (for pictures, a friend's rescue from a robot's bubble, D-194)
+        self.bubble_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
+        // (for pictures, D-193's ways in and out)
+        self.transit_demo();
         // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
         self.bats_demo();
         // (for pictures, the spiders v2, D-182)
@@ -6758,6 +6871,8 @@ impl Game {
         self.webs_demo();
         // (fire's pictures, D-188)
         self.fire_demo();
+        // (prying your way out's pictures, D-196)
+        self.pry_demo();
         // (the webs catch what touches them and pull on what they hold, D-184)
         self.webs_tick();
         #[cfg(test)]
@@ -6768,6 +6883,20 @@ impl Game {
         self.punch_pushes();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
+            // (getting in or out, D-193: nothing but the look until it is done; E and Q let pass)
+            if self.players[k].transit.is_some() {
+                self.players[k].acts = input.act;
+                self.players[k].quits = input.quits;
+                if self.transit_tick(k) {
+                    continue;
+                }
+            }
+            // (the pause screen's Respawn, D-196)
+            self.respawn_asked(k);
+            // (stuck in a wrecked car, E and Q are the ways out, D-196)
+            if self.is_stuck(k) {
+                self.pry_keys(k);
+            }
             if input.act != self.players[k].acts {
                 self.players[k].acts = input.act;
                 self.act(k);
@@ -6781,6 +6910,11 @@ impl Game {
                     Mode::Drive { veh } => Some(veh),
                     _ => None,
                 };
+                let beam = matches!(self.players[k].mode, Mode::Beam { .. });
+                // (below the bail's speed, out along a path, D-193)
+                if (was.is_some() || beam) && !self.bails_now(k) && self.begin_out(k) {
+                    continue;
+                }
                 self.quit_vehicle(k);
                 if let Some(slot) = was.filter(|_| self.players[k].mode == Mode::Walk) {
                     self.door_on_the_way_out(k, slot);
@@ -6789,7 +6923,9 @@ impl Game {
             // (the wand's line and its hold are a walker's: in a car, thrown or dead they let
             // go, D-50, D-62)
             // (riding shotgun your tools are in your hands, D-82)
-            if !matches!(self.players[k].mode, Mode::Walk | Mode::Ride { .. }) {
+            // (stuck at the wheel, the wand is in your hands, D-196)
+            if !matches!(self.players[k].mode, Mode::Walk | Mode::Ride { .. }) && !self.is_stuck(k)
+            {
                 self.players[k].line = None;
                 self.players[k].held = None;
                 self.players[k].grab_was = self.players[k].input.grab;
@@ -6799,7 +6935,7 @@ impl Game {
                 Mode::Drive { veh } => self.drive(k, veh),
                 Mode::Beam { car } => self.drive_beam(k, car),
                 Mode::Ride { .. } => self.ride(k),
-                Mode::Thrown { .. } => {}
+                Mode::Thrown { .. } | Mode::Bubble { .. } => {}
                 Mode::Dead { obj, t } => {
                     if t + DT >= self.settings.get(settings::K::DeadFor) {
                         self.respawn(k);
@@ -6833,6 +6969,8 @@ impl Game {
         self.roadsters_drive();
         // (the robot race: its challenge and the robot at its wheel, D-173)
         self.rival_tick();
+        // (the robots' police cars and bikes, what they answer, D-191)
+        self.police_tick();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();
@@ -6875,6 +7013,8 @@ impl Game {
         self.lowrider_tick();
         // (the roadsters' motors' torque split and their thrusters, D-145)
         self.roadster_tick();
+        // (the stuck, the roofs folding, the crawls out, D-196)
+        self.pry_tick();
         // (the car doors opened by hand: swung, let hang, shut and latched again, D-172)
         self.doors_tick();
         for v in self.vehs.iter_mut() {
@@ -6961,12 +7101,16 @@ impl Game {
         // (the robots' base: who is wanted, every base robot's mind, D-189)
         self.base_tick();
         self.troopers_tick();
+        // (the robots' bubbles pushed by their fields toward where their robots want them, D-194)
+        self.bubble_tick();
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
+        // (what hit the robots' bubbles or the robots holding them: a friend's rescue, D-194)
+        self.bubble_after();
         let mut snapped = Vec::new();
         for (i, l) in self.links.iter_mut().enumerate() {
             if let Some(r) = l.rope.as_mut() {
@@ -7121,6 +7265,8 @@ impl Game {
         self.break_demo();
         self.tipped();
         self.pose_puppets();
+        // (the police robots at their controls, D-191's addition)
+        self.police_pose();
         self.pose_arms();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
@@ -7209,16 +7355,6 @@ impl Game {
                 // (not into it, D-88: walked into it, you shoved it over)
                 if to.length() > gore::PULL_STANDS_OFF || self.gore.pull_all {
                     wish += to.normalize_or_zero() * 1.2;
-                }
-            }
-        }
-        // held by a robot of the base: slowed hard and drawn to its hand (D-189)
-        if let Some(r) = p.robot_hold {
-            wish *= base::HELD_PACE;
-            if let Ok(c) = self.world.character(cid) {
-                let to = (r - Vec3::from(c.position())).with_y(0.0);
-                if to.length() > base::HOLD_TO {
-                    wish += to.normalize_or_zero() * base::PULL;
                 }
             }
         }
@@ -8982,6 +9118,10 @@ impl Game {
     }
 
     fn drive(&mut self, k: usize, slot: usize) {
+        // (stuck in a wreck: the wheel let go of, the wand in hand, D-196)
+        if self.pry_drive(k, slot) {
+            return;
+        }
         // (a vehicle driving itself with you in its seat, D-148: its own driver's inputs, until
         // you touch its controls)
         if self.seated_auto(k, slot) {
@@ -9430,9 +9570,18 @@ impl Game {
                 drag.map(|d| c.engine_torque(-d, DT))
             }),
         };
-        // on its red line too long, or far past it (D-47, D-49; the owner: "maybe if you red
-        // line for too long, it explodes"), it blows (with nobody in it, a lit fuse burns down
-        // in `burn_fuses`)
+        // (a robot at the wheel eases off before its engine overheats, D-188's fourth addition, as
+        // fire4 had it for electrics; a player is given no such help)
+        let gas = if k.is_none() {
+            overheat::robot_eases(&v.heat, gas)
+        } else {
+            gas
+        };
+        // worked near its red line it heats (D-188's fourth addition: in place of D-49's seven
+        // seconds there and the blast, `overheat`), by the pedal and what it turns at
+        v.heat.load += overheat::load(gas, rpm, redline) * DT;
+        // far past its red line (D-47) it blows: a gear dropped there lights a fuse (with nobody
+        // in it, a lit fuse burns down in `burn_fuses`)
         if k.is_some() && strained(&mut v.strain, rpm, (v.gear != 0).then_some(road), redline) {
             println!("play: a {}'s engine blew, over-revved", v.model);
             let fuse = v.strain >= FUSE;
@@ -9563,6 +9712,11 @@ impl Game {
     /// E: whatever you look at within reach, or, seated, what your look decides (D-115,
     /// `usable`); nothing in your look, nothing.
     fn act(&mut self, k: usize) {
+        // (in a robot's bubble E does nothing, D-194: the owner, "pressing e or running is
+        // useless")
+        if self.in_bubble(k) {
+            return;
+        }
         // (E holding the crane's controls lets go of them, D-149)
         if self.players[k].crane {
             return self.crane_let_go();
@@ -9579,6 +9733,8 @@ impl Game {
         // (a robot at its wheel is pulled out onto the road, where it goes haywire and blows
         // itself up, D-154's addition)
         self.robot_makes_way(slot, Some(id));
+        // (a police bike's robot thrown off it, after them: taking it is an attack, D-191)
+        self.police_robot_pulled(slot, Some(id));
         if self.vehs[slot].file.kind == "bike" {
             // A riderless bike lies where it fell: getting on stands it up with you on it,
             // where it lay, facing the way it faced (the one shortcut here, D-16).
@@ -9726,6 +9882,11 @@ impl Game {
 
     /// Out of the vehicle, on your feet beside it (its left, Jolt's +X).
     fn exit_vehicle(&mut self, k: usize) {
+        self.exit_vehicle_at(k, None);
+    }
+
+    /// Out of the vehicle, on your feet at `feet` (where a path out stood you, D-193), or beside it.
+    fn exit_vehicle_at(&mut self, k: usize, feet: Option<Vec3>) {
         let Mode::Drive { veh: slot } = self.players[k].mode else {
             return;
         };
@@ -9763,7 +9924,7 @@ impl Game {
         // (an electric left rolling with its motor running rolls on in the way it was left in,
         // D-167)
         self.left_rolling(slot);
-        let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
+        let feet = feet.or(beside).unwrap_or(Vec3::from(self.city.spawn));
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
         self.players[k].ride_vel = Vec3::ZERO;
@@ -9893,6 +10054,9 @@ impl Game {
             still: 0.0,
             t: 0.0,
         };
+        // (tumbling, drawn curled on the panels as a bail is, D-192)
+        self.players[k].thrown_from = None;
+        self.players[k].bailed = true;
         self.vehs[slot].driver = None;
     }
 
@@ -9911,6 +10075,10 @@ impl Game {
             self.players[k].mode = Mode::Walk;
             return;
         };
+        // (getting up along a path, D-193: `transit` stands them up at its end)
+        if self.players[k].transit.is_some() {
+            return;
+        }
         let speed = Vec3::from(b.linear_velocity()).length();
         let at = Vec3::from(b.position());
         let still = if speed < STILL { still + DT } else { 0.0 };
@@ -9928,6 +10096,15 @@ impl Game {
         if self.back_in_seat(k) {
             return;
         }
+        // (up from where the body lies along a path, a kneel on the way, D-193)
+        if self.begin_get_up(k, body, at) {
+            return;
+        }
+        self.stand_up_thrown(k, obj, at.with_y(at.y.max(0.3) - 0.3));
+    }
+
+    /// Thrown player `k` on their feet at `feet` (their thrown body `obj` gone).
+    pub(crate) fn stand_up_thrown(&mut self, k: usize, obj: usize, feet: Vec3) {
         self.players[k].thrown_from = None;
         self.players[k].bailed = false;
         // The bike's rider is three panels; the rest go with the one the camera rode.
@@ -9937,7 +10114,7 @@ impl Game {
             }
         }
         self.remove_obj(obj);
-        self.players[k].character = self.make_character(at.with_y(at.y.max(0.3) - 0.3));
+        self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
         self.players[k].ride_vel = Vec3::ZERO;
         self.players[k].aboard = None;
@@ -10036,11 +10213,15 @@ impl Game {
                 Mode::Beam { car } => (1, (self.vehs.len() + car) as u16),
                 // (riding shotgun, D-82: the seat says who is in which)
                 Mode::Ride { car } => (4, self.car_index(car) as u16),
-                Mode::Thrown { .. } => (2, u16::MAX),
+                // (in a robot's bubble the page's eye rides it as a thrown one's rides its body,
+                // D-194)
+                Mode::Thrown { .. } | Mode::Bubble { .. } => (2, u16::MAX),
                 Mode::Dead { .. } => (3, u16::MAX),
             };
             let eye = match p.mode {
-                Mode::Thrown { obj, .. } | Mode::Dead { obj, .. } => obj as u16,
+                Mode::Thrown { obj, .. } | Mode::Dead { obj, .. } | Mode::Bubble { obj, .. } => {
+                    obj as u16
+                }
                 _ => p.eye.map_or(u16::MAX, |e| e as u16),
             };
             let feet = p
@@ -10123,6 +10304,14 @@ impl Game {
                     self.vehs[veh].battery.byte()
                 }
                 Mode::Ride { car } => self.car_battery(car),
+                _ => 255,
+            });
+            // the heat of the engine it drives or rides in (D-188's fourth addition: hundredths of
+            // the way to failing, `overheat::byte`), for its gauge; else 255
+            out.push(match p.mode {
+                Mode::Drive { veh } => self.car_heat(seats::Car::Jolt(veh)),
+                Mode::Beam { car } => self.car_heat(seats::Car::Beam(car)),
+                Mode::Ride { car } => self.car_heat(car),
                 _ => 255,
             });
             // the hands (D-104): the look's pitch, what they are doing and how far through it
@@ -11097,7 +11286,7 @@ fn tune(file: &mut VehicleFile) {
 /// Whether `model` is a police car: its light bar, its siren on L, its doors and roof white (D-29;
 /// the police roadster too, D-145's addition).
 fn is_police(model: &str) -> bool {
-    model == "police" || model == roadster::POLICE
+    police::is_police_model(model)
 }
 
 /// What a vehicle is drawn with that its physics does not have: the faces of its nose and tail,
@@ -11137,7 +11326,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         return ebike::dress(part, centre, veh);
     }
     // (the cyber truck is drawn whole, over its one body, D-52)
-    if model == "cyber" {
+    if model == "cyber" || (model == police::CYBER && part != "lightbar") {
         return cyber::dress(part, veh);
     }
     // (the cybercab in D-144's look, D-148)
@@ -11299,13 +11488,16 @@ mod tests {
         }
     }
 
+    mod balance;
     mod base;
     mod bats;
     mod beamfix;
     mod breakables;
+    mod bubble;
     mod bus;
     mod busroll;
     mod cabs;
+    mod climbship;
     mod collide;
     mod comeback;
     mod corner;
@@ -11348,10 +11540,13 @@ mod tests {
     mod north;
     mod paint;
     mod pits;
+    mod police;
     mod print;
     mod prowl;
+    mod pryout;
     mod race;
     mod rearview;
+    mod riders;
     mod risers;
     mod rival;
     mod roadkill;
@@ -11375,6 +11570,7 @@ mod tests {
     mod track;
     mod trackbend;
     mod trackspec;
+    mod transit;
     pub(crate) mod trash;
     mod troopers;
     mod trucks2;
@@ -11790,8 +11986,10 @@ mod tests {
         }
         let shots = g.events.iter().filter(|e| e["k"] == "shot").count();
         let dry = g.events.iter().filter(|e| e["k"] == "dry").count();
+        // (R held to the end, D-195)
         g.players[0].input.reloads += 1;
-        for _ in 0..RELOAD_TICKS + 2 {
+        g.players[0].input.rh = true;
+        for _ in 0..RELOAD_TICKS + guns::HOLD_TICKS + 2 {
             g.step();
         }
         let gun = g.players[0].gun.expect("the pistol");
@@ -11807,7 +12005,7 @@ mod tests {
             ..Gun::pistol()
         });
         g.players[0].input.reloads += 1;
-        for _ in 0..RELOAD_TICKS + 2 {
+        for _ in 0..RELOAD_TICKS + guns::HOLD_TICKS + 2 {
             g.step();
         }
         assert_eq!(g.players[0].gun.expect("the pistol").mag, MAG);
@@ -15795,6 +15993,8 @@ mod tests {
         g.look_at(0, door);
         g.players[0].input.act += 1;
         g.step();
+        // (over its side into the seat along a path, D-193: waited out)
+        g.settle_transits();
         // (its engine started, D-96)
         g.start_up(0);
         assert!(g.players[0].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
@@ -15863,6 +16063,8 @@ mod tests {
         g.look_at(0, door);
         g.players[0].input.act += 1;
         g.step();
+        // (over its side into the seat along a path, D-193: waited out)
+        g.settle_transits();
         // (its engine started, D-96)
         g.start_up(0);
         assert!(g.players[0].mode == Mode::Beam { car: c }, "in the v4 jeep");
@@ -16809,6 +17011,8 @@ mod tests {
         g.look_at(1, door);
         g.players[1].input.act += 1;
         g.step();
+        // (over its side into the seat along a path, D-193: waited out)
+        g.settle_transits();
         // (its engine started, D-96)
         g.start_up(1);
         assert!(g.players[1].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
@@ -17745,7 +17949,12 @@ mod tests {
         wheel: f32,
         gear: i32,
         strain: f32,
+        /// blown up (D-30; not an engine burnt out after it overheated)
         blown: bool,
+        /// its engine's heat, the share of the way to failing, and whether it failed (D-188's
+        /// fourth addition)
+        hot: f32,
+        failed: bool,
         heading: f32,
         slip: f32,
     }
@@ -17815,7 +18024,9 @@ mod tests {
                     wheel: b.body.rpm_in(b.body.gear),
                     gear: b.body.gear,
                     strain: b.strain,
-                    blown: b.body.blown,
+                    blown: b.body.blown && !b.heat.failed,
+                    hot: b.heat.share(),
+                    failed: b.heat.failed,
                     heading,
                     slip,
                 }
@@ -17871,7 +18082,9 @@ mod tests {
                         / std::f32::consts::TAU,
                     gear: v.gear,
                     strain: v.strain,
-                    blown: v.burning,
+                    blown: v.burning && !v.heat.failed,
+                    hot: v.heat.share(),
+                    failed: v.heat.failed,
                     heading,
                     slip,
                 }
@@ -17946,11 +18159,16 @@ mod tests {
         d.road > 0.9 * redline || *limited >= LIMITED_FOR
     }
 
-    /// Whether the strain's time runs (`strained`), as a `Dash` reads it.
+    /// Whether it is on its red line, as a `Dash` reads it: its needle in the limiter's band, and in
+    /// gear the road too within `RED_ROAD` of it (as D-49's strain had it, whose time ran there).
     fn on_red_line(d: &Dash, redline: f32) -> bool {
         d.rpm.max(d.road) >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
             && (d.gear == 0 || d.road >= redline * RED_ROAD)
     }
+
+    /// In gear, D-49's time on the red line ran only while the road also turned the engine within
+    /// this share of it (pulling away at full gas the needle sits on the limiter from well below).
+    const RED_ROAD: f32 = 0.9;
 
     fn redline_of(g: &Game, model: &str) -> f32 {
         g.beams
@@ -18088,7 +18306,8 @@ mod tests {
         }
         println!("MONEY {model}: (rpm, road rpm, wheel rpm, km/h, strain) each 0.25 s {trace:?}");
         // W held: in neutral, and in first from a standstill; from the press, when it first
-        // reached the red line and when it blew
+        // reached the red line, when it smoked and when it failed (D-188's fourth addition: its heat,
+        // in place of D-49's blast), and whether it blew up
         let held = |neutral: bool| {
             let (mut g, read) = in_a(model);
             if neutral {
@@ -18096,26 +18315,31 @@ mod tests {
                 g.step();
             }
             g.players[0].input.f = 1.0;
-            let (mut red_at, mut blew_at, mut most) = (None, None, 0.0f32);
-            for t in 1..=1500 {
+            let (mut red_at, mut smoke_at, mut blew_at, mut most) = (None, None, None, 0.0f32);
+            let mut blew = false;
+            for t in 1..=3600 {
                 g.step();
                 let d = read(&g);
                 most = most.max(d.rpm);
                 if red_at.is_none() && on_red_line(&d, redline) {
                     red_at = Some(t as f32 * DT);
                 }
-                if d.blown {
+                if smoke_at.is_none() && d.hot >= overheat::SMOKE_FROM {
+                    smoke_at = Some(t as f32 * DT);
+                }
+                blew |= d.blown;
+                if d.failed {
                     blew_at = Some(t as f32 * DT);
                     break;
                 }
             }
-            (red_at, blew_at, most)
+            (red_at, blew_at, most, smoke_at, blew)
         };
-        let (n_red, n_blew, n_most) = held(true);
-        let (f_red, f_blew, f_most) = held(false);
+        let (n_red, n_blew, n_most, n_smoke, n_boom) = held(true);
+        let (f_red, f_blew, f_most, f_smoke, f_boom) = held(false);
         let on = |red: Option<f32>, blew: Option<f32>| blew.zip(red).map(|(b, r)| b - r);
         println!(
-            "OVER-REV {model} (redline {redline:.0}): in {from} at {:.0} rpm, {:.1} km/h. Coasting 1 s: {:.1} km/h. Down to {to}: in {} at once, {:.0} rpm (most {most:.0}), 1 s on {:.1} km/h, strain each 0.5 s {strains:?}, blew {blew_at:?} s. From the red line ({:.0} road rpm, {:.0} km/h), down: most {most95:.0} rpm, strain at most {strain95:.2}, blew {high:?} s; up again 0.25 s later: strain at most {peak:.2}, {:.2} 4.75 s on, blown {}. After 1 s on it ({:.0} road rpm, {:.0} km/h, strain {:.2}), one down: {:.1} s on the red line, strain at most {one_most:.2}, blew {one_blew:?} s; two down at once: blew {money:?} s. W in neutral: on the red line at {n_red:?} s (most {n_most:.0} rpm), blew {n_blew:?} s, {:?} s on; in first: on the red line at {f_red:?} s (most {f_most:.0} rpm), blew {f_blew:?} s, {:?} s on",
+            "OVER-REV {model} (redline {redline:.0}): in {from} at {:.0} rpm, {:.1} km/h. Coasting 1 s: {:.1} km/h. Down to {to}: in {} at once, {:.0} rpm (most {most:.0}), 1 s on {:.1} km/h, strain each 0.5 s {strains:?}, blew {blew_at:?} s. From the red line ({:.0} road rpm, {:.0} km/h), down: most {most95:.0} rpm, strain at most {strain95:.2}, blew {high:?} s; up again 0.25 s later: strain at most {peak:.2}, {:.2} 4.75 s on, blown {}. After 1 s on it ({:.0} road rpm, {:.0} km/h, strain {:.2}), one down: {:.1} s on the red line, strain at most {one_most:.2}, blew {one_blew:?} s; two down at once: blew {money:?} s. W in neutral: on the red line at {n_red:?} s (most {n_most:.0} rpm), smoked {n_smoke:?} s, overheated {n_blew:?} s, {:?} s on, blew up {n_boom}; in first: on the red line at {f_red:?} s (most {f_most:.0} rpm), smoked {f_smoke:?} s, overheated {f_blew:?} s, {:?} s on, blew up {f_boom}",
             d0.road,
             d0.speed * 3.6,
             coast.speed * 3.6,
@@ -18139,27 +18363,28 @@ mod tests {
             after_1s.is_some_and(|s| s < coast.speed),
             "down a gear it slows more than coasting"
         );
+        // (D-49's strain on the red line is gone, D-188's fourth addition: a gear down off the gas
+        // heats nothing, and only the fuse far past it is left)
         assert!(
-            high.is_none() && strain95 > 0.1,
-            "a gear down from near the redline strains it, and it brakes back under in time"
+            high.is_none() && most95 > redline,
+            "a gear down from near the redline turns it past it, and it brakes back under in time"
         );
+        assert!(!saved.blown, "up again, nothing blows");
         assert!(
-            !saved.blown && peak > 0.0 && saved.strain < peak,
-            "up again, the strain eases"
-        );
-        assert!(
-            money.is_some_and(|t| t > OVER_FOR - 0.1 && t < RED_FOR),
+            money.is_some_and(|t| t > OVER_FOR - 0.1 && t < 7.0),
             "two gears down from the red line blows it in a few seconds, not at once"
         );
-        let near = |on: Option<f32>, secs: f32| on.is_some_and(|t| (t - secs).abs() < 0.75);
+        // (the owner, D-188's fourth addition: "similar over heating based on red lining", about
+        // 30 s, smoking first, and no blast)
+        let about = |on: Option<f32>| on.is_some_and(|t| t > 20.0 && t < 40.0);
         assert!(
-            near(on(n_red, n_blew), RED_FOR),
-            "W held in neutral blows it in {RED_FOR} s on the red line"
+            about(on(n_red, n_blew)) && n_smoke.zip(n_blew).is_some_and(|(s, b)| s < b) && !n_boom,
+            "W held in neutral overheats it in about 30 s on the red line, smoking first, no blast"
         );
         // (a beam car's driven wheels spin past the red line and back in first, tick by tick)
         assert!(
-            on(f_red, f_blew).is_some_and(|t| t > RED_FOR - 0.5 && t < RED_FOR * 1.4),
-            "W held in first blows it in about {RED_FOR} s on the red line"
+            about(on(f_red, f_blew)) && f_smoke.zip(f_blew).is_some_and(|(s, b)| s < b) && !f_boom,
+            "W held in first overheats it in about 30 s on the red line, smoking first, no blast"
         );
     }
 
@@ -18232,8 +18457,11 @@ mod tests {
     }
 
     /// D-49, the owner: "blowing the engine should kill you and anyone around you". A sedan
-    /// revved in neutral until its engine blows, someone in a v4 jeep parked beside it,
-    /// someone standing by its nose and someone 20 m off: the first three die.
+    /// whose engine blows, someone in a v4 jeep parked beside it, someone standing by its nose and
+    /// someone 20 m off: the first three die. (Until D-188's fourth addition it was revved in
+    /// neutral until it blew; on its red line an engine now overheats and catches instead, so it
+    /// blows the way an engine still can: D-47's fuse, lit as two gears dropped from its red line
+    /// light it (`over_rev`), burning down `OVER_FOR` s with its driver at the wheel.)
     #[test]
     fn a_blown_engine_kills_whoever_is_near() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
@@ -18286,9 +18514,8 @@ mod tests {
             Mode::Drive { veh } => veh,
             _ => panic!("not driving"),
         };
-        g.players[0].input.downs += 1;
-        g.step();
-        g.players[0].input.f = 1.0;
+        // (the fuse lit where it stands, as two gears down from the red line lights it)
+        g.vehs[slot].strain = FUSE;
         let mut blew = None;
         for t in 0..600 {
             g.step();
@@ -18301,7 +18528,7 @@ mod tests {
             .map(|k| matches!(g.players[k].mode, Mode::Dead { .. }))
             .collect();
         println!(
-            "BLOWN ENGINE: blew {blew:?} s after W in neutral; dead (driver, in the jeep beside, by its nose, 20 m off) {dead:?}"
+            "BLOWN ENGINE: blew {blew:?} s after its fuse was lit; dead (driver, in the jeep beside, by its nose, 20 m off) {dead:?}"
         );
         assert!(blew.is_some(), "it never blew");
         assert_eq!(dead, [true, true, true, false]);
@@ -18349,8 +18576,8 @@ mod tests {
         }
     }
 
-    /// The strain (D-49): on the red line, in gear or out, it blows in `RED_FOR` s; just under
-    /// it never; at `OVER_REV` in `OVER_FOR` s; it empties in `STRAIN_COOL`.
+    /// The fuse (D-47): on the red line or past it nothing (D-49's time there gone, D-188's fourth
+    /// addition); at `OVER_REV` it blows in `OVER_FOR` s, whatever the revs after.
     #[test]
     fn strain_fills_and_empties() {
         let red = 5500.0;
@@ -18358,31 +18585,23 @@ mod tests {
             let mut s = 0.0;
             (1..=6000).find(|_| strained(&mut s, rpm, (!neutral).then_some(rpm), red))
         };
+        assert_eq!(ticks_to_blow(red, false), None, "on the red line in gear");
+        assert_eq!(ticks_to_blow(red * 1.2, false), None, "past it");
+        assert_eq!(ticks_to_blow(red, true), None, "on it in neutral");
         let near = |ticks: Option<u32>, secs: f32| {
             ticks.is_some_and(|t| (t as f32 * DT - secs).abs() < 2.0 * DT)
         };
-        assert!(near(ticks_to_blow(red, false), RED_FOR), "in gear");
-        assert!(
-            near(ticks_to_blow(red * 1.2, false), RED_FOR),
-            "past it, the same time"
-        );
-        assert!(near(ticks_to_blow(red, true), RED_FOR), "in neutral");
-        assert_eq!(ticks_to_blow(red * 0.96, true), None, "under the red line");
         assert!(
             near(ticks_to_blow(red * OVER_REV, false), OVER_FOR),
             "at OVER_REV, in OVER_FOR"
         );
         let mut s = 0.0;
+        strained(&mut s, red * OVER_REV, Some(red * OVER_REV), red);
+        let blew = (1..=6000).find(|_| strained(&mut s, red * 0.5, Some(red * 0.5), red));
         assert!(
-            (0..6000).all(|_| !strained(&mut s, red, Some(red * 0.85), red)),
-            "on the limiter pulling away, the road still well under it"
+            near(blew.map(|t| t + 1), OVER_FOR),
+            "lit, it burns down whatever the revs"
         );
-        let mut s = 0.99;
-        let cool = (1..=6000).find(|_| {
-            strained(&mut s, red * 0.9, Some(red * 0.9), red);
-            s == 0.0
-        });
-        assert!(cool.is_some_and(|t| (t as f32 * DT - 0.99 * STRAIN_COOL).abs() < 2.0 * DT));
     }
 
     #[test]
@@ -18872,7 +19091,8 @@ mod tests {
         g.enter_running(0, bike).expect("on");
         g.players[0].mode = Mode::Drive { veh: bike };
         g.step();
-        assert!(g.players[0].stride.pose.is_none(), "not drawn on the bike");
+        // (astride it, D-192: the old boxes were drawn here before)
+        assert!(g.players[0].stride.pose.is_some(), "drawn on the bike");
         g.exit_vehicle(0);
         g.step();
         g.kill(0, Cause::Other).expect("dead");

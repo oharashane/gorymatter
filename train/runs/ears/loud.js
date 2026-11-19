@@ -2,7 +2,7 @@
 // makes for an event (its `SOUNDS`, keyed by the event's kind, with the variants whose loudness
 // depends on what the event says), the footsteps and the thud of a fall, and the loops the page
 // plays for what goes on (another car's engine, a tyre's skid, a police siren, the sword lit, the
-// gravity wand's beam held, a fire's crackle). Each is made offline as the page makes it (`__envelope`'s way: the
+// gravity wand's beam held, a fire's crackle, a robot's bubble's hum). Each is made offline as the page makes it (`__envelope`'s way: the
 // page's own functions into an OfflineAudioContext, no compressor), `RUNS` times (its noise is
 // random), and its loudness is the mean of each run's loudest 5 ms (RMS). With it go the page's own
 // fall-off for it (a panner: inverse, its ref distance and rolloff).
@@ -53,6 +53,13 @@ const VARIANTS = [
   ['erase_blast', 'erase_blast', {}],
   // bats bursting out, by how many (D-181: the page's k from one to ten)
   ['bats:1', 'bats', { n: 1 }], ['bats:10', 'bats', { n: 10 }],
+  // an engine overheating, by how near failing (D-188's fourth addition: the strain from 0.7, the
+  // steam's hiss with it at 1)
+  ['engine_hot:0', 'engine_hot', { h: 0.7 }], ['engine_hot:1', 'engine_hot', { h: 1 }],
+  // prying your way out of a wreck (D-196): a tap's dent, the roof's seam torn, its groan as it folds
+  // (its rate from 0.1 to 0.6 rad/s: at its hardest), a jammed latch's pop, a door's hinges giving
+  ['pry:dent', 'pry', { what: 'dent' }], ['pry:seam', 'pry', { what: 'seam' }], ['pry:groan', 'pry', { what: 'groan', rate: 0.6 }],
+  ['pry:latch', 'pry', { what: 'latch' }], ['pry:hinge', 'pry', { what: 'hinge' }],
   // footsteps as another's (`g` 0.8) at a run's loudness (k 1: the page's `stepLoud` scales them,
   // all of their parts alike), on the asphalt and on the sidewalk; the thud of a fall
   ['step:soft', 'step', { k: 1, g: 0.8, hard: false }], ['step:hard', 'step', { k: 1, g: 0.8, hard: true }],
@@ -176,7 +183,17 @@ const BY_VARIANT = new Set(VARIANTS.map((v) => v[1]));
       const src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.start(0, Math.random() * 2);
       const g = gain(ac, 0.22); src.connect(g); g.connect(out);
     };
+    // a robot's bubble's hum (`startLoops`' bubble, D-194), at 0.05
+    const bubble = (ac, nb, out) => {
+      const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 300; f.Q.value = 0.9;
+      const g = gain(ac, 0.05);
+      const o2 = osc(ac, 'sawtooth', 181), w = osc(ac, 'sine', 6), wd = gain(ac, 9); w.connect(wd); wd.connect(o2.frequency);
+      osc(ac, 'square', 120).connect(f); o2.connect(f);
+      const nf = ac.createBiquadFilter(); nf.type = 'highpass'; nf.frequency.value = 4200; const ng = gain(ac, 0.35);
+      loopNoise(ac, nb).connect(nf); nf.connect(ng); ng.connect(g); f.connect(g); g.connect(out);
+    };
     const list = [
+      ['bubble', bubble, 4, 1.2],
       ['fire', fire, 3, 1.4],
       ['engine:idle', engine('sedan', IDLE_RPM.sedan || 800), 4, 1.3],
       ['engine:red', engine('sedan', ENGINES.sedan.red), 4, 1.3],

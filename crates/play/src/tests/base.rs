@@ -102,7 +102,11 @@ fn the_base_is_made_and_its_robots_stand() {
     }
     assert!(g.base.leader.is_some());
     let robots = g.troopers.list.len();
-    assert_eq!(robots, b.posts.len() + b.rounds.len());
+    // (and the main gate's outer two, D-191)
+    assert_eq!(
+        robots,
+        b.posts.len() + b.rounds.len() + crate::base::gate_flanks(&b).len()
+    );
     for _ in 0..(10.0 / DT) as usize {
         g.step();
     }
@@ -243,7 +247,12 @@ fn robot_blows_measured() {
         }
         let alive = z < g.zombies.len() && g.zombie_alive(z);
         let up = g.troopers.list.get(t).is_some_and(|tr| tr.life == Life::Up);
-        let zaps = g.troopers.list.get(t).and_then(|tr| tr.brain.as_deref()).map_or(0, |b| b.zaps);
+        let zaps = g
+            .troopers
+            .list
+            .get(t)
+            .and_then(|tr| tr.brain.as_deref())
+            .map_or(0, |b| b.zaps);
         println!("ROBOT BLOW {k} zaps: {zaps}");
         println!(
             "ROBOT BLOW {k} (zombie {dx:.1}, {dz:.1} m off): {blows} blows, parts off {}, heads {}, first at {}, fist fastest {fastest:.1} m/s, hardest jolt near it {hardest:.1} m/s, zombie alive {alive}, robot up {up} (fell at {fell:?})",
@@ -264,13 +273,20 @@ fn termination_measured() {
             let mut g = floor(1);
             g.base.no_run = !run;
             // (`TERM_X`: the player that far to the side, to see how much one place decides)
-            let dx: f32 = std::env::var("TERM_X").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let dx: f32 = std::env::var("TERM_X")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
             put(&mut g, 0, AT + Vec3::new(dx, 0.0, off));
             let ts: Vec<usize> = (0..robots)
                 .map(|r| {
                     guard(
                         &mut g,
-                        AT + Vec3::new(r as f32 * 1.5 - 1.5 * (robots as f32 - 1.0) / 2.0, 0.0, 0.0),
+                        AT + Vec3::new(
+                            r as f32 * 1.5 - 1.5 * (robots as f32 - 1.0) / 2.0,
+                            0.0,
+                            0.0,
+                        ),
                         0.0,
                     )
                 })
@@ -297,7 +313,11 @@ fn termination_measured() {
                 .sum();
             println!(
                 "TERMINATION {} {robots} robot(s), standing still {off:.0} m off: dead at {}, blows {}, robots down at the end {fallen}, zaps {zaps}",
-                if run { "termination's pace" } else { "own pace" },
+                if run {
+                    "termination's pace"
+                } else {
+                    "own pace"
+                },
                 died.map_or("never (60 s)".into(), |s| format!("{s:.1} s")),
                 g.base.blows
             );
@@ -319,8 +339,12 @@ fn zombies_pressing_measured() {
         for z in 0..5 {
             let a = (z as f32 - 2.0) * 0.35 + k as f32 * 0.1;
             let r = 8.0 + z as f32;
-            g.spawn_zombie_of(0, AT + Vec3::new(r * a.sin(), 0.0, r * a.cos()), std::f32::consts::PI)
-                .expect("a zombie");
+            g.spawn_zombie_of(
+                0,
+                AT + Vec3::new(r * a.sin(), 0.0, r * a.cos()),
+                std::f32::consts::PI,
+            )
+            .expect("a zombie");
         }
         let (mut downs, mut was_up, mut died) = (0, true, None);
         for i in 0..(60.0 / DT) as usize {
@@ -348,7 +372,8 @@ fn zombies_pressing_measured() {
 }
 
 /// Player 0 standing still in the north yard near the cells, a pistol and the wand in hand,
-/// provoked: when a robot took hold of them, when they were jailed, and what was taken.
+/// provoked: when a robot caught them in its bubble (D-194), when they were jailed, and what was
+/// taken.
 fn caught(g: &mut Game) -> (Option<f32>, Option<f32>) {
     put(g, 0, Vec3::new(74.0, 0.0, 153.0));
     g.give_wand(0, Tool::Beam);
@@ -376,11 +401,12 @@ fn caught(g: &mut Game) -> (Option<f32>, Option<f32>) {
                     pelvis(g, t).z,
                     tr.life,
                     feet(g, 0),
-                    g.players[0].robot_hold
+                    g.in_bubble(0)
                 );
             }
         }
-        if held.is_none() && g.players[0].robot_hold.is_some() {
+        // (taken: in a robot's bubble, D-194)
+        if held.is_none() && g.in_bubble(0) {
             held = Some(s);
         }
         if g.base.jailed.contains_key(&id) {
@@ -392,8 +418,9 @@ fn caught(g: &mut Game) -> (Option<f32>, Option<f32>) {
 }
 
 /// D-189, the owner: "They take you to a cell on base"; "Jail: guns are taken; the wand is taken
-/// but left on a table within reach of the cell". Provoked standing still near the cells: taken
-/// hold of, thrown into a cell, its door latched on them, the pistol gone, the wand on the table.
+/// but left on a table within reach of the cell". Provoked standing still near the cells: caught in
+/// a robot's bubble (D-194; it took hold of them and threw them in before), floated into a cell,
+/// its door latched on them, the pistol gone, the wand on the table.
 #[test]
 fn provoked_and_caught_you_are_jailed() {
     let mut g = town(1);
@@ -414,7 +441,7 @@ fn provoked_and_caught_you_are_jailed() {
     for (t, w, what) in &g.base.log {
         println!("BASE LOG {:.1} s: player {w}: {what}", *t as f32 * DT);
     }
-    assert!(held.is_some(), "a robot took hold of them");
+    assert!(held.is_some(), "a robot caught them in its bubble");
     assert!(jailed.is_some(), "jailed");
     let c = cell.unwrap();
     assert!(g.base.doors[c].latched, "the cell's door latched");
@@ -489,10 +516,17 @@ fn a_cells_door_holds_and_can_be_forced() {
             }
         }
         let peak = g.base.doors[0].peak;
+        let (hf, hm) = g.base.doors[0].hinge_peak;
         println!(
-            "CELL DOOR {how}: forced {}, its latch's most {peak:.0} N·m (gives past {:.0})",
+            "CELL DOOR {how}: forced {}, its latch's most {peak:.0} N·m (gives past {:.0}); its hinge's most {hf:.0} N, {hm:.0} N·m, bent {:.1}, torn {}",
             gave.map_or("no".into(), |s| format!("at {s:.2} s")),
-            crate::base::LATCH_HOLDS
+            crate::base::LATCH_HOLDS,
+            g.base.doors[0].bend,
+            g.base.doors[0].torn.is_some()
+        );
+        assert!(
+            g.base.doors[0].torn.is_none(),
+            "hands never tear it off (D-194)"
         );
         rows.push((how, gave));
     }
@@ -658,9 +692,23 @@ fn base_walks_measured() {
             br.walk, br.duty, fell[t], br.zaps, tr.life
         );
     }
-    let zaps: u32 = g.troopers.list.iter().filter_map(|t| t.brain.as_deref()).map(|b| b.zaps).sum();
-    let up = g.troopers.list.iter().filter(|t| t.life == Life::Up).count();
-    println!("BASE WALKS: {zaps} zaps in 120 s among {} robots, {up} up at the end", g.troopers.list.len());
+    let zaps: u32 = g
+        .troopers
+        .list
+        .iter()
+        .filter_map(|t| t.brain.as_deref())
+        .map(|b| b.zaps)
+        .sum();
+    let up = g
+        .troopers
+        .list
+        .iter()
+        .filter(|t| t.life == Life::Up)
+        .count();
+    println!(
+        "BASE WALKS: {zaps} zaps in 120 s among {} robots, {up} up at the end",
+        g.troopers.list.len()
+    );
     println!(
         "BASE WALKS: {} of {} fell in 120 s; zombies' heads off {}, parts {}",
         fell.iter().filter(|f| f.is_some()).count(),
@@ -769,7 +817,11 @@ fn robot_paces_measured() {
                 "ROBOT PACE {} at {pace:.1} m/s asked: {}, went {went:.1} m{}",
                 style.name,
                 fell.map_or("up".into(), |s| format!("fell at {s:.1} s")),
-                at20.map_or(String::new(), |s| format!(", 20 m in {s:.1} s ({:.2} m/s, {:.1} mph)", 20.0 / s, 20.0 / s * 2.237))
+                at20.map_or(String::new(), |s| format!(
+                    ", 20 m in {s:.1} s ({:.2} m/s, {:.1} mph)",
+                    20.0 / s,
+                    20.0 / s * 2.237
+                ))
             );
         }
     }
@@ -837,7 +889,12 @@ fn a_stopped_robot_zaps_up_onto_a_ledge() {
     let mut zapped = None;
     for i in 0..(40.0 / DT) as usize {
         g.step();
-        if zapped.is_none() && g.troopers.list[t].brain.as_deref().is_some_and(|b| b.zaps > 0) {
+        if zapped.is_none()
+            && g.troopers.list[t]
+                .brain
+                .as_deref()
+                .is_some_and(|b| b.zaps > 0)
+        {
             zapped = Some(i as f32 * DT);
         }
     }
@@ -876,7 +933,11 @@ fn yard_walks_measured() {
         (0..6)
             .map(|k| {
                 // (15 m apart, headed up or down the floor and a little across, never crossing)
-                let a = if k % 2 == 0 { 0.0 } else { std::f32::consts::PI } + (k / 2) as f32 * 0.12;
+                let a = if k % 2 == 0 {
+                    0.0
+                } else {
+                    std::f32::consts::PI
+                } + (k / 2) as f32 * 0.12;
                 let c = Vec3::new(115.0 + (k as f32 - 2.5) * 15.0, 0.0, 150.0);
                 (c, c + Vec3::new(a.sin(), 0.0, a.cos()) * 90.0)
             })
@@ -886,7 +947,11 @@ fn yard_walks_measured() {
     };
     // (`YARD_FAR=1`: the same legs on the far floor, one flat body, to tell the paving from the walk)
     let far = std::env::var_os("YARD_FAR").is_some() || std::env::var_os("YARD_LONG").is_some();
-    let shift = if far { AT - Vec3::new(115.0, 0.0, 150.0) } else { Vec3::ZERO };
+    let shift = if far {
+        AT - Vec3::new(115.0, 0.0, 150.0)
+    } else {
+        Vec3::ZERO
+    };
     // (each robot alone in a game of its own: some legs cross, and robots met there)
     let all_legs = legs;
     // (`YARD_PACE`: the second pace other than termination's)
@@ -895,80 +960,88 @@ fn yard_walks_measured() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(crate::base::terminate_pace());
     for pace in [None, Some(fast)] {
-      let mut downs = 0;
-      for (n, leg) in all_legs.iter().enumerate() {
-        let legs = [*leg];
-        let mut g = if far {
-            floor(0)
-        } else {
-            let mut g = Game::new(1987, &repo_root()).expect("a game");
-            crate::tests::smart::clear(&mut g);
-            g.step();
-            g
-        };
-        let ts: Vec<usize> = legs
-            .iter()
-            .map(|&(a, b)| (a + shift, b + shift))
-            .map(|(a, b)| {
-                let a = a.with_y(g.floor_at(a.x, a.z, 3.0));
-                let d = b - a;
-                let t = g.spawn_trooper(a, d.x.atan2(d.z), Style::MARCH).expect("a robot");
-                let tr = &mut g.troopers.list[t];
-                tr.route = vec![b.with_y(0.0), a.with_y(0.0)];
-                tr.next = 0;
-                tr.lap = true;
-                tr.pace = pace;
-                t
-            })
-            .collect();
-        let mut fell: Vec<Option<(f32, Vec3)>> = vec![None; ts.len()];
-        let mut went = vec![0.0f32; ts.len()];
-        let mut last: Vec<Vec3> = ts.iter().map(|&t| pelvis(&g, t)).collect();
-        for i in 0..(120.0 / DT) as usize {
-            g.step();
-            for (k, &t) in ts.iter().enumerate() {
-                if fell[k].is_some() {
-                    continue;
-                }
-                let p = pelvis(&g, t);
-                if std::env::var("YARD_TRACE").ok().and_then(|v| v.parse::<usize>().ok()) == Some(n)
-                    && i % 6 == 0
-                {
-                    let tr = &g.troopers.list[t];
-                    let s = lab::humanoid::State::read(&g.world, &tr.body);
-                    println!(
-                        "TRACE {:5.1} {:?} cmd {:.2} head {:.2} pelvis-yaw {:.2} feet {:.2} at {:.1},{:.1} v {:.2} up {:.2} next {}",
-                        i as f32 * DT,
-                        tr.walker.mode,
-                        tr.cmd.speed,
-                        tr.cmd.heading,
-                        lab::march::yaw_of(s.rot[lab::humanoid::PELVIS]),
-                        tr.walker.feet_facing(),
-                        p.x - shift.x,
-                        p.z - shift.z,
-                        s.com_velocity().with_y(0.0).length(),
-                        s.upright(),
-                        tr.next
-                    );
-                }
-                went[k] += p.with_y(0.0).distance(last[k].with_y(0.0));
-                last[k] = p;
-                if g.troopers.list[t].life != Life::Up {
-                    fell[k] = Some((i as f32 * DT, p));
+        let mut downs = 0;
+        for (n, leg) in all_legs.iter().enumerate() {
+            let legs = [*leg];
+            let mut g = if far {
+                floor(0)
+            } else {
+                let mut g = Game::new(1987, &repo_root()).expect("a game");
+                crate::tests::smart::clear(&mut g);
+                g.step();
+                g
+            };
+            let ts: Vec<usize> = legs
+                .iter()
+                .map(|&(a, b)| (a + shift, b + shift))
+                .map(|(a, b)| {
+                    let a = a.with_y(g.floor_at(a.x, a.z, 3.0));
+                    let d = b - a;
+                    let t = g
+                        .spawn_trooper(a, d.x.atan2(d.z), Style::MARCH)
+                        .expect("a robot");
+                    let tr = &mut g.troopers.list[t];
+                    tr.route = vec![b.with_y(0.0), a.with_y(0.0)];
+                    tr.next = 0;
+                    tr.lap = true;
+                    tr.pace = pace;
+                    t
+                })
+                .collect();
+            let mut fell: Vec<Option<(f32, Vec3)>> = vec![None; ts.len()];
+            let mut went = vec![0.0f32; ts.len()];
+            let mut last: Vec<Vec3> = ts.iter().map(|&t| pelvis(&g, t)).collect();
+            for i in 0..(120.0 / DT) as usize {
+                g.step();
+                for (k, &t) in ts.iter().enumerate() {
+                    if fell[k].is_some() {
+                        continue;
+                    }
+                    let p = pelvis(&g, t);
+                    if std::env::var("YARD_TRACE")
+                        .ok()
+                        .and_then(|v| v.parse::<usize>().ok())
+                        == Some(n)
+                        && i % 6 == 0
+                    {
+                        let tr = &g.troopers.list[t];
+                        let s = lab::humanoid::State::read(&g.world, &tr.body);
+                        println!(
+                            "TRACE {:5.1} {:?} cmd {:.2} head {:.2} pelvis-yaw {:.2} feet {:.2} at {:.1},{:.1} v {:.2} up {:.2} next {}",
+                            i as f32 * DT,
+                            tr.walker.mode,
+                            tr.cmd.speed,
+                            tr.cmd.heading,
+                            lab::march::yaw_of(s.rot[lab::humanoid::PELVIS]),
+                            tr.walker.feet_facing(),
+                            p.x - shift.x,
+                            p.z - shift.z,
+                            s.com_velocity().with_y(0.0).length(),
+                            s.upright(),
+                            tr.next
+                        );
+                    }
+                    went[k] += p.with_y(0.0).distance(last[k].with_y(0.0));
+                    last[k] = p;
+                    if g.troopers.list[t].life != Life::Up {
+                        fell[k] = Some((i as f32 * DT, p));
+                    }
                 }
             }
+            downs += fell.iter().filter(|f| f.is_some()).count();
+            for (_, f) in fell.iter().enumerate() {
+                let k = n;
+                println!(
+                    "YARD WALK {} leg {k}: {}, walked {:.0} m",
+                    pace.map_or("own pace".into(), |p| format!("pace {p:.1}")),
+                    f.map_or("up 120 s".into(), |(s, p)| format!(
+                        "fell at {s:.1} s at ({:.1}, {:.1})",
+                        p.x, p.z
+                    )),
+                    went[0]
+                );
+            }
         }
-        downs += fell.iter().filter(|f| f.is_some()).count();
-        for (_, f) in fell.iter().enumerate() {
-            let k = n;
-            println!(
-                "YARD WALK {} leg {k}: {}, walked {:.0} m",
-                pace.map_or("own pace".into(), |p| format!("pace {p:.1}")),
-                f.map_or("up 120 s".into(), |(s, p)| format!("fell at {s:.1} s at ({:.1}, {:.1})", p.x, p.z)),
-                went[0]
-            );
-        }
-      }
         println!(
             "YARD WALKS {}: {downs} of {} fell in 120 s, each alone",
             pace.map_or("own pace".into(), |p| format!("pace {p:.1}")),
@@ -1026,7 +1099,10 @@ fn posts_walked_measured() {
             }
         }
         let b = g.troopers.list[t].brain.as_deref().unwrap();
-        println!("POSTS WALKED {k}: down {downs} times, zapped {} times in 120 s", b.zaps);
+        println!(
+            "POSTS WALKED {k}: down {downs} times, zapped {} times in 120 s",
+            b.zaps
+        );
     }
 }
 
@@ -1048,7 +1124,9 @@ fn yard_chase_measured() {
         g.players[0].input = Input::default();
         g.step();
         let me = feet(&g, 0);
-        if let Some(t) = std::env::var("CHASE_TRACE").ok().and_then(|v| v.parse::<usize>().ok())
+        if let Some(t) = std::env::var("CHASE_TRACE")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
             && i % 6 == 0
         {
             let tr = &g.troopers.list[t];
@@ -1099,6 +1177,470 @@ fn yard_chase_measured() {
             }
         }
     }
-    let zaps: u32 = g.troopers.list.iter().filter_map(|t| t.brain.as_deref()).map(|b| b.zaps).sum();
-    println!("YARD CHASE: {falls} falls, {zaps} zaps in 60 s, the player dead {}", matches!(g.players[0].mode, Mode::Dead { .. }));
+    let zaps: u32 = g
+        .troopers
+        .list
+        .iter()
+        .filter_map(|t| t.brain.as_deref())
+        .map(|b| b.zaps)
+        .sum();
+    println!(
+        "YARD CHASE: {falls} falls, {zaps} zaps in 60 s, the player dead {}",
+        matches!(g.players[0].mode, Mode::Dead { .. })
+    );
+}
+
+/// A static box for the zap's tests: its middle and half sides.
+fn zap_box(g: &mut Game, mid: Vec3, half: Vec3) {
+    g.world
+        .create_body(
+            &oxijolt::Shape::new_box(half.into()).expect("a box"),
+            &oxijolt::BodySettings::new_static()
+                .position(v3(mid))
+                .friction(0.8),
+        )
+        .expect("the box");
+}
+
+/// D-189's addition (zap3; the owner: "i like the idea of zapping anywhere, even out of sight"): a
+/// guard stopped against a wall 3 m high with its post behind it finds its place past the wall,
+/// out of its sight; with its post on its own side, a place on its own side.
+#[test]
+fn a_stopped_robot_zaps_through_a_wall_toward_its_post() {
+    let mut g = floor(1);
+    put(&mut g, 0, AT + Vec3::new(20.0, 0.0, 0.0));
+    zap_box(
+        &mut g,
+        AT + Vec3::new(0.0, 1.5, 2.5),
+        Vec3::new(6.0, 1.5, 0.2),
+    );
+    let t = guard(&mut g, AT + Vec3::Z * 1.7, 0.0);
+    let at = pelvis(&g, t);
+    let past = g.zap_place(t, at, AT + Vec3::Z * 7.0, false);
+    let back = g.zap_place(t, at, AT - Vec3::Z * 7.0, false);
+    println!(
+        "ROBOT ZAP THROUGH A WALL: post behind the wall, to {past:?}; post on its side, to {back:?}"
+    );
+    assert!(
+        past.is_some_and(|p| p.z > AT.z + 2.7),
+        "through the wall toward its post"
+    );
+    assert!(
+        back.is_some_and(|p| p.z < AT.z + 2.3),
+        "its own side, its post there"
+    );
+}
+
+/// D-189's addition (zap3): a place out of a robot's sight only when it gets it on toward its
+/// goal: not shut in a pen (unless the goal is in there), not up on a roof (unless the goal is up
+/// there), not in a cell, and nearer the goal by `ZAP_GAIN`.
+#[test]
+fn a_zap_out_of_sight_only_gets_it_on() {
+    let mut g = floor(0);
+    // (a pen, 3 m square inside, walls 3 m high, no roof)
+    let pen = AT + Vec3::new(10.0, 0.0, 0.0);
+    for (d, half) in [
+        (Vec3::new(1.7, 1.5, 0.0), Vec3::new(0.2, 1.5, 1.9)),
+        (Vec3::new(-1.7, 1.5, 0.0), Vec3::new(0.2, 1.5, 1.9)),
+        (Vec3::new(0.0, 1.5, 1.7), Vec3::new(1.9, 1.5, 0.2)),
+        (Vec3::new(0.0, 1.5, -1.7), Vec3::new(1.9, 1.5, 0.2)),
+    ] {
+        zap_box(&mut g, pen + d, half);
+    }
+    // (a roof 2 m up, 4 m square)
+    let roof = AT + Vec3::new(-10.0, 0.0, 0.0);
+    zap_box(&mut g, roof + Vec3::Y, Vec3::new(2.0, 1.0, 2.0));
+    for _ in 0..5 {
+        g.step();
+    }
+    let open = AT + Vec3::new(0.0, 0.0, -10.0);
+    let cell = {
+        let r = g.city.base.as_ref().expect("the base").cells[0].inside;
+        Vec3::new((r[0] + r[2]) / 2.0, 0.0, (r[1] + r[3]) / 2.0)
+    };
+    let cases = [
+        (
+            "shut in a pen, the goal beyond",
+            pen,
+            pen + Vec3::Z * 12.0,
+            20.0,
+            0.0,
+            false,
+        ),
+        (
+            "in a pen with the goal",
+            pen,
+            pen + Vec3::X * 0.5,
+            20.0,
+            0.0,
+            true,
+        ),
+        (
+            "up on a roof, the goal down beyond",
+            roof + Vec3::Y * 2.0,
+            roof + Vec3::Z * 10.0,
+            20.0,
+            0.0,
+            false,
+        ),
+        (
+            "up on a roof with the goal",
+            roof + Vec3::Y * 2.0,
+            roof + Vec3::new(0.5, 2.0, 0.0),
+            20.0,
+            2.0,
+            true,
+        ),
+        (
+            "open ground toward the goal",
+            open,
+            open - Vec3::Z * 10.0,
+            20.0,
+            0.0,
+            true,
+        ),
+        (
+            "open ground, too little nearer",
+            open,
+            open - Vec3::Z * 10.0,
+            11.0,
+            0.0,
+            false,
+        ),
+        ("in a cell", cell, cell + Vec3::X * 0.5, 100.0, 0.0, false),
+    ];
+    let mut wrong = Vec::new();
+    for (name, top, toward, now, floor_y, want) in cases {
+        let got = g.zap_onward(top, 0.0, toward, now, floor_y);
+        println!("ZAP ONWARD {name}: {got}");
+        if got != want {
+            wrong.push(name);
+        }
+    }
+    assert!(wrong.is_empty(), "wrong: {wrong:?}");
+}
+
+/// Player `k` looks at `at` from their eye.
+fn look_at(g: &mut Game, k: usize, at: Vec3) {
+    let eye = feet(g, k) + Vec3::Y * (HEIGHT - 0.18);
+    let d = at - eye;
+    g.players[k].input.yaw = (-d.x).atan2(-d.z);
+    g.players[k].input.pitch = d.y.atan2(d.with_y(0.0).length());
+}
+
+/// The cell's door's leaf, its middle.
+fn leaf(g: &Game, c: usize) -> Vec3 {
+    g.body_at(g.base.doors[c].body)
+}
+
+/// A jailbreak (D-194): player 0 in cell 0, its door latched, the wand back in hand; `how`:
+/// "pull" (the wand's grab on the leaf, walking back from it 4 s), "blast" (the wand's tap at the
+/// leaf every 0.4 s, 12 times), "friend blast" (player 1 outside before its door doing the same) or
+/// "friend pull" (player 1 outside, the grab and walking back). Whether its latch gave, its hinge
+/// tore, its latch's and hinge's most, and whether player 0 walked out after.
+fn jailbreak(how: &str) -> (Option<f32>, Option<f32>, f32, (f32, f32), Game) {
+    let mut g = town(2);
+    in_cell(&mut g, 0, 0);
+    let b = g.city.base.clone().unwrap();
+    // (jailed there: its wand back in hand, as taken off the table, D-189)
+    g.jail(0, 0, &b);
+    let k = if how.starts_with("friend") { 1 } else { 0 };
+    if k == 1 {
+        put(&mut g, 1, b.cells[0].front + Vec3::X * 1.0);
+        for _ in 0..30 {
+            g.step();
+        }
+    }
+    g.give_wand(k, Tool::Beam);
+    let (mut gave, mut tore) = (None, None);
+    let secs = if how.ends_with("blast") { 5.2 } else { 5.0 };
+    for i in 0..(secs / DT) as usize {
+        let s = i as f32 * DT;
+        let at = leaf(&g, 0);
+        let p = &mut g.players[k].input;
+        p.f = 0.0;
+        if how.ends_with("blast") {
+            // a tap: down one tick, up the next, every 0.4 s
+            p.grab = i % 24 == 0;
+            look_at(&mut g, k, at);
+        } else {
+            p.grab = s > 0.2;
+            if s < 0.2 {
+                look_at(&mut g, k, at);
+            }
+            g.players[k].input.f = if s > 1.0 { -1.0 } else { 0.0 };
+        }
+        g.step();
+        if gave.is_none() && g.base.doors[0].given.is_some() {
+            gave = Some(s);
+        }
+        if tore.is_none() && g.base.doors[0].torn.is_some() {
+            tore = Some(s);
+        }
+    }
+    let d = &g.base.doors[0];
+    (gave, tore, d.peak, d.hinge_peak, g)
+}
+
+/// What a jailbreak's ways put on a cell's door (D-194, a measure): its latch's most (N·m), its
+/// hinge's most pull (N) and wrench (N·m), and when each gave.
+#[test]
+#[ignore = "a measure: cargo test -p play --release jailbreak_measured -- --ignored --nocapture"]
+fn jailbreak_measured() {
+    for how in ["pull", "blast", "friend blast", "friend pull"] {
+        let (gave, tore, latch, hinge, g) = jailbreak(how);
+        println!(
+            "JAILBREAK {how}: latch gave {gave:?} (its most {latch:.0} N·m), hinge tore {tore:?} (its most {:.0} N, {:.0} N·m, bent {:.0} N·m·s), the door {:?} degrees open",
+            hinge.0,
+            hinge.1,
+            g.base.doors[0].bend,
+            g.base_door_angle(0)
+        );
+    }
+}
+
+/// D-194's jailbreak, the owner (2026-11-18): "i think the player can blast or bend the cell door or
+/// window bars out with it"; "or even breaking you out of jail". From inside, the wand's grab pulling
+/// on the door tears it off its hinge; the wand's taps on it from inside bend it off in a few; a
+/// friend's taps on it from outside force its latch and it swings in. Walked out after the first,
+/// they are targeted for termination (D-189).
+#[test]
+fn a_cell_door_is_torn_off_or_blasted_open_with_the_wand() {
+    let (_, tore, _, (hf, hm), mut g) = jailbreak("pull");
+    println!("JAILBREAK pull: torn at {tore:?} s ({hf:.0} N, {hm:.0} N·m at most)");
+    assert!(tore.is_some(), "the wand's pull tears the door off");
+    // out through the doorway
+    let b = g.city.base.clone().unwrap();
+    let out = b.cells[0].front + Vec3::X * 1.5;
+    let id = g.players[0].id;
+    g.players[0].input = Input::default();
+    for _ in 0..(6.0 / DT) as usize {
+        let f = feet(&g, 0);
+        let d = out - f;
+        g.players[0].input.yaw = (-d.x).atan2(-d.z);
+        g.players[0].input.f = if d.with_y(0.0).length() > 0.4 {
+            1.0
+        } else {
+            0.0
+        };
+        g.step();
+    }
+    let f = feet(&g, 0);
+    println!(
+        "JAILBREAK out: at ({:.1}, {:.1}), in a cell {:?}, doomed {}",
+        f.x,
+        f.z,
+        b.cell_at(f),
+        g.base.doomed.contains(&id)
+    );
+    assert!(b.cell_at(f).is_none(), "walked out");
+    assert!(
+        g.base.doomed.contains(&id),
+        "targeted for termination (D-189)"
+    );
+    let (_, tore, _, _, _) = jailbreak("blast");
+    println!("JAILBREAK blast: torn at {tore:?} s");
+    assert!(tore.is_some(), "the wand's taps bend it off");
+    let (gave, _, latch, _, g) = jailbreak("friend blast");
+    let open = g.base_door_angle(0).unwrap_or(0.0);
+    println!(
+        "JAILBREAK friend blast: forced at {gave:?} s ({latch:.0} N·m), {open:.0} degrees open"
+    );
+    assert!(
+        gave.is_some() && open > 45.0,
+        "a friend's taps from outside blast it open"
+    );
+}
+
+/// Cell `c`'s window's bars still in it (either weld holding).
+fn bars_in(g: &Game, c: usize) -> Vec<usize> {
+    (0..g.base.bars.len())
+        .filter(|&i| g.base.bars[i].cell == c && g.base.bars[i].welds.iter().any(Option::is_some))
+        .collect()
+}
+
+/// A window break (D-194's addition, Q209): player 0 jailed in cell 0 with the wand back; `how`:
+/// "pull" (the wand's grab on each bar left in turn, walking back 0.6 s), "blast" (the wand's tap
+/// at the nearest bar every 0.4 s), "friend pull" (player 1 outside the wall doing the same as
+/// "pull"), or "hands" (both hands on a bar, pulling back 4 s). How many bars came out, when the
+/// third did, the most a weld carried.
+fn window_break(how: &str, secs: f32) -> (usize, Option<f32>, f32, Game) {
+    let mut g = town(2);
+    in_cell(&mut g, 0, 0);
+    let b = g.city.base.clone().unwrap();
+    g.jail(0, 0, &b);
+    let w = b.cells[0].window;
+    let inside = Vec3::new(w.x + 1.0, 0.0, w.z);
+    put(&mut g, 0, inside);
+    let k = if how.starts_with("friend") { 1 } else { 0 };
+    if k == 1 {
+        put(
+            &mut g,
+            1,
+            Vec3::new(w.x - b.cells[0].window_deep - 1.0, 0.0, w.z),
+        );
+    }
+    if how != "hands" {
+        g.give_wand(k, Tool::Beam);
+    }
+    for _ in 0..30 {
+        g.step();
+    }
+    let before = bars_in(&g, 0).len();
+    let mut third = None;
+    let mut phase = 0usize;
+    for i in 0..(secs / DT) as usize {
+        let s = i as f32 * DT;
+        let left = bars_in(&g, 0);
+        if before - left.len() >= 3 && third.is_none() {
+            third = Some(s);
+        }
+        let Some(&bar) = left.first() else {
+            g.step();
+            continue;
+        };
+        let at = g.body_at(g.base.bars[bar].body) + Vec3::Y * 0.3;
+        let p = &mut g.players[k].input;
+        p.f = 0.0;
+        match how {
+            "blast" => {
+                p.grab = i % 24 == 0;
+                look_at(&mut g, k, at);
+            }
+            "hands" => {
+                g.players[k].slot = 1;
+                let p = &mut g.players[k].input;
+                p.slot = 1;
+                p.grab = s > 0.2;
+                p.rgrab = s > 0.2;
+                if s < 0.2 {
+                    look_at(&mut g, k, at);
+                } else {
+                    g.players[k].input.f = if s > 0.6 { -1.0 } else { 0.0 };
+                }
+            }
+            _ => {
+                // a 1.8 s round: aim and take hold, walk back 0.6 s (a cell is 5.4 m deep), let go
+                // and step in again
+                let t = s - phase as f32 * 1.8;
+                if t >= 1.8 {
+                    phase += 1;
+                }
+                // (let go standing still, so what it holds is not flung)
+                p.grab = t > 0.15 && t < 1.2;
+                if t < 0.15 {
+                    look_at(&mut g, k, at);
+                }
+                g.players[k].input.f = if t > 0.4 && t < 1.0 {
+                    -1.0
+                } else if (1.2..1.75).contains(&t) {
+                    1.0
+                } else {
+                    0.0
+                };
+            }
+        }
+        g.step();
+    }
+    let out = before - bars_in(&g, 0).len();
+    let peak = g
+        .base
+        .bars
+        .iter()
+        .filter(|b| b.cell == 0)
+        .map(|b| b.peak)
+        .fold(0.0f32, f32::max);
+    (out, third, peak, g)
+}
+
+/// What breaking a cell's window takes (D-194's addition, a measure).
+#[test]
+#[ignore = "a measure: cargo test -p play --release window_bars_measured -- --ignored --nocapture"]
+fn window_bars_measured() {
+    for how in ["pull", "blast", "friend pull", "hands"] {
+        let (out, third, peak, g) = window_break(how, 12.0);
+        let bend = g
+            .base
+            .bars
+            .iter()
+            .filter(|b| b.cell == 0)
+            .flat_map(|b| b.bend)
+            .fold(0.0f32, f32::max);
+        let raw = g
+            .base
+            .bars
+            .iter()
+            .filter(|b| b.cell == 0)
+            .map(|b| b.raw_peak)
+            .fold(0.0f32, f32::max);
+        println!(
+            "WINDOW {how}: {out} of {} bars out, the third at {third:?} s; a weld's most {peak:.0} N (gives past {:.0}), bent at most {bend:.0} N·s (gives past {:.0}), in one tick at most {raw:.0} N",
+            crate::base::WINDOW_BARS,
+            crate::base::BAR_HOLDS,
+            crate::base::BAR_BEND
+        );
+    }
+}
+
+/// D-194's addition, the owner (Q209): "yes let's add barred windows". Jailed with the wand back,
+/// its grab pulls three of the window's four bars out; through the gap and out of the base, they
+/// are targeted for termination (D-189: out of a cell). Both hands on a bar do not pull it out.
+#[test]
+fn a_cell_window_s_bars_come_out_and_you_climb_through() {
+    let (out, third, _, mut g) = window_break("pull", 12.0);
+    println!("WINDOW pull: {out} bars out, the third at {third:?} s");
+    assert!(out >= 3, "the wand pulls the bars out");
+    let b = g.city.base.clone().unwrap();
+    let w = b.cells[0].window;
+    let id = g.players[0].id;
+    let goal = Vec3::new(w.x - b.cells[0].window_deep - 1.2, 0.0, w.z);
+    g.players[0].input = Input::default();
+    // (through the gap: the side the bars left)
+    let gap = {
+        let left: Vec<f32> = bars_in(&g, 0)
+            .iter()
+            .map(|&i| g.body_at(g.base.bars[i].body).z - w.z)
+            .collect();
+        if left.iter().any(|&z| z < 0.0) {
+            0.12
+        } else if left.is_empty() {
+            0.0
+        } else {
+            -0.12
+        }
+    };
+    let mut target = Vec3::new(w.x + 0.6, 0.0, w.z + gap);
+    for n in 0..(8.0 / DT) as usize {
+        let f = feet(&g, 0);
+        if (f - target).with_y(0.0).length() < 0.3 && n > 0 {
+            target = goal.with_z(w.z + gap);
+        }
+        let d = target - f;
+        g.players[0].input.yaw = (-d.x).atan2(-d.z);
+        g.players[0].input.f = if d.with_y(0.0).length() > 0.25 {
+            1.0
+        } else {
+            0.0
+        };
+        g.step();
+    }
+    let f = feet(&g, 0);
+    for bar in g.base.bars.iter().filter(|b| b.cell == 0) {
+        let (c, r) = pose(&g.world, bar.body).unwrap();
+        println!("WINDOW bar at {c:.2}, up {:.2}", (r * Vec3::Y).y);
+    }
+    println!(
+        "WINDOW out: at ({:.2}, {:.2}, {:.2}), in a cell {:?}, outside the wall {}, targeted {}",
+        f.x,
+        f.y,
+        f.z,
+        b.cell_at(f),
+        f.x < w.x - b.cells[0].window_deep,
+        g.base.doomed.contains(&id)
+    );
+    assert!(f.x < w.x - b.cells[0].window_deep, "out through the window");
+    assert!(g.base.doomed.contains(&id), "escaped: termination");
+    let (out, _, peak, _) = window_break("hands", 5.0);
+    println!("WINDOW hands: {out} bars out (a weld's most {peak:.0} N)");
+    assert_eq!(out, 0, "hands do not pull a bar out");
 }

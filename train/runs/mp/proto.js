@@ -4,8 +4,8 @@
 'use strict';
 
 // a player's record in the snapshot: id 2, mode 1, vehicle 2, eye 2, feet 12, yaw 4, km/h 4,
-// tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, hands 4 (seats.rs RECORD)
-const RECORD = 42;
+// tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, heat 1, hands 4 (seats.rs RECORD)
+const RECORD = 43;
 const STEP = 1 / 60;
 
 // The fixed part of a snapshot: its tick, the poses sent ([x, y, z, qx, qy, qz, qw] by object id)

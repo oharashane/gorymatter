@@ -144,7 +144,7 @@ fn parse(b: &[u8]) -> Snap {
     o += 1;
     let players = (0..np)
         .map(|k| {
-            let r = o + k * 42;
+            let r = o + k * 43;
             Rec {
                 id: u16_at(r) as u32,
                 mode: b[r + 2],

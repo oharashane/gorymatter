@@ -44,7 +44,7 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "dually" | "semi" | "bus" => Vec3::new(0.0, 0.522, 0.081),
         "jeep" | "jeep2" => Vec3::new(0.0, 0.62, 0.06),
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
-        "cyber" => Vec3::new(0.0, 0.408, 0.012),
+        "cyber" | "cybercop" => Vec3::new(0.0, 0.408, 0.012),
         // (D-148: the cybercab's riders sit as the sedan's)
         "sedan" | "police" | "wagon" | "cab" => Vec3::new(0.0, 0.316, -0.035),
         "muscle" => Vec3::new(0.0, 0.24, -0.04),
@@ -164,7 +164,7 @@ pub(crate) fn sit(model: &str) -> Sit {
             ahead: 0.08,
             knee: -0.5,
         },
-        "cyber" => Sit {
+        "cyber" | "cybercop" => Sit {
             drop: 0.28,
             recline: 0.20,
             ahead: 0.10,
@@ -190,7 +190,7 @@ pub(crate) fn sit(model: &str) -> Sit {
 
 /// D-27's seated pose (`seated`) for a sitting `s`: the thighs level whatever the lean, the
 /// knees as `s` bends them.
-fn seated_as(stand: &[f32], s: Sit) -> Vec<f32> {
+pub(crate) fn seated_as(stand: &[f32], s: Sit) -> Vec<f32> {
     use lab::motion::{slot, unspan};
     let mut pose = seated(stand);
     let mut set = |part: usize, axis: usize, radians: f32| {
@@ -215,11 +215,38 @@ pub(crate) fn seated_body(
     seat: (Vec3, Quat),
     model: &str,
 ) -> Vec<(Vec3, Quat)> {
+    seated_looking(kit_spec, stand, seat, model, (0.0, 0.0))
+}
+
+/// `seated_body` with the head turned to `look` (yaw left and pitch up against the car's nose,
+/// rad; D-192).
+pub(crate) fn seated_looking(
+    kit_spec: &h::Spec,
+    stand: &[f32],
+    seat: (Vec3, Quat),
+    model: &str,
+    look: (f32, f32),
+) -> Vec<(Vec3, Quat)> {
     let (c, r) = seat;
     let s = sit(model);
     let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead);
     let facing = r * Quat::from_rotation_x(-s.recline);
-    puppet_pose(kit_spec, hips, facing, &seated_as(stand, s), false)
+    let mut posed = puppet_pose(kit_spec, hips, facing, &seated_as(stand, s), false);
+    if look != (0.0, 0.0) {
+        crate::astride::look_head(&mut posed, r, look.0, look.1);
+    }
+    posed
+}
+
+/// A body seated in a `model`'s seat, in the seat body's frame: its root, its turn and its joints, as
+/// `seated_looking` poses it looking ahead (D-193's getting in ends here).
+pub(crate) fn seated_key(stand: &[f32], model: &str) -> (Vec3, Quat, Vec<f32>) {
+    let s = sit(model);
+    (
+        Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead),
+        Quat::from_rotation_x(-s.recline),
+        seated_as(stand, s),
+    )
 }
 
 /// What a ray of the tools of someone in a car meets: everything but `own`, the car's bodies
@@ -369,15 +396,6 @@ impl Game {
         })
     }
 
-    /// Player `k` into the passenger seat of `car`.
-    pub(crate) fn ride_shotgun(
-        &mut self,
-        k: usize,
-        car: Car,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        self.ride_shotgun_in(k, car, 0)
-    }
-
     /// Player `k` into passenger seat `n` of `car`.
     pub(crate) fn ride_shotgun_in(
         &mut self,
@@ -479,6 +497,12 @@ impl Game {
 
     /// Player `k` out of the passenger seat, on their feet on its side (the car's right).
     pub(crate) fn leave_shotgun(&mut self, k: usize) {
+        self.leave_shotgun_at(k, None);
+    }
+
+    /// Player `k` out of the passenger seat, on their feet at `feet` (where a path out stood them,
+    /// D-193), or on its side.
+    pub(crate) fn leave_shotgun_at(&mut self, k: usize, feet: Option<Vec3>) {
         let Some(car) = self.riding(k) else {
             return;
         };
@@ -492,12 +516,13 @@ impl Game {
             Car::Jolt(slot) => self.exit_side(slot, side * self.exit_out(slot, OUT_SIDE)),
             Car::Beam(_) => -OUT_SIDE,
         };
-        let beside = self
-            .car_pose(car)
-            .map(|(p, r)| p + r * Vec3::new(out, 0.0, 0.0))
-            .or(self.rider_seat(k).map(|s| s.0))
-            .map(|b| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2))
-            .unwrap_or(Vec3::from(self.city.spawn));
+        let beside = feet.unwrap_or_else(|| {
+            self.car_pose(car)
+                .map(|(p, r)| p + r * Vec3::new(out, 0.0, 0.0))
+                .or(self.rider_seat(k).map(|s| s.0))
+                .map(|b| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2))
+                .unwrap_or(Vec3::from(self.city.spawn))
+        });
         if let Some(r) = self.riders.iter().position(|r| r.id == id) {
             self.drop_seat(r);
         }
@@ -565,6 +590,10 @@ impl Game {
 
     /// Where player `k`'s tools act from: on foot, over your feet; riding, your eyes on the seat.
     pub(crate) fn hand_eye(&self, k: usize) -> Option<Vec3> {
+        // (stuck at the wheel, your eyes on the seat, D-196)
+        if let Some(eye) = self.pry_eye(k) {
+            return Some(eye);
+        }
         if let Some(car) = self.riding(k) {
             let (c, r) = self.rider_seat(k)?;
             return Some(c + r * eye_on_seat(self.car_model(car)));
@@ -576,6 +605,10 @@ impl Game {
     /// The bodies of the Jolt car player `k` rides in: its chassis, the panels still on it, and
     /// the seats in it (the driver's and the passengers'). None on foot or in a beam car.
     pub(crate) fn own_bodies(&self, k: usize) -> Vec<BodyId> {
+        // (stuck in it, its glass, doors and roof are yours to pry at, D-196)
+        if let Some(own) = self.pry_own(k) {
+            return own;
+        }
         let Some(Car::Jolt(slot)) = self.riding(k) else {
             return Vec::new();
         };
@@ -652,6 +685,23 @@ impl Game {
             }
             _ => 255,
         }
+    }
+
+    /// The heat of car `car`'s engine for its dash (D-188's fourth addition, `overheat::byte`): a
+    /// petrol engine's, an electric motor's (fire3), each its share of the way to failing.
+    pub(crate) fn car_heat(&self, car: Car) -> u8 {
+        let share = match car {
+            Car::Jolt(slot) => {
+                let v = &self.vehs[slot];
+                if v.file.engine.electric {
+                    crate::overheat::share_of(v.battery.motor, crate::battery::MOTOR_FAILS)
+                } else {
+                    v.heat.share()
+                }
+            }
+            Car::Beam(c) => self.beams[c].heat.share(),
+        };
+        crate::overheat::byte(share)
     }
 
     /// Each tick after the world's step: a beam car's passenger seat posed on its seat's point;
@@ -771,6 +821,8 @@ pub(crate) mod tests {
     pub(crate) fn press_e(g: &mut Game, k: usize) {
         g.players[k].input.act += 1;
         g.step();
+        // (a way in or out along a path walked to its end, D-193)
+        g.settle_transits();
     }
 
     /// E pressed by player `k` to get in where they look: a shut door there opened by it first
@@ -867,9 +919,9 @@ pub(crate) mod tests {
     }
 
     /// A player's record in the snapshot: id 2, mode 1, vehicle 2, eye 2, feet, yaw and speed
-    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, the hands 4
-    /// (D-104: pitch, act, phase; D-106: lean).
-    const RECORD: usize = 42;
+    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, heat 1 (D-188's
+    /// fourth addition), the hands 4 (D-104: pitch, act, phase; D-106: lean).
+    const RECORD: usize = 43;
 
     /// D-82: E looking at the passenger side of the sedan someone drives seats you (D-115); the
     /// snapshot says who is in which seat; you ride with it; its driver getting out leaves you
@@ -1372,7 +1424,7 @@ pub(crate) mod tests {
             return f32::NAN;
         };
         let v = &g.vehs[slot];
-        if v.model == "cyber" {
+        if v.model == "cyber" || v.model == "cybercop" {
             return cyber::top(z);
         }
         v.file

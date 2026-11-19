@@ -95,6 +95,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    Esc or a click outside closes it; long, it scrolls inside itself */
 .lock .help-open { display: block; margin: 10px auto 0; padding: 3px 18px; font: inherit; font-size: 23px; letter-spacing: 0.04em; color: var(--ice); background: rgba(0, 0, 0, 0.45); border: 1px solid var(--ice); cursor: pointer; }
 .lock .help-open:hover, .lock .help-open:focus-visible { color: #fff; background: rgba(56, 242, 255, 0.14); outline: none; }
+.lock .help-open.respawn { font-size: 17px; margin-top: 6px; color: #ffb0b0; border-color: #ff8080; } /* (D-196: out of a stuck place, as a death) */
 .lock kbd { font: inherit; margin-left: 6px; padding: 0 5px; color: var(--dim); border: 1px solid var(--line); }
 .help-pop { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); cursor: default; }
 .help-box { box-sizing: border-box; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 0 22px 14px; border: 1px solid var(--line);
@@ -210,7 +211,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
      chrome, neon or slasher; the hub (/hub) cuts it from here. -->
 <div class="lock" id="lock"><div>
 <svg class="gm-logo chrome" viewBox="0 0 600 300" role="img" aria-label="Gory Matter"><style>.gm-logo{display:block;width:100%;height:auto}.gm-logo .look{display:none}.gm-logo.chrome .chrome,.gm-logo.neon .neon,.gm-logo.slasher .slasher{display:inline}</style><defs><path id="gm-gory" d="M18 0L66 0L84 18L84 33L61 33L61 23L29 23L23 29L23 71L29 77L61 77L61 70L39.5 70L39.5 47L84 47L84 82L66 100L18 100L0 82L0 18ZM111 0L159 0L177 18L177 82L159 100L111 100L93 82L93 18ZM116 29L116 71L122 77L148 77L154 71L154 29L148 23L122 23ZM186 0L250 0L268 18L268 44L259 53L268 62L268 100L245 100L245 64L209 64L209 100L186 100ZM209 41L245 41L245 29L239 23L209 23ZM277 0L300 0L300 38L340 38L340 0L363 0L363 51L351 63L331.5 63L331.5 100L308.5 100L308.5 63L289 63L277 51Z"/><path id="gm-matter" d="M0 100L0 18L18 0L86 0L104 18L104 100L81 100L81 23L63.5 23L63.5 86L40.5 86L40.5 23L23 23L23 100ZM113 100L113 18L131 0L179 0L197 18L197 100L174 100L174 64L136 64L136 100ZM136 29L136 41L174 41L174 29L168 23L142 23ZM206 0L286 0L286 23L257.5 23L257.5 100L234.5 100L234.5 23L206 23ZM295 0L375 0L375 23L346.5 23L346.5 100L323.5 100L323.5 23L295 23ZM402 0L454 0L454 23L407 23L407 38.5L444 38.5L444 61.5L407 61.5L407 77L454 77L454 100L402 100L384 82L384 18ZM463 0L527 0L545 18L545 44L536 53L545 62L545 100L522 100L522 64L486 64L486 100L463 100ZM486 41L522 41L522 29L516 23L486 23Z"/><clipPath id="gm-clip-gory"><use href="#gm-gory"/></clipPath><linearGradient id="gm-chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1a4a"/><stop offset=".22" stop-color="#3f7fe0"/><stop offset=".5" stop-color="#d9f4ff"/><stop offset=".53" stop-color="#2a1608"/><stop offset=".62" stop-color="#7a3d14"/><stop offset=".88" stop-color="#f0b35c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient><linearGradient id="gm-hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff36b"/><stop offset=".45" stop-color="#ff9a45"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe45a"/><stop offset=".55" stop-color="#ff7a3a"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-blood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2a2a"/><stop offset=".5" stop-color="#c00012"/><stop offset="1" stop-color="#6e000b"/></linearGradient><linearGradient id="gm-bone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf4"/><stop offset=".55" stop-color="#efe4c8"/><stop offset="1" stop-color="#b49c6c"/></linearGradient><linearGradient id="gm-toxic" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2ff7a"/><stop offset=".5" stop-color="#9dff2e"/><stop offset="1" stop-color="#2fa80c"/></linearGradient><radialGradient id="gm-fade" cy=".62" r=".5"><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="gm-fade-m"><rect width="600" height="300" fill="url(#gm-fade)"/></mask><radialGradient id="gm-wall"><stop offset="0" stop-color="#5a1a6e" stop-opacity=".45"/><stop offset="1" stop-color="#5a1a6e" stop-opacity="0"/></radialGradient><linearGradient id="gm-ends" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000"/><stop offset=".15" stop-color="#fff"/><stop offset=".85" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="gm-ends-m" maskUnits="userSpaceOnUse" x="-20" y="-40" width="640" height="80"><rect x="-20" y="-40" width="640" height="80" fill="url(#gm-ends)"/></mask><mask id="gm-sun-m"><rect width="600" height="300" fill="#fff"/><rect y="122" width="600" height="3"/><rect y="135" width="600" height="4.6"/><rect y="148" width="600" height="6.2"/><rect y="161" width="600" height="7.8"/><rect y="174" width="600" height="9.4"/><rect y="187" width="600" height="11"/><rect y="200" width="600" height="12.6"/><rect y="213" width="600" height="14.2"/></mask><filter id="gm-glow" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="4"/></filter></defs><g class="look chrome"><circle cx="300" cy="116" r="110" fill="url(#gm-sun)" mask="url(#gm-sun-m)"/><g mask="url(#gm-fade-m)"><rect y="186" width="600" height="114" fill="#1a0630" opacity=".85"/><path d="M219 186L-330 300M228 186L-260 300M237 186L-190 300M246 186L-120 300M255 186L-50 300M264 186L20 300M273 186L90 300M282 186L160 300M291 186L230 300M300 186L300 300M309 186L370 300M318 186L440 300M327 186L510 300M336 186L580 300M345 186L650 300M354 186L720 300M363 186L790 300M372 186L860 300M381 186L930 300M0 190H600M0 195.8H600M0 204.2H600M0 216.4H600M0 234.1H600M0 259.7H600M0 296.9H600" stroke="#ff3fa4" stroke-width="1.6" fill="none" opacity=".8"/><path d="M0 186H600" stroke="#ffd0ea" stroke-width="2"/></g><use href="#gm-gory" transform="translate(8 8) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(7 7) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(6 6) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(5 5) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(4 4) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(3 3) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(2 2) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(1 1) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="url(#gm-chrome)" stroke="#12051f" stroke-width="8.1" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" clip-path="url(#gm-clip-gory)"><path d="M89 -6H181V9Q176 14 171 10C169.5 32 168.8 41 168.8 41A3.1 3.5 0 1 1 163.2 41C163.2 22 162.5 12 161 10Q156 14 151 10C149.8 16 149.2 9.6 149.2 9.6A2.5 2.8 0 1 1 144.8 9.6C144.8 6 144.2 12 143 10Q137 14 131 10C129.5 18.5 128.8 14 128.8 14A3.1 3.5 0 1 1 123.2 14C123.2 8.5 122.5 12 121 10Q115 14 109 10C107.2 41 106.3 58.4 106.3 58.4A3.7 4.2 0 1 1 99.7 58.4C99.7 31 98.8 12 97 10Q95 6 89 9Z" fill="url(#gm-blood)"/></g><use href="#gm-matter" transform="translate(6 6) translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#12051f" stroke="#12051f" stroke-width="9.7" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="url(#gm-hot)" stroke="#12051f" stroke-width="8.5" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" opacity=".8"/><path d="M263 259.6C266.1 262.6 268.6 268 268.4 280.2A4.5 5.2 0 1 0 273.8 280.2C273.5 268 276 262.6 279.2 259.6ZM408.5 259.6C410.6 262.6 412.3 264.1 412.1 271A3 3.4 0 1 0 415.7 271C415.6 264.1 417.2 262.6 419.3 259.6ZM499.9 259.6C503.4 262.6 506.2 271.5 505.9 289.6A5 5.8 0 1 0 511.9 289.6C511.7 271.5 514.4 262.6 517.9 259.6Z" fill="url(#gm-blood)" stroke="#2a0005" stroke-width="1.2"/><path d="M524.4 21L526.8 33.6L539.4 36L526.8 38.4L524.4 51L522 38.4L509.4 36L522 33.6Z" fill="#fff"/><circle cx="524.4" cy="36" r="3" fill="#fff"/></g><g class="look neon"><ellipse cx="300" cy="150" rx="290" ry="140" fill="url(#gm-wall)"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#ff3fa4" fill-opacity=".1" stroke="#ff3fa4" stroke-width="7.3" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ff3fa4" stroke-width="4" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ffd3ec" stroke-width="1.3" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#38f2ff" fill-opacity=".1" stroke="#38f2ff" stroke-width="10.9" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#38f2ff" stroke-width="6.1" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#d8fdff" stroke-width="1.9" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)"><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff1a2a" filter="url(#gm-glow)"/><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff2a3a" stroke="#ffc0c8" stroke-width="1.1"/></g></g><g class="look slasher"><g transform="translate(0 212) rotate(-4 300 0)" mask="url(#gm-ends-m)"><rect x="-20" y="0" width="640" height="7" fill="#ff1f2e"/><rect x="-20" y="11" width="640" height="7" fill="#ff7a00"/><rect x="-20" y="22" width="640" height="7" fill="#ffd400"/></g><use href="#gm-gory" transform="translate(7 8) translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="#000" stroke="#000" stroke-width="9.2" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="url(#gm-bone)" stroke="#000" stroke-width="6.9" stroke-linejoin="round" paint-order="stroke"/><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" clip-path="url(#gm-clip-gory)"><path d="M-4 -6H367V12Q362.5 17 358 13C356.2 28 355.3 26.4 355.3 26.4A3.7 4.2 0 1 1 348.7 26.4C348.7 15 347.8 15 346 13Q320.5 17 295 13C292.9 39 291.9 47.8 291.9 47.8A4.3 4.9 0 1 1 284.1 47.8C284.1 26 283.1 15 281 13Q272 17 263 13C261.2 32 260.3 34.4 260.3 34.4A3.7 4.2 0 1 1 253.7 34.4C253.7 19 252.8 15 251 13Q242 17 233 13C231.5 22 230.8 15 230.8 15A3.1 3.5 0 1 1 225.2 15C225.2 9 224.5 15 223 13Q213.5 17 204 13C201.9 55 200.8 79.8 200.8 79.8A4.3 4.9 0 1 1 193.2 79.8C193.2 42 192.1 15 190 13Q180.5 17 171 13C169.2 33 168.3 36.4 168.3 36.4A3.7 4.2 0 1 1 161.7 36.4C161.7 20 160.8 15 159 13Q149.5 17 140 13C138.5 20.5 137.8 12 137.8 12A3.1 3.5 0 1 1 132.2 12C132.2 7.5 131.5 15 130 13Q120.5 17 111 13C108.9 42 107.8 53.8 107.8 53.8A4.3 4.9 0 1 1 100.2 53.8C100.2 29 99.1 15 97 13Q87.5 17 78 13C76.2 28 75.3 26.4 75.3 26.4A3.7 4.2 0 1 1 68.7 26.4C68.7 15 67.8 15 66 13Q55.5 17 45 13C43.5 21 42.8 13 42.8 13A3.1 3.5 0 1 1 37.2 13C37.2 8 36.5 15 35 13Q26.5 17 18 13C15.9 52 14.9 73.8 14.9 73.8A4.3 4.9 0 1 1 7.1 73.8C7.1 39 6.1 15 4 13Q2 9 -4 12Z" fill="url(#gm-blood)"/></g><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)"><path d="M3.8 99C6.6 102 8.8 105 8.6 113.2A4 4.6 0 1 0 13.4 113.2C13.2 105 15.4 102 18.2 99ZM190.7 99C193.2 102 195.1 103.9 194.9 110.8A3.5 4 0 1 0 199.1 110.8C198.9 103.9 200.8 102 203.3 99ZM306.6 99C308.7 102 310.4 102.8 310.2 108.4A3 3.4 0 1 0 313.8 108.4C313.6 102.8 315.3 102 317.4 99Z" fill="url(#gm-blood)" stroke="#000" stroke-width="1.5"/></g><use href="#gm-matter" transform="translate(6 7) translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="#000" stroke="#000" stroke-width="11.5" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="url(#gm-toxic)" stroke="#000" stroke-width="9.2" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="none" stroke="#f6ffe0" stroke-width="1.6" stroke-linejoin="round" opacity=".7"/></g></svg>
-<header class="top"><b id="play">Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><button id="colour" class="who-colour" type="button" title="your colour: your blade, zaps, shield and name; black is the dark blade"></button><small class="name-hint" id="name-hint" hidden>type your name to play: it goes over your head</small></label><div class="who-pick" id="colour-pick" hidden></div></header><span class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</span><button class="help-open" id="help-open" type="button">Help · the keys <kbd>H</kbd></button><footer class="foot" id="lock-foot"><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></footer></div>
+<header class="top"><b id="play">Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><button id="colour" class="who-colour" type="button" title="your colour: your blade, zaps, shield and name; black is the dark blade"></button><small class="name-hint" id="name-hint" hidden>type your name to play: it goes over your head</small></label><div class="who-pick" id="colour-pick" hidden></div></header><span class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</span><button class="help-open" id="help-open" type="button">Help · the keys <kbd>H</kbd></button><button class="help-open respawn" id="respawn" type="button" title="stuck? die here and start again (it counts as a death)">Respawn</button><footer class="foot" id="lock-foot"><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></footer></div>
 <section class="help-pop" id="help-pop" hidden role="dialog" aria-modal="true" aria-labelledby="help-title"><article class="help-box"><header class="help-head"><h2 id="help-title">Help</h2><button class="help-close" id="help-close" type="button" title="close (Esc)">close <kbd>Esc</kbd></button></header><section class="help-car" id="help-car" hidden></section><section class="help" id="help"></section></article></section></div>
 <!-- The help (D-103), drawn in its popup over the pause screen (D-120) and read by the wiki's controls page
      (crates/lab/src/bin/wiki.rs): JSON, columns of parts, each part a title and its rows, a row
@@ -242,14 +243,21 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["H", "this help"],
    ["N", "a new build, when one is up"],
    ["P", "a screenshot, saved by the browser"],
-   ["Shift+1 2 3", "colour treatments"]]},
+   ["Shift+1 2 3", "colour treatments"],
+   ["", "Stuck somewhere you cannot get out of: the pause screen's Respawn button kills you there (a death like any other) and you start again."]]},
   {"title": "The robots' base", "rows": [
    ["", "The black robots run a walled base round the factory and the shooting range. They leave you alone unless you get in their way: hit or shoot one, take a police car or one of their motorbikes by the gate, pull out a robot driver, or go into the command tower."],
-   ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that gets hold of you takes you to a cell: run hard or hit it to break free."],
+   ["", "Four guards hold the main gate against the zombies: their fists take heads, and one on the ground is stood on. You are not their target, but a blow at a zombie beside you lands on you all the same."],
+   ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that reaches you freezes you in an electric bubble and takes it to a cell: in it E, running and your tools do nothing. A friend can free you: a crate or a car flung hard at the robot makes it lose the bubble, a hard hit on the bubble knocks you out of it, or their wand's grab on the bubble from near pulls it out of the robot's field (from far the robot wins). Freed, stand still and you are only caught again: run off, and you are targeted. Hit the robot coming for you twice and you are targeted too."],
    ["E", "on a cell's door from outside: open it (a friend's way out)"],
    ["both hands held", "on a cell's door from inside, pulling back on it: force it (it opens inward). Your wand is on the table by the first cell; your guns are gone"],
+   ["the wand", "on a cell's door: its grab pulling tears it off its hinge, a few taps bend it off; a friend's tap from outside blasts its latch open. On the barred window at the cell's back: its grab pulls the bars out, three out and you can step through"],
    ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill, walking faster."],
-   ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (up or down a level, a stream of light carries it)."]]}
+   ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away, even through a wall if that gets it on its way: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (going far, or up, down or past something, the pool fades out as it goes and back in as it arrives)."]]},
+  {"title": "The robots on the roads", "rows": [
+   ["", "Black robots drive police cars (now and then a police roadster or a police cyber truck) and black motorbikes round the town on their own business. They watch nobody and stop for nobody: in their way you may be run over."],
+   ["", "Attack one (hit it, shoot it, throw something at it, ram its car), take its car or bike, or pull it out, and they come after you, siren on. Stopped in a car near one, its robot gets out, pulls you out, freezes you in its electric bubble and tows it behind its car to a cell. A robot on a bike can bubble you as it rides past and tow you off."],
+   ["", "A robot may jump out of its car and let the car run at you. Targeted, they also take over the cybercabs and city trucks to run you down."]]}
  ],
  [
   {"title": "1 · Hands and guns", "rows": [
@@ -259,7 +267,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "With a gun:"],
    ["left", "fire"],
    ["right held", "down the sights (slow; A D lean out)"],
-   ["R", "reload (the shotgun: pump, or shells in; the rifle: work the bolt)"],
+   ["R held", "reload: hold it until it is done; let go early and it stops (the shotgun takes shells one at a time while you hold)"],
+   ["R tapped", "the rifle: work the bolt; the shotgun: pump the next shell in"],
    ["1 again", "between your gun and your hands"],
    ["", "The rounds left are seen on the gun."]]},
   {"title": "2 · The sword", "rows": [
@@ -316,7 +325,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["L", "siren (the police car); the dump truck: its bed up, and L again down; the dually: its plow up, and L again down; the trash truck: its scoop down, and L again up and in; the front loader: its bucket down, and L again up and over; the tow truck: its wheel-lift down, and L again up, taking hold of a car over it; the helicopter: its searchlight; the lowrider: all four rams"],
    ["", "The speed, the revs, the gear and the engine's lamp are on the dash."],
    ["", "Getting in, the keys that vehicle has beyond these, its kits' too, are listed low at the left for a few seconds; this help shows them at its top while you drive."],
-   ["", "In reverse, a car's or a truck's camera shows what is behind you at the top of the screen; the pause screen's rear camera button turns it off."]]},
+   ["", "In reverse, a car's or a truck's camera shows what is behind you at the top of the screen; the pause screen's rear camera button turns it off."],
+   ["", "Stuck in a wreck (no door opens far enough: against the ground or a wall, or jammed by the crash): you are off the wheel and free in your seat. With your wand, tap the windscreen out, tap a door off its hinges, or hold the left button on the roof and pull it back; then E or Q crawls you out. Without one, a stuck wreck catches fire after a minute."]]},
   {"title": "Electric cars", "rows": [
    ["R, left click", "drive"],
    ["C, right click", "reverse, taken once it is nearly stopped"],
@@ -1613,8 +1623,10 @@ const STEP = 1 / 60;
 const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081], limo: [0, 0.43, 0.02], tow: [0, 0.522, 0.081], cab: [0, 0.316, -0.035] , roadster: [0, 0.286, -0.035], roadcop: [0, 0.286, -0.035]};
 EYE.heli = [0, 0.43, 0.06]; // (the helicopter's pilot, upright under the bubble, D-134)
 EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
-// your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
-const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
+// your tools in your hands: on foot, or riding shotgun (mode 4, D-82); or stuck at the wheel of a
+// wreck, the wand out (D-196: who is stuck, from the server's `stuck` events)
+const stuckIds = new Set();
+const armed = (q) => !!q && (q.mode === 0 || q.mode === 4 || (q.mode === 1 && stuckIds.has(q.id)));
 // lamps on vehicles: unlit glass, and lit while driven
 let lampsForce = false; // (for pictures, D-144: `__play.lampsOn`)
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) }, lampOff = new T.Color();
@@ -1628,6 +1640,8 @@ HEADLIGHTS.dump = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the dump truck's,
 HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowrider's, either side of its grille, D-141)
 HEADLIGHTS.roadster = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the roadster's, in the slits of its blade, D-145)
 HEADLIGHTS.roadcop = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the police roadster's, the roadster's, D-145's addition)
+// (the police cyber truck's, the cyber truck's, D-191)
+EYE.cybercop = EYE.cyber; HEADLIGHTS.cybercop = HEADLIGHTS.cyber;
 HEADLIGHTS.limo = [[0.47, 0.42, 2.34], [-0.47, 0.42, 2.34]]; // (the stretch limo's slit of lamps over its grille, D-155)
 HEADLIGHTS.cab = [[0.6, 0.13, 2.1], [-0.6, 0.13, 2.1]]; // (the cybercab's lamp bar's ends, D-148)
 HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)
@@ -1643,6 +1657,7 @@ ENGINE_AT.dump = [0, 0.9, 2.45]; // (the dump truck's, under its long bonnet, D-
 ENGINE_AT.lowrider = [0, 0.2, 2.05]; // (the lowrider's big V8 under its long bonnet, D-141)
 ENGINE_AT.roadster = [0, 0.1, -1.55]; // (the roadster's drive unit between its rear wheels, D-145)
 ENGINE_AT.roadcop = ENGINE_AT.roadster;
+ENGINE_AT.cybercop = ENGINE_AT.cyber; // (D-191)
 ENGINE_AT.limo = [0, 0.25, 1.45]; // (the stretch limo's big V8 under its sloped bonnet, D-155)
 ENGINE_AT.trash = ENGINE_AT.dump; // (the trash truck's, the same, D-143)
 ENGINE_AT.loader = ENGINE_AT.dump; // (the front loader's, D-143's addition)
@@ -2226,12 +2241,106 @@ function batsFrame() {
   if (P.dirty) { for (const m of [P.body, P.head, P.ears, P.wings, P.eyes]) m.instanceMatrix.needsUpdate = true; P.dirty = false; }
   if (P.dirtyC) { for (const m of [P.body, P.head, P.ears, P.wings]) m.instanceColor.needsUpdate = true; P.dirtyC = false; }
 }
+// The robots' electric bubbles (D-194), by object: a shell (a sphere, scaled as it grows from the
+// player's size and narrowed to an upright egg at a doorway) with a brighter rim layer, and a few
+// jagged arcs over its surface made again a dozen times a second; faded out as it lets go.
+const fieldBubbles = new Map();
+const BUBBLE_GEO = new T.SphereGeometry(1, 28, 18);
+const bubbleNews = new Map(); // (an event come before its object: kept a moment)
+function makeFieldBubble(group, p) {
+  const r = p.d[0];
+  const inner = new T.Mesh(BUBBLE_GEO, new T.MeshBasicMaterial({ color: 0x8fc8ff, transparent: true, opacity: 0.12, depthWrite: false, side: T.DoubleSide }));
+  const rim = new T.Mesh(BUBBLE_GEO, new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.FrontSide,
+    uniforms: { k: { value: 1 }, col: { value: new T.Color(0xbfe4ff) } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float k; uniform vec3 col; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.5); gl_FragColor = vec4(col * (0.15 + 1.4 * f) * k, 1.0); }',
+  }));
+  const shell = new T.Group(); shell.add(inner, rim); shell.scale.setScalar(r);
+  const arcGeo = new T.BufferGeometry(); arcGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(6 * 9 * 2 * 3), 3));
+  const arcs = new T.LineSegments(arcGeo, new T.LineBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }));
+  // (a tug of war's arcs, from a wand's tip to it: drawn in the world, not in its group)
+  const tugGeo = new T.BufferGeometry(); tugGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(3 * 12 * 2 * 3), 3));
+  const tug = new T.LineSegments(tugGeo, new T.LineBasicMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false }));
+  tug.frustumCulled = false; tug.visible = false; scene.add(tug);
+  for (const m of [inner, rim, arcs]) m.frustumCulled = false;
+  group.add(shell, arcs);
+  const B = { tug, tugFrom: null, tugT: -1e9, id: -1, r, sr: p.c.sr || r * 0.4, eye: p.c.eye != null ? p.c.eye : 0.3, shell, inner, rim, arcs, born: performance.now(), grow: 0, r0: r, squeeze: 0, squeezeTo: 0, fade: 0, fadeFrom: 0, fadeDur: 0, arcT: 0 };
+  return B;
+}
+function fieldBubbleEvent(e) {
+  const B = fieldBubbles.get(e.obj);
+  if (!B) { bubbleNews.set(e.obj, { e, t: performance.now() }); return; }
+  const now = performance.now();
+  if (e.k === 'robot_bubble') { B.born = now; B.grow = (e.grow || 0.6) * 1000; B.r0 = e.r0 || B.r * 0.4; }
+  if (e.k === 'bubble_squeeze') B.squeezeTo = e.narrow ? 1 : 0;
+  if (e.k === 'bubble_pop') { B.fadeFrom = now; B.fadeDur = (e.dur || 0.8) * 1000; }
+  const o = objs.get(e.obj); if (o) wake(o);
+}
+function drawFieldBubbles(now, dt) {
+  for (const [id, B] of fieldBubbles) {
+    const o = objs.get(id);
+    if (!o) { scene.remove(B.tug); B.tug.geometry.dispose(); fieldBubbles.delete(id); continue; }
+    const news = bubbleNews.get(id); if (news) { bubbleNews.delete(id); if (now - news.t < 2000) fieldBubbleEvent(news.e); }
+    wake(o); // (drawn afresh each frame, D-166)
+    const g = B.grow > 0 ? Math.min(1, (now - B.born) / B.grow) : 1;
+    const r = B.r0 + (B.r - B.r0) * g;
+    B.squeeze += (B.squeezeTo - B.squeeze) * Math.min(1, dt * 4);
+    const side = r + (B.sr - r) * B.squeeze, tall = r;
+    B.fade = B.fadeDur > 0 ? Math.min(1, (now - B.fadeFrom) / B.fadeDur) : 0;
+    const k = 1 - B.fade, flick = 0.85 + 0.15 * Math.sin(now * 0.031 + id) * Math.sin(now * 0.017);
+    B.shell.scale.set(side, tall, side);
+    B.inner.material.opacity = 0.12 * k;
+    B.rim.material.uniforms.k.value = k * flick;
+    B.arcs.material.opacity = 0.9 * k * (B.fade > 0 ? (Math.random() < 0.5 ? 1 : 0.2) : 1);
+    // the arcs: six, each nine jagged steps over the surface, made again a dozen times a second
+    B.arcT -= dt;
+    if (B.arcT <= 0) {
+      B.arcT = 0.08;
+      const a = B.arcs.geometry.attributes.position.array; let n = 0;
+      for (let j = 0; j < 6; j++) {
+        let th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+        const dth = (Math.random() - 0.5) * 0.9, dph = (Math.random() - 0.5) * 0.6;
+        let px = 0, py = 0, pz = 0;
+        for (let i = 0; i <= 9; i++) {
+          const rr = 1.01 + (Math.random() - 0.5) * 0.04;
+          const x = Math.sin(ph) * Math.cos(th) * side * rr, y = Math.cos(ph) * tall * rr, z = Math.sin(ph) * Math.sin(th) * side * rr;
+          if (i > 0) { a[n++] = px; a[n++] = py; a[n++] = pz; a[n++] = x; a[n++] = y; a[n++] = z; }
+          px = x; py = y; pz = z;
+          th += dth + (Math.random() - 0.5) * 0.35; ph += dph + (Math.random() - 0.5) * 0.25;
+        }
+      }
+      B.arcs.geometry.attributes.position.needsUpdate = true;
+    }
+    // a tug of war: three jagged arcs stretched from the wand's tip to its near side, made again
+    // each frame, flickering
+    const tugging = B.tugFrom && now - B.tugT < 200 && B.fade < 1;
+    B.tug.visible = tugging;
+    if (tugging) {
+      const c = o.group.position, f = B.tugFrom, a = B.tug.geometry.attributes.position.array;
+      const d = tmpV.subVectors(f, c), len = d.length();
+      const end = c.clone().addScaledVector(d, len > 0 ? side / len : 0);
+      let n = 0;
+      for (let j = 0; j < 3; j++) {
+        let px = f.x, py = f.y, pz = f.z;
+        for (let i = 1; i <= 12; i++) {
+          const k = i / 12, w = Math.sin(Math.PI * k) * 0.35;
+          const x = f.x + (end.x - f.x) * k + (Math.random() - 0.5) * w, y = f.y + (end.y - f.y) * k + (Math.random() - 0.5) * w, z = f.z + (end.z - f.z) * k + (Math.random() - 0.5) * w;
+          a[n++] = px; a[n++] = py; a[n++] = pz; a[n++] = x; a[n++] = y; a[n++] = z;
+          px = x; py = y; pz = z;
+        }
+      }
+      B.tug.geometry.attributes.position.needsUpdate = true;
+      B.tug.material.opacity = 0.6 + 0.4 * Math.random();
+    }
+  }
+}
 function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
   const mats = [], lamps = [], flashers = [];
   let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null, looseWand = false;
-  let rotorDisc = null, tailSpin = null;
+  let rotorDisc = null, tailSpin = null, fxBubble = null;
   const glows = [], boards = [], halosOf = [];
   const eyeStrips = [], eyeHalos = [];
   let flap = null;
@@ -2240,6 +2349,9 @@ function addObj(o) {
     // flies, folded while it hangs, spread and still once dead
     if (p.k === 'bat') { flap = makeBat(group, p); continue; }
     const albedo = colourOf(p.c);
+    // a robot's electric bubble (D-194): a pale blue-white shell, brighter at its rim, crackling
+    // arcs over it; drawn each frame by `drawFieldBubbles` (its growth, its narrowing, its fade)
+    if (p.c && p.c.fx === 'bubble') { fxBubble = makeFieldBubble(group, p); continue; }
     if (p.c && p.c.fx) {
       // the sword thrown, the wand's pulse and its eraser's ball (D-95): lit, so drawn alone
       if (p.c.fx === 'blade') {
@@ -2603,9 +2715,10 @@ function addObj(o) {
   // a lamp post, a burning barrel, a police car's light bar, a sign, a thing with a halo, a beam
   // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
   const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
-  const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
+  const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin && !fxBubble;
   objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion(), flap, eyeStrips, eyeHalos });
   if (flap) batObjs.add(objs.get(o.id)); // (the bats, for their eyes each frame, D-181)
+  if (fxBubble) { fxBubble.id = o.id; objs.get(o.id).bubbleEye = fxBubble.eye; fieldBubbles.set(o.id, fxBubble); }
   if (eyeStrips.length && berserkObjs.has(o.id)) eyesHot(objs.get(o.id), true); // (made again while berserk, D-187)
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
@@ -2878,10 +2991,13 @@ function onSnapshot(buf) {
     const room = [dv.getUint8(o) / 255, dv.getUint8(o + 1) / 255]; o += 2;
     // (an electric motor's battery, D-74: percent, 128 more while a post fills it; 255 none)
     const batt = dv.getUint8(o); o += 1;
+    // (the heat of the engine it drives or rides in, D-188's fourth addition: hundredths of the way
+    // to failing; 255 none)
+    const heat = dv.getUint8(o); o += 1;
     // the hands (D-104): the look's pitch, what they do (`ARM3`'s acts, 16 down the sights, 32
     // the sword away) and how far through it
     const pitch = dv.getInt8(o) / 127 * ARM3.PITCH_MOST, act = dv.getUint8(o + 1), phase = dv.getUint8(o + 2) / 255, lean = dv.getInt8(o + 3) / 127; o += 4;
-    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 }, pitch, act, phase, lean });
+    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 }, heat: heat === 255 ? null : heat / 100, pitch, act, phase, lean });
   }
   // the sun switch's sun (D-125): seconds left, in tenths; 0 none
   if (o + 2 <= dv.byteLength) { sunLeft = dv.getUint16(o, true) / 10; o += 2; }
@@ -2976,7 +3092,8 @@ function onSnapshot(buf) {
     for (let i = 0; i < nr && o + 3 <= dv.byteLength; i++) {
       const id = dv.getUint16(o, true), kind = dv.getUint8(o + 2); o += 3;
       const r = { id, kind };
-      if (kind === 0) { r.veh = dv.getUint16(o, true); o += 2; }
+      // (3: a black robot at a police car's wheel, D-191)
+      if (kind === 0 || kind === 3) { r.veh = dv.getUint16(o, true); o += 2; }
       // (pulled out, D-154's addition: its body's place and turn)
       else if (kind === 2) { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.q = [dv.getFloat32(o + 12, true), dv.getFloat32(o + 16, true), dv.getFloat32(o + 20, true), dv.getFloat32(o + 24, true)]; o += 28; }
       else { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.facing = dv.getFloat32(o + 12, true); o += 16; }
@@ -2986,7 +3103,7 @@ function onSnapshot(buf) {
       r.arm = dv.getUint8(o + 6) / 255; r.talk = dv.getUint8(o + 7); r.anim = dv.getUint8(o + 8); o += 9;
       robotRecs.push(r);
       // (the wheel it turns, on the dash too)
-      if (kind === 0 && engineDials.has(r.veh)) engineDials.get(r.veh).steer = r.steer;
+      if ((kind === 0 || kind === 3) && engineDials.has(r.veh)) engineDials.get(r.veh).steer = r.steer;
     }
   }
   // each vehicle with a flat tyre (D-165, past the robots' length, the snapshot's last): its slot,
@@ -3240,13 +3357,17 @@ function register(src) {
   voiceList.push(src); voicePeak = Math.max(voicePeak, voiceList.length);
   src.addEventListener('ended', () => { const i = voiceList.indexOf(src); if (i >= 0) voiceList.splice(i, 1); });
 }
-function noise(out, t0, dur, type, freq, q, gain, sweepTo) {
+// (`swell`: rising to its loudest at its end and stopping there, where a sound otherwise starts loud
+// and dies away)
+function noise(out, t0, dur, type, freq, q, gain, sweepTo, swell) {
   if (!Number.isFinite(gain + freq + dur) || !admit(gain)) return;
   const src = ac.createBufferSource(); src.buffer = noiseBuf; register(src);
   src.playbackRate.value = 0.8 + Math.random() * 0.4;
   const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t0); f.Q.value = q;
   if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t0 + dur);
-  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + Math.min(0.02, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0);
+  const top = swell ? t0 + Math.max(dur / 2, dur - 0.03) : t0 + Math.min(0.02, dur / 4);
+  g.gain.exponentialRampToValueAtTime(gain, top); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   src.connect(f); f.connect(g); g.connect(out);
   src.start(t0, Math.random() * 1.5); src.stop(t0 + dur + 0.05);
 }
@@ -3315,6 +3436,20 @@ const SOUNDS = {
     for (let i = 0; i < 5; i++) clank(out, t + 0.25 + i * 0.3 + Math.random() * 0.05, 0.08, 240 + Math.random() * 80);
     noise(out, t + 0.1, 1.4, 'bandpass', 900, 3, 0.05);
   },
+  // prying your way out of a wreck (D-196): a tap on your own car's panel, its seam tearing, the
+  // roof's metal groaning as it folds, a jammed latch popping, a door's hinges giving; straining at
+  // a way that is shut; crawling out over glass and metal
+  pry: (out, t, e) => {
+    const w = e.what;
+    if (w === 'glass') return; // (the glass's own crack is the pane's)
+    if (w === 'seam') { tone(out, t, 0.9, 'sawtooth', 220, 90, 0.12); noise(out, t, 0.8, 'bandpass', 700, 3, 0.25, 300); for (let i = 0; i < 6; i++) clank(out, t + 0.1 + i * 0.11, 0.12, 300 + Math.random() * 200); return; }
+    if (w === 'groan') { const k = Math.min(1, (e.rate || 0.2) / 0.6); tone(out, t, 0.7, 'sawtooth', 90 + 40 * k, 60, 0.08 + 0.06 * k); tone(out, t + 0.02, 0.6, 'triangle', 170, 120 + 60 * Math.random(), 0.05); noise(out, t, 0.5, 'bandpass', 500, 4, 0.08 * k + 0.04); return; }
+    if (w === 'latch') { noise(out, t, 0.03, 'highpass', 3000, 2, 0.5); clank(out, t, 0.35, 700); tone(out, t, 0.08, 'square', 600, 200, 0.15); return; }
+    if (w === 'hinge') { tone(out, t, 0.5, 'sawtooth', 1200, 240, 0.16); clank(out, t, 0.5, 380); clank(out, t + 0.12, 0.35, 260); noise(out, t, 0.35, 'bandpass', 2600, 5, 0.3); return; }
+    noise(out, t, 0.1, 'lowpass', 500, 1, 0.55); tone(out, t, 0.2, 'sine', 140, 70, 0.35); clank(out, t, 0.3, 420 + Math.random() * 120);
+  },
+  pry_strain: (out, t) => { noise(out, t, 0.4, 'lowpass', 300, 1, 0.3); clank(out, t + 0.05, 0.15, 220); tone(out, t, 0.35, 'sawtooth', 75, 65, 0.05); },
+  crawl: (out, t) => { for (let i = 0; i < 5; i++) { noise(out, t + i * 0.35, 0.18, 'bandpass', 1100, 2, 0.08); tink(out, t + i * 0.35 + 0.08, 0.15); } },
   knock: (out, t) => { noise(out, t, 0.1, 'lowpass', 450, 1, 0.5); tone(out, t, 0.18, 'sine', 120, 70, 0.3); clank(out, t, 0.25, 520 + Math.random() * 80); },
   // a panel torn off: shrieking metal; a windscreen: shattering glass
   tear: (out, t, e) => {
@@ -3413,6 +3548,16 @@ const SOUNDS = {
   // a car's door (D-172): its latch let go and the hinge's creak; swung shut, the latch's thunk
   door_open: (out, t) => { noise(out, t, 0.03, 'highpass', 2500, 2, 0.3); clank(out, t + 0.01, 0.12, 520); noise(out, t + 0.05, 0.3, 'bandpass', 1800, 6, 0.04, 1300); },
   door_shut: (out, t) => { noise(out, t, 0.09, 'lowpass', 420, 1, 0.7); tone(out, t, 0.12, 'sine', 95, 60, 0.35); clank(out, t + 0.01, 0.1, 700); },
+  // getting in and out along a path (D-193): clothes and shoes shuffling against the sill; the seat's
+  // springs squeaking as the hips meet it (a bike's saddle a softer creak); a door too narrow to get
+  // through, a bump against it
+  shuffle: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.22, 0.16, 'bandpass', 700 + i * 150, 0.9, 0.09, 400); noise(out, t + 0.5, 0.1, 'lowpass', 500, 1, 0.12); },
+  seat_squeak: (out, t) => { tone(out, t, 0.11, 'triangle', 980, 1250, 0.05); tone(out, t + 0.13, 0.09, 'triangle', 1150, 900, 0.04); noise(out, t, 0.2, 'lowpass', 300, 1, 0.18); },
+  saddle_creak: (out, t) => { noise(out, t, 0.18, 'bandpass', 900, 3, 0.08, 600); tone(out, t, 0.12, 'triangle', 420, 380, 0.03); },
+  // a fallen bike lifted by hand (D-193's round two): its tyre and bars scraping round, a clunk as it
+  // comes upright on its tyres
+  bike_lift: (out, t) => { noise(out, t, 0.55, 'bandpass', 650, 2, 0.1, 320); noise(out, t + 0.1, 0.4, 'highpass', 2500, 1.5, 0.03, 1800); clank(out, t + 0.6, 0.12, 380); },
+  squeeze_fail: (out, t) => { noise(out, t, 0.08, 'lowpass', 450, 1, 0.45); tone(out, t, 0.1, 'sine', 110, 70, 0.25); },
   shock: (out, t) => { noise(out, t, 0.06, 'highpass', 3000, 0.7, 0.8); tone(out, t, 0.35, 'square', 120, 95, 0.08); },
   smoke: (out, t) => { for (let i = 0; i < 4; i++) noise(out, t + Math.random() * 0.12, 0.02, 'highpass', 3500 + Math.random() * 3000, 1, 0.35); tone(out, t, 0.13, 'sawtooth', 110 + Math.random() * 20, 90, 0.06); },
   fried: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 0.7, 1.0); tone(out, t, 0.25, 'sine', 160, 40, 0.6); noise(out, t + 0.04, 0.9, 'highpass', 4500, 0.7, 0.25, 9000); },
@@ -3434,19 +3579,51 @@ const SOUNDS = {
   // the robot driver (D-154): struck (a clank, a fizz of sparks), blinking away or back (a rising
   // or falling shimmer), whole again (a bright chime), and its horn (two short blasts)
   robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
-  // a base robot zapping to a spot near by (D-189's additions): a crack as it goes, the whine and
-  // the hum falling over the transfer (`ZAP_MS`), a softer crack as it is made again
-  // (by the puddle, over its whole length: a liquid burble as it sinks and as it rises, a hiss
-  // running with the puddle)
+  // the police (D-191): a robot's car or bike after someone (the siren's yelp), a robot out of its
+  // car (a heavy door's clunk), a robot bailing out (a door flung open and a rush of air), a cab or
+  // truck taken over (a glitching beep)
+  police_chase: (out, t) => { for (let i = 0; i < 3; i++) tone(out, t + i * 0.18, 0.17, 'sawtooth', 700, 1500, 0.09); },
+  police_out: (out, t) => { noise(out, t, 0.09, 'lowpass', 700, 1, 0.45); tone(out, t, 0.12, 'square', 110, 70, 0.1); },
+  // a robot's electric bubble (D-194): made round someone (a crack, a crackle of arcs and the
+  // field's hum rising as it grows), narrowed to pass a doorway (a falling zip), let go (a crackle,
+  // the hum falling away as it fades)
+  robot_bubble: (out, t, e) => {
+    const g = e && e.grow > 0 ? e.grow : 0.6;
+    noise(out, t, 0.07, 'highpass', 2600, 0.9, 0.8);
+    for (let i = 0; i < 7; i++) noise(out, t + 0.04 + Math.random() * (g + 0.3), 0.025, 'highpass', 3000 + Math.random() * 3000, 1, 0.3);
+    tone(out, t, g + 0.4, 'sawtooth', 70, 140, 0.07); tone(out, t + 0.02, g + 0.4, 'square', 240, 480, 0.04);
+  },
+  // a cell's door torn off its hinge (D-194's jailbreak): the pins shrieking out, the leaf's clang
+  door_torn: (out, t) => { tone(out, t, 0.45, 'sawtooth', 1500, 320, 0.16); noise(out, t, 0.4, 'bandpass', 2200, 3, 0.7, 800); noise(out, t + 0.4, 0.15, 'lowpass', 500, 1, 0.8); clank(out, t + 0.42, 0.6, 380); clank(out, t + 0.6, 0.45, 520); },
+  // a window's bar wrenched out of the wall (D-194's addition): a grinding screech, a ringing clank
+  bar_torn: (out, t) => { tone(out, t, 0.3, 'sawtooth', 1900, 700, 0.12); noise(out, t, 0.25, 'bandpass', 3000, 3, 0.5, 1200); clank(out, t + 0.25, 0.5, 900); },
+  bubble_squeeze: (out, t) => { tone(out, t, 0.4, 'sawtooth', 900, 260, 0.05); noise(out, t, 0.35, 'bandpass', 2400, 2, 0.12, 900); },
+  bubble_pop: (out, t, e) => {
+    const d = e && e.dur > 0 ? e.dur : 0.8;
+    for (let i = 0; i < 9; i++) noise(out, t + Math.random() * d, 0.03, 'highpass', 2500 + Math.random() * 3500, 1, 0.35);
+    tone(out, t, d, 'sawtooth', 140, 45, 0.07); tone(out, t, d, 'square', 480, 160, 0.035);
+    noise(out, t + d - 0.05, 0.12, 'highpass', 2000, 0.9, 0.5);
+  },
+  police_bail: (out, t) => { noise(out, t, 0.08, 'lowpass', 800, 1, 0.5); noise(out, t + 0.05, 0.6, 'bandpass', 600, 0.7, 0.35); },
+  police_hijack: (out, t) => { for (let i = 0; i < 4; i++) tone(out, t + i * 0.07, 0.05, 'square', 1800 - i * 300 + Math.random() * 200, 900, 0.07); },
+  // a base robot zapping to a spot near by (D-189's additions), over its whole length: a crack as
+  // it goes, the whine and the hum falling, a liquid burble and a low falling tone as it sinks, a
+  // hiss running with the puddle, a burble and a rising tone as it rises, a softer crack as it is
+  // made again. Fading (the server's `fade`), the sound fades with the puddle: the whine, the hum
+  // and the hiss die away as it fades out, and the hiss swells back as it fades in
   robot_zap: (out, t, e) => {
-    const d = e && e.dur > 0 ? e.dur : ZAP_MS / 1000;
-    noise(out, t, 0.08, 'highpass', 2500, 0.9, 0.9); tone(out, t, d, 'sawtooth', 1800, 300, 0.12); tone(out, t + 0.02, d, 'square', 220, 90, 0.08);
-    noise(out, t + 0.05, d - 0.1, 'bandpass', 3500, 2, 0.08, 900); noise(out, t + d - 0.08, 0.08, 'highpass', 2200, 0.9, 0.5);
-    if (e && e.mode === 'puddle') {
-      noise(out, t + 0.05, e.sink, 'lowpass', 500, 4, 0.12, 180); tone(out, t + 0.05, e.sink, 'sine', 160, 60, 0.08);
-      noise(out, t + e.sink, e.run, 'bandpass', 2000, 1.5, 0.1, 5000);
-      noise(out, t + e.sink + e.run, e.rise, 'lowpass', 180, 4, 0.12, 600); tone(out, t + e.sink + e.run, e.rise, 'sine', 60, 180, 0.08);
+    const d = e && e.dur > 0 ? e.dur : 1.4, sink = e && e.sink > 0 ? e.sink : 0.5, run = e && e.run > 0 ? e.run : 0.3, rise = e && e.rise > 0 ? e.rise : 0.6;
+    const fade = e && Array.isArray(e.at) && Array.isArray(e.to) ? zapFadeTimes({ ...e, run }) : null;
+    const hum = fade ? Math.max(0.2, sink + fade[0]) : d;
+    noise(out, t, 0.08, 'highpass', 2500, 0.9, 0.9); tone(out, t, hum, 'sawtooth', 1800, 300, 0.12); tone(out, t + 0.02, hum, 'square', 220, 90, 0.08);
+    noise(out, t + 0.05, hum - 0.1, 'bandpass', 3500, 2, 0.08, 900); noise(out, t + d - 0.08, 0.08, 'highpass', 2200, 0.9, 0.5);
+    noise(out, t + 0.05, sink, 'lowpass', 500, 4, 0.12, 180); tone(out, t + 0.05, sink, 'sine', 160, 60, 0.08);
+    if (!fade) noise(out, t + sink, run, 'bandpass', 2000, 1.5, 0.1, 5000);
+    else {
+      if (fade[0] > 0.02) noise(out, t + sink, fade[0], 'bandpass', 2000, 1.5, 0.1, 3500);
+      if (run - fade[1] > 0.02) noise(out, t + sink + fade[1], run - fade[1], 'bandpass', 3500, 1.5, 0.1, 5000, true);
     }
+    noise(out, t + sink + run, rise, 'lowpass', 180, 4, 0.12, 600); tone(out, t + sink + run, rise, 'sine', 60, 180, 0.08);
   },
   robot_blink: (out, t, e) => { for (let i = 0; i < 5; i++) tone(out, t + i * 0.045, 0.09, 'sine', e.out ? 900 + i * 260 : 2000 - i * 260, e.out ? 1500 + i * 260 : 1300 - i * 200, 0.08); },
   robot_healed: (out, t) => { tone(out, t, 0.12, 'sine', 1320, 1320, 0.07); tone(out, t + 0.1, 0.18, 'sine', 1760, 1760, 0.07); },
@@ -3487,6 +3664,19 @@ const SOUNDS = {
   tank_tore: (out, t) => { noise(out, t, 0.12, 'bandpass', 900, 1.2, 0.6); tone(out, t, 0.2, 'sawtooth', 180, 60, 0.15); noise(out, t + 0.08, 1.2, 'lowpass', 500, 0.7, 0.3, 200); },
   cells_vent: (out, t) => { noise(out, t, 1.2, 'highpass', 2500, 0.7, 0.35, 6000); for (let i = 0; i < 6; i++) noise(out, t + Math.random() * 1.0, 0.02, 'bandpass', 1500 + Math.random() * 2000, 2, 0.6); },
   burnt: (out, t) => { noise(out, t, 0.9, 'highpass', 4000, 0.7, 0.12, 1500); tone(out, t, 0.4, 'sine', 90, 50, 0.08); },
+  // (D-188's fourth addition: a petrol engine overheating, each half second by how near failing
+  // (`h`, from 0.7): a rising strain, a groan and its rods' knock, and from 0.8 the steam's hiss;
+  // one dead and smoking only hisses. Its bay catching: a heavy whump and the roar taking hold)
+  engine_hot: (out, t, e) => {
+    const h = Math.min(1, Math.max(0.7, +e.h || 0.7)), k = (h - 0.7) / 0.3, s = Math.max(0, (h - 0.8) / 0.2);
+    if (!e.dead) {
+      const f = 62 + 70 * k;
+      tone(out, t, 0.55, 'sawtooth', f, f * 1.06, 0.03 + 0.07 * k);
+      for (let i = 0; i < 2 + Math.round(4 * k); i++) noise(out, t + i * (0.5 / (2 + 4 * k)), 0.03, 'bandpass', 700 + 500 * k, 3, 0.04 + 0.1 * k);
+    }
+    if (h >= 0.8) noise(out, t, 0.62, 'highpass', 3200, 0.7, 0.04 + 0.12 * s, 5200);
+  },
+  engine_fire: (out, t) => { noise(out, t, 0.9, 'lowpass', 170, 0.8, 0.55); tone(out, t, 0.6, 'sine', 75, 32, 0.35); noise(out, t + 0.06, 0.8, 'bandpass', 600, 0.8, 0.16, 1500); noise(out, t + 0.3, 0.6, 'highpass', 2500, 1, 0.05); },
   // a cybercab told where to go (D-148): a soft chime, two notes up; a car handed back to itself
   // or taken over: one note up or down
   // a cybercab hailed (D-148's third addition): two quick chirps from it, as a car answers its key
@@ -3811,7 +4001,17 @@ function reloadInto(out, t) {
   noise(out, t + 1.2, 0.04, 'bandpass', 2600, 4, 0.9);
   tone(out, t + 1.2, 0.06, 'square', 900, 600, 0.05);
 }
-function soundReload() { if (ac) reloadInto(master, ac.currentTime + 0.003); }
+function soundReload(by) { if (ac) reloadInto(gunVoice(by, master), ac.currentTime + 0.003); }
+// a reload's and a shell's sounds go through one gain a player, so letting go of R before it is
+// done stops them (D-195, the server's `unreload`)
+const gunVoices = new Map();
+function gunVoice(by, out) {
+  if (by == null || !ac) return out;
+  const g = ac.createGain(); g.connect(out); gunVoices.set(by, g);
+  setTimeout(() => { if (gunVoices.get(by) === g) gunVoices.delete(by); g.disconnect(); }, 4000);
+  return g;
+}
+function hushGun(by) { const g = gunVoices.get(by); if (!g || !ac) return; gunVoices.delete(by); g.gain.setTargetAtTime(0, ac.currentTime, 0.01); }
 function soundSwish(v) { if (ac) swishInto(master, ac.currentTime + 0.005, v); }
 // (the sword lighter and brighter than the gravity wand, D-95: "the sword wand should have a
 // lighter sound"; it was a sawtooth from 60 Hz, a low buzz)
@@ -3828,7 +4028,8 @@ function soundSwitch() { if (!ac) return; const t = ac.currentTime + 0.005; tone
 function soundSpark(out) { if (ac) noise(out || master, ac.currentTime + 0.003, 0.012 + Math.random() * 0.012, 'highpass', 5000 + Math.random() * 3000, 1, 0.025 + Math.random() * 0.03); }
 function play(kind, e) {
   if (!ac || !SOUNDS[kind]) return;
-  SOUNDS[kind](panAt(e.at), ac.currentTime + 0.01, e);
+  const out = panAt(e.at);
+  SOUNDS[kind](kind === 'reload' || kind === 'load' ? gunVoice(e.by, out) : out, ac.currentTime + 0.01, e);
 }
 // each wand's hum while it is only held (D-95): its two tones, Hz, shape, loudness. The sword
 // low-mid and soft (it was a triangle at 392 Hz, "a bit on the annoying side"), the gravity wand
@@ -3942,7 +4143,19 @@ function startLoops() {
   const pmp2 = ac.createOscillator(); pmp2.type = 'square'; pmp2.frequency.value = 80;
   const pmp2G = ac.createGain(); pmp2G.gain.value = 0.35;
   pmp1.connect(pmpF); pmp2.connect(pmp2G); pmp2G.connect(pmpF); pmpF.connect(pmpG); pmpG.connect(pmpP); pmpP.connect(master); pmp1.start(); pmp2.start();
-  loops = { jake: { g: jakeG, o: jakeO, l: jakeL }, pump: { g: pmpG, p: pmpP, o1: pmp1, o2: pmp2, f: pmpF },
+  // a robot's bubble near you (D-194): the field's hum, two low tones and a fizz of crackle, placed
+  // where the nearest one is (`updateSound`)
+  const bubF = ac.createBiquadFilter(); bubF.type = 'bandpass'; bubF.frequency.value = 300; bubF.Q.value = 0.9;
+  const bubG = ac.createGain(); bubG.gain.value = 0;
+  const bubP = ac.createPanner(); bubP.panningModel = 'equalpower'; bubP.distanceModel = 'inverse'; bubP.refDistance = 4; bubP.maxDistance = 120; bubP.rolloffFactor = 1.2;
+  const bubO1 = ac.createOscillator(); bubO1.type = 'square'; bubO1.frequency.value = 120;
+  const bubO2 = ac.createOscillator(); bubO2.type = 'sawtooth'; bubO2.frequency.value = 181;
+  const bubW = ac.createOscillator(); bubW.frequency.value = 6; const bubWD = ac.createGain(); bubWD.gain.value = 9; bubW.connect(bubWD); bubWD.connect(bubO2.frequency);
+  const bubN = ac.createBufferSource(); bubN.buffer = noiseBuf; bubN.loop = true;
+  const bubNF = ac.createBiquadFilter(); bubNF.type = 'highpass'; bubNF.frequency.value = 4200; const bubNG = ac.createGain(); bubNG.gain.value = 0.35;
+  bubO1.connect(bubF); bubO2.connect(bubF); bubN.connect(bubNF); bubNF.connect(bubNG); bubNG.connect(bubG); bubF.connect(bubG); bubG.connect(bubP); bubP.connect(master);
+  bubO1.start(); bubO2.start(); bubW.start(); bubN.start(0, Math.random());
+  loops = { bubble: { g: bubG, p: bubP }, jake: { g: jakeG, o: jakeO, l: jakeL }, pump: { g: pmpG, p: pmpP, o1: pmp1, o2: pmp2, f: pmpF },
     other: { o1: oth1, o2: oth2, f: othF, g: othG, p: othP, lope: othLope, lopeD: othLopeD, clatG: othCG, clatO: othCO, clatD: othCD },
     siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('triangle', 220, 0.03), blade2: loop('sine', 660, 0.008), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
 }
@@ -4027,6 +4240,7 @@ ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cu
 // (the roadster's two motors, D-145: a higher, thinner whine than the cyber truck's, to 20,000 rpm)
 ENGINES.roadster = { ev: true, div: 34, t1: 'sine', t2: 'sawtooth', second: 2.0, cut: 2800, perRpm: 0.15, lope: 0.0, lopeDiv: 4, gain: 0.4, red: 20000, whineX: 5 };
 ENGINES.roadcop = ENGINES.roadster; // (the police roadster's, D-145's addition)
+ENGINES.cybercop = ENGINES.cyber; // (the police cyber truck's, D-191)
 // A vehicle's engine as heard (D-153's addition): the model's, or, for a car the factory built with
 // another power unit (the server's `dash`), an electric motor's whine (the cyber truck's, whose
 // motor tops out where a fitted one does, 10,000 rpm) or a turbo diesel's note (the dually's diesel,
@@ -4469,12 +4683,24 @@ function updateSound(me, dt) {
     for (const q of playersAt()) {
       if (q.mode !== 1) continue;
       const v = vehicles[q.veh];
-      if (!v || (v.model !== 'police' && v.model !== 'roadcop') || !v.siren || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+      if (!v || (v.model !== 'police' && v.model !== 'roadcop' && v.model !== 'cybercop') || !v.siren || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
       const d = tmpP.distanceTo(camera.position);
       if (d < bd) { bd = d; best = tmpP.clone(); }
     }
     if (best) { loops.siren.p.positionX.setTargetAtTime(best.x, t, 0.05); loops.siren.p.positionY.setTargetAtTime(best.y + 1, t, 0.05); loops.siren.p.positionZ.setTargetAtTime(best.z, t, 0.05); }
     set(loops.siren.g, best ? 0.09 : 0);
+  }
+  // the nearest robot's bubble hums (D-194)
+  {
+    let best = null, bd = 1e9;
+    for (const B of fieldBubbles.values()) {
+      const o = objs.get(B.id);
+      if (!o || !o.group.visible) continue;
+      const d = o.group.position.distanceTo(camera.position);
+      if (d < bd) { bd = d; best = { at: o.group.position, k: 1 - B.fade }; }
+    }
+    if (best) { loops.bubble.p.positionX.setTargetAtTime(best.at.x, t, 0.05); loops.bubble.p.positionY.setTargetAtTime(best.at.y, t, 0.05); loops.bubble.p.positionZ.setTargetAtTime(best.at.z, t, 0.05); }
+    set(loops.bubble.g, best ? 0.05 * Math.max(0, best.k) : 0);
   }
   // tyres: a loop that has heard nothing for a fifth of a second fades and is free again
   const nowMs = performance.now();
@@ -5742,6 +5968,8 @@ const ROBOT_EYE = { dot: new T.SphereGeometry(0.008, 8, 6), halo: new T.SphereGe
 const robotEyes = new Map();
 function onEvent(e) {
   if (mpTap) mpTap.ev(e); // (the multiplayer tests', D-161)
+  // (who is stuck in a wreck, D-196: their wand out, so yours on its key, 3)
+  if (e.k === 'stuck') { if (e.on) stuckIds.add(e.who); else stuckIds.delete(e.who); if (e.on && e.who === you) pick(3); }
   if (e.k === 'robot_eyes') { for (const x of robotEyes.get(e.o) || []) x.visible = !!e.lit; return; }
   evCount[e.k] = (evCount[e.k] || 0) + 1;
   wakeNamed(e); // (what it names, at rest, wakes, D-166)
@@ -5795,7 +6023,10 @@ function onEvent(e) {
     pumpAt = performance.now(); reloadUntil = 0; pumpFeeds = !gunReady && gunMag > 0;
     if (e.hull) setTimeout(() => { const G = GUNS[myTool]; if (G && G.parts.port) { G.parts.port.getWorldPosition(muzzleW); const brass = e.k === 'bolt'; burst(gore, muzzleW.toArray(), 1, 2.4, tmpV.set(1, 0.9, 0.2).applyQuaternion(camera.quaternion).toArray(), 0.3, brass ? [0.78, 0.6, 0.24] : [0.55, 0.08, 0.06], 1.4, 9.8, { size: brass ? 0.02 : 0.03, drag: 0.2 }); } }, e.k === 'bolt' ? 300 : 220);
   }
-  if (e.k === 'load' && e.by === you) { loadAt = performance.now(); loadMag = gunMag; }
+  if (e.k === 'load' && e.by === you) { loadAt = performance.now(); loadMag = gunMag; loadUndo = null; }
+  // a reload let go of before it was done (D-195): its sounds stopped; your hands take the
+  // magazine back in, or the shell back out of the port, the way they came
+  if (e.k === 'unreload') { hushGun(e.by); if (e.by === you) unreloadMine(e); }
   if (e.k === 'hole') hole(e.at, e.lane);
   if (e.k === 'lane_clear') clearHoles(e.i);
   if (e.k === 'lane') drawBoard(e);
@@ -5810,6 +6041,8 @@ function onEvent(e) {
   if (e.k === 'say') say(e.text, e.at, e.robot);
   // a base robot's zap (D-189's additions): drawn as a transfer (`zapStart`, `drawZaps`)
   if (e.k === 'robot_zap' && e.to) zapStart(e);
+  // a robot's bubble (D-194): made (it grows), narrowed or rounded at a doorway, fading as it lets go
+  if (e.k === 'robot_bubble' || e.k === 'bubble_squeeze' || e.k === 'bubble_pop') fieldBubbleEvent(e);
   if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed' || e.k === 'robot_pulled' || e.k === 'robot_fritz' || e.k === 'robot_boom') robotEvent(e);
   // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
   // stays there while you drive on, for a few seconds
@@ -5821,8 +6054,8 @@ function onEvent(e) {
   if (e.k === 'reborn' && e.by === you) { yaw = e.yaw; pitch = 0; }
   if (e.k === 'charge') onCharge(e);
   if (e.k === 'shot' && e.by === you) return; // heard at the click
-  if (e.k === 'reload' && e.by === you) { reloadFor = (GUNS[GUN_BY_NAME[e.kind]] || GUNS[3]).reload; reloadUntil = performance.now() + reloadFor; reloadPending = true; }
-  if ((e.k === 'dry' || e.k === 'reload') && e.by === you) { if (e.k === 'reload') soundReload(); return; }
+  if (e.k === 'reload' && e.by === you) { reloadFor = (GUNS[GUN_BY_NAME[e.kind]] || GUNS[3]).reload; reloadUntil = performance.now() + reloadFor; reloadPending = true; reloadUndo = null; }
+  if ((e.k === 'dry' || e.k === 'reload') && e.by === you) { if (e.k === 'reload') soundReload(e.by); return; }
   if (e.k === 'ricochet') { burst(sparks, e.at, 18, 4, null, 1, SPARK, 0.35, 6, { size: 0.03 }); burst(gore, e.at, 10, 1.5, null, 1, DUST, 0.8, 2, { size: 0.06, drag: 1.5 }); for (const q of e.more || []) { burst(sparks, q, 6, 3, null, 1, SPARK, 0.25, 6, { size: 0.025 }); burst(gore, q, 4, 1.2, null, 1, DUST, 0.7, 2, { size: 0.05, drag: 1.5 }); } }
   play(e.k, e);
   const near = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2]));
@@ -5870,6 +6103,10 @@ function onEvent(e) {
   // (a pack's cells venting as it catches, as a fire's catching looks; a tank tearing: its petrol in dark drops, fire4)
   if (e.k === 'cells_vent') { burst(sparks, e.at, 50, 3.0, [0, 1.0, 0], 1, [1, 0.7, 0.3], 0.7, 2, { size: 0.05, drag: 1.0 }); flare(e.at, 0xffa040); }
   if (e.k === 'tank_tore') burst(gore, e.at, 18, 1.5, [0, -0.2, 0], 0.8, [0.18, 0.15, 0.1], 0.8, 9.8, { size: 0.06, drag: 0.8 });
+  // (an engine overheating, D-188's fourth addition: it smokes from its bay until told no more;
+  // its bay catching flares under the bonnet)
+  if (e.k === 'engine_hot') hotEngines.set(e.o != null ? e.o : 'at' + e.at.map((x) => Math.round(x)).join(), { o: e.o, l: e.l, at: e.at, h: +e.h || 0, t: performance.now() });
+  if (e.k === 'engine_fire') { burst(sparks, e.at, 46, 2.6, [0, 1.0, 0], 0.9, [1, 0.5, 0.12], 0.7, -0.6, { size: 0.06, drag: 1.2 }); burst(gore, e.at, 20, 1.0, [0, 1, 0], 0.6, [0.07, 0.065, 0.06], 3, -0.7, { size: 0.4, drag: 1.1 }); flare(e.at, 0xff7a20); }
   if (e.k === 'ignite') { burst(sparks, e.at, 40, 2.4, [0, 0.8, 0], 1, [1, 0.55, 0.15], 0.6, -0.8, { size: 0.05, drag: 1.2 }); flare(e.at, 0xff8030); if (Array.isArray(e.from)) { const a = e.from, b = e.at, n = 24; for (let i = 0; i <= n; i++) { const t = i / n; burst(sparks, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 2, 0.4, null, 1, [1, 0.5 + 0.3 * t, 0.15], 0.2 + 0.35 * t, 0, { size: 0.035 }); } } }
   if (e.k === 'fire_out') { firesOut.add(e.obj); burst(gore, [e.at[0], e.at[1] + 0.5, e.at[2]], 25, 1, [0, 1, 0], 0.6, [0.12, 0.12, 0.12], 2, -0.4, { size: 0.15, drag: 1.4 }); }
   if (e.k === 'cover') shutSource(e.source, e.shut);
@@ -6077,6 +6314,7 @@ VIEW_DIP.dump = -0.06; // (the dump truck, D-133)
 VIEW_DIP.lowrider = -0.06; // (the lowrider, D-141)
 VIEW_DIP.roadster = -0.06; // (the roadster, D-145)
 VIEW_DIP.roadcop = -0.06;
+VIEW_DIP.cybercop = VIEW_DIP.cyber; // (D-191)
 VIEW_DIP.limo = -0.06; // (the stretch limo, D-155)
 VIEW_DIP.cab = -0.1; // (the cybercab, D-148: the road and its screen in view)
 VIEW_DIP.trash = -0.06; // (the trash truck, D-143)
@@ -6106,6 +6344,7 @@ MPH_TOP.dump = 80; // (the dump truck's speedometer, D-133)
 MPH_TOP.lowrider = 120; // (the lowrider's, D-141)
 MPH_TOP.roadster = 220; // (the roadster's, past its 211 mph, D-145)
 MPH_TOP.roadcop = 220;
+if (MPH_TOP.cyber) MPH_TOP.cybercop = MPH_TOP.cyber; // (D-191)
 MPH_TOP.limo = 120; // (the stretch limo's, D-155)
 MPH_TOP.trash = 80; // (the trash truck's, D-143)
 MPH_TOP.loader = 80; // (the front loader's, D-143's addition)
@@ -6188,7 +6427,7 @@ const DASH = {
   // (the steamroller, D-142: high on its deck over its tyres, the drum ahead)
   roller: { eye: [0, 1.897, 0.231], at: [0, 1.605, 0.8], drop: 0.105, w: 0.28, wheel: [0, 1.4, 0.65], r: 0.18, tilt: 0.75, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
 };
-DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan; DASH.roadcop = DASH.roadster;
+DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan; DASH.roadcop = DASH.roadster; DASH.cybercop = DASH.cyber;
 // (the cybercab's, D-153: no wheel, D-148's screen in the middle of its dash; its speed alone, on a
 // small cluster before the left seat (`speed`: one dial in the middle, no revs and no gear: the owner,
 // it is electric, with no gears and a battery that never runs down)
@@ -6223,6 +6462,15 @@ const SPEED_DIAL = [256, 124], SPEED_IGN = [452, 212, 16];
 // middle and size, the bolt's middle
 const EB_DIGITS = [110, 214], EB_DIGIT_Y = 108, EB_BATT_AT = [390, 92], EB_BATT = [150, 64], EB_BOLT = [390, 190];
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
+// The engine's heat (D-188's fourth addition; the owner on a gauge on the screen: "hm no it should
+// still be on the car dashboard, and look like a dash gauge"): a small temperature dial in the foot
+// of the speedometer, its needle from C (cold) to H (failing), red over its last fifth (from where it
+// smokes), and a warning lamp beside it lit red from 0.95 of the way (blinking). In a cluster's
+// pixels: its middle below the speedometer's (a share of its radius), its radius, its sweep (rad from
+// straight up each way), the lamp's place from the speedometer's middle and its lens.
+const TEMP_DOWN = 0.62, TEMP_PX = 27, TEMP_A = 1.05, TEMP_RED = 0.8, TEMP_LAMP = [52, 72, 13], TEMP_WARN = 0.95;
+const TEMP_LIT = [1, 0.12, 0.06], TEMP_DARK = [0.09, 0.05, 0.045];
+const tempAngle = (h) => -TEMP_A + 2 * TEMP_A * clamp(h, 0, 1);
 const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13, saloon: 16, rally: 17, pickup: 14, van: 15, monster: 19 };
 DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
 DASH_FACES.heli = 29; // (the helicopter's: its airspeed and its engine's revs, D-134; a cell of its own, D-153, as the sedan's showed the helicopter's dials)
@@ -6230,6 +6478,7 @@ DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
 DASH_FACES.roadster = 21; // (the roadster's, a cell free, D-145)
 DASH_FACES.roadcop = 21; // (the police roadster's, the roadster's cluster)
+DASH_FACES.cybercop = DASH_FACES.cyber; // (the police cyber truck's, the cyber truck's, D-191)
 DASH_FACES.limo = 20; // (the stretch limo's, a cell free, D-155)
 DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
 DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
@@ -6260,8 +6509,30 @@ const dashAtlas = (() => {
       g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
       if (major && Math.round(v / d.step) % every === 0) { const [tx, ty] = at(v, r - 40); g.fillStyle = '#f4ead8'; g.font = `bold 25px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.round(v / d.scale)), tx, ty); }
     }
-    g.fillStyle = '#c9bca4'; g.font = `bold 17px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.label, cx, cy + r * 0.5);
+    g.fillStyle = '#c9bca4'; g.font = `bold 17px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.label, cx, cy + r * (d.labelAt || 0.5));
     g.fillStyle = '#18181b'; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
+  };
+  // the engine's temperature in the foot of the speedometer whose middle is `sp` (D-188's fourth
+  // addition): its arc from C to H, the red over its last fifth, and the warning lamp's bezel
+  const tempDial = (x0, y0, sp) => {
+    const cx = x0 + sp[0], cy = y0 + sp[1] + DIAL_PX * TEMP_DOWN, r = TEMP_PX;
+    const at = (h, rr) => { const a = tempAngle(h); return [cx + rr * Math.sin(a), cy - rr * Math.cos(a)]; };
+    g.fillStyle = '#050506'; g.beginPath(); g.arc(cx, cy, r + 4, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#3a3a42'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r + 4, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = AMBER; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r - 2, tempAngle(0) - Math.PI / 2, tempAngle(TEMP_RED) - Math.PI / 2); g.stroke();
+    g.strokeStyle = RED; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, r - 3, tempAngle(TEMP_RED) - Math.PI / 2, tempAngle(1) - Math.PI / 2); g.stroke();
+    for (const h of [0, 0.5, 1]) { const [ax, ay] = at(h, r), [bx, by] = at(h, r - 8); g.strokeStyle = h === 1 ? RED : AMBER; g.lineWidth = 2; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); }
+    g.font = `bold 13px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    { const [tx, ty] = at(0, r + 11); g.fillStyle = '#9fc4ff'; g.fillText('C', tx - 4, ty + 6); }
+    { const [tx, ty] = at(1, r + 11); g.fillStyle = RED; g.fillText('H', tx + 4, ty + 6); }
+    // (a thermometer in the water, small, under its middle)
+    g.strokeStyle = '#8c826f'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, cy + 4); g.lineTo(cx, cy + 15); g.stroke();
+    g.fillStyle = '#8c826f'; g.beginPath(); g.arc(cx, cy + 17, 3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(cx - 7, cy + 22); g.quadraticCurveTo(cx - 3.5, cy + 19, cx, cy + 22); g.quadraticCurveTo(cx + 3.5, cy + 25, cx + 7, cy + 22); g.stroke();
+    // the warning lamp's bezel (its lens drawn over it)
+    const lx = x0 + sp[0] + TEMP_LAMP[0], ly = y0 + sp[1] + TEMP_LAMP[1];
+    g.fillStyle = '#050506'; g.beginPath(); g.arc(lx, ly, TEMP_LAMP[2] * 0.85, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.beginPath(); g.arc(lx, ly, TEMP_LAMP[2] * 0.85, 0, Math.PI * 2); g.stroke();
   };
   const cluster = (p, model, over) => {
     const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = over ? over.ev : !!(DASH[model] && DASH[model].ev), air = !!(DASH[model] && DASH[model].air);
@@ -6270,13 +6541,14 @@ const dashAtlas = (() => {
     g.strokeStyle = '#2c2c31'; g.lineWidth = 6; g.strokeRect(x0 + 3, y0 + 3, CELL_W - 6, CELL_H - 6);
     const red = over ? over.red : RED_RPM[model] || 6000, top = over ? over.red * 14 / 12 : rpmTop(model);
     const tach = bike ? { top, step: 2000, minor: 1000, scale: 1000, red, label: '×1000 r/min' } : { top, step: 1000, minor: 500, scale: 1000, red, label: '×1000 r/min' };
-    const mph = bike ? { top: over ? over.top : 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: over ? over.top : MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
+    const mph = bike ? { top: over ? over.top : 180, step: 30, minor: 10, scale: 1, label: 'MPH', labelAt: 0.27 } : { top: over ? over.top : MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH', labelAt: 0.27 };
     // the rev counter on the left and the speed on the right, as the dash in front of you had
     // them (the bike's the other way, as its bars had them); the cyber truck's battery for revs
     const only = !!(DASH[model] && DASH[model].speed);
     if (only) dial(x0, y0, SPEED_DIAL, mph);
     else if (bike) { dial(x0, y0, DIAL_L, mph); dial(x0, y0, DIAL_R, tach); }
     else { if (!ev) dial(x0, y0, DIAL_L, tach); dial(x0, y0, DIAL_R, mph); }
+    tempDial(x0, y0, only ? SPEED_DIAL : bike ? DIAL_L : DIAL_R);
     if (ev) {
       // a phone's battery (D-74): its outline and nub; the fill and the bolt are drawn over it
       // (raised over the air's gauge where it has one, D-145)
@@ -6319,7 +6591,7 @@ const dashAtlas = (() => {
     if (g.roundRect) g.roundRect(L, T0, bw, bh, 8); else g.rect(L, T0, bw, bh);
     g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 10, 8, 20);
   }
-  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4' && model !== 'wagon' && model !== 'roadcop') cluster(p, model);
+  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4' && model !== 'wagon' && model !== 'roadcop' && model !== 'cybercop') cluster(p, model);
   GLYPHS.forEach((s, i) => {
     const x = (i % 16) * GLYPH, y = GLYPH_Y + Math.floor(i / 16) * GLYPH;
     if (s === 'bolt') {
@@ -6401,6 +6673,14 @@ function dashKit(model, over) {
   if (only) needle(SPEED_DIAL, 'spd');
   else if (bike) { needle(DIAL_L, 'spd'); needle(DIAL_R, 'rpm'); }
   else { needle(DIAL_R, 'spd'); if (!ev) needle(DIAL_L, 'rpm'); }
+  // the engine's temperature (D-188's fourth addition): its needle ('heat') and its warning lamp
+  {
+    const sp = only ? SPEED_DIAL : bike ? DIAL_L : DIAL_R, [nx, ny] = px(sp[0], sp[1] + DIAL_PX * TEMP_DOWN), len = TEMP_PX * 0.9 * s;
+    pieces.push({ mesh: 'b', c: DASH_NEEDLE, lit: true, chain: [...pre, mul(base, TV(nx, ny, 0.004)), 'heat', mul(TV(0, len / 2, 0), SV(Math.max(0.0022, W * 0.008), len, 0.002))] });
+    pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(nx, ny, 0.006), SV(W * 0.02, W * 0.02, 0.004))] });
+    const [lx, ly] = px(sp[0] + TEMP_LAMP[0], sp[1] + TEMP_LAMP[1]), sz = TEMP_LAMP[2] * s;
+    pieces.push({ mesh: 'b', c: TEMP_DARK, hot: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] });
+  }
   // the ignition's lamp (D-96)
   { const ign = only ? SPEED_IGN : IGN, [lx, ly] = px(ign[0], ign[1]), sz = ign[2] * s; pieces.push({ mesh: 'b', c: IGN_OFF, lamp: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] }); }
   if (ev) {
@@ -6501,7 +6781,7 @@ function dashFaceOf(v) {
 // Which vehicles have a dash and where each one's pieces are in the meshes: laid out again when
 // the vehicles change.
 let dashKey = '', dashCars = [];
-const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4(), air: m4(), fans: m4() };
+const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4(), air: m4(), fans: m4(), heat: m4() };
 const dashT = new T.Matrix4(), dashV = new T.Matrix4(), dashQ = new T.Quaternion(), dashP = new T.Vector3(), dashOne = new T.Vector3(1, 1, 1), dashZero = new T.Matrix4().makeScale(0, 0, 0);
 // (the vehicles within `DASH_NEAR` of the camera, the nearest first, as many as the meshes hold: the
 // world has more vehicles with a dash than the meshes hold, and taken in the world's order the
@@ -6534,7 +6814,7 @@ function dashLayout() {
   for (const i of take) {
     const v = vehicles[i], face = faces.get(i), kit = face.kit, slots = kit.map((p) => n[p.mesh]++), old = was.get(v);
     // (a dash kept through a new layout keeps its needles where they were)
-    dashCars.push({ i, v, face, kit, slots, spd: old ? old.spd : 0, rpm: old ? old.rpm : 0, steer: old ? old.steer : 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
+    dashCars.push({ i, v, face, kit, slots, spd: old ? old.spd : 0, rpm: old ? old.rpm : 0, heat: old ? old.heat : tempAngle(0), steer: old ? old.steer : 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
   }
   dashF.count = n.f; dashB.count = n.b; dashR.count = n.r;
   const uv = dashF.geometry.getAttribute('iUv');
@@ -6566,6 +6846,10 @@ function updateDashes(ps, dt) {
     car.spd += (dialAngle(mph, face.top) - car.spd) * ease;
     car.rpm += (dialAngle(revs, face.red * 14 / 12) - car.rpm) * ease;
     car.steer += ((q ? q.steer || 0 : 0) - car.steer) * ease;
+    // (its engine's heat from whoever is in it, D-188's fourth addition; cold with nobody aboard)
+    const heat = q && q.heat != null ? q.heat : 0;
+    car.heat += (tempAngle(heat) - car.heat) * ease;
+    const hot = heat >= TEMP_WARN && performance.now() % 600 < 380;
     // (an electric motor's window shows D or R and nothing else, D-167: it has no neutral; D-96
     // had given the cyber truck one)
     const gear = !q ? '' : q.gear < 0 ? 'R' : face.ev ? 'D' : q.gear === 0 ? 'N' : String(Math.min(q.gear, 18));
@@ -6576,6 +6860,7 @@ function updateDashes(ps, dt) {
     turns.bars.makeRotationAxis(BARS_AXIS, -car.steer * Math.PI / 6);
     turns.spd.makeRotationZ(-car.spd);
     turns.rpm.makeRotationZ(-car.rpm);
+    turns.heat.makeRotationZ(-car.heat);
     // (a sliver always shows while there is anything left)
     // (flat, it does not start, and the gauge blinks a dim red sliver once a second, D-96: the
     // owner, "for the dead cyber truck, let's give the battery meter a red blink")
@@ -6589,8 +6874,9 @@ function updateDashes(ps, dt) {
     // (the e-bike's bolt while its motor gives, its record's revs being the motor's watts, D-119)
     if (q && model === 'ebike' && (q.rpm || 0) > 30) turns.assist.identity(); else turns.assist.makeScale(0, 0, 0);
     const mphNow = Math.round(mph), digits = !q ? '' : String(Math.min(mphNow, 99));
-    const relit = car.lit !== lit || (batt ? (batt.level < BATT_LOW) : null) !== car.low || car.run !== run || car.flat !== flat;
+    const relit = car.lit !== lit || (batt ? (batt.level < BATT_LOW) : null) !== car.low || car.run !== run || car.flat !== flat || car.hot !== hot;
     car.flat = flat;
+    car.hot = hot;
     car.low = batt ? batt.level < BATT_LOW : null;
     car.run = run;
     for (let k = 0; k < kit.length; k++) {
@@ -6610,8 +6896,9 @@ function updateDashes(ps, dt) {
         let c = p.mesh === 'f' ? [1, 1, 1] : p.mesh === 'r' ? DASH_RUBBER : p.c;
         if (p.fill && car.low) c = flat ? [0.62, 0.12, 0.09] : [1, 0.23, 0.19];
         if (p.lamp) c = run === 1 ? IGN_RUN : run === 0 ? IGN_OFF : IGN_STOPPED;
+        if (p.hot) c = hot ? TEMP_LIT : TEMP_DARK;
         // (dark when nobody is in it: the faces and the needles barely there)
-        const k2 = lit || p.lamp ? 1 : p.mesh === 'f' ? 0.1 : p.lit || p.fill ? 0.25 : 1;
+        const k2 = lit || p.lamp || p.hot ? 1 : p.mesh === 'f' ? 0.1 : p.lit || p.fill ? 0.25 : 1;
         mesh.instanceColor.array.set([c[0] * k2, c[1] * k2, c[2] * k2], slot * 3);
       }
     }
@@ -7799,9 +8086,41 @@ function mergeParts(group, skip) {
   const one = new T.Mesh(geo, robotVC); one.castShadow = true; group.add(one);
   return one;
 }
+// a black robot at a police car's wheel (D-191): the base's robots' look (D-183), a metal skeleton
+// in black and gunmetal, drawn as the driver is (its torso, its skull on a pivot at the neck, its
+// arms laid to the wheel each frame); its eyes black, as theirs are unless berserk
+function makeBlackRobot() {
+  const root = new T.Group(), body = new T.Group(), pivot = new T.Group(), head = new T.Group();
+  root.add(body); body.add(pivot); pivot.add(head);
+  pivot.position.fromArray(ROBOT_NECK); head.position.set(0, ROBOT_HEAD_UP, 0);
+  const black = rMat('bblack', 0x131418), gun = rMat('bgun', 0x3b3f47), steel = rMat('bsteel', 0x5d626b), eye = rMat('beye', 0x0e0606);
+  // the torso: a spine, ribs as plates round a dark core, a collar, the shoulders' balls, the hips
+  rPart(body, 'box', black, [0, -0.44, -0.13], [0.3, 0.46, 0.18]);
+  for (let i = 0; i < 4; i++) rPart(body, 'box', gun, [0, -0.3 - i * 0.075, -0.035], [0.36 - i * 0.03, 0.035, 0.05]);
+  rPart(body, 'cyl', steel, [0, -0.44, -0.23], [0.04, 0.46, 0.04]);
+  rPart(body, 'box', gun, [0, -0.215, -0.12], [0.38, 0.05, 0.2]);
+  for (const sx of [1, -1]) rPart(body, 'ball', gun, [sx * 0.2, -0.235, -0.12], [0.075, 0.075, 0.08]);
+  rPart(body, 'cyl', steel, [0, -0.15, -0.11], [0.035, 0.09, 0.035]);
+  rPart(body, 'box', black, [0, -0.79, 0.04], [0.36, 0.13, 0.4]);
+  // the skull: a black dome, a gunmetal brow and cheeks, a jaw, two dark sockets
+  rPart(head, 'ball', black, [0, 0.01, 0], [0.105, 0.125, 0.12]);
+  rPart(head, 'box', gun, [0, 0.035, 0.1], [0.17, 0.028, 0.04]);
+  for (const sx of [1, -1]) {
+    rPart(head, 'ball', eye, [sx * 0.042, 0.005, 0.105], [0.026, 0.02, 0.012]);
+    rPart(head, 'box', gun, [sx * 0.07, -0.04, 0.085], [0.04, 0.05, 0.04]);
+  }
+  rPart(head, 'box', steel, [0, -0.095, 0.06], [0.11, 0.035, 0.08]);
+  for (let i = -2; i <= 2; i++) rPart(head, 'box', gun, [i * 0.018, -0.07, 0.1], [0.01, 0.025, 0.01]);
+  const face = new T.Group(); head.add(face);
+  mergeParts(body, [pivot]); mergeParts(head, []);
+  const arms = [1, -1].map((sx) => ({ sx, up: rPart(root, 'limb', black, [0, 0, 0], [0.035, 1, 0.035]), fore: rPart(root, 'limb', gun, [0, 0, 0], [0.03, 1, 0.03]), wrist: rPart(root, 'ball', steel, [0, 0, 0], [0.03, 0.03, 0.03]), hand: rPart(root, 'ball', black, [0, 0, 0], [0.042, 0.035, 0.055]), aim: null }));
+  scene.add(root);
+  return { root, body, pivot, head, face, arms, kind: 3, show: 0, here: false, seenAt: 0, steer: 0, steerTo: 0, steerAt: 0, yaw: 0, pitch: 0, lookTo: [0, 0], lookAt: 0, talk0: null, rec: null, smokeT: 0 };
+}
 // one robot's meshes: the root at its eyes (x its left, y up, z ahead), the head on a pivot at the
 // neck, the arms laid each frame
 function makeRobot(kind) {
+  if (kind === 3) return makeBlackRobot();
   const root = new T.Group(), body = new T.Group(), pivot = new T.Group(), head = new T.Group();
   root.add(body); body.add(pivot); pivot.add(head);
   pivot.position.fromArray(ROBOT_NECK); head.position.set(0, ROBOT_HEAD_UP, 0);
@@ -7903,7 +8222,7 @@ function updateRobots(dt) {
     if (R.here) R.seenAt = now;
     const r = R.rec;
     let model = null;
-    if (r.kind === 0) {
+    if (r.kind === 0 || r.kind === 3) {
       const v = vehicles[r.veh];
       if (!v || v.chassis == null || !DASH[v.model] || !poseAt(v.chassis, robotP, robotQ)) { R.root.visible = false; continue; }
       model = v.model;
@@ -7947,7 +8266,7 @@ function updateRobots(dt) {
     // the jaw flapping and the brows going while it talks
     const talking = tt !== null && tt < ROBOT_TALK_SECS - 0.3;
     const open = hay ? Math.random() < 0.5 : talking && Math.sin(tt * 44) > 0, brows = hay ? Math.random() < 0.5 : talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
-    R.face.material = robotFaceMats()[(open ? 1 : 0) + (brows ? 2 : 0)];
+    if (R.kind !== 3) R.face.material = robotFaceMats()[(open ? 1 : 0) + (brows ? 2 : 0)];
     // the hands: on the wheel's rim at ten and two, turning with it (they slip past a third of a
     // turn); behind a counter, resting on it, the right one out with the burger as it serves
     for (const arm of R.arms) {
@@ -8136,6 +8455,10 @@ function showHelp(on) {
   if (on) helpPop.querySelector('.help-box').scrollTop = 0;
 }
 $('help-open').addEventListener('click', (e) => { e.stopPropagation(); showHelp(true); });
+// Respawn (D-196, the owner: "maybe we're need a respawn option on the pause screen to escape stuck situations"):
+// you die where you are, a death as any other, and start again as after one
+let respawns = 0;
+$('respawn').addEventListener('click', (e) => { e.stopPropagation(); respawns++; });
 helpPop.addEventListener('click', (e) => {
   e.stopPropagation();
   if (e.target === helpPop || e.target.closest('#help-close')) showHelp(false);
@@ -8354,7 +8677,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: meMode === 0 ? sprinting : shift, sneak: meMode === 0 && shift, roll: meMode === 0 && k('KeyQ'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, rgrab: rgrabbing, rclicks, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), spell: spellPick, what: spawnPick, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: meMode === 0 ? sprinting : shift, sneak: meMode === 0 && shift, roll: meMode === 0 && k('KeyQ'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, rgrab: rgrabbing, rclicks, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, rh: meMode !== 1 && k('KeyR'), ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, respawns, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), spell: spellPick, what: spawnPick, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -9118,7 +9441,25 @@ function fireAt(f, out) {
 }
 const fireHeat = (lv) => 25 * Math.pow(2, (lv - 1) / 2);
 let fireSpent = 0, fireFrames = 0;
+// The engines overheating (D-188's fourth addition): each told by an `engine_hot` every half second
+// smokes from its bay for a little longer than that, on its car as it moves: from 0.8 of the way to
+// failing, thin pale steam at first, thick and dark nearing it.
+const hotEngines = new Map(), HOT_FOR = 700, hotP = new T.Vector3();
+function updateEngineSmoke(dt) {
+  const now = performance.now(), cam = camera.position;
+  for (const [key, h] of hotEngines) {
+    if (now - h.t > HOT_FOR) { hotEngines.delete(key); continue; }
+    if (h.h < 0.8) continue;
+    const o = h.o != null ? objs.get(h.o) : null;
+    if (o && o.group.visible && h.l) { o.group.updateMatrixWorld(); hotP.set(h.l[0], h.l[1], h.l[2]).applyMatrix4(o.group.matrixWorld); } else hotP.set(h.at[0], h.at[1], h.at[2]);
+    if (hotP.distanceTo(cam) > 120) continue;
+    const k = Math.min(1, (h.h - 0.8) / 0.2), rate = 12 + 40 * k;
+    const c = 0.72 - 0.64 * k, n = Math.floor(rate * dt + Math.random());
+    for (let i = 0; i < n; i++) burst(gore, [hotP.x + (Math.random() - 0.5) * 0.5, hotP.y, hotP.z + (Math.random() - 0.5) * 0.5], 1, 0.6 + 0.5 * k, [0, 1, 0], 0.35, [c, c, c + 0.03 * (1 - k)], 1.4 + 2.2 * k, -0.7, { size: 0.26 + 0.36 * k, drag: 1.2 });
+  }
+}
 function updateFire(dt) {
+  updateEngineSmoke(dt);
   if (!flameMesh) return;
   const t0 = performance.now();
   updateFireNow(dt);
@@ -9568,6 +9909,14 @@ const PISTOL_HIP_P = new T.Vector3(0.17, -0.152, -0.38), PISTOL_SIGHT_P = new T.
 pistol.visible = false;
 camera.add(pistol);
 let aimK = 0, kick = 0, lastShot = 0, reloadUntil = 0;
+// a reload let go of, run back from where your page had it (D-195): from, when, for how long (ms)
+let reloadUndo = null, loadUndo = null, rTapTimer = 0;
+const undoQ = (u, now) => (u && u.ms > 0 && now - u.at < u.ms ? u.from * (1 - (now - u.at) / u.ms) : 0);
+function unreloadMine(e) {
+  const now = performance.now(), ms = Math.max(0, (Number(e.back) || 0) * 1000);
+  if (e.kind === 'shotgun') { loadUndo = { from: clamp((now - loadAt) / LOAD_MS, 0, 1), at: now, ms }; loadAt = -1e9; }
+  else { reloadUndo = { from: now < reloadUntil ? clamp(1 - (reloadUntil - now) / reloadFor, 0, 1) : 0, at: now, ms }; reloadUntil = 0; reloadPending = false; }
+}
 // The kick (the owner, 2026-11-02: "the pistol should have some kick back"): each round
 // throws your view up `KICK_UP` rad (and a little either way), which eases back over a fifth of
 // a second leaving `KICK_STAYS` of it; the gun jumps back and up in the hand, its slide back.
@@ -9743,7 +10092,7 @@ const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0.0158, 0.0177, 0], [0, -0.027, -0.4
 // pouch a shell comes from, up and open while the gravity wand works), both hands round a thing
 // carried, the right flung after a thrown sword; where a wand is held and its tip, along it from
 // its butt; the pitch's most as sent (each held equal to arms.rs's by a test)
-const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, ENTER: 12, TWO: 64, JAB: 1, GRIP: 2, BEAR: 3, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], PUNCH_TO: [0.05, -0.12, -0.58], GUARD: [0.14, -0.17, -0.3], PUNCH_PEAK: 6 / 21, WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
+const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, ENTER: 12, OUT: 13, TWO: 64, JAB: 1, GRIP: 2, BEAR: 3, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], PUNCH_TO: [0.05, -0.12, -0.58], GUARD: [0.14, -0.17, -0.3], PUNCH_PEAK: 6 / 21, WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
 const poseQ = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
 const pose6 = (a) => ({ p: new T.Vector3(a[0], a[1], a[2]), q: poseQ(a[3], a[4], a[5]) });
 const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD), RIFLE_BOLT = pose6(ARM3.RIFLE_BOLT);
@@ -10116,25 +10465,24 @@ function drawRings(now) {
   }
 }
 // A base robot's zap (D-189's additions; the owner: "the teleport zap should zap from the source to
-// the destination, simulating the transfer of energy"), over `ZAP_MS`: where it stood, a column of
-// motes rising off where its body was, the body gone; a stream of light from there to where it
-// lands, jagged and flickering, with packets of motes running along it from the one end to the
-// other; there, motes drawn in from round it into its shape, and its new body (`e.objs`) hidden
-// until they gather, then flickering in. A flash at each end, as before.
-const ZAP_MS = 700;
+// the destination, simulating the transfer of energy"), always by the puddle (the owner: "a robot
+// disappearing by sinking down into an electric puddle, the puddle shooting over on the ground, then
+// the robot rising out of the puddle, as if the puddle was liquid metal, reforming into the robot";
+// then "it should always use the puddle process but the puddle should fade as it moves, and so
+// essentially also disappears and reappears fades back in as it arrives to the destination"): a pool
+// of dark bright metal with a live blue rim grows at its feet as its old body (`e.old`) sinks into
+// it; the pool runs over the ground (`e.ground`, its heights along the way) to where it lands, drawn
+// long the way it goes, a wake of sparks behind it; there it pools again and the new body rises out
+// of it while it shrinks. Close and direct (the server's `mode` "puddle") it is seen the whole way;
+// else ("fade") it fades out over the first `e.fade[0]` m and back in over the last `e.fade[1]` m,
+// unseen between, so a step or a wall crossed is never seen. Times from the server (`sink`, `run`,
+// `rise`). A flash of sparks as it goes.
 const zaps = [];
 const ZAP_COL = [0.62, 0.86, 1], ZAP_WHITE = [1, 1, 1];
 function zapMote(p, v, c, life, size, drag) {
   if (sparks.live.length >= MAXP) return;
   sparks.live.push({ p, v, c: c.slice(), life, age: 0, grav: 0, size, stain: false, drag, fl: -1e9, vh: null, reach: 0, o: null });
 }
-// The puddle (the owner: "a robot disappearing by sinking down into an electric puddle, the puddle
-// shooting over on the ground, then the robot rising out of the puddle, as if the puddle was liquid
-// metal, reforming into the robot"), when it lands at about the height it stood at (the server's
-// `mode`): a pool of dark bright metal with a live blue rim grows at its feet as its old body
-// (`e.old`) sinks into it; the pool runs over the ground to where it lands, drawn long the way it
-// goes, a wake of sparks behind it; there it pools again and the new body rises out of it while it
-// shrinks. Times from the server (`sink`, `run`, `rise`).
 const PUDDLE_GEO = new T.CircleGeometry(1, 28), PUDDLE_RIM = new T.RingGeometry(0.86, 1, 28);
 const PUDDLE_DEEP = 2.0;
 function puddleMeshes() {
@@ -10144,85 +10492,73 @@ function puddleMeshes() {
   g.frustumCulled = false; g.visible = false; scene.add(g);
   return g;
 }
+// the running pool's share of the way at a share `k` of its time: easing off and easing in
+const zapEase = (k) => k * k * (3 - 2 * k);
+// the share of its time at which it has gone a share `u` of the way
+function zapWhen(u) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (zapEase(m) < u) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+// a zap's fades (m from each end) checked, or null if it is seen the whole way
+function zapFades(e, d) {
+  if (!Array.isArray(e.fade) || !(d > 1e-3)) return null;
+  const o = Math.min(d / 2, Math.max(0.05, +e.fade[0] || 0)), i = Math.min(d / 2, Math.max(0.05, +e.fade[1] || 0));
+  return [o, i];
+}
+// when the running pool has faded out and when it starts to fade in (s from the run's start)
+function zapFadeTimes(e) {
+  const d = Math.hypot(e.to[0] - e.at[0], e.to[2] - e.at[2]), f = zapFades(e, d);
+  return f ? [zapWhen(f[0] / d) * e.run, zapWhen((d - f[1]) / d) * e.run] : null;
+}
+// how much of the running pool is seen, gone `s` m of its way
+function zapSeen(z, s) {
+  if (!z.fade) return 1;
+  const [o, i] = z.fade;
+  if (s < o) return 1 - s / o;
+  if (s > z.d - i) return Math.min(1, (s - (z.d - i)) / i);
+  return 0;
+}
+// the ground's height gone `s` m of the way (the server's `ground`, evenly along it)
+function zapGround(z, s) {
+  const g = z.ground, u = z.d > 1e-3 ? Math.min(1, Math.max(0, s / z.d)) : 1;
+  if (!g || g.length < 2) return z.a.y + (z.b.y - z.a.y) * u;
+  const f = u * (g.length - 1), k = Math.min(g.length - 2, Math.floor(f));
+  return g[k] + (g[k + 1] - g[k]) * (f - k);
+}
 function zapStart(e) {
   const foot = Number.isFinite(e.foot) ? e.foot : e.at[1] - 0.9;
   const a = new T.Vector3(e.at[0], foot, e.at[2]), b = new T.Vector3(e.to[0], e.to[1], e.to[2]);
-  if (e.mode === 'puddle') {
-    zaps.push({ puddle: true, a, b, t: performance.now(), objs: e.objs || [], old: e.old || [], sink: e.sink * 1000, run: e.run * 1000, rise: e.rise * 1000, g: puddleMeshes() });
-    burst(sparks, [a.x, a.y + 0.1, a.z], 30, 1.6, [0, 1, 0], 1, ZAP_COL, 0.4, 0, { size: 0.03, drag: 1.4 });
-    return;
-  }
-  const pts = new Float32Array(16 * 3), g = new T.BufferGeometry();
-  g.setAttribute('position', new T.BufferAttribute(pts, 3));
-  const mk = (col, op) => { const l = new T.Line(g, new T.LineBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false })); l.frustumCulled = false; l.renderOrder = 5; scene.add(l); return l; };
-  zaps.push({ a, b, t: performance.now(), objs: e.objs || [], g, lines: [mk(0xd8f4ff, 1), mk(0x5fb8ff, 0.6)], seed: Math.random() * 100 });
-  for (const p of [a, b]) burst(sparks, [p.x, p.y + 1.0, p.z], 50, 2.6, [0, 0.6, 0], 1, ZAP_COL, 0.45, -0.4, { size: 0.035, drag: 1.4 });
+  const d = Math.hypot(b.x - a.x, b.z - a.z);
+  const ground = Array.isArray(e.ground) && e.ground.every(Number.isFinite) ? e.ground : null;
+  zaps.push({ a, b, d, t: performance.now(), objs: e.objs || [], old: e.old || [], sink: e.sink * 1000, run: e.run * 1000, rise: e.rise * 1000, ground, fade: zapFades(e, d), g: puddleMeshes() });
+  burst(sparks, [a.x, a.y + 0.1, a.z], 30, 1.6, [0, 1, 0], 1, ZAP_COL, 0.4, 0, { size: 0.03, drag: 1.4 });
 }
 const zapP = new T.Vector3(), zapQ = new T.Vector3();
 function drawZaps(now) {
-  for (let i = zaps.length - 1; i >= 0; i--) {
-    if (zaps[i].puddle) { if (drawPuddle(zaps[i], now)) zaps.splice(i, 1); continue; }
-    const z = zaps[i], f = (now - z.t) / ZAP_MS;
-    if (f >= 1.25) { for (const l of z.lines) { scene.remove(l); l.material.dispose(); } z.g.dispose(); zaps.splice(i, 1); continue; }
-    const d = z.a.distanceTo(z.b), lift = 0.12 * d + 0.2;
-    // (the stream's path: chest to chest, arched a little, jagged anew each frame)
-    const along = (u, out) => out.set(z.a.x + (z.b.x - z.a.x) * u, z.a.y + 1.15 + (z.b.y - z.a.y) * u + Math.sin(Math.PI * u) * lift, z.a.z + (z.b.z - z.a.z) * u);
-    const live = f > 0.08 && f < 0.9, pts = z.g.attributes.position.array;
-    for (let k = 0; k < 16; k++) {
-      const u = k / 15; along(u, zapP);
-      const j = (k === 0 || k === 15) ? 0 : (0.06 + 0.025 * Math.sqrt(d)) * Math.sin(Math.PI * u);
-      pts[k * 3] = zapP.x + (Math.random() - 0.5) * 2 * j; pts[k * 3 + 1] = zapP.y + (Math.random() - 0.5) * 2 * j; pts[k * 3 + 2] = zapP.z + (Math.random() - 0.5) * 2 * j;
-    }
-    z.g.attributes.position.needsUpdate = true;
-    const glow = live ? Math.sin(Math.PI * (f - 0.08) / 0.82) * (0.7 + 0.3 * Math.random()) : 0;
-    z.lines[0].material.opacity = glow; z.lines[1].material.opacity = glow * 0.6;
-    for (const l of z.lines) l.visible = glow > 0.02;
-    // (where it stood: motes rising off its shape, the first half)
-    if (f < 0.5) for (let n = 0; n < 7; n++) {
-      const r = 0.12 + 0.25 * Math.random(), q = Math.random() * Math.PI * 2;
-      zapMote(new T.Vector3(z.a.x + Math.cos(q) * r, z.a.y + 0.1 + 1.8 * Math.random(), z.a.z + Math.sin(q) * r), new T.Vector3(0, 0.6 + Math.random(), 0), Math.random() < 0.3 ? ZAP_WHITE : ZAP_COL, 0.35, 0.03, 1.5);
-    }
-    // (the stream itself thick with motes: a line is one pixel wide however near)
-    if (glow > 0.05) for (let n = 0; n < 14 + Math.min(30, d * 2); n++) {
-      along(Math.random(), zapP);
-      const j = 0.05;
-      zapMote(new T.Vector3(zapP.x + (Math.random() - 0.5) * j, zapP.y + (Math.random() - 0.5) * j, zapP.z + (Math.random() - 0.5) * j), new T.Vector3(0, 0, 0), Math.random() < 0.5 ? ZAP_WHITE : ZAP_COL, 0.07, 0.05 * glow + 0.015, 0);
-    }
-    // (packets of motes running along the stream, from the one end to the other)
-    if (live) for (let n = 0; n < 3; n++) {
-      const u = Math.min(1, Math.max(0, (f - 0.1) / 0.7 + (Math.random() - 0.5) * 0.25));
-      along(u, zapP); along(Math.min(1, u + 0.02), zapQ);
-      zapMote(zapP.clone(), zapQ.sub(zapP).normalize().multiplyScalar(2 + d * 1.2), ZAP_WHITE, 0.18, 0.035, 0.5);
-    }
-    // (where it lands: motes drawn in from round its shape, the second half)
-    if (f > 0.4 && f < 0.95) for (let n = 0; n < 7; n++) {
-      const r = 0.55 + 0.25 * Math.random(), q = Math.random() * Math.PI * 2, y = z.b.y + 0.1 + 1.8 * Math.random();
-      zapMote(new T.Vector3(z.b.x + Math.cos(q) * r, y, z.b.z + Math.sin(q) * r), new T.Vector3(-Math.cos(q) * r * 3, 0, -Math.sin(q) * r * 3), Math.random() < 0.3 ? ZAP_WHITE : ZAP_COL, 0.28, 0.03, 0.2);
-    }
-    // (its new body hidden until the motes gather, then flickering in)
-    const show = f >= 1 || (f > 0.6 && Math.floor((now - z.t) / 45) % 2 === 0);
-    if (f < 1.05) for (const id of z.objs) { const o = objs.get(id); if (o && !show) o.group.visible = false; }
-  }
+  for (let i = zaps.length - 1; i >= 0; i--) if (drawPuddle(zaps[i], now)) zaps.splice(i, 1);
 }
-// one puddle zap this frame; true once done
+// one zap's puddle this frame; true once done
 function drawPuddle(z, now) {
   const ms = now - z.t, s1 = z.sink, s2 = z.sink + z.run, s3 = s2 + z.rise;
   if (ms >= s3 + 150) { scene.remove(z.g); z.g.children.forEach((m) => m.material.dispose()); return true; }
   const g = z.g, pool = g.children[0], rim = g.children[1];
-  g.visible = true;
   const wob = 1 + 0.06 * Math.sin(ms * 0.031) + 0.04 * Math.sin(ms * 0.057);
-  let r, at, stretch = 1, yaw = 0;
-  const dir = zapP.copy(z.b).sub(z.a); dir.y = 0; const d = dir.length(); if (d > 1e-3) dir.multiplyScalar(1 / d);
+  let r, at, stretch = 1, yaw = 0, seen = 1;
+  const dir = zapP.copy(z.b).sub(z.a); dir.y = 0; const d = z.d; if (d > 1e-3) dir.multiplyScalar(1 / d);
   if (ms < s1) {
     // (sinking: the pool grows round its feet, its old body going down into it)
     const k = ms / s1; r = 0.15 + 0.5 * Math.sqrt(k); at = z.a;
     for (const id of z.old) { const o = objs.get(id); if (o) o.group.position.y -= PUDDLE_DEEP * k * k; }
   } else if (ms < s2) {
-    // (running: the pool streaks over the ground, long the way it goes, a wake of sparks)
-    const k = (ms - s1) / z.run, e = k * k * (3 - 2 * k);
-    at = zapQ.copy(z.a).lerp(z.b, e); r = 0.42; stretch = 1.6 + Math.min(1.4, d * 0.1); yaw = Math.atan2(dir.x, dir.z);
+    // (running: the pool streaks over the ground, long the way it goes, a wake of sparks; fading
+    // out as it leaves and in as it arrives unless close and direct)
+    const k = (ms - s1) / z.run, e = zapEase(k), s = e * d;
+    seen = zapSeen(z, s);
+    at = zapQ.copy(z.a).lerp(z.b, e); at.y = zapGround(z, s);
+    r = 0.42; stretch = 1.6 + Math.min(1.4, d * 0.1); yaw = Math.atan2(dir.x, dir.z);
     for (const id of z.old) { const o = objs.get(id); if (o) o.group.visible = false; }
-    for (let n = 0; n < 4; n++) zapMote(new T.Vector3(at.x + (Math.random() - 0.5) * 0.5, at.y + 0.03, at.z + (Math.random() - 0.5) * 0.5), new T.Vector3((Math.random() - 0.5) * 0.6, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6), Math.random() < 0.4 ? ZAP_WHITE : ZAP_COL, 0.35, 0.03, 1.2);
+    for (let n = 0; n < 4; n++) if (Math.random() < seen) zapMote(new T.Vector3(at.x + (Math.random() - 0.5) * 0.5, at.y + 0.03, at.z + (Math.random() - 0.5) * 0.5), new T.Vector3((Math.random() - 0.5) * 0.6, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6), Math.random() < 0.4 ? ZAP_WHITE : ZAP_COL, 0.35, 0.03, 1.2);
   } else {
     // (rising: the new body coming up out of the pool as it shrinks into it)
     const k = Math.min(1, (ms - s2) / z.rise); r = 0.65 * (1 - k) + 0.02; at = z.b;
@@ -10230,13 +10566,16 @@ function drawPuddle(z, now) {
   }
   // (the new body unseen until it rises)
   if (ms < s2) for (const id of z.objs) { const o = objs.get(id); if (o) o.group.visible = false; }
+  g.visible = seen > 0.01;
   g.position.set(at.x, at.y + 0.012, at.z);
   g.rotation.set(-Math.PI / 2, 0, yaw);
   g.scale.set(r * wob, r * stretch / wob, 1);
   pool.material.color.setHSL(0.58, 0.12, 0.5 + 0.12 * Math.sin(ms * 0.02));
-  rim.material.opacity = 0.6 + 0.4 * Math.random();
-  // (live sparks round its rim, all the while)
+  pool.material.opacity = 0.95 * seen;
+  rim.material.opacity = (0.6 + 0.4 * Math.random()) * seen;
+  // (live sparks round its rim, all the while it is seen)
   if (ms < s3) for (let n = 0; n < 3; n++) {
+    if (Math.random() >= seen) continue;
     const q = Math.random() * Math.PI * 2, rr = r * (0.9 + 0.2 * Math.random());
     zapMote(new T.Vector3(at.x + Math.cos(q) * rr, at.y + 0.04, at.z + Math.sin(q) * rr), new T.Vector3(0, 0.3 + Math.random() * 0.5, 0), ZAP_COL, 0.25, 0.025, 1);
   }
@@ -10294,11 +10633,15 @@ function wandEvent(e) {
 const wandHand = new T.Vector3();
 let lastSwish = 0;
 function drawWandFx(me, now) {
+  // (your own wand on a robot's bubble: the arcs from just before your eyes, D-194)
+  if (me && me.mode === 0) { const B = fieldBubbles.get(me.held); if (B) { B.tugFrom = camera.localToWorld(new T.Vector3(0.18, -0.22, -0.6)); B.tugT = now; } }
   for (const q of playersAt()) {
     if (q.id === you || q.mode !== 0 || Number.isNaN(q.feet[0])) { if (q.id !== you) { const g = eraseGlows.get(q.id); if (g) g.visible = false; } continue; }
     // (their wand's tip as drawn in their hand, D-104; else beside them where a wand is held)
     if (!heldTipAt(q.id, wandHand)) wandHand.set(q.feet[0] + Math.cos(q.yaw) * 0.25, q.feet[1] + 1.25, q.feet[2] - Math.sin(q.yaw) * 0.25);
     if ((q.wandWhat & 3) && q.wandAt) drawBeam(q.id, wandHand, q.wandAt, (q.wandWhat & 2) !== 0, now);
+    // (their wand holding a robot's bubble: a tug of war, arcs stretched between them, D-194)
+    { const B = fieldBubbles.get(q.held); if (B) { B.tugFrom = wandHand.clone(); B.tugT = now; } }
     showErase(eraseGlow(q.id), wandHand, q.wandWhat & 4 ? q.wandCharge : 0, now);
   }
   hideBeams(now); drawBones(now); drawRings(now); drawZaps(now);
@@ -10632,8 +10975,9 @@ function dropHeld(id) {
 // wand hanging from the belt at the front of the left hip, its crystal down, in their colour. The
 // places come from the body's own meshes (the pelvis's slice at the belt, the chest's back), each
 // part's frame facing +z with its left at +x. Seated (driving, riding) the long gun is not drawn:
-// it would pass through the seat's back. Your own pelvis and chest are not drawn for you, so
-// neither is what you wear.
+// it would pass through the seat's back (astride a bike it is: `ASTRIDE`, D-192). Your own pelvis
+// and chest are not drawn for you, so neither is what you wear.
+const ASTRIDE = new Set(['motorbike', 'ebike']);
 const wornMesh = {}, wornOf = new Map(), wornAt = { done: false }, wnA = new T.Vector3(), wnQ = new T.Quaternion(), wnP = new T.Vector3();
 function wornPlaces() {
   if (wornAt.done || wornMesh.pelvis == null || wornMesh.chest == null) return wornAt.done;
@@ -10703,8 +11047,10 @@ function drawWorn(ps) {
     const lit = (frameN + q.id) % 3 === 0;
     if (w.g && gun === 3) placeWorn(w.g, pelvis, wornAt.hip.at, wornAt.hip.q, q.id, lit);
     else if (w.g) {
-      // (its middle along its length at the back's middle; seated, not drawn)
-      if (q.mode !== 0) w.g.g.visible = false;
+      // (its middle along its length at the back's middle; seated, not drawn; astride a bike, with
+      // no seat's back behind them, drawn, D-192)
+      const astride = q.mode === 1 && ASTRIDE.has((vehicles[q.veh] || {}).model);
+      if (q.mode !== 0 && !astride) w.g.g.visible = false;
       else {
         const b = heldBuilt[gun].geo; if (!b.boundingBox) b.computeBoundingBox();
         const zm = (b.boundingBox.min.z + b.boundingBox.max.z) / 2;
@@ -11159,14 +11505,34 @@ let myTool = 0, deadT = 0, deadA = 0;
 // the car's frame as you got in
 const walkCamP = new T.Vector3(), walkCamQ = new T.Quaternion(), entryP = new T.Vector3(), entryQ = new T.Quaternion();
 let entryFrom = null;
-// the seat's view just placed, eased from where you stood by how far in you are (the server's phase)
+// getting in or out along a path (D-193): your eyes ride your own body's head, as everyone sees it
+// move (the eye in the head's frame, held equal to the server's `transit::HEAD_EYE` by a test)
+const HEAD_EYE = new T.Vector3(0.00, -0.22, 0.08), headP = new T.Vector3(), headQ = new T.Quaternion(), headE = new T.Vector3();
+function headEye() {
+  const id = puppetPart(you, 'head');
+  if (id == null || !poseAt(id, headP, headQ)) return null;
+  return headE.copy(HEAD_EYE).applyQuaternion(headQ).add(headP);
+}
+// the seat's view just placed, eased from where you stood by how far in you are (the server's phase);
+// along a path, by the head from where you stood into the seat's view, or from the seat's view out
 function easeEntry(me) {
-  if (!entryFrom || entryFrom.veh !== me.veh || (me.act & 15) !== ARM3.ENTER) { entryFrom = null; return; }
+  const act = me.act & 15, q = me.aim ? me.aim.phase : me.phase;
+  if (act === ARM3.OUT) {
+    entryFrom = null;
+    const e = headEye();
+    if (e) camera.position.lerp(e, ss3(0, 0.15, q));
+    return;
+  }
+  if (!entryFrom || entryFrom.veh !== me.veh || act !== ARM3.ENTER) { entryFrom = null; return; }
   const v = vehicles[me.veh];
   if (!v || v.chassis == null || !poseAt(v.chassis, entryP, entryQ)) return;
-  const w = ss3(0, 1, me.aim ? me.aim.phase : me.phase);
+  const w = ss3(0, 1, q);
   const fromP = entryFrom.p.clone().applyQuaternion(entryQ).add(entryP), fromQ = entryQ.clone().multiply(entryFrom.q);
-  camera.position.lerpVectors(fromP, camera.position, w);
+  const e = headEye();
+  if (e) {
+    const along = fromP.lerp(e, ss3(0, 0.15, q));
+    camera.position.lerpVectors(along, camera.position, ss3(0.85, 1, q));
+  } else camera.position.lerpVectors(fromP, camera.position, w);
   camera.quaternion.copy(fromQ.slerp(camera.quaternion, w));
 }
 // The sword as the server holds it (D-21): lit while the left button is down (a tap: a
@@ -11322,6 +11688,7 @@ HANDLE.dump = [1.17, 0.9, 0.36]; // (the dump truck's driver's door, at its back
 HANDLE.lowrider = [1.015, 0.36, -0.42]; // (the lowrider's driver's door, at its back, D-141)
 HANDLE.roadster = [1.0, 0.24, -0.4]; // (the roadster's driver's door, at its back, D-145)
 HANDLE.roadcop = HANDLE.roadster;
+if (HANDLE.cyber) HANDLE.cybercop = HANDLE.cyber; // (D-191)
 HANDLE.limo = [1.015, 0.6, -0.45]; // (the stretch limo's driver's door, at its back, D-155)
 HANDLE.cab = [0.885, 0.4, -0.35]; // (the cybercab's left door, flush at its back, D-148)
 HANDLE.trash = [1.17, 0.9, 0.36]; // (the trash truck's, the dump truck's door, D-143)
@@ -11867,7 +12234,8 @@ function render(dt) {
   // D-106's addition; the shotgun is pumped at the shoulder)
   const nowW = performance.now();
   const working = G && G.manual && (window.__animQ != null || nowW - pumpAt < G.cycle);
-  const changing = G && (window.__reloadQ != null || window.__loadQ != null || nowW < reloadUntil || loadW > 0.5);
+  const rUndo = undoQ(reloadUndo, nowW), lUndo = undoQ(loadUndo, nowW);
+  const changing = G && (window.__reloadQ != null || window.__loadQ != null || nowW < reloadUntil || rUndo > 0 || loadW > 0.5);
   aimK += ((gunUp && aiming ? (changing || (working && G.scope) ? 0 : 1) : 0) - aimK) * (1 - Math.exp(-14 * dt));
   // through the rifle's scope (D-66): its view, the rifle out of sight behind it
   const scopeK = G && G.scope ? smooth(clamp((aimK - 0.75) / 0.2, 0, 1)) : 0;
@@ -11879,8 +12247,8 @@ function render(dt) {
     // the same place and the same sums as everyone draws it in your hands, `placeHeld`, with your
     // sway and the kick's sharp jump back and up on top)
     const kk = kick * kick;
-    const rp0 = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : 0);
-    const wq = window.__animQ ?? (now - pumpAt) / G.cycle, lq = window.__loadQ ?? (now - loadAt) / LOAD_MS;
+    const rp0 = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : rUndo);
+    const wq = window.__animQ ?? (now - pumpAt) / G.cycle, lq = window.__loadQ ?? (lUndo > 0 ? lUndo : (now - loadAt) / LOAD_MS);
     if (G.parts.pump) loadW += ((window.__loadQ != null || (lq > 0 && lq < 1.15) ? 1 : 0) - loadW) * (1 - Math.exp(-9 * dt));
     fpExtra.p.set(-Math.sin(swY) * 0.22 * sk, Math.sin(swP) * 0.22 * sk + G.jump[1] * kk, G.jump[0] * kk);
     fpExtra.e[0] = swP * sk + (G.jump[2] - 0.2 * aimK) * kk; fpExtra.e[1] = swY * sk; fpExtra.e[2] = 0;
@@ -11894,12 +12262,13 @@ function render(dt) {
     // (a magazine changed, D-91: the gun brought up and turned, the magazine out along the grip,
     // a full one in; the rifle's bolt run home on a round at the end)
     // (held full until the server says so, a second at most: a change it never answered is forgotten)
-    const rp = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : 0);
+    // (let go of before it was done, D-195: run back to the start, the rounds as they were)
+    const rp = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : rUndo);
     if (G.parts.mag && rp > 0) {
       const drop = (G.magDrop || 0.15) * ss(0.12, 0.3, rp) * (1 - ss(0.55, 0.78, rp));
       if (G.parts.magAt) G.parts.mag.position.copy(G.parts.magAt); else G.parts.mag.position.set(0, 0, 0);
       G.parts.mag.translateY(-drop);
-      if (rp >= 0.42) {
+      if (rp >= 0.42 && !(rUndo > 0 && rp === rUndo)) {
         const [m, c] = afterReload(G);
         shown = m; chambered = c && (rp >= 0.92 || gunReady);
         if (G.manual && c && !gunReady && rp < 0.92) shown = m + 1;
@@ -11996,7 +12365,7 @@ function render(dt) {
   const armsT0 = performance.now();
   // (your arms in the world only at a wheel or riding with nothing in hand, D-106; in your hands
   // they are posed in your view)
-  const worldArms = !!me && (me.mode === 1 || (me.mode === 4 && !GUNS[me.tool] && !HOLD3[me.tool]));
+  const worldArms = !!me && ((me.mode === 1 && !stuckIds.has(you)) || (me.mode === 4 && !GUNS[me.tool] && !HOLD3[me.tool]));
   for (const id of ownArmObjs) { const o = objs.get(id); if (o && !worldArms) o.group.visible = false; }
   drawHeld(ps, fxNow); // (what the others hold, in their hands, D-104)
   drawWorn(ps); // (and what they wear, D-174)
@@ -12049,7 +12418,7 @@ function render(dt) {
       // (the helicopter seen from behind: `heliChase` placed the camera, D-134)
     } else if (me.mode === 1 && poseAt(me.eye, tmpP, tmpQ, true)) {
       // (in a cybercab, which has no wheel, the mouse always looks, D-148)
-      const free = (mouseSteer && runOf(me.veh) !== 1 && (me.kmh || 0) < FREE_LOOK_KMH) || (vehicles[me.veh] || {}).model === 'cab';
+      const free = (mouseSteer && runOf(me.veh) !== 1 && (me.kmh || 0) < FREE_LOOK_KMH) || (vehicles[me.veh] || {}).model === 'cab' || stuckIds.has(you);
       if (free && !freeLook) { lookYaw = -steerX * 0.3; lookPitch = 0; steerX = 0; }
       freeLook = free;
       if (mouseSteer && !freeLook) { lookYaw = -steerX * 0.3; lookPitch = 0; }
@@ -12074,8 +12443,12 @@ function render(dt) {
       easeEntry(me);
       { const r = rumbles.get(me.veh); if (r) rumbleMove(r, camera.position, camera.quaternion); }
     } else if (me.mode === 2 && poseAt(me.eye, tmpP, tmpQ)) {
-      camera.position.set(tmpP.x, tmpP.y + 0.3, tmpP.z);
+      // (in a robot's bubble, at the frozen head's height in it, D-194)
+      const eo = objs.get(me.eye);
+      camera.position.set(tmpP.x, tmpP.y + (eo && eo.bubbleEye != null ? eo.bubbleEye : 0.3), tmpP.z);
       camera.quaternion.setFromEuler(tmpE.set(pitch, yaw, 0, 'YXZ'));
+      // (getting up along a path, D-193: the eye rides the head up off the ground)
+      if ((me.act & 15) === ARM3.OUT) { const e = headEye(); if (e) camera.position.lerp(e, ss3(0, 0.2, me.aim ? me.aim.phase : me.phase)); }
     } else if (me.mode === 3 && poseAt(me.eye, tmpP, tmpQ)) {
       // dead: the camera rises from where you were and circles your body
       deadT += dt;
@@ -12111,6 +12484,7 @@ function render(dt) {
   updateSearch(); // (and the searchlight, D-138)
   updateSound(me, dt);
   updateBubbles();
+  drawFieldBubbles(performance.now(), dt);
   updateParticles(dt);
   updateGore(dt);
   updateBooms(dt);
@@ -12263,7 +12637,7 @@ window.__audioBits = { SOUNDS, ENGINES, lopeAt, IDLE_RPM };
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { fires: () => ({ flames: fireFlames.size, drawn: flameMesh ? flameMesh.count : 0, chars: fireChars.size, boxes: fireBoxes.size, lit: firePool.filter((l) => l.intensity > 0).length }), fireCost: () => { const r = { ms: fireSpent / Math.max(1, fireFrames), frames: fireFrames }; fireSpent = 0; fireFrames = 0; return r; }, flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, sprinting: () => sprinting, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { fires: () => ({ flames: fireFlames.size, drawn: flameMesh ? flameMesh.count : 0, chars: fireChars.size, boxes: fireBoxes.size, lit: firePool.filter((l) => l.intensity > 0).length }), fireCost: () => { const r = { ms: fireSpent / Math.max(1, fireFrames), frames: fireFrames }; fireSpent = 0; fireFrames = 0; return r; }, flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, sprinting: () => sprinting, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: (ms) => { reloads++; keys.add('KeyR'); clearTimeout(rTapTimer); rTapTimer = setTimeout(() => keys.delete('KeyR'), ms ?? 80); }, holdR: (on) => { clearTimeout(rTapTimer); if (on) { if (!keys.has('KeyR')) reloads++; keys.add('KeyR'); } else keys.delete('KeyR'); }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (the town's day as the page last heard it, and when it swapped the new town in, D-176)
 window.__play.town = () => townDay;
 // (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)
@@ -12391,6 +12765,10 @@ window.__play.hurt = () => !!(shotHurt && shotHurt.until > performance.now());
 window.__play.setName = (n, c) => { nameEl.value = n; if (c) colourPick = c; sendName(); };
 window.__play.lookAt = (at) => { const d = new T.Vector3(at[0], at[1], at[2]).sub(camera.position); yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); return [yaw, pitch, d.length()]; };
 window.__play.setView = (y, p) => { yaw = y; pitch = p; };
+// (for pictures, D-196: stuck at the wheel, looking from the seat at a point; and who is stuck)
+window.__play.seatLook = (at) => { const me = playersAt().find((q) => q.id === you); if (!me || !poseAt(me.eye, tmpP, tmpQ, true)) return null; const v = vehicles[me.veh] || { model: 'sedan' }; const e = EYE[v.model] || EYE.sedan; const eye = offV.set(e[0], e[1], e[2]).applyQuaternion(tmpQ).add(tmpP).clone(); const d = new T.Vector3(at[0], at[1], at[2]).sub(eye).normalize().applyQuaternion(tmpQ.clone().invert()); lookYaw = Math.atan2(d.x, d.z); lookPitch = Math.asin(Math.max(-1, Math.min(1, d.y))) - (VIEW_DIP[v.model] || 0); return [lookYaw, lookPitch]; };
+window.__play.stuck = () => [...stuckIds];
+window.__play.respawn = () => { respawns++; };
 // (the spells, D-177, for the pictures and the tests: the spell picked, the row to spawn by its file's
 // name, and what the list says)
 window.__play.spell = (n) => { spellPick = n; spellsShown = performance.now(); };

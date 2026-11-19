@@ -37,7 +37,7 @@ const CABIN_Y: [f32; 2] = [0.5, 2.4];
 const CABIN_Z: [f32; 2] = [-6.9, 2.45];
 /// Where its driver stands up to, getting out (feet, in its frame): beside the seat, between it
 /// and the steps down to the door.
-const STANDS: Vec3 = Vec3::new(-0.05, 0.2, 1.9);
+pub(crate) const STANDS: Vec3 = Vec3::new(-0.05, 0.2, 1.9);
 /// The folding door's leaves open, rad from shut (the front leaf turns one way, the back the
 /// other), and the most their motors turn them with, N·m.
 const DOOR_OPEN: f32 = 1.5;

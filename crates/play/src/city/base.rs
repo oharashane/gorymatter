@@ -72,6 +72,12 @@ const CELL_H: f32 = 3.2;
 const BAR: f32 = 0.06;
 const BAR_EVERY: f32 = 0.16;
 const CELL_DOOR: [f32; 2] = [0.15, 1.15];
+/// Each cell's barred window in the yard's west wall behind it (D-194's addition, the owner's
+/// "yes let's add barred windows", Q209): its width (m, across its middle) and its sill and head
+/// (m up): tall enough to step through once its bars are out (a player stands 1.8 m and steps up
+/// 0.4 m; at 2.25 m the head of a player standing on a fallen bar met its head stepping up).
+pub const WINDOW_W: f32 = 0.9;
+pub const WINDOW_Y: [f32; 2] = [0.35, 2.6];
 const RAIL: f32 = 2.3;
 /// The canopy over the cells' fronts reaches this far out (x).
 const CANOPY_X: f32 = 64.3;
@@ -101,6 +107,10 @@ pub struct Cell {
     pub inside: [f32; 4],
     pub door: Door,
     pub front: Vec3,
+    /// Its window through the west wall: its middle on the wall's inner face (y 0), and the wall's
+    /// thickness (m, outward, -x).
+    pub window: Vec3,
+    pub window_deep: f32,
 }
 
 /// The base as the game needs it (`City::base`).
@@ -160,12 +170,32 @@ impl Gen {
         // ---- the north yard's walls: south (the gate in it), west and east up the factory's sides
         // to its north corners, and a stub from each to its corner
         let gate = GATE;
-        self.base_wall(true, [yx0 - t, yx1 + t], [yz0 - t, yz0], &[gate], -1.0, red);
-        self.base_wall(false, [yz0, yz1], [yx0 - t, yx0], &[], -1.0, red);
-        self.base_wall(false, [yz0, yz1], [yx1, yx1 + t], &[], 1.0, red);
+        self.base_wall(
+            true,
+            [yx0 - t, yx1 + t],
+            [yz0 - t, yz0],
+            &[gate],
+            &[],
+            -1.0,
+            red,
+        );
+        // (its west wall with the cells' windows in it, D-194's addition)
+        let windows: Vec<[f32; 4]> = (0..CELLS)
+            .map(|k| {
+                let z = CELL_Z0 + k as f32 * (CELL_W + PARTITION) + CELL_W / 2.0;
+                [
+                    z - WINDOW_W / 2.0,
+                    z + WINDOW_W / 2.0,
+                    WINDOW_Y[0],
+                    WINDOW_Y[1],
+                ]
+            })
+            .collect();
+        self.base_wall(false, [yz0, yz1], [yx0 - t, yx0], &[], &windows, -1.0, red);
+        self.base_wall(false, [yz0, yz1], [yx1, yx1 + t], &[], &[], 1.0, red);
         let [fx0, _, fx1, fz1] = grow::FACTORY;
-        self.base_wall(true, [yx0, fx0], [fz1 - t, fz1], &[], 1.0, red);
-        self.base_wall(true, [fx1, yx1], [fz1 - t, fz1], &[], 1.0, red);
+        self.base_wall(true, [yx0, fx0], [fz1 - t, fz1], &[], &[], 1.0, red);
+        self.base_wall(true, [fx1, yx1], [fz1 - t, fz1], &[], &[], 1.0, red);
         // ---- the range's yard: its walls on all four sides, the gate in the south one
         let [rx0, rz0, rx1, rz1] = RANGE_YARD;
         self.base_wall(
@@ -173,20 +203,22 @@ impl Gen {
             [rx0 - t, rx1 + t],
             [rz0 - t, rz0],
             &[RANGE_GATE],
+            &[],
             -1.0,
             red,
         );
-        self.base_wall(true, [rx0 - t, rx1 + t], [rz1, rz1 + t], &[], 1.0, red);
+        self.base_wall(true, [rx0 - t, rx1 + t], [rz1, rz1 + t], &[], &[], 1.0, red);
         // (its west wall from past the range gate's pylon at the corner)
         self.base_wall(
             false,
             [rz0 + PYLON - t / 2.0, rz1],
             [rx0 - t, rx0],
             &[],
+            &[],
             -1.0,
             red,
         );
-        self.base_wall(false, [rz0, rz1], [rx1, rx1 + t], &[], 1.0, red);
+        self.base_wall(false, [rz0, rz1], [rx1, rx1 + t], &[], &[], 1.0, red);
         // ---- the gates: pylons either side, a gantry over, a red line under it, lights; the main
         // gate's gatehouse
         self.base_gate(gate, yz0 - t / 2.0, -1.0, red);
@@ -240,6 +272,8 @@ impl Gen {
                         bolt: Some(Vec3::X),
                     },
                     front: Vec3::new(CELL_X[1] + 1.9, 0.0, (d0 + d1) / 2.0),
+                    window: Vec3::new(CELL_X[0], 0.0, (z0 + z1) / 2.0),
+                    window_deep: WALL_T,
                 }
             })
             .collect();
@@ -320,12 +354,14 @@ impl Gen {
     /// to along it) cut to the ground; its cap, and a red line near its top on its outer face (the
     /// side `out` says: -1 the lower x or z).
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
     fn base_wall(
         &mut self,
         along_x: bool,
         a: [f32; 2],
         c: [f32; 2],
         holes: &[[f32; 2]],
+        windows: &[[f32; 4]],
         out: f32,
         red: &str,
     ) {
@@ -338,6 +374,7 @@ impl Gen {
         let hs: Vec<([f32; 4], bool)> = holes
             .iter()
             .map(|h| ([h[0], h[1], 0.0, WALL_H + CAP + 0.01], false))
+            .chain(windows.iter().map(|w| (*w, false)))
             .collect();
         self.wall(along_x, a, c, [0.0, WALL_H], &hs, "basewall");
         // the cap, a little proud either side, and the line on the outer face, over each stretch

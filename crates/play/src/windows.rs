@@ -43,12 +43,13 @@ use super::*;
 use crate::seats::Car;
 
 /// The cars with glass between their seats and the street.
-pub(crate) const CLOSED: [&str; 26] = [
+pub(crate) const CLOSED: [&str; 27] = [
     "sedan",
     "police",
     "dually",
     "cyber",
-    "muscle", // (and the small cars, D-109)
+    "cybercop", // (the police cyber truck, D-191)
+    "muscle",   // (and the small cars, D-109)
     "wagon",
     "hatch",
     "mini", // (and the 18-wheeler's tractor, D-112)
@@ -1342,7 +1343,7 @@ impl Game {
 
     /// A blow on car `slot`'s window `glass` at `at`, `speed` m/s: it cracks, or breaks; the
     /// cyber truck's sparks.
-    fn blow(&mut self, slot: usize, glass: Glass, at: Vec3, speed: f32, by: BodyId) {
+    pub(crate) fn blow(&mut self, slot: usize, glass: Glass, at: Vec3, speed: f32, by: BodyId) {
         let most = self.settings.n(settings::K::PaneBlows).max(1);
         let (blows, broke) = match glass {
             Glass::Hull(_) => {

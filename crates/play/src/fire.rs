@@ -133,6 +133,10 @@ const SPARK_EVERY: u64 = 5;
 /// A motor nearing failure warns once with sparks over this many rounds (1 s, fire3: "it should
 /// spark briefly to let you know you are close").
 const WARN_BURST: u8 = 10;
+/// An engine past `overheat::STRAIN_FROM` is told to the page (`engine_hot`) each this many rounds
+/// (0.5 s), its smoke rising this far over its engine bay's middle (m).
+const HOT_EVERY: u64 = 5;
+const HOT_RISE: f32 = 0.3;
 /// A burning player or creature going through the air faster than this (m/s) for `OUT_SECS` goes
 /// out (fire2; the owner: "maybe if you go past 8m/s for a while, that can put out a fire"): the
 /// wind of it strips the flames from their clothes. Not in a closed car.
@@ -721,6 +725,7 @@ impl Game {
             return;
         }
         self.fire_motors();
+        self.fire_engines();
         // (nothing burning and no barrel alight: nothing to do; the barrels are sources always)
         let barrels = self.barrels.iter().any(|b| b.burning);
         if self.fire.entries.is_empty() && !barrels {
@@ -853,6 +858,143 @@ impl Game {
         }
     }
 
+    /// Every petrol engine's heat (D-188's fourth addition; the owner: "i think it needs a similar
+    /// fire effect instead of explosion / similar over heating based on red lining. and it should
+    /// get smoke as it gets hot instead of sparks"): it heats as it is worked near its red line and
+    /// cools at all times (`overheat::Heat::warm`); from `STRAIN_FROM` of the way to failing its
+    /// strain is heard and from `SMOKE_FROM` it smokes (`engine_hot`, each `HOT_EVERY` rounds), and
+    /// failing it catches in its engine bay and dies (a beam car's, which nothing burns in, dies
+    /// smoking with a flare under its bonnet).
+    fn fire_engines(&mut self) {
+        let secs = EVERY as f32 * DT;
+        let ticks = self.tick / EVERY;
+        let now = self.tick as f32 * DT;
+        // (`FIRE_ENGINE_TRACE`: every petrol engine's hottest so far that has been warm, each 30 s)
+        if self.tick % (30 * 60) == 0 && std::env::var("FIRE_ENGINE_TRACE").is_ok() {
+            for v in self.vehs.iter().filter(|v| !v.file.engine.electric) {
+                if v.heat.most > AMBIENT + 1.0 {
+                    println!(
+                        "FIRE_ENGINE {} at {now:.0} s: its engine at most {:.0} °C, {:.2} of the way ({:.0} now)",
+                        v.model,
+                        v.heat.most,
+                        overheat::share_of(v.heat.most, overheat::ENGINE_FAILS),
+                        v.heat.temp
+                    );
+                }
+            }
+        }
+        let driver = |g: &Game, slot: usize| {
+            g.players
+                .iter()
+                .find(|p| p.mode == crate::Mode::Drive { veh: slot })
+                .map(|p| p.id)
+        };
+        for slot in 0..self.vehs.len() {
+            let v = &mut self.vehs[slot];
+            if v.file.engine.electric || v.heat.failed {
+                continue;
+            }
+            v.heat.warm(secs);
+            let (share, temp, model) = (v.heat.share(), v.heat.temp, v.model);
+            if share < overheat::SMOKE_FROM {
+                v.heat.smoked = None;
+            } else if v.heat.smoked.is_none() {
+                v.heat.smoked = Some(now);
+                println!("play: a {model}'s engine smokes at {temp:.0} °C: it is overheating");
+            }
+            if share < overheat::STRAIN_FROM {
+                continue;
+            }
+            if share >= 1.0 {
+                self.vehs[slot].heat.failed = true;
+                self.vehs[slot].engine = 0.0;
+                println!("play: a {model}'s engine overheated and caught at {temp:.0} °C");
+                let id = driver(self, slot);
+                self.tally(id, "engines_blown", 1.0);
+                self.fire_light_part(slot, VehPart::Engine, temp);
+                if let Some(&i) = self.fire.index.get(&Key::Veh(slot, VehPart::Engine)) {
+                    self.fire.entries[i].by = id;
+                }
+                continue;
+            }
+            if ticks % HOT_EVERY != 0 {
+                continue;
+            }
+            let chassis = self.vehs[slot].built.chassis;
+            let Some((p, q)) = pose(&self.world, chassis) else {
+                continue;
+            };
+            let Some(m) = self.fire_part_at(slot, VehPart::Engine) else {
+                continue;
+            };
+            let o = self.vehs[slot].by_body.get(&chassis).copied();
+            let local = q.inverse() * (m - p) + Vec3::Y * HOT_RISE;
+            self.engine_hot(p + q * local, o, local, share, false);
+        }
+        for car in 0..self.beams.len() {
+            let c = &mut self.beams[car];
+            if c.gone {
+                continue;
+            }
+            let was = c.heat.failed;
+            c.heat.warm(secs);
+            let (share, temp, model, o) = (c.heat.share(), c.heat.temp, c.model, c.obj);
+            if !was && share >= overheat::SMOKE_FROM && c.heat.smoked.is_none() {
+                c.heat.smoked = Some(now);
+                println!("play: a {model}'s engine smokes at {temp:.0} °C: it is overheating");
+            } else if share < overheat::SMOKE_FROM {
+                c.heat.smoked = None;
+            }
+            let b = &c.body;
+            let (p, q) = b.frame();
+            let at = if b.engine_nodes.is_empty() {
+                p
+            } else {
+                b.engine_nodes
+                    .iter()
+                    .map(|&i| b.nodes[i as usize].x)
+                    .sum::<Vec3>()
+                    / b.engine_nodes.len() as f32
+            };
+            if !was && share >= 1.0 {
+                let c = &mut self.beams[car];
+                c.heat.failed = true;
+                c.body.blown = true;
+                println!("play: a {model}'s engine overheated and died at {temp:.0} °C");
+                let id = c.driver;
+                self.tally(id, "engines_blown", 1.0);
+                self.event("engine_fire", at, json!({"beam": true}));
+                continue;
+            }
+            // (dead, it smokes on as it cools)
+            let least = if was {
+                overheat::SMOKE_FROM
+            } else {
+                overheat::STRAIN_FROM
+            };
+            if share < least || ticks % HOT_EVERY != 0 {
+                continue;
+            }
+            let local = q.inverse() * (at - p) + Vec3::Y * HOT_RISE;
+            self.engine_hot(p + q * local, Some(o), local, share.min(1.0), was);
+        }
+    }
+
+    /// An engine near failing, for the page and the zombies' ears (`engine_hot`): at `at`, on object
+    /// `o` at `local` in its frame, `share` of the way to failing; `dead` an engine that died and
+    /// smokes on (no strain heard).
+    fn engine_hot(&mut self, at: Vec3, o: Option<usize>, local: Vec3, share: f32, dead: bool) {
+        let r2 = |x: f32| (x * 100.0).round() / 100.0;
+        let mut more = json!({"h": r2(share), "l": [r2(local.x), r2(local.y), r2(local.z)]});
+        if let Some(o) = o {
+            more["o"] = json!(o);
+        }
+        if dead {
+            more["dead"] = json!(true);
+        }
+        self.event("engine_hot", at, more);
+    }
+
     /// Where vehicle `slot`'s `part` is now, if it is an entry or can be made one.
     fn fire_part_at(&self, slot: usize, part: VehPart) -> Option<Vec3> {
         self.fire
@@ -877,6 +1019,9 @@ impl Game {
             // spell's, fire4)
             if part == VehPart::Battery {
                 self.event("cells_vent", at, json!({}));
+            } else if part == VehPart::Engine {
+                // (an overheated engine's bay catching: a whump, D-188's fourth addition)
+                self.event("engine_fire", at, json!({}));
             } else {
                 self.event("ignite", at, json!({"part": format!("{part:?}")}));
             }

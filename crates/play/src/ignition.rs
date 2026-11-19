@@ -266,12 +266,13 @@ impl Game {
             }
     }
 
-    /// Whether a car's engine works: not blown or wrecked (D-25, D-30, D-49).
+    /// Whether a car's engine works: not blown, wrecked or overheated (D-25, D-30, D-49; D-188's
+    /// fourth addition).
     fn engine_works(&self, car: Car) -> bool {
         match car {
             Car::Jolt(slot) => {
                 let v = &self.vehs[slot];
-                v.engine > 0.0 && !v.burning
+                v.engine > 0.0 && !v.burning && !v.heat.failed
             }
             Car::Beam(c) => self.beams[c].body.engine() > 0.0,
         }
@@ -735,6 +736,19 @@ impl Game {
     pub(crate) fn key_press(&mut self, k: usize) {
         self.players[k].input.act += 1;
         self.step();
+        // (a way in or out along a path walked to its end, D-193)
+        self.settle_transits();
+    }
+
+    /// Steps until nobody is on a way in or out (D-193), at most 8 s: for the tests whose E or Q is a
+    /// means and not what they measure.
+    pub(crate) fn settle_transits(&mut self) {
+        for _ in 0..480 {
+            if self.players.iter().all(|p| p.transit.is_none()) {
+                return;
+            }
+            self.step();
+        }
     }
 
     /// The engine of what player `k` drives started by E, its starter waited out.

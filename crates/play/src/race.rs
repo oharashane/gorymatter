@@ -381,7 +381,7 @@ impl Game {
                 self.get_out(j);
                 continue;
             };
-            self.set_down(j, spot);
+            self.zap_down(j, spot);
             println!(
                 "play: player {} moved off the track to the pits ({:.1}, {:.1})",
                 self.players[j].id, spot.x, spot.z
@@ -534,7 +534,7 @@ impl Game {
     pub(crate) fn set_down(&mut self, j: usize, spot: Vec3) {
         self.get_out(j);
         if let Some(cid) = self.players[j].character {
-            // (not inside someone: the hospital's lift sets everyone down on one spot, D-170)
+            // (not inside someone: one spot for many, D-170)
             let spot = self.clear_feet(spot, Some(cid));
             if let Ok(mut c) = self.world.character_mut(cid) {
                 let _ = c.set_position(v3(spot));
@@ -546,6 +546,16 @@ impl Game {
         self.players[j].floor = None;
     }
 
+    /// Player `j` out of whatever they are in and sent to `spot` by the robots' zap (the owner's q197,
+    /// D-193: `Game::zap_player`), not put there at once.
+    pub(crate) fn zap_down(&mut self, j: usize, spot: Vec3) {
+        self.get_out(j);
+        if self.players[j].character.is_some() {
+            let spot = self.clear_feet(spot, self.players[j].character);
+            self.zap_player(j, spot);
+        }
+    }
+
     /// Player `j` to a free spot of their own in the pits, as the clear switch moves people (a
     /// help point by the track's wall, the hospital's button, D-136's addition); whether there was
     /// one.
@@ -553,30 +563,12 @@ impl Game {
         let Some(&spot) = self.pit_spots(1).first() else {
             return false;
         };
-        self.set_down(j, spot);
+        self.zap_down(j, spot);
         println!(
             "play: player {} sent to the pits ({:.1}, {:.1})",
             self.players[j].id, spot.x, spot.z
         );
         true
-    }
-
-    /// The hospital's lift (D-136's addition): from its corridor's door (`i` 0) to the roof before
-    /// its house's door, or back (`i` 1), out of anything first.
-    pub(crate) fn ride_lift(&mut self, k: usize, i: usize) {
-        let Some(to) = self.city.hospital.as_ref().map(|h| h.lift_to[i.min(1)]) else {
-            return;
-        };
-        let spot = to.with_y(self.floor_at(to.x, to.z, to.y + 1.5) + 0.05);
-        self.set_down(k, spot);
-        println!(
-            "play: player {} took the hospital's lift {} ({:.1}, {:.1}, {:.1})",
-            self.players[k].id,
-            if i == 0 { "up" } else { "down" },
-            spot.x,
-            spot.y,
-            spot.z
-        );
     }
 
     /// Up to `n` free places to set people down in the pits: along the line behind the stand and

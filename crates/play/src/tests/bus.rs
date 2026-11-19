@@ -801,6 +801,8 @@ fn beside_the_seat_e_takes_the_wheel_with_the_door_shut() {
     g.look_at(0, wheel);
     g.players[0].input.act += 1;
     g.step();
+    // (down into the seat along a path, D-193: waited out)
+    g.settle_transits();
     println!(
         "SEAT: E beside the seat, door shut: driving {}, door open {}",
         matches!(g.players[0].mode, Mode::Drive { .. }),
@@ -837,6 +839,8 @@ fn the_folding_door_and_the_drivers_seat() {
     g.look_at(0, wheel);
     g.players[0].input.act += 1;
     g.step();
+    // (down into the seat along a path, D-193: waited out)
+    g.settle_transits();
     assert!(
         matches!(g.players[0].mode, Mode::Drive { .. }),
         "in again by the seat"

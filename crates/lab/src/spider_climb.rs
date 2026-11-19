@@ -81,6 +81,10 @@ pub struct Climb {
     pub seen: Option<(Vec3, u64)>,
     /// Each stuck foot's hold: where it took hold, in the frame of what it holds (D-182's shear).
     pub anchor: [Option<Vec3>; sp::LEGS],
+    /// Each foot's own choice, held or let go (D-187's second addition, a climbing policy's: the
+    /// owner, 2026-11-17, "some voluntary attachment the spider can turn on and off at will per
+    /// leg to pull itself up"); `None` for a foot, or for all: as its walk or poise says.
+    pub choose: Option<[Option<bool>; sp::LEGS]>,
 }
 
 impl Default for Climb {
@@ -94,6 +98,7 @@ impl Default for Climb {
             feet: [None; sp::LEGS],
             seen: None,
             anchor: [None; sp::LEGS],
+            choose: None,
         }
     }
 }
@@ -181,6 +186,8 @@ pub fn stick_feet(
             Some(p) => p.holds(leg),
             None => (gait.planted(leg) || keep) && !strikes,
         };
+        // (its own choice for that foot, where it makes one)
+        let planted = climb.choose.and_then(|c| c[leg]).unwrap_or(planted);
         if !spider.has_joint(leg * 3 + 2) || !planted || !foot.is_finite() {
             continue;
         }

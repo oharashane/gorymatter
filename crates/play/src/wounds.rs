@@ -8,9 +8,10 @@
 //! - **The body is the one drawn** (`body_of`): each of its fourteen parts where the page draws
 //!   it this tick (D-27's pose: walking, or seated at a wheel or riding), its own capsule or box
 //!   from the body file. The head is the head; the chest and the abdomen are the chest; the
-//!   upper arms and forearms are the arms; the hips, thighs, shins and feet are the legs. The
-//!   motorbike's rider is its three panels (head, torso, legs; the torso's outer 7 cm a side its
-//!   arms). Without a pose, the capsule they walk in, cut by height.
+//!   upper arms and forearms are the arms; the hips, thighs, shins and feet are the legs. A
+//!   bike's rider is the body drawn astride it (D-192; its three panels, head, torso and legs,
+//!   the torso's outer 7 cm a side its arms, only without a drawn body). Without a pose, the
+//!   capsule they walk in, cut by height.
 //! - **What it does** (`wound`): a round, a pellet or the lit blade (any speed) to the head or
 //!   the chest kills; to an arm or a leg injures. A zap knocks back, and injures at the head.
 //!   An injury is `INJURY_SECS` (a bite the world's `turn_secs`, D-139) with the view's edges red, then death,
@@ -268,10 +269,11 @@ impl Game {
     pub(crate) fn body_of(&self, j: usize, by: Option<usize>) -> Vec<Piece> {
         let p = &self.players[j];
         let mut out = Vec::new();
-        // the motorbike's rider: its panels
+        // the motorbike's rider without a drawn body (no players' kit): its panels; with one, the
+        // body drawn astride (D-192)
         if let Mode::Drive { veh } = p.mode {
             let v = &self.vehs[veh];
-            if v.file.kind == "bike" {
+            if v.file.kind == "bike" && p.stride.pose.is_none() {
                 for panel in v.built.panels.iter().filter(|q| q.weld.is_some()) {
                     let zone = match panel.id.as_str() {
                         "rider_head" => Zone::Head,
@@ -320,7 +322,7 @@ impl Game {
         // reaches anyone in it, D-86; while its doors are shut, D-172's addition: an open one
         // leaves its doorway open)
         if let Some(Car::Jolt(slot)) = self.aboard(j) {
-            if self.vehs[slot].model == "cyber"
+            if matches!(self.vehs[slot].model, "cyber" | "cybercop")
                 && by.is_none_or(|k| !self.same_car(j, k))
                 && self.doors_all_shut(slot)
             {

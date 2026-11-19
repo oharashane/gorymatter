@@ -63,6 +63,7 @@ fn mode_word(m: Mode) -> &'static str {
     match m {
         Mode::Drive { .. } | Mode::Ride { .. } | Mode::Beam { .. } => "seat",
         Mode::Thrown { .. } => "thrown",
+        Mode::Bubble { .. } => "bubble",
         Mode::Walk => "walk",
         Mode::Dead { .. } => "dead",
     }
@@ -83,7 +84,7 @@ pub(super) fn body_of(g: &Game, k: usize) -> Option<(Vec3, Vec3)> {
             let id = g.players[k].id;
             at(g.riders.iter().find(|r| r.id == id)?.seat.as_ref()?.body)
         }
-        Mode::Thrown { body, .. } => at(body),
+        Mode::Thrown { body, .. } | Mode::Bubble { body, .. } => at(body),
         // (a body left in its seat is drawn where its seat body is, its parts posed, D-171)
         Mode::Dead { obj, .. } => {
             // (left in the car: where its seat body is; a ragdoll: its head)
@@ -175,7 +176,7 @@ pub(super) fn set_up(model: &str, what: What, passenger: bool) -> (Game, usize) 
     // (in the gear a driver would be in at the speed it is sent at, `gear_for`, set by `crash_run`)
     // (beside the driver where it has a seat for one)
     if passenger && g.passenger_seats(Car::Jolt(slot)) > 0 {
-        g.ride_shotgun(1, Car::Jolt(slot))
+        g.ride_shotgun_in(1, Car::Jolt(slot), 0)
             .expect("in the passenger seat");
     }
     for _ in 0..40 {
@@ -876,6 +877,10 @@ fn bailing_out_at_speed_tumbles_on() {
     g.step();
     g.players[0].input.quits += 1;
     g.step();
+    // (out by the door along a path, D-193: not tumbled)
+    let tumbled = matches!(g.players[0].mode, Mode::Thrown { .. });
+    g.settle_transits();
+    assert!(!tumbled, "not tumbled out at a walk");
     println!("CRASH out at 2 m/s: {:?}", mode_word(g.players[0].mode));
     assert!(g.players[0].mode == Mode::Walk);
 }

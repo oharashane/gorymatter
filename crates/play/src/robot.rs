@@ -205,6 +205,9 @@ pub(crate) enum Role {
     /// Racing a player round the race track (D-173, `rival.rs`): it drives whenever nobody is at
     /// its wheel; pulled out, the car is the player's and it does not come back.
     Racer,
+    /// A black robot at a police car's wheel (D-191, `police.rs`): drawn black, says nothing;
+    /// pulled out, it comes out a trooper (D-183), never blown up.
+    Police,
 }
 
 /// One robot.
@@ -286,7 +289,7 @@ impl Robots {
             .position(|r| matches!(r.mount, Mount::Seat { slot: s, .. } if s == slot))
     }
 
-    fn add(&mut self, mount: Mount, role: Role, tick: u64) -> usize {
+    pub(crate) fn add(&mut self, mount: Mount, role: Role, tick: u64) -> usize {
         self.next_id = self.next_id.wrapping_add(1);
         self.list.push(Robot {
             id: self.next_id,
@@ -451,6 +454,11 @@ impl Game {
             return;
         };
         if !self.robots.list[i].present {
+            return;
+        }
+        // (a police car's black robot: out a trooper after whoever pulled it out, D-191)
+        if matches!(self.robots.list[i].role, Role::Police) {
+            self.police_robot_pulled(slot, by);
             return;
         }
         let tick = self.tick;
@@ -792,6 +800,11 @@ impl Game {
             if !struck.contains(&i) {
                 struck.push(i);
             }
+            // (a police car's black robot struck: an attack on the robots, D-189's provocation,
+            // anywhere, D-191)
+            if matches!(self.robots.list[i].role, Role::Police) {
+                self.provoke(by, "struck a police robot", at);
+            }
         }
         for i in struck {
             let r = &self.robots.list[i];
@@ -1066,6 +1079,10 @@ impl Game {
     /// ready, a window welcomes), and a cheeky one with a honk at a player in its way.
     fn robot_chats(&mut self, i: usize, spots: &[(u32, Vec3)]) {
         let tick = self.tick;
+        // (the black robots say nothing, D-191)
+        if matches!(self.robots.list[i].role, Role::Police) {
+            return;
+        }
         let Some((e, _)) = self.robot_frame(i) else {
             return;
         };
@@ -1111,6 +1128,7 @@ impl Game {
             Role::Operator => &OPERATOR,
             Role::Driver | Role::Haywire { .. } => &CHAT,
             Role::Racer => &RACER,
+            Role::Police => return,
         };
         self.robots.list[i].chat_at = Some(tick);
         self.robot_says_from(i, lines);
@@ -1164,11 +1182,14 @@ impl Game {
             }
             match r.mount {
                 Mount::Seat { slot, chassis } => {
-                    if self.world.body(chassis).is_err() {
+                    // (a black robot at a police car's wheel is drawn as its own body, seated,
+                    // `police_pose`, D-191's addition)
+                    if self.world.body(chassis).is_err() || matches!(r.role, Role::Police) {
                         continue;
                     }
                     rows.extend(r.id.to_le_bytes());
-                    rows.push(0);
+                    // (a black robot at a police car's wheel is drawn as one, 3, D-191)
+                    rows.push(if matches!(r.role, Role::Police) { 3 } else { 0 });
                     rows.extend((slot as u16).to_le_bytes());
                 }
                 Mount::Fixed { eye, facing } => {

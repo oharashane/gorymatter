@@ -21,12 +21,12 @@
 //! - **Provoked** (`provoke`): hit or shot, a police car taken, a robot driver pulled out, the tower
 //!   entered, a base motorbike taken. Robots within `ALERT` go after you on foot; one that sees you
 //!   within `SEE` joins. Out of every robot's sight `COOL` s, it is over.
-//! - **Caught**: a robot's fist reaching you takes hold (`Player::robot_hold`): you are slowed and
-//!   drawn to its hand. You break free as from a zombie (D-185): running away from it for
-//!   `BREAK_RUN` s, or striking it. Held, it walks you to a free cell, opens its door, throws you in
-//!   and shuts it; once it latches with you inside your guns are taken and your wand is laid on the
-//!   table before the first cell. E on a cell's door from outside opens it (a friend); from inside,
-//!   force it (its latch gives past `LATCH_HOLDS`).
+//! - **Caught**: a robot's fist reaching you makes an electric bubble round you (D-194,
+//!   `bubble.rs`): frozen in it, E and running do nothing. It walks the bubble alongside to a free
+//!   cell, opens its door, floats it in, shuts the door; once it latches with you inside your guns
+//!   are taken, your wand is laid on the table before the first cell, and the bubble fades. E on a
+//!   cell's door from outside opens it (a friend); from inside, force it (its latch gives past
+//!   `LATCH_HOLDS`).
 //! - **Termination**: killing a black robot (wrecking it) or getting out of a cell makes you a
 //!   target until you die: a robot-skull on your screen (`skull`), their eyes red, and they come to
 //!   kill with their blows.
@@ -66,6 +66,10 @@ const LEAD_MOST: f32 = 3.0;
 /// A guard goes after a zombie only within this of its post (m).
 const GUARD_CLEAR: f32 = 12.0;
 /// A guard steps no further than this off its post after a zombie (m).
+/// (D-191, measured: `gate_fight_measured`, four guards and a horde of eight: at 1.5 m 2, 1 and 2
+/// of the eight dead in 60 s, at 3 m 3, 3 and 4, at 5 m 3, 1 and 3; but at 3 m the single zombie of
+/// `the_gate_guards_smash_a_zombie` was killed in 1 run of 3, the guards stepping out past it, at
+/// 1.5 m in all 3. Kept at 1.5.)
 const GUARD_STEP: f32 = 1.5;
 /// A walking robot strikes a zombie this near ahead of it (m, its pelvis to the zombie's).
 const IN_THE_WAY: f32 = 1.4;
@@ -100,35 +104,25 @@ const MET: f32 = 0.2;
 /// the rounds that take a head (D-88: "any round or the blade takes it").
 const HEAD_TAKES: f32 = guns::SHOTGUN.push;
 const BLOW_MEETS: f32 = 12.0;
+/// A zombie's head this far or more under a robot's shoulder (m) is below its blow's sweep
+/// (`swing_check`'s 0.5 of height, and a little): the robot walks over it instead, aimed
+/// `TREAD_PAST` m beyond it, and its weight on a foot that stands on the zombie's head or trunk
+/// crushes it as a tyre's does (D-93's `roadkill::CRUSH`). Measured (`gate_fight_measured`): a
+/// horde at the gate is on the ground most of the time, fallen over one another (18 to 21 falls
+/// in 60 s among eight, one to four of them with a robot within a metre), and guards that went
+/// after the nearest stood over one lying there, their swings passing above it: 3, 1 and 1 heads
+/// off in 60 s with two guards, 3, 2 and 1 with four.
+const TREAD_LOW: f32 = 0.6;
+const TREAD_PAST: f32 = 0.6;
 /// Its fist meeting a player's head or chest faster than this kills (m/s; the sword's line, D-83).
 pub(crate) const BLOW_KILLS: f32 = 5.0;
 /// A robot's fist within this of a player it goes after takes hold of them (m, the fist to their
 /// capsule's surface), and only while it is within `HOLD_FROM` of them (its pelvis to their feet).
 const GRAB_REACH: f32 = 0.35;
 const HOLD_FROM: f32 = 1.6;
-/// Held, you walk at this share of your pace and are drawn toward its hand to within `HOLD_TO` m;
-/// running from it `BREAK_RUN` s breaks its hold (D-185's 0.3 s is a zombie's), and the robot holds
-/// nobody for `SHAKEN` s after.
-pub(crate) const HELD_PACE: f32 = 0.2;
-pub(crate) const HOLD_TO: f32 = 0.3;
-/// The hold is this far out from its pelvis toward whoever it holds (m): its reach.
-const HOLD_OUT: f32 = 1.05;
-const TRAIL: f32 = 1.5;
-/// At a cell, whoever it holds is drawn to this far out of the doorway (m) before the throw.
-const DOORWAY_OUT: f32 = 0.95;
-/// It stands this far to the side of the doorway (along the cells' fronts) to throw someone in.
-const BESIDE: f32 = 1.8;
-/// It throws once the door stands this far open (degrees): past it the leaf, swung in, is clear of
-/// the doorway's middle.
-const THROW_OPEN: f32 = 60.0;
-/// The share of a throw's push the robot takes back on its chest (the rest goes down its braced legs
-/// to the ground): half of it on its chest felled it.
-const THROW_BACK: f32 = 0.1;
-pub(crate) const PULL: f32 = 2.2;
-pub(crate) const BREAK_RUN: f32 = 1.0;
-const SHAKEN: f32 = 1.5;
-/// At a cell's front it throws whoever it holds in at this speed (m/s).
-const THROW_IN: f32 = 4.5;
+/// It stands this far to the side of the doorway (along the cells' fronts) to float someone in in
+/// its bubble (D-194): clear of the bubble before the doorway (1.8 m when it threw them in).
+const BESIDE: f32 = 2.4;
 /// A door: its leaf's mass (kg), how far it swings open (degrees), its motor (N·m, rad/s), and its
 /// latch: it gives past `LATCH_HOLDS` N·m held against opening, averaged over `LATCH_TICKS`; a
 /// given latch is mended `MEND` s later, its door shut.
@@ -141,6 +135,51 @@ const LATCH_TICKS: usize = 15;
 const MEND: f32 = 120.0;
 const LATCH: f32 = 0.002;
 const LATCHES: f32 = 0.02;
+/// A cell's door torn off its hinge (D-194's jailbreak; the owner, 2026-11-18: "i think the player
+/// can blast or bend the cell door or window bars out with it"): its hinge gives once what holds
+/// the leaf on it, averaged over `LATCH_TICKS`, passes `HINGE_FORCE` N pulling it off its pins or
+/// `HINGE_TORQUE` N·m wrenching it across its axis (the leaf's own weight is about 590 N and 340 N·m; both hands
+/// pulling it gave at most 1,512 N and 569 N·m, the wand's grab pulling it 2,092 to 3,039 N·m,
+/// `tests::base::jailbreak_measured`). Hung again, shut and latched, `MEND` s after, once nobody stands in its doorway.
+pub(crate) const HINGE_FORCE: f32 = 6000.0;
+pub(crate) const HINGE_TORQUE: f32 = 1500.0;
+/// Blasts bend it: whatever of a wrench past `HINGE_YIELD` N·m (averaged so) adds to its bend, and
+/// past `BEND_MOST` N·m·s of bend it tears (a few of the wand's taps on it from inside).
+pub(crate) const HINGE_YIELD: f32 = 600.0;
+/// A jolt on its stop (the leaf struck outward from inside, in one tick) past this (N·m) bends it
+/// too, by what passes it; walking into it or leaning on it never comes near.
+pub(crate) const STOP_YIELD: f32 = 3000.0;
+pub(crate) const BEND_MOST: f32 = 150.0;
+/// A cell window's bars (D-194's addition): `WINDOW_BARS` steel bars across it, each 3 cm square
+/// (13 kg), welded into the wall at its sill and its head. A weld gives once what it carries,
+/// averaged over `LATCH_TICKS`, passes `BAR_HOLDS` N (a pull), or once blows have bent it past
+/// `BAR_BEND` N·s (whatever of a tick's load passes `BAR_YIELD` N: a blast's jolt, never a pull
+/// by hand): its bar hangs from the other, bent out; both gone, it falls. Three of the four out
+/// leaves room to step through. Set again `MEND` s after one went, once nobody is at the window.
+pub(crate) const WINDOW_BARS: usize = 4;
+pub(crate) const BAR_HOLDS: f32 = 16000.0;
+pub(crate) const BAR_YIELD: f32 = 20000.0;
+pub(crate) const BAR_BEND: f32 = 150.0;
+const BAR_KG: f32 = 13.0;
+const BAR_HALF: f32 = 0.015;
+/// A window's bars as hung (in the window's frame: across it from its middle, m).
+const BAR_AT: [f32; WINDOW_BARS] = [-0.3, -0.1, 0.1, 0.3];
+
+/// A bar of a cell's window: its body and object, its two welds (sill, head) and what each has
+/// carried lately and been bent by.
+pub(crate) struct WindowBar {
+    pub(crate) cell: usize,
+    pub(crate) body: BodyId,
+    pub(crate) obj: usize,
+    pub(crate) welds: [Option<ConstraintId<FixedConstraint>>; 2],
+    load: [VecDeque<f32>; 2],
+    pub(crate) bend: [f32; 2],
+    /// The most each weld carried, averaged (N), and in one tick, for the tests.
+    pub(crate) peak: f32,
+    pub(crate) raw_peak: f32,
+    anchor: BodyId,
+}
+
 /// The doors' collision groups (a leaf never meets its hinge post).
 const GROUP: u32 = 0x7fff_0400;
 
@@ -157,6 +196,12 @@ pub(crate) struct BaseDoor {
     carried: VecDeque<f32>,
     /// The most its latch carried, averaged so (N·m), for the tests' measures.
     pub(crate) peak: f32,
+    /// What its hinge carried lately (N pulling, N·m wrenching), the most of each averaged so,
+    /// and since when it is torn off (D-194).
+    hinge_load: VecDeque<(f32, f32)>,
+    pub(crate) hinge_peak: (f32, f32),
+    pub(crate) bend: f32,
+    pub(crate) torn: Option<u64>,
     /// A cell's (only from outside does E open it), or the tower's.
     pub(crate) cell: bool,
 }
@@ -164,8 +209,18 @@ pub(crate) struct BaseDoor {
 /// A robot's standing work.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Duty {
-    Guard { at: Vec3, facing: f32 },
-    Patrol { round: usize },
+    Guard {
+        at: Vec3,
+        facing: f32,
+    },
+    Patrol {
+        round: usize,
+    },
+    /// A police vehicle's robot out on foot (D-191, `police.rs`): its unit's index. Its home is
+    /// its vehicle's door while that waits for it, else the base.
+    Police {
+        unit: usize,
+    },
 }
 
 /// What a robot is doing about something now.
@@ -181,6 +236,11 @@ pub(crate) enum Task {
     Escort { who: u32, cell: usize, at: u64 },
     /// Going after someone to kill them.
     Terminate { who: u32 },
+    /// A police robot taking someone out of their car `slot` (D-191): to their door, opened (since
+    /// the tick, 0 not yet), they pulled out and taken hold of.
+    Fetch { who: u32, slot: usize, at: u64 },
+    /// A police robot taking someone it holds to its car's passenger seat (D-191).
+    Load { who: u32 },
     /// Back to its post or its round.
     Back,
 }
@@ -216,9 +276,8 @@ pub(crate) struct Brain {
     pub(crate) duty: Duty,
     pub(crate) task: Task,
     pub(crate) strike: Option<Strike>,
-    /// Who it holds (a player's id).
+    /// Who it holds in its bubble (a player's id, D-194).
     pub(crate) holding: Option<u32>,
-    shaken_until: u64,
     pub(crate) resting: bool,
     /// Who last hit it and when (a wreck within `BLAME` s is theirs).
     pub(crate) last_hit: Option<(u32, u64)>,
@@ -311,8 +370,8 @@ const LIES: f32 = 600.0;
 /// zap to a near by spot back to upright posture, even different elevation"): a robot fallen and
 /// lying `ZAP_DOWN` s, or trying to walk most of `STUCK_SECS` s and making less than `STUCK_GO` m of
 /// way, zaps to a standing place within `ZAP_REACH` m (a kerb's top or a ledge among them, up to
-/// `ZAP_UP` m over or under it, one it can see from where it is), the nearest such place toward where
-/// it was going; at most once in `ZAP_GAP` s, so it never flickers. Only a whole robot zaps (one
+/// `ZAP_UP` m over or under it; one out of its sight only toward where it was going, `ZAP_GAIN`),
+/// the nearest such place toward where it was going; at most once in `ZAP_GAP` s, so it never flickers. Only a whole robot zaps (one
 /// missing a limb lies as before). The owner, 2026-11-17: "the teleport zap should zap from the
 /// source to the destination, simulating the transfer of energy, star trek effects / and 50ft
 /// travel, and only once every five seconds": so 15 m and 5 s, and the page draws the transfer
@@ -328,18 +387,30 @@ const ZAP_STEP: f32 = 1.5;
 /// How it goes (the owner, 2026-11-17: "the zap should follow the ground, i'm envisioning a robot
 /// disappearing by sinking down into an electric puddle, the puddle shooting over on the ground,
 /// then the robot rising out of the puddle, as if the puddle was liquid metal, reforming into the
-/// robot. however as cool as that sounds, that wouldn't work if the elevation changes, and in that
-/// case a direct line would be better than following surfaces"): landing within `ZAP_FLAT` m of
-/// the height it stood at, by the puddle: it sinks `ZAP_SINK` s, the puddle runs over the ground at
-/// `ZAP_RUN` m/s (`ZAP_RUN_MIN` s at least), it rises `ZAP_RISE` s; else by the stream of light,
-/// `ZAP_BEAM` s. Its old body lies there while it sinks; it stands still, minding nothing, until
-/// it has risen (and `ZAP_SETTLE` after).
-const ZAP_FLAT: f32 = 0.3;
+/// robot"; then "it should always use the puddle process but the puddle should fade as it moves,
+/// and so essentially also disappears and reappears fades back in as it arrives to the destination
+/// / that gives the motion effect i'm looking for while still solving for obstacles / maybe if the
+/// destination is close enough and direct though, it can keep a continuous motion without
+/// fading"): always by the puddle. It sinks `ZAP_SINK` s, the puddle runs to where it lands at
+/// `ZAP_RUN` m/s (`ZAP_RUN_MIN` s at least), it rises `ZAP_RISE` s. Close and direct (within
+/// `ZAP_CLOSE` m, the ground between running on with no step (see `zap_ground`) and nothing across
+/// it), the puddle is seen the whole way; else it fades out as it leaves and in as it arrives, each
+/// within the stretch of direct ground at its end (`ZAP_FADE` m at most), so a step, a ledge or a
+/// wall between is never seen crossed. Its old body lies there while it sinks; it stands still,
+/// minding nothing, until it has risen (and `ZAP_SETTLE` after).
 const ZAP_SINK: f32 = 0.5;
 const ZAP_RUN: f32 = 18.0;
 const ZAP_RUN_MIN: f32 = 0.25;
 const ZAP_RISE: f32 = 0.6;
-const ZAP_BEAM: f32 = 0.7;
+const ZAP_CLOSE: f32 = 6.0;
+const ZAP_FADE: f32 = 2.5;
+/// The ground between, looked at every `ZAP_PROBE` m (`zap_ground`): direct while each step rises or
+/// falls no more than `ZAP_SLOPE` of its length and `ZAP_ROUGH` m (a 31 degree ramp, not a 0.15 m
+/// kerb), and a ray `ZAP_SHIN` m over it meets nothing (a wall, a car, a body).
+const ZAP_PROBE: f32 = 0.1;
+const ZAP_SLOPE: f32 = 0.6;
+const ZAP_ROUGH: f32 = 0.02;
+const ZAP_SHIN: f32 = 0.25;
 /// Fallen again within `ZAP_AGAIN` s and `ZAP_AGAIN_NEAR` m of where it last zapped from fallen
 /// (falling against a ledge it cannot step up, zapping the shortest way to just short of it,
 /// walking into it and falling again), it zaps as a stuck one does: to the place nearest where it
@@ -352,6 +423,14 @@ pub(crate) const ZAP_GAP: f32 = 5.0;
 /// `ZAP_APART` (m).
 const ZAP_SETTLE: f32 = 0.6;
 const ZAP_APART: f32 = 1.2;
+/// A place out of its sight (the owner, 2026-11-17: "i like the idea of zapping anywhere, even out
+/// of sight"), only to get on toward where it was going (`zap_onward`): `ZAP_GAIN` m nearer it at
+/// least; within `ZAP_LEVEL` m of its own height or the goal's ground; open at a chest's height for
+/// `ZAP_OPEN` m at least one way of `ZAP_LOOKS` round it.
+const ZAP_GAIN: f32 = 2.0;
+const ZAP_LEVEL: f32 = 0.5;
+const ZAP_OPEN: f32 = 4.0;
+const ZAP_LOOKS: usize = 16;
 /// After someone to kill it walks at this pace (m/s asked, D-189's addition: march's walk at 1.6 goes
 /// 0.75 m/s against 0.66 at its own 1.2; the run fell from 1.6; at 2.0, 0.81 m/s, it held 20 m
 /// but a third of robots walking the yard's legs and 90 m straight fell within two minutes, at 1.6
@@ -369,6 +448,45 @@ pub(crate) fn terminate_pace() -> f32 {
     })
 }
 
+/// `GUARD_STEP`, or `GUARD_STEP=` for a measure's comparison.
+fn guard_step() -> f32 {
+    static ONCE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| {
+        std::env::var("GUARD_STEP")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(GUARD_STEP)
+    })
+}
+
+/// The main gate's outer guards (D-191): this far (m) either side of its middle, on its two
+/// guards' line (`city::base::Base::posts`, 2.5 m either side), so that the four cover its 14 m
+/// (`GATE_FLANKS=0` leaves them out: the measure's comparison). Measured (`gate_fight_measured`):
+/// with two, a horde of eight let in on a player standing among them lost 3, 1 and 1 heads in
+/// 60 s and the player died at 31 s each run.
+const GATE_FLANK: f32 = 6.0;
+
+/// The main gate's outer guards' posts and facings (`GATE_FLANK`).
+pub(crate) fn gate_flanks(b: &city::base::Base) -> Vec<(Vec3, f32)> {
+    if std::env::var("GATE_FLANKS").is_ok_and(|v| v == "0") {
+        return Vec::new();
+    }
+    let (Some(&(w, facing)), Some(&(e, _))) = (b.posts.first(), b.posts.get(1)) else {
+        return Vec::new();
+    };
+    let mid = (w + e) / 2.0;
+    let along = (e - w).with_y(0.0).normalize_or(Vec3::X);
+    vec![
+        (mid - along * GATE_FLANK, facing),
+        (mid + along * GATE_FLANK, facing),
+    ]
+}
+
+/// Fighting the robot taking you (D-194's addition; the owner: "if you really try resist or escape,
+/// termination mode should be triggered"): `FIGHT_HITS` blows landed on a robot that is after you
+/// within `FIGHT_SECS` s target you for termination. One may be a slip; two is a fight.
+pub(crate) const FIGHT_HITS: usize = 2;
+pub(crate) const FIGHT_SECS: f32 = 10.0;
 /// A wreck this soon after a player hit it is theirs (s).
 const BLAME: f32 = 10.0;
 
@@ -379,7 +497,6 @@ impl Brain {
             task: Task::Duty,
             strike: None,
             holding: None,
-            shaken_until: 0,
             resting: false,
             last_hit: None,
             fist_was: None,
@@ -471,6 +588,9 @@ pub(crate) struct BaseState {
     pub(crate) demo_stage: u32,
     /// The cells' doors in order, then the tower's.
     pub(crate) doors: Vec<BaseDoor>,
+    /// The cells' windows' bars (D-194's addition), and when each cell's last went.
+    pub(crate) bars: Vec<WindowBar>,
+    pub(crate) bars_gone: BTreeMap<usize, u64>,
     /// The motorbikes' vehicle slots.
     pub(crate) bikes: Vec<usize>,
     /// The Trump robot at the top of the tower (D-154's robot's index).
@@ -485,6 +605,9 @@ pub(crate) struct BaseState {
     pub(crate) driving: BTreeMap<u32, usize>,
     /// Running from the robot that holds them: since when (by id).
     pub(crate) running: BTreeMap<u32, u64>,
+    /// Each player's landed blows on a robot that was after them, lately (ticks): fighting the
+    /// robot taking them (D-194's addition).
+    pub(crate) fights: BTreeMap<u32, Vec<u64>>,
     /// What happened, for the tests and the log: (tick, player id, what).
     pub(crate) log: Vec<(u64, u32, String)>,
     /// Zombies' parts the robots' blows took off (heads among them), and blows that met a player.
@@ -492,6 +615,14 @@ pub(crate) struct BaseState {
     pub(crate) zombie_heads: u32,
     pub(crate) blows: u32,
     pub(crate) kills: u32,
+    /// Players met by a blow aimed at a zombie (D-191).
+    pub(crate) collateral: u32,
+    /// Blows at zombies swung, and those that met one short of taking anything (D-191's gate
+    /// measure).
+    pub(crate) zombie_swings: u32,
+    pub(crate) zombie_short: u32,
+    /// Zombies crushed under a robot's foot (`robots_tread`).
+    pub(crate) trodden: u32,
     /// Robots after someone to kill walk at their walk's own pace (a measure's switch).
     pub(crate) no_run: bool,
     /// Old bodies a zap left sinking into its puddle: when each goes, its ragdoll, its objects.
@@ -551,6 +682,10 @@ impl Game {
             self.hang_base_door(i, c.door.clone(), true)?;
         }
         self.hang_base_door(b.cells.len(), b.tower_door.clone(), false)?;
+        // each cell's window's bars (D-194's addition)
+        for c in 0..b.cells.len() {
+            self.set_window_bars(c, &b)?;
+        }
         // the motorbikes at the gate, black
         for &(at, heading) in &b.bikes {
             let mut file = vehicle::load(&self.root.join(vehicle::model_path("motorbike")))
@@ -577,6 +712,12 @@ impl Game {
             .map(|&(at, facing)| Duty::Guard { at, facing })
             .collect();
         duties.extend((0..b.rounds.len()).map(|round| Duty::Patrol { round }));
+        // (and the main gate's outer two, D-191, after every other: its 14 m held by four)
+        duties.extend(
+            gate_flanks(&b)
+                .into_iter()
+                .map(|(at, facing)| Duty::Guard { at, facing }),
+        );
         // (walks by role, the owner, 2026-11-16: "i think the robots can have different walks";
         // each kept only where it stays up, `WALKS`: march, the default, for all of them now)
         let mut made = 0;
@@ -590,6 +731,7 @@ impl Game {
                     let d = r[1 % r.len()] - r[0];
                     (r[0], d.x.atan2(d.z))
                 }
+                Duty::Police { .. } => continue,
             };
             let feet = Vec3::new(feet.x, self.floor_at(feet.x, feet.z, 2.0), feet.z);
             let t =
@@ -706,9 +848,199 @@ impl Game {
             given: None,
             carried: VecDeque::new(),
             peak: 0.0,
+            hinge_load: VecDeque::new(),
+            hinge_peak: (0.0, 0.0),
+            bend: 0.0,
+            torn: None,
             cell,
         });
+        let n = self.base.doors.len() - 1;
+        if n != i {
+            // (hung again in its place, D-194)
+            let d = self.base.doors.pop().expect("the door just hung");
+            self.base.doors[i] = d;
+        }
         Ok(())
+    }
+
+    // ------------------------------------------------------------ the windows' bars
+    /// Cell `c`'s window's bars set in it (D-194's addition): each a dynamic steel bar welded at
+    /// its sill and its head to a static anchor in the wall.
+    fn set_window_bars(
+        &mut self,
+        c: usize,
+        b: &city::base::Base,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(cell) = b.cells.get(c) else {
+            return Ok(());
+        };
+        let [y0, y1] = city::base::WINDOW_Y;
+        let high = y1 - y0;
+        // (in the wall's middle, across its thickness)
+        let mid = cell.window + Vec3::new(-cell.window_deep / 2.0, y0 + high / 2.0, 0.0);
+        // (the anchor a thin static body in the wall over the window's head, out of its opening)
+        let anchor = self.world.create_body(
+            &Shape::new_box(Vec3::new(0.05, 0.05, city::base::WINDOW_W / 2.0).into())?,
+            &BodySettings::new_static()
+                .position(v3(mid + Vec3::Y * (high / 2.0 + 0.15)))
+                .collision_group(oxijolt::CollisionGroup::new(
+                    &oxijolt::GroupFilterTableBuilder::new(1)?.build(),
+                    GROUP + 64 + c as u32,
+                    0,
+                )?),
+        )?;
+        let table = oxijolt::GroupFilterTableBuilder::new(1)?.build();
+        for &dz in &BAR_AT {
+            let at = mid + Vec3::Z * dz;
+            let body = self.world.create_body(
+                &Shape::new_box(Vec3::new(BAR_HALF, high / 2.0 - 0.005, BAR_HALF).into())?,
+                &BodySettings::new_dynamic()
+                    .position(v3(at))
+                    .mass(BAR_KG)
+                    .friction(0.5)
+                    .collision_group(oxijolt::CollisionGroup::new(
+                        &table,
+                        GROUP + 64 + c as u32,
+                        0,
+                    )?),
+            )?;
+            let mut welds = [None, None];
+            for (e, w) in welds.iter_mut().enumerate() {
+                let end = at + Vec3::Y * if e == 0 { -high / 2.0 } else { high / 2.0 };
+                *w = self
+                    .world
+                    .create_constraint(
+                        anchor,
+                        body,
+                        &FixedConstraintSettings::new(v3(end), Vec3::X.into(), Vec3::Y.into()),
+                    )
+                    .ok();
+            }
+            let obj = self.add_obj(
+                Some(body),
+                None,
+                vec![Vis {
+                    kind: "box",
+                    dims: [BAR_HALF, high / 2.0 - 0.005, BAR_HALF],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"s": "basetrim"}),
+                }],
+            );
+            self.objs[obj].mat = "metal";
+            self.base.bars.push(WindowBar {
+                cell: c,
+                body,
+                obj,
+                welds,
+                load: [VecDeque::new(), VecDeque::new()],
+                bend: [0.0, 0.0],
+                peak: 0.0,
+                raw_peak: 0.0,
+                anchor,
+            });
+        }
+        Ok(())
+    }
+
+    /// The windows' bars each tick: each weld's load, a weld past its strength or bent past its
+    /// bend gone (its bar swinging from the other, bent out; both gone, free); a cell's bars set
+    /// again `MEND` s after one went, once nobody stands at its window.
+    fn tend_window_bars(&mut self) {
+        let tick = self.tick;
+        let mut gave = Vec::new();
+        for (i, bar) in self.base.bars.iter_mut().enumerate() {
+            for e in 0..2 {
+                let Some(w) = bar.welds[e] else {
+                    continue;
+                };
+                let Ok(c) = self.world.constraint(w) else {
+                    continue;
+                };
+                let f = (Vec3::from(c.total_lambda_position()).length()
+                    + Vec3::from(c.total_lambda_rotation()).length() / 0.1)
+                    / DT;
+                bar.load[e].push_back(f);
+                if bar.load[e].len() > LATCH_TICKS {
+                    bar.load[e].pop_front();
+                }
+                bar.raw_peak = bar.raw_peak.max(f);
+                bar.bend[e] += (f - BAR_YIELD).max(0.0) * DT;
+                let mean = bar.load[e].iter().sum::<f32>() / bar.load[e].len() as f32;
+                if bar.load[e].len() == LATCH_TICKS {
+                    bar.peak = bar.peak.max(mean);
+                }
+                if mean > BAR_HOLDS || bar.bend[e] > BAR_BEND {
+                    gave.push((i, e, mean, bar.bend[e]));
+                }
+            }
+        }
+        for (i, e, mean, bend) in gave {
+            let Some(w) = self.base.bars[i].welds[e].take() else {
+                continue;
+            };
+            let _ = self.world.remove_constraint(w);
+            let (body, obj, cell) = (
+                self.base.bars[i].body,
+                self.base.bars[i].obj,
+                self.base.bars[i].cell,
+            );
+            if let Ok(mut b) = self.world.body_mut(body) {
+                b.activate();
+            }
+            let free = self.base.bars[i].welds.iter().all(Option::is_none);
+            self.base.bars_gone.entry(cell).or_insert(tick);
+            let at = self.body_at(body);
+            println!(
+                "play: cell {cell}'s window: a bar's {} weld gave ({mean:.0} N, bent {bend:.0} N·s){}",
+                if e == 0 { "sill" } else { "head" },
+                if free { ", the bar out" } else { "" }
+            );
+            self.event(
+                "bar_torn",
+                at,
+                json!({"cell": cell, "obj": obj, "free": free}),
+            );
+        }
+        // set again once a while has passed and nobody is at the window
+        let mend: Vec<usize> = self
+            .base
+            .bars_gone
+            .iter()
+            .filter(|&(_, &t)| (tick - t) as f32 * DT > MEND)
+            .map(|(&c, _)| c)
+            .collect();
+        for c in mend {
+            let Some(b) = self.city.base.clone() else {
+                return;
+            };
+            let w = b.cells[c].window;
+            let near = (0..self.players.len())
+                .filter_map(|k| self.base_player_at(k))
+                .any(|p| p.with_y(0.0).distance(w.with_y(0.0)) < 2.0);
+            if near {
+                continue;
+            }
+            let mut k = 0;
+            while k < self.base.bars.len() {
+                if self.base.bars[k].cell == c {
+                    let bar = self.base.bars.remove(k);
+                    for w in bar.welds.into_iter().flatten() {
+                        let _ = self.world.remove_constraint(w);
+                    }
+                    self.remove_obj(bar.obj);
+                    let _ = self.world.remove_body(bar.anchor);
+                } else {
+                    k += 1;
+                }
+            }
+            self.base.bars_gone.remove(&c);
+            if let Err(e) = self.set_window_bars(c, &b) {
+                eprintln!("play: cell {c}'s window's bars: {e}");
+            } else {
+                println!("play: cell {c}'s window's bars set again");
+            }
+        }
     }
 
     // ------------------------------------------------------------ the doors
@@ -785,6 +1117,7 @@ impl Game {
     fn tend_base_doors(&mut self) {
         let tick = self.tick;
         let mut said = Vec::new();
+        let mut torn = Vec::new();
         for (i, d) in self.base.doors.iter_mut().enumerate() {
             let Some(h) = d.hinge else {
                 continue;
@@ -793,6 +1126,35 @@ impl Game {
                 continue;
             };
             let angle = c.current_angle();
+            // its hinge: torn off when what holds the leaf on it passes its strength (D-194)
+            // (wrenching: across its axis; and a jolt about it against its stop, the leaf struck out
+            // past shut, bends it: a blast from inside; leaning on it does not)
+            let [r0, r1] = c.total_lambda_rotation();
+            let stop = if angle < LATCH / 2.0 {
+                c.total_lambda_rotation_limits().abs() / DT
+            } else {
+                0.0
+            };
+            d.bend += (stop - STOP_YIELD).max(0.0) * DT;
+            let load = (
+                Vec3::from(c.total_lambda_position()).length() / DT,
+                (r0 * r0 + r1 * r1).sqrt() / DT,
+            );
+            d.hinge_load.push_back(load);
+            if d.hinge_load.len() > LATCH_TICKS {
+                d.hinge_load.pop_front();
+            }
+            if d.hinge_load.len() == LATCH_TICKS && d.cell {
+                let n = LATCH_TICKS as f32;
+                let f = d.hinge_load.iter().map(|l| l.0).sum::<f32>() / n;
+                let m = d.hinge_load.iter().map(|l| l.1).sum::<f32>() / n;
+                d.hinge_peak = (d.hinge_peak.0.max(f), d.hinge_peak.1.max(m));
+                d.bend += (m - HINGE_YIELD).max(0.0) * DT;
+                if f > HINGE_FORCE || m > HINGE_TORQUE || d.bend > BEND_MOST {
+                    torn.push((i, f, m));
+                    continue;
+                }
+            }
             let held = if d.latched && angle > LATCH / 2.0 {
                 c.total_lambda_rotation_limits().abs() / DT
             } else {
@@ -837,6 +1199,49 @@ impl Game {
             println!("play: the base's door {i} was forced ({n:.0} N·m)");
             self.event("crash", at, json!({"v": 6.0}));
         }
+        for (i, f, m) in torn {
+            if let Some(h) = self.base.doors[i].hinge.take() {
+                let _ = self.world.remove_constraint(h);
+            }
+            let d = &mut self.base.doors[i];
+            d.torn = Some(tick);
+            d.latched = false;
+            d.open = true;
+            d.given = Some(tick);
+            d.hinge_load.clear();
+            let (body, obj) = (d.body, d.obj);
+            if let Ok(mut b) = self.world.body_mut(body) {
+                b.activate();
+            }
+            let at = self.body_at(body);
+            println!("play: the base's door {i} was torn off its hinge ({f:.0} N, {m:.0} N·m)");
+            self.event("door_torn", at, json!({"door": i, "obj": obj}));
+        }
+        // a torn door hung again, shut and latched, once nobody stands in its doorway
+        for i in 0..self.base.doors.len() {
+            let Some(at) = self.base.doors[i].torn else {
+                continue;
+            };
+            if ((tick - at) as f32 * DT) < MEND {
+                continue;
+            }
+            let spec = self.base.doors[i].spec.clone();
+            let mid = spec.hinge + spec.along * (spec.wide / 2.0);
+            let near = (0..self.players.len())
+                .filter_map(|k| self.base_player_at(k))
+                .any(|p| p.with_y(0.0).distance(mid.with_y(0.0)) < 1.5);
+            if near {
+                continue;
+            }
+            let old = self.base.doors[i].obj;
+            self.remove_obj(old);
+            let cell = self.base.doors[i].cell;
+            if let Err(e) = self.hang_base_door(i, spec, cell) {
+                eprintln!("play: the base's door {i} hung again: {e}");
+            } else {
+                println!("play: the base's door {i} hung again");
+            }
+        }
     }
 
     // ------------------------------------------------------------ the players
@@ -858,6 +1263,8 @@ impl Game {
                 .character
                 .and_then(|c| self.world.character(c).ok())
                 .map(|c| Vec3::from(c.position())),
+            // (in a robot's bubble: its bottom, D-194)
+            Mode::Bubble { body, .. } => pose(&self.world, body).map(|p| p.0 - Vec3::Y * bubble::R),
             Mode::Dead { .. } => None,
         }
     }
@@ -912,8 +1319,8 @@ impl Game {
         }
     }
 
-    /// Robot `t` struck by player `by` (a round, a fist, the sword, the wand): it lets go of whoever
-    /// it holds (D-185: fighting breaks a hold), it remembers who, and they have provoked it.
+    /// Robot `t` struck by player `by` (a round, a fist, the sword, the wand): it remembers who, and
+    /// they have provoked it. Its bubble holds (D-194: a robot's bubble is not broken).
     pub(crate) fn robot_struck_by(&mut self, t: usize, by: u32, why: &str) {
         let tick = self.tick;
         let Some(tr) = self.troopers.list.get_mut(t) else {
@@ -924,24 +1331,29 @@ impl Game {
             return;
         };
         b.last_hit = Some((by, tick));
-        if let Some(who) = b.holding.take() {
-            b.shaken_until = tick + (SHAKEN / DT) as u64;
-            if let Task::Escort { .. } = b.task {
-                b.task = Task::Chase { who };
-            }
-            self.robot_lets_go(who);
-            self.base
-                .note(tick, who, "struck the robot holding them and broke free");
-        }
+        // (it was after them: fighting it off, D-194's addition)
+        let after_them = matches!(b.task, Task::Chase { who } | Task::Fetch { who, .. } | Task::Load { who } | Task::Escort { who, .. } if who == by);
         let at = self.body_at(at);
         self.provoke(by, why, at);
+        if after_them {
+            let n = {
+                let list = self.base.fights.entry(by).or_default();
+                list.push(tick);
+                list.retain(|&t| (tick - t) as f32 * DT <= FIGHT_SECS);
+                list.len()
+            };
+            self.base
+                .note(tick, by, format!("struck the robot after them ({n})"));
+            if n >= FIGHT_HITS {
+                self.base.fights.remove(&by);
+                self.doom(by, "fought the robot taking them");
+            }
+        }
     }
 
-    /// Player `id` no longer held by any robot.
-    fn robot_lets_go(&mut self, id: u32) {
-        if let Some(k) = self.player_index(id) {
-            self.players[k].robot_hold = None;
-        }
+    /// Player `id` no longer held by any robot (`why`): its bubble lets them go (D-194).
+    fn robot_lets_go(&mut self, id: u32, why: &str) {
+        self.bubble_release(id, why);
         self.base.running.remove(&id);
     }
 
@@ -961,7 +1373,7 @@ impl Game {
             .filter(|&(_, at)| (tick - at) as f32 * DT <= BLAME)
             .map(|(id, _)| id);
         if let Some(who) = holding {
-            self.robot_lets_go(who);
+            self.robot_lets_go(who, "its robot wrecked");
         }
         if let Some(id) = by {
             self.doom(id, "killed a black robot");
@@ -995,7 +1407,7 @@ impl Game {
         }
         for t in 0..self.troopers.list.len() {
             if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
-                && matches!(b.task, Task::Chase { who } | Task::Escort { who, .. } if who == id)
+                && matches!(b.task, Task::Chase { who } | Task::Escort { who, .. } | Task::Fetch { who, .. } | Task::Load { who } if who == id)
             {
                 b.task = Task::Terminate { who: id };
                 if b.holding == Some(id) {
@@ -1003,7 +1415,7 @@ impl Game {
                 }
             }
         }
-        self.robot_lets_go(id);
+        self.robot_lets_go(id, "targeted for termination");
     }
 
     /// Player `id` is no longer wanted, nor targeted (dead, or gone).
@@ -1011,7 +1423,7 @@ impl Game {
         let had = self.base.wanted.remove(&id).is_some();
         let doomed = self.base.doomed.remove(&id);
         self.base.jailed.remove(&id);
-        self.robot_lets_go(id);
+        self.robot_lets_go(id, why);
         if doomed && let Some(k) = self.player_index(id) {
             let msg = json!({"t": "skull", "on": false});
             let _ = self.players[k].tx.send(Out::Text(msg.to_string()));
@@ -1023,7 +1435,11 @@ impl Game {
         for tr in self.troopers.list.iter_mut() {
             if let Some(b) = tr.brain.as_deref_mut() {
                 match b.task {
-                    Task::Chase { who } | Task::Terminate { who } | Task::Escort { who, .. }
+                    Task::Chase { who }
+                    | Task::Terminate { who }
+                    | Task::Escort { who, .. }
+                    | Task::Fetch { who, .. }
+                    | Task::Load { who }
                         if who == id =>
                     {
                         b.task = Task::Back;
@@ -1066,9 +1482,11 @@ impl Game {
         }
         let tick = self.tick;
         self.tend_base_doors();
+        self.tend_window_bars();
         // ---- old bodies sunk into a zap's puddle: gone
-        let (due, keep): (Vec<_>, Vec<_>) =
-            std::mem::take(&mut self.base.sinking).into_iter().partition(|s| s.0 <= tick);
+        let (due, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.base.sinking)
+            .into_iter()
+            .partition(|s| s.0 <= tick);
         self.base.sinking = keep;
         for (_, id, objs) in due {
             let _ = self.world.remove_ragdoll(id);
@@ -1122,7 +1540,12 @@ impl Game {
                     self.base.driving.insert(id, veh);
                     if self.base.bikes.contains(&veh) {
                         self.provoke(id, "took a base motorbike", at);
-                    } else if self.vehs.get(veh).is_some_and(|v| v.model == "police") {
+                    } else if self
+                        .vehs
+                        .get(veh)
+                        .is_some_and(|v| crate::police::is_police_model(v.model))
+                    {
+                        // (a robot's car, any police car, anywhere: D-191's addition, Q185)
                         self.provoke(id, "took a police car", at);
                     }
                 }
@@ -1161,7 +1584,13 @@ impl Game {
                         seen_by.push(t);
                     }
                 }
-                if !seen_by.is_empty() {
+                // (in a robot's bubble they are in its hands, seen or not, D-194)
+                if self.bubble_holder(id).is_some() {
+                    if let Some(w) = self.base.wanted.get_mut(&id) {
+                        w.seen = tick;
+                        w.at = at;
+                    }
+                } else if !seen_by.is_empty() {
                     if let Some(w) = self.base.wanted.get_mut(&id) {
                         w.seen = tick;
                         w.at = at;
@@ -1231,7 +1660,11 @@ impl Game {
             }
             let down = (tick - since) as f32 * DT;
             let whole = !tr.body.spec.parts.iter().any(|p| p.cut);
-            if !b.replaced && down >= REPLACE && (b.no_place || !whole) {
+            if !b.replaced
+                && down >= REPLACE
+                && (b.no_place || !whole)
+                && !matches!(b.duty, Duty::Police { .. })
+            {
                 b.replaced = true;
                 make.push((b.duty, b.walk));
             }
@@ -1276,15 +1709,20 @@ impl Game {
     /// upright. Whether it zapped.
     fn zap_check(&mut self, t: usize, base: &city::base::Base) -> bool {
         let tick = self.tick;
-        let (life, pelvis, walking, whole) = {
+        let (life, pelvis, walking, whole, goal) = {
             let tr = &self.troopers.list[t];
             (
                 tr.life,
                 self.body_at(tr.body.parts[h::PELVIS]),
-                tr.cmd.speed > 0.0 && tr.next < tr.route.len(),
+                // (turning on the spot toward its way is trying too, D-197: held up by its balance
+                // it no longer falls against a ledge, but turns and walks along it)
+                tr.next < tr.route.len() && (tr.cmd.speed > 0.0 || tr.spot_turning),
                 !tr.body.spec.parts.iter().any(|p| p.cut),
+                tr.route.get(tr.next).copied(),
             )
         };
+        let was = self.troopers.list[t].watch.goal;
+        let mut watch_goal = None;
         let Some(b) = self.troopers.list[t].brain.as_deref_mut() else {
             return false;
         };
@@ -1307,19 +1745,33 @@ impl Game {
                     None => {
                         b.track = Some((tick, pelvis));
                         b.walking = 0;
+                        watch_goal = Some(goal);
                         false
                     }
                     Some((at, from)) if ((tick - at) as f32) * DT >= STUCK_SECS => {
                         let tried = b.walking as f32 * DT >= 0.8 * STUCK_SECS;
-                        let stuck = tried && pelvis.with_y(0.0).distance(from.with_y(0.0)) < STUCK_GO;
+                        // (or no nearer the same point of its way, D-197)
+                        let flat = |v: Vec3| v.with_y(0.0);
+                        let nearer = match (was, goal) {
+                            (Some(g0), Some(g)) if flat(g0).distance(flat(g)) < 1.0 => {
+                                flat(from).distance(flat(g0)) - flat(pelvis).distance(flat(g0))
+                            }
+                            _ => f32::MAX,
+                        };
+                        let stuck = tried
+                            && (flat(pelvis).distance(flat(from)) < STUCK_GO || nearer < STUCK_GO);
                         b.track = Some((tick, pelvis));
                         b.walking = 0;
+                        watch_goal = Some(goal);
                         stuck
                     }
                     _ => false,
                 }
             }
         };
+        if let Some(g) = watch_goal {
+            self.troopers.list[t].watch.goal = g;
+        }
         if !due {
             return false;
         }
@@ -1331,12 +1783,14 @@ impl Game {
         .unwrap_or_else(|| self.duty_home(t, base));
         let fallen = life != Life::Up;
         let again = fallen
-            && self.troopers.list[t].brain.as_deref().and_then(|b| b.fell_zap).is_some_and(
-                |(at, p)| {
+            && self.troopers.list[t]
+                .brain
+                .as_deref()
+                .and_then(|b| b.fell_zap)
+                .is_some_and(|(at, p)| {
                     ((tick - at) as f32) * DT < ZAP_AGAIN
                         && p.with_y(0.0).distance(pelvis.with_y(0.0)) < ZAP_AGAIN_NEAR
-                },
-            );
+                });
         if fallen && let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
             b.fell_zap = Some((tick, pelvis));
         }
@@ -1366,7 +1820,7 @@ impl Game {
     /// to where it lies first (then toward `toward`), so the zap is short and no faster than walking;
     /// stuck, the nearest to `toward` first, to get past what stopped it. Ground or a top within `ZAP_UP` over or under its feet, head room over it and
     /// nothing within its body's width round it (rays across at a shin's and a chest's height).
-    fn zap_place(&self, t: usize, at: Vec3, toward: Vec3, fallen: bool) -> Option<Vec3> {
+    pub(crate) fn zap_place(&self, t: usize, at: Vec3, toward: Vec3, fallen: bool) -> Option<Vec3> {
         let own = &self.troopers.list[t].body.parts;
         let feet = self.floor_at(at.x, at.z, at.y + 0.5);
         let filter = QueryFilter::new().exclude_bodies(own);
@@ -1385,13 +1839,18 @@ impl Game {
             }
         }
         let goal = toward.with_y(0.0);
+        let goal_now = at.with_y(0.0).distance(goal);
+        let goal_floor = self.floor_at(toward.x, toward.z, toward.y.max(feet) + 0.5);
         spots.sort_by(|(rp, p), (rq, q)| {
             let by = p.distance(goal).total_cmp(&q.distance(goal));
             if fallen { rp.cmp(rq).then(by) } else { by }
         });
         let others: Vec<Vec3> = (0..self.troopers.list.len())
             .filter(|&o| o != t)
-            .map(|o| self.body_at(self.troopers.list[o].body.parts[h::PELVIS]).with_y(0.0))
+            .map(|o| {
+                self.body_at(self.troopers.list[o].body.parts[h::PELVIS])
+                    .with_y(0.0)
+            })
             .collect();
         for (_, p) in spots {
             if others.iter().any(|o| o.distance(p) < ZAP_APART) {
@@ -1402,9 +1861,12 @@ impl Game {
                 continue;
             }
             let base = Vec3::new(p.x, top, p.z);
-            // (a place it can see from where it is: no zap through a wall)
+            // (out of its sight, through a wall or round a corner, only to get on toward where it
+            // was going: see `ZAP_GAIN`)
             let chest = Vec3::new(at.x, feet + 1.2, at.z);
-            if hits(chest, base + Vec3::Y * 1.2 - chest) {
+            if hits(chest, base + Vec3::Y * 1.2 - chest)
+                && !self.zap_onward(base, feet, toward, goal_now, goal_floor)
+            {
                 continue;
             }
             // (head room, and not inside anything: a ray up from just over the top meets nothing)
@@ -1424,6 +1886,84 @@ impl Game {
         None
     }
 
+    /// Whether a place out of a robot's sight, `top` (its feet there) for one standing at `feet`
+    /// high, gets it on toward `toward` (`goal_now` m from it now, its ground `goal_floor` high):
+    /// `ZAP_GAIN` m nearer it, on its own level or the goal's (not up on a roof or down in a hole
+    /// it cannot leave), not in a cell, and not shut in (at a chest's height, `ZAP_OPEN` m round
+    /// it open at least one way in `ZAP_LOOKS`) unless the goal is in there with it (the ground
+    /// from it to the goal direct, `zap_ground`).
+    pub(crate) fn zap_onward(
+        &self,
+        top: Vec3,
+        feet: f32,
+        toward: Vec3,
+        goal_now: f32,
+        goal_floor: f32,
+    ) -> bool {
+        if top.with_y(0.0).distance(toward.with_y(0.0)) > goal_now - ZAP_GAIN {
+            return false;
+        }
+        if (top.y - feet).abs() > ZAP_LEVEL && (top.y - goal_floor).abs() > ZAP_LEVEL {
+            return false;
+        }
+        if self
+            .city
+            .base
+            .as_ref()
+            .is_some_and(|b| b.cell_at(top).is_some())
+        {
+            return false;
+        }
+        let goal = toward.with_y(goal_floor);
+        let to_goal = top.with_y(0.0).distance(goal.with_y(0.0));
+        if to_goal <= ZAP_REACH && self.zap_ground(top, goal, &[]).0 >= to_goal - 1e-3 {
+            return true;
+        }
+        let layers = [oxijolt::ObjectLayer::NON_MOVING];
+        let filter = QueryFilter::new().object_layers(&layers);
+        let chest = top + Vec3::Y * 1.2;
+        (0..ZAP_LOOKS).any(|k| {
+            let a = k as f32 * std::f32::consts::TAU / ZAP_LOOKS as f32;
+            let ray = oxijolt::RayCast::new(
+                v3(chest),
+                (Vec3::new(a.sin(), 0.0, a.cos()) * ZAP_OPEN).into(),
+            );
+            self.world.cast_ray(&ray, &filter).ok().flatten().is_none()
+        })
+    }
+
+    /// The ground from `a` (its height `a.y`) toward `b` over the level, looked at every
+    /// `ZAP_PROBE` m (see `ZAP_SLOPE`): how far it runs direct from `a`, and its heights at each
+    /// look up to there (`a.y` first). `skip`'s bodies (the robot's own) are not in the way.
+    fn zap_ground(&self, a: Vec3, b: Vec3, skip: &[oxijolt::BodyId]) -> (f32, Vec<f32>) {
+        let flat = (b - a).with_y(0.0);
+        let far = flat.length();
+        let mut heights = vec![a.y];
+        if far < 1e-3 {
+            return (far, heights);
+        }
+        let n = (far / ZAP_PROBE).ceil() as usize;
+        let step = far / n as f32;
+        let filter = QueryFilter::new().exclude_bodies(skip);
+        let (mut was, mut h) = (a.with_y(0.0), a.y);
+        for i in 1..=n {
+            let p = a.with_y(0.0) + flat * (i as f32 / n as f32);
+            // (from just over where it is: a wall's foot reads as a step up to the ray's start)
+            let next = self.floor_at(p.x, p.z, h + 0.5);
+            if (next - h).abs() > ZAP_SLOPE * step + ZAP_ROUGH {
+                return (step * (i - 1) as f32, heights);
+            }
+            let from = was.with_y(h + ZAP_SHIN);
+            let ray = oxijolt::RayCast::new(v3(from), (p.with_y(next + ZAP_SHIN) - from).into());
+            if self.world.cast_ray(&ray, &filter).ok().flatten().is_some() {
+                return (step * (i - 1) as f32, heights);
+            }
+            heights.push(next);
+            (was, h) = (p, next);
+        }
+        (far, heights)
+    }
+
     /// Robot `t` zapped to `spot` (its feet), upright there facing `toward`: the same robot, its mind
     /// and walk kept, its body made again standing; a flash and a crack where it was and where it is,
     /// heard as the page plays it (`robot_zap`).
@@ -1440,18 +1980,64 @@ impl Game {
             )
         };
         let d = (toward - spot).with_y(0.0);
-        let yaw = if d.length() > 0.1 { d.x.atan2(d.z) } else { 0.0 };
+        let yaw = if d.length() > 0.1 {
+            d.x.atan2(d.z)
+        } else {
+            0.0
+        };
         let style = if style_name == "run" {
             Style::RUN
         } else {
             Style::named(style_name).unwrap_or(Style::MARCH)
         };
-        // (by the puddle on the level, by the stream up or down: see `ZAP_FLAT`)
+        // (always by the puddle; seen the whole way when close and direct, else fading out as it
+        // leaves and in as it arrives: see `ZAP_CLOSE`)
         let foot = self.floor_at(from.x, from.z, from.y + 0.5);
         let far = (spot - from).with_y(0.0).length();
-        let puddle = (spot.y - foot).abs() <= ZAP_FLAT;
+        let start = Vec3::new(from.x, foot, from.z);
+        let skip = self.troopers.list[t].body.parts.clone();
+        let (out, ahead) = self.zap_ground(start, spot, &skip);
+        let direct = far <= ZAP_CLOSE
+            && out >= far - 1e-3
+            && ahead.last().is_some_and(|&y| (y - spot.y).abs() <= 0.15);
+        let (back, behind) = if direct {
+            (far, Vec::new())
+        } else {
+            self.zap_ground(spot, start, &skip)
+        };
+        // (the fades, m from each end: within its direct ground, the running puddle's half length
+        // (the page's: 0.42 m round, drawn 1.6 to 3 times as long) and a little short of where that
+        // ends, and not over half the way)
+        let reach = 0.42 * (1.6 + (0.1 * far).min(1.4)) + 0.1;
+        let fade = |clear: f32| {
+            (clear - reach)
+                .min(ZAP_FADE)
+                .min(0.45 * far)
+                .max(0.3_f32.min(0.45 * far))
+        };
+        let fades = (!direct).then(|| (fade(out), fade(back)));
+        // (the ground's heights along the way, every half metre or so, for the page to lay it on: from
+        // each end over its direct ground, straight across between)
+        let at_probe = |hs: &[f32], s: f32| -> Option<f32> {
+            let k = (s / far * ((far / ZAP_PROBE).ceil())).round() as usize;
+            hs.get(k).copied()
+        };
+        let pts = ((far / 0.5).ceil() as usize).clamp(1, 32);
+        let ground: Vec<f32> = (0..=pts)
+            .map(|i| {
+                let s = far * i as f32 / pts as f32;
+                if direct {
+                    return at_probe(&ahead, s).unwrap_or(spot.y);
+                }
+                match (at_probe(&ahead, s), at_probe(&behind, far - s)) {
+                    (Some(y), _) if s <= out => y,
+                    (_, Some(y)) if far - s <= back => y,
+                    _ => foot + (spot.y - foot) * s / far.max(1e-3),
+                }
+            })
+            .collect();
         let run = (far / ZAP_RUN).max(ZAP_RUN_MIN);
-        let dur = if puddle { ZAP_SINK + run + ZAP_RISE } else { ZAP_BEAM };
+        let dur = ZAP_SINK + run + ZAP_RISE;
         let Ok(nt) = self.spawn_trooper_with(spot, yaw, style, kind, ARMS) else {
             return;
         };
@@ -1471,41 +2057,60 @@ impl Game {
             b.fist_was = None;
             b.zaps += 1;
             b.zap_busy = tick + (dur / DT) as u64;
-            if let Some(who) = b.holding.take() {
-                self.robot_lets_go(who);
-            }
+            // (whoever is in its bubble stays in it: it holds it from where it lands, D-194)
             self.troopers.list[t].brain = Some(b);
         }
-        // (by the puddle, its old body lies there while it sinks into it; by the stream it goes at
-        // once)
+        // (its old body lies there while it sinks into the puddle)
         let old_objs = old.objs.clone();
-        if puddle {
-            self.base
-                .sinking
-                .push((tick + (ZAP_SINK / DT) as u64, old.body.id, std::mem::take(&mut old.objs)));
-        } else {
-            let _ = self.world.remove_ragdoll(old.body.id);
-            for o in old.objs.drain(..) {
-                self.remove_obj(o);
-            }
-        }
+        self.base.sinking.push((
+            tick + (ZAP_SINK / DT) as u64,
+            old.body.id,
+            std::mem::take(&mut old.objs),
+        ));
         if self.troopers.list[t].mood == Mood::Berserk {
             // (its eyes as they were: the head's object is new)
             self.troopers.list[t].mood = Mood::Calm;
             self.set_trooper_mood(t, Mood::Berserk);
         }
+        // (for the measures: whether it saw where it went, and where that is)
+        let seen = {
+            let chest = Vec3::new(from.x, foot + 1.2, from.z);
+            let ray = oxijolt::RayCast::new(v3(chest), (spot + Vec3::Y * 1.2 - chest).into());
+            let mut skip = self.troopers.list[t].body.parts.clone();
+            skip.extend(old.body.parts.iter().copied());
+            self.world
+                .cast_ray(&ray, &QueryFilter::new().exclude_bodies(&skip))
+                .ok()
+                .flatten()
+                .is_none()
+        };
+        let place = match self.city.base.as_ref() {
+            Some(b) if b.cell_at(spot).is_some() => "in a cell",
+            Some(b) if b.in_tower(spot) => "in the tower",
+            Some(b) if b.inside(spot) => "in the yards",
+            _ => "outside the base",
+        };
         println!(
-            "play: the base: robot {t} zapped ({why}) at {:.1} s from ({:.1}, {:.1}, {:.1}) to ({:.1}, {:.1}, {:.1})",
+            "play: the base: robot {t} zapped ({why}) at {:.1} s from ({:.1}, {:.1}, {:.1}) to ({:.1}, {:.1}, {:.1}), {:.1} m, {}, {} {place}, {:.1} m up",
             tick as f32 * DT,
             from.x,
             from.y,
             from.z,
             spot.x,
             spot.y,
-            spot.z
+            spot.z,
+            far,
+            match fades {
+                None => "seen the whole way".to_string(),
+                Some((o, i)) => format!(
+                    "fading out over {o:.1} m and in over {i:.1} m (direct {out:.1} m from it, {back:.1} m to it)"
+                ),
+            },
+            if seen { "in sight" } else { "out of sight" },
+            spot.y - foot
         );
         // (for the page to draw it: the floor under where it was, its old body's parts and its new
-        // one's, which way and its times)
+        // one's, the ground between, the fades and its times)
         let objs = self.troopers.list[t].objs.clone();
         self.event(
             "robot_zap",
@@ -1514,8 +2119,10 @@ impl Game {
                 "to": [spot.x, spot.y, spot.z],
                 "foot": foot,
                 "objs": objs,
-                "old": if puddle { old_objs } else { Vec::new() },
-                "mode": if puddle { "puddle" } else { "beam" },
+                "old": old_objs,
+                "mode": if direct { "puddle" } else { "fade" },
+                "ground": ground,
+                "fade": fades.map(|(o, i)| [o, i]),
                 "sink": ZAP_SINK,
                 "run": run,
                 "rise": ZAP_RISE,
@@ -1537,23 +2144,26 @@ impl Game {
             return;
         }
         // (in a zap's transfer: it minds nothing until made again)
-        if self.troopers.list[t].brain.as_deref().is_some_and(|b| tick < b.zap_busy) {
+        if self.troopers.list[t]
+            .brain
+            .as_deref()
+            .is_some_and(|b| tick < b.zap_busy)
+        {
             let tr = &mut self.troopers.list[t];
             tr.route.clear();
             tr.next = 0;
             return;
         }
         if life != Life::Up {
-            // (down, it lets go of whoever it held)
-            if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
-                && let Some(who) = b.holding.take()
-            {
-                self.robot_lets_go(who);
-            }
+            // (down, its bubble held where it is till it is up, D-194)
             return;
         }
         // rest with nobody near and nothing to do
-        let near = players.iter().any(|p| p.distance(pelvis) < REST_FAR);
+        let near = players.iter().any(|p| p.distance(pelvis) < REST_FAR)
+            || matches!(
+                self.troopers.list[t].brain.as_deref().map(|b| b.duty),
+                Some(Duty::Police { .. })
+            );
         {
             let tr = &mut self.troopers.list[t];
             let b = tr.brain.as_deref_mut().expect("a brain");
@@ -1579,7 +2189,7 @@ impl Game {
                 }
             }
         }
-        // the hold: keep drawing them to its hand, or lose them
+        // the hold: its bubble still there, its arm reaching for it
         self.hold_tick(t);
         // its blow under way: done
         {
@@ -1588,6 +2198,9 @@ impl Game {
                 && !st.armed
                 && (tick - st.from) as f32 * DT > WIND + SWING + RECOVER
             {
+                if st.aim == Aim::Zombie {
+                    self.base.zombie_swings += 1;
+                }
                 b.strike = None;
             }
         }
@@ -1602,7 +2215,10 @@ impl Game {
             .as_deref()
             .expect("a brain")
             .task;
-        let busy = matches!(task, Task::Escort { .. });
+        let busy = matches!(
+            task,
+            Task::Escort { .. } | Task::Fetch { .. } | Task::Load { .. }
+        );
         if !busy {
             if let Some(z) = self.zombie_to_clear(t, base) {
                 if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
@@ -1655,8 +2271,8 @@ impl Game {
                     self.troopers.list[t].brain.as_deref().map(|b| b.duty)
                 {
                     let off = (lead - post).with_y(0.0);
-                    if off.length() > GUARD_STEP {
-                        lead = post + off.normalize_or_zero() * GUARD_STEP;
+                    if off.length() > guard_step() {
+                        lead = post + off.normalize_or_zero() * guard_step();
                     }
                 }
                 self.close_and_strike(t, lead, self.zombie_head(z), zv, Aim::Zombie);
@@ -1680,15 +2296,27 @@ impl Game {
                 } else {
                     w.at
                 };
-                let shaken = self.troopers.list[t]
-                    .brain
-                    .as_deref()
-                    .is_some_and(|b| tick < b.shaken_until);
                 let held = self.troopers.list[t]
                     .brain
                     .as_deref()
                     .and_then(|b| b.holding);
                 if held == Some(who) {
+                    // (a police robot with its car or bike waiting takes them to it, D-191, to tow
+                    // their bubble, D-194; at the base, to a cell)
+                    if let Some(Duty::Police { unit }) =
+                        self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                        && !base.inside(pelvis)
+                        && self
+                            .police
+                            .units
+                            .get(unit)
+                            .is_some_and(|u| u.gone.is_none() && u.slot.is_some())
+                    {
+                        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                            b.task = Task::Load { who };
+                        }
+                        return;
+                    }
                     let cell = self.free_cell(base);
                     if let (Some(cell), Some(b)) =
                         (cell, self.troopers.list[t].brain.as_deref_mut())
@@ -1698,11 +2326,25 @@ impl Game {
                     return;
                 }
                 self.walk_to(t, at, STRIKE_FROM * 0.8);
-                if !shaken && self.players[k].mode == Mode::Walk {
+                if self.players[k].mode == Mode::Walk {
                     self.try_grab(t, k);
                 }
             }
             Task::Escort { who, cell, at } => self.escort(t, who, cell, at, base),
+            Task::Fetch { who, slot, at } => {
+                if let Some(Duty::Police { unit }) =
+                    self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                {
+                    self.police_fetch(t, unit, who, slot, at);
+                }
+            }
+            Task::Load { who } => {
+                if let Some(Duty::Police { unit }) =
+                    self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                {
+                    self.police_load(t, unit, who);
+                }
+            }
             Task::Terminate { who } => {
                 let Some(k) = self.player_index(who) else {
                     if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
@@ -1738,6 +2380,18 @@ impl Game {
                 let r = &base.rounds[round];
                 r[b.leg % r.len()]
             }
+            Duty::Police { unit } => {
+                let waits = self
+                    .police
+                    .units
+                    .get(unit)
+                    .is_some_and(|u| u.gone.is_none() && u.job == crate::police::Job::Out);
+                if waits {
+                    self.police_door(unit).unwrap_or(base.factory_door)
+                } else {
+                    base.factory_door
+                }
+            }
         }
     }
 
@@ -1770,11 +2424,25 @@ impl Game {
                 let to = r[b.leg % r.len()];
                 self.walk_to(t, to, 0.5);
             }
+            Duty::Police { .. } => {
+                let home = self.duty_home(t, base);
+                self.walk_to(t, home, 0.3);
+            }
         }
     }
 
-    /// Robot `t` walks toward `to`, stopping `short` m before it.
+    /// Robot `t` walks toward `to`, stopping `short` m before it (for `police.rs`).
+    pub(crate) fn trooper_walk(&mut self, t: usize, to: Vec3, short: f32) {
+        self.walk_to(t, to, short);
+    }
+
+    /// Robot `t` walks toward `to`, stopping `short` m before it; with someone in its bubble that
+    /// falls behind, it waits for it, or goes back to it (D-194).
     fn walk_to(&mut self, t: usize, to: Vec3, short: f32) {
+        let (to, short) = match self.bubble_holds_back(t) {
+            Some(p) => (p, bubble::ALONGSIDE),
+            None => (to, short),
+        };
         let tr = &mut self.troopers.list[t];
         let pelvis = self.world.body(tr.body.parts[h::PELVIS]).ok();
         let here = pelvis.map_or(Vec3::ZERO, |b| Vec3::from(b.position()));
@@ -1832,6 +2500,15 @@ impl Game {
                 && (target.y - shoulder.y).abs() < 0.5);
         let coming = tv.with_y(0.0).dot(-d.normalize_or_zero()) > 0.3;
         let swinging = strike.is_some_and(|st| !st.armed);
+        // (one lying or crawling: walked over, its weight on it)
+        if aim == Aim::Zombie && !swinging && target.y < shoulder.y - TREAD_LOW {
+            let past = target + d.normalize_or(fwd) * TREAD_PAST;
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                b.strike = None;
+            }
+            self.walk_to(t, past, 0.0);
+            return;
+        }
         let tr = &mut self.troopers.list[t];
         if swinging {
             // (the swing under way: stand)
@@ -2006,8 +2683,93 @@ impl Game {
         best.map(|b| (b.1, b.2))
     }
 
+    /// Each base robot standing on a zombie (D-191, `TREAD_LOW`): a foot of a robot up that touched
+    /// a zombie's head or trunk in the last step from above it bears its share of the robot's weight
+    /// (all of it with the other foot higher, else half) on it; more than `roadkill::CRUSH` crushes
+    /// it as a tyre does: its head popped, or dead where it lies.
+    fn robots_tread(&mut self) {
+        const TRUNK: [usize; 4] = [h::PELVIS, h::ABDOMEN, h::CHEST, h::HEAD];
+        let mut crushed: Vec<(usize, usize, f32)> = Vec::new();
+        for tr in &self.troopers.list {
+            if tr.brain.is_none() || tr.life != Life::Up {
+                continue;
+            }
+            let feet = [tr.body.parts[h::FOOT_L], tr.body.parts[h::FOOT_R]];
+            let fy = [self.body_at(feet[0]).y, self.body_at(feet[1]).y];
+            let weight = tr.body.spec.mass * 9.81;
+            let near = self.body_at(tr.body.parts[h::PELVIS]);
+            for z in 0..self.zombies.len() {
+                if !self.zombie_alive(z) || crushed.iter().any(|c| c.0 == z) {
+                    continue;
+                }
+                let zb = &self.zombies[z];
+                if self.body_at(zb.body.parts[h::PELVIS]).distance(near) > 2.5 {
+                    continue;
+                }
+                'parts: for &p in &TRUNK {
+                    if zb.body.spec.parts[p].cut {
+                        continue;
+                    }
+                    let part = zb.body.parts[p];
+                    let py = self.body_at(part).y;
+                    for k in 0..2 {
+                        if fy[k] <= py
+                            || !self
+                                .world
+                                .were_bodies_in_contact(feet[k], part)
+                                .unwrap_or(false)
+                        {
+                            continue;
+                        }
+                        let n = if fy[1 - k] > fy[k] + 0.05 {
+                            weight
+                        } else {
+                            weight / 2.0
+                        };
+                        if n > crate::roadkill::CRUSH {
+                            crushed.push((z, p, n));
+                            break 'parts;
+                        }
+                    }
+                }
+            }
+        }
+        for (z, part, n) in crushed {
+            let Some((at, _)) = pose(&self.world, self.zombies[z].body.parts[part]) else {
+                continue;
+            };
+            let was = self.zombie_alive(z);
+            println!(
+                "play: a robot stood on a zombie's {} and crushed it ({n:.0} N)",
+                h::PARTS[part].name
+            );
+            if part == h::HEAD {
+                let e = self.cut_news(&self.zombies[z].body, part, at, Vec3::NEG_Y, None);
+                self.event("cut", at, e);
+                if let Err(e) = self.cut_zombie(z, part) {
+                    eprintln!("play: a robot's tread: {e}");
+                }
+                self.base.zombie_heads += 1;
+            } else {
+                if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
+                    r.stop_motors();
+                }
+                self.zombies[z].brain = None;
+                let floor = self.floor_under(at);
+                self.event(
+                    "crush",
+                    at,
+                    json!({"part": h::PARTS[part].name, "floor": floor}),
+                );
+            }
+            self.base.zombie_parts += 1;
+            self.base.trodden += 1;
+            self.tally_zombie(z, was, "zombies_other", None);
+        }
+    }
+
     /// Zombie `z`'s head (its chest if its head is off).
-    fn zombie_head(&self, z: usize) -> Vec3 {
+    pub(crate) fn zombie_head(&self, z: usize) -> Vec3 {
         let zb = &self.zombies[z];
         let part = if zb.body.spec.parts[h::HEAD].cut {
             h::CHEST
@@ -2102,20 +2864,33 @@ impl Game {
             return;
         }
         let id = self.players[k].id;
+        // (a police robot's bubble keeps off its own vehicle, which it forms beside)
+        let group = match self.troopers.list[t].brain.as_deref().map(|b| b.duty) {
+            Some(Duty::Police { unit }) => self
+                .police
+                .units
+                .get(unit)
+                .and_then(|u| u.slot)
+                .and_then(|s| self.vehs.get(s))
+                .map(|v| v.group),
+            _ => None,
+        };
+        if !self.bubble_make(k, group) {
+            return;
+        }
         if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
             b.holding = Some(id);
+            b.strike = None;
         }
-        let at = self.robot_hold_at(t, feet);
-        self.players[k].robot_hold = Some(at);
         let tick = self.tick;
-        self.base.note(tick, id, "taken hold of by a robot");
-        self.event("robot_grab", fist, json!({"player": id}));
+        self.base.note(tick, id, "caught in a robot's bubble");
+        let _ = fist;
     }
 
-    /// Robot `t`'s hold on whoever it holds this tick: their pull toward its hand set, or let go
-    /// (they ran from it `BREAK_RUN` s, or are out of reach).
+    /// Robot `t`'s hold on whoever is in its bubble this tick (D-194): gone (let go, faded), it
+    /// holds nobody. (Its arm does not reach for it: reaching out to its side as it walked, the
+    /// robot taking a bubble to the cells fell every 6 s.)
     fn hold_tick(&mut self, t: usize) {
-        let tick = self.tick;
         let Some(who) = self.troopers.list[t]
             .brain
             .as_deref()
@@ -2123,128 +2898,22 @@ impl Game {
         else {
             return;
         };
-        let Some(k) = self.player_index(who) else {
-            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+        let held = self
+            .bubble_of(who)
+            .is_some_and(|i| self.bubbles.list[i].fading.is_none());
+        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+            if !held {
                 b.holding = None;
             }
-            return;
-        };
-        let fist = self.robot_fist(t);
-        let feet = self.base_player_at(k);
-        let (Some(fist), Some(feet)) = (fist, feet) else {
-            self.drop_hold(t, who);
-            return;
-        };
-        // (out of its reach, its pelvis to their feet, it has lost them)
-        let pelvis = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
-        let _ = fist;
-        if self.players[k].mode != Mode::Walk
-            || pelvis.with_y(0.0).distance(feet.with_y(0.0)) > TRAIL + 1.5
-        {
-            self.drop_hold(t, who);
-            return;
-        }
-        let at = self.robot_hold_at(t, feet);
-        self.players[k].robot_hold = Some(at);
-        // running from it breaks its hold (D-185's rule, its own time)
-        let p = &self.players[k];
-        let fwd = Vec3::new(-p.input.yaw.sin(), 0.0, -p.input.yaw.cos());
-        let right = Vec3::new(-fwd.z, 0.0, fwd.x);
-        let wish = (fwd * p.input.f + right * p.input.s).normalize_or_zero();
-        let away = (feet - fist).with_y(0.0).normalize_or_zero();
-        if p.input.run && wish.dot(away) > 0.3 {
-            let since = *self.base.running.entry(who).or_insert(tick);
-            if (tick - since) as f32 * DT >= BREAK_RUN {
-                self.drop_hold(t, who);
-                self.base
-                    .note(tick, who, "ran and broke free of a robot's hold");
-            }
-        } else {
-            self.base.running.remove(&who);
-        }
-    }
-
-    /// Where robot `t` holds a player at `feet` from: at its arm's length out from its pelvis toward
-    /// them (they are drawn there, so they are towed beside it, not pressed into it), and its arm
-    /// kept reaching at them.
-    fn robot_hold_at(&mut self, t: usize, feet: Vec3) -> Vec3 {
-        let tick = self.tick;
-        let (pelvis, facing) = {
-            let tr = &self.troopers.list[t];
-            let p =
-                pose(&self.world, tr.body.parts[h::PELVIS]).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
-            (p.0, march::yaw_of(p.1))
-        };
-        // (toward where they stand, so they trail it as it walks off; drawn through its body to its
-        // other side they shoved it over, and its arm reaching back behind it unbalanced it: the arm
-        // reaches for them only while they are before it)
-        // (at the cell, drawn before its doorway, between it and the door, to be thrown in)
-        if let Some(Task::Escort { cell, at, .. }) =
-            self.troopers.list[t].brain.as_deref().map(|b| b.task)
-            && at > 0
-            && let Some(c) = self.city.base.as_ref().and_then(|b| b.cells.get(cell))
-        {
-            let spot = Vec3::new(c.door.hinge.x + DOORWAY_OUT, feet.y, c.front.z);
-            let tick = self.tick;
-            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                b.strike = Some(Strike {
-                    from: tick.saturating_sub((WIND / DT) as u64),
-                    target: spot + Vec3::Y * 1.1,
-                    aim: Aim::Reach,
-                    landed: true,
-                    fastest: 0.0,
-                    jolt: 0.0,
-                    armed: false,
-                    left: false,
-                });
-            }
-            return spot;
-        }
-        let way = (feet - pelvis).with_y(0.0).normalize_or(Vec3::Z);
-        let ahead = Vec3::new(facing.sin(), 0.0, facing.cos());
-        // (trailing it, they are kept clear of its swinging legs: at 1.05 m their capsule caught its
-        // feet and tripped it within a few steps)
-        let out = if way.dot(ahead) < 0.5 {
-            TRAIL
-        } else {
-            HOLD_OUT
-        };
-        let at = (pelvis + way * out).with_y(feet.y);
-        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-            if way.dot(ahead) < 0.5 {
+            if b.strike.is_some_and(|s| s.aim == Aim::Reach) {
                 b.strike = None;
-                return at;
-            }
-            b.strike = Some(Strike {
-                from: tick.saturating_sub((WIND / DT) as u64),
-                target: at + Vec3::Y * 1.1,
-                aim: Aim::Reach,
-                landed: true,
-                fastest: 0.0,
-                jolt: 0.0,
-                armed: false,
-                left: false,
-            });
-        }
-        at
-    }
-
-    /// Robot `t` lets go of `who`, and holds nobody a while.
-    fn drop_hold(&mut self, t: usize, who: u32) {
-        let tick = self.tick;
-        self.base.note(tick, who, format!("let go of by robot {t}"));
-        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-            b.holding = None;
-            b.shaken_until = tick + (SHAKEN / DT) as u64;
-            if let Task::Escort { .. } = b.task {
-                b.task = Task::Chase { who };
             }
         }
-        self.robot_lets_go(who);
     }
 
-    /// Robot `t` taking `who` (held) to cell `cell`: to its front, its door opened, them thrown
-    /// in, the door shut on them.
+    /// Robot `t` taking `who` (in its bubble) to cell `cell` (D-194): beside its doorway, its door
+    /// opened, the bubble floated in and set down, the door shut on them; latched with them inside,
+    /// jailed and let go (`bubble_cell`).
     fn escort(&mut self, t: usize, who: u32, cell: usize, at: u64, base: &city::base::Base) {
         let tick = self.tick;
         let Some(c) = base.cells.get(cell) else {
@@ -2255,26 +2924,30 @@ impl Game {
             .brain
             .as_deref()
             .and_then(|b| b.holding);
-        if at == 0 {
-            if holding != Some(who) {
-                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                    b.task = Task::Chase { who };
-                }
-                return;
+        if holding != Some(who) {
+            // (let go on the way: after them again)
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                b.task = if self.base.jailed.contains_key(&who) {
+                    Task::Back
+                } else {
+                    Task::Chase { who }
+                };
             }
-            // (it stands to the side of the doorway, so whoever it trails is drawn to the doorway
-            // past it, not through it)
+            return;
+        }
+        if at == 0 {
+            // (it stands to the side of the doorway, clear of the bubble brought before it)
             let side = c.front + c.door.along * BESIDE;
             if pelvis.with_y(0.0).distance(side.with_y(0.0)) > 0.9 {
                 self.walk_to(t, side, 0.3);
                 return;
             }
-            // there: face the door, open it
+            // there: face the doorway, open the door
             let tr = &mut self.troopers.list[t];
             tr.route.clear();
             tr.next = 0;
-            let spot = Vec3::new(c.door.hinge.x + DOORWAY_OUT, 0.0, c.front.z);
-            let to = (spot - side).with_y(0.0);
+            let door_mid = c.door.hinge + c.door.along * (c.door.wide / 2.0);
+            let to = (door_mid - side).with_y(0.0);
             tr.cmd.heading = to.x.atan2(to.z);
             if let Some(b) = tr.brain.as_deref_mut() {
                 b.task = Task::Escort {
@@ -2286,52 +2959,9 @@ impl Game {
             self.set_base_door(cell, true);
             return;
         }
-        let secs = (tick - at) as f32 * DT;
-        let open = self.base_door_angle(cell).unwrap_or(0.0);
-        let Some(k) = self.player_index(who) else {
-            return;
-        };
-        let feet = self.base_player_at(k).unwrap_or(c.front);
-        let spot = Vec3::new(c.door.hinge.x + DOORWAY_OUT, feet.y, c.front.z);
-        let lined_up = feet.with_y(0.0).distance(spot.with_y(0.0)) < 0.4;
-        if holding == Some(who) && open > THROW_OPEN && (lined_up || secs > 5.0) {
-            // thrown in, straight through the doorway toward the cell's back
-            let way = Vec3::new(-1.0, 0.0, 0.0) * (c.door.hinge.x - c.inside[0]).signum();
+        if self.bubble_cell(t, who, cell, at, base) {
             if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                b.holding = None;
-            }
-            self.robot_lets_go(who);
-            // (a shove their footing works off, as a punch's is, D-172)
-            if self.players[k].mode == Mode::Walk {
-                self.players[k].bare.knock += way * THROW_IN;
-            }
-            // (and the robot takes the throw back on its chest)
-            let chest = self.troopers.list[t].body.parts[h::CHEST];
-            let at = self.body_at(chest);
-            self.knock(chest, at, -way * THROW_IN * PLAYER_MASS * THROW_BACK);
-            self.base
-                .note(tick, who, format!("thrown into cell {cell}"));
-            return;
-        }
-        if holding.is_none() {
-            // once they are in, the door shut on them; latched with them inside, they are jailed
-            let feet = self.base_player_at(k);
-            let inside = feet.is_some_and(|f| base.cell_at(f) == Some(cell));
-            if inside && self.base.doors.get(cell).is_some_and(|d| d.open) && secs > 0.8 {
-                self.set_base_door(cell, false);
-            }
-            let latched = self.base.doors.get(cell).is_some_and(|d| d.latched);
-            if inside && latched {
-                self.jail(k, cell, base);
-                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                    b.task = Task::Back;
-                }
-            } else if !inside && secs > 6.0 {
-                // (they got away from the door before it shut: after them again)
-                self.set_base_door(cell, false);
-                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                    b.task = Task::Chase { who };
-                }
+                b.task = Task::Back;
             }
         }
     }
@@ -2339,7 +2969,7 @@ impl Game {
     /// Player `k` shut in cell `cell`: jailed, no longer wanted; their guns taken, their wand laid on
     /// the table before the first cell (the owner: "guns are taken; the wand is taken but left on a
     /// table within reach of the cell, so you can get it back").
-    fn jail(&mut self, k: usize, cell: usize, base: &city::base::Base) {
+    pub(crate) fn jail(&mut self, k: usize, cell: usize, base: &city::base::Base) {
         let id = self.players[k].id;
         let tick = self.tick;
         self.base.jailed.insert(id, cell);
@@ -2511,6 +3141,7 @@ impl Game {
             {
                 // (short of it: a knock along the swing, what physics did already)
                 let _ = (z, part, at);
+                self.base.zombie_short += 1;
                 if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
                     && let Some(s) = b.strike.as_mut()
                 {
@@ -2546,41 +3177,62 @@ impl Game {
                 }
                 continue;
             }
-            // a player's body met by the fist's sweep, fast enough
-            if let Aim::Player(id) = st.aim
-                && speed >= BLOW_KILLS
-                && let Some(j) = self.player_index(id)
-                && self.struck_able(j)
-            {
-                let body = self.body_of(j, None);
-                if let Some((_, at, zone)) = wounds::segment_worst(&body, was, fist) {
-                    let along = (fist - was).normalize_or_zero();
-                    println!(
-                        "play: a robot's blow met player {id} in the {} at {speed:.1} m/s",
-                        zone.word()
-                    );
-                    self.base.blows += 1;
-                    let died = self.wound(
-                        j,
-                        zone,
-                        at,
-                        along * 2.0,
-                        None,
-                        Cause::Other,
-                        wounds::Hit::Round,
-                    );
-                    if died {
-                        self.base.kills += 1;
-                        self.base.note(tick, id, "killed by a robot's blow");
-                    }
-                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
-                        && let Some(s) = b.strike.as_mut()
-                    {
-                        s.landed = true;
+            // a player's body met by the fist's sweep, fast enough: whoever it is aimed at, and
+            // whoever stands in the way of a blow at a zombie (the owner, 2026-11-17: players
+            // "neutral, not targeted, but not really care if they accidentally kill then either")
+            let in_reach: Vec<u32> = match st.aim {
+                Aim::Player(id) => vec![id],
+                Aim::Zombie => self
+                    .players
+                    .iter()
+                    .filter(|p| p.mode == Mode::Walk)
+                    .map(|p| p.id)
+                    .collect(),
+                Aim::Reach => Vec::new(),
+            };
+            for id in in_reach {
+                if speed >= BLOW_KILLS
+                    && let Some(j) = self.player_index(id)
+                    && self.struck_able(j)
+                {
+                    let body = self.body_of(j, None);
+                    if let Some((_, at, zone)) = wounds::segment_worst(&body, was, fist) {
+                        let along = (fist - was).normalize_or_zero();
+                        println!(
+                            "play: a robot's blow met player {id} in the {} at {speed:.1} m/s",
+                            zone.word()
+                        );
+                        self.base.blows += 1;
+                        let died = self.wound(
+                            j,
+                            zone,
+                            at,
+                            along * 2.0,
+                            None,
+                            Cause::Other,
+                            wounds::Hit::Round,
+                        );
+                        if died {
+                            self.base.kills += 1;
+                            self.base.note(tick, id, "killed by a robot's blow");
+                        }
+                        if st.aim == Aim::Zombie {
+                            self.base.collateral += 1;
+                            self.base
+                                .note(tick, id, "met by a robot's blow at a zombie");
+                        }
+                        if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                            && let Some(s) = b.strike.as_mut()
+                        {
+                            s.landed = true;
+                        }
+                        break;
                     }
                 }
             }
         }
+        // a robot's weight on a zombie's head or trunk
+        self.robots_tread();
         // the eyes: red on those after someone to kill
         for t in 0..self.troopers.list.len() {
             let Some(b) = self.troopers.list[t].brain.as_deref() else {
@@ -2670,7 +3322,8 @@ impl Game {
             "doom" => self.doom(id, "the base's demo"),
             // (a zap up onto a ledge, the factory's loading dock 1.2 m high: first the base robot
             // nearest the first player brought to the yard before the dock, out of the picture;
-            // 5 s on, zapped as a stuck one would be toward the dock's top, by the stream)
+            // 5 s on, zapped as a stuck one would be toward the dock's top, the puddle fading out and
+            // in)
             "zapledge" => {
                 let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
                 let near = (0..self.troopers.list.len())
@@ -2685,9 +3338,17 @@ impl Game {
                         let below = Vec3::new(80.0, 0.0, 184.0);
                         let below = below.with_y(self.floor_at(below.x, below.z, 1.0));
                         if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
-                            br.duty = Duty::Guard { at: below, facing: 0.0 };
+                            br.duty = Duty::Guard {
+                                at: below,
+                                facing: 0.0,
+                            };
                         }
-                        self.zap_trooper(t, below, below + Vec3::Z * 5.0, "the base's demo, out of the picture");
+                        self.zap_trooper(
+                            t,
+                            below,
+                            below + Vec3::Z * 5.0,
+                            "the base's demo, out of the picture",
+                        );
                         self.base.demo_stage = 1;
                         self.base.demo_done = false;
                         self.base.demo_join = Some(self.tick - ((secs - 5.0).max(0.0) / DT) as u64);
@@ -2696,16 +3357,66 @@ impl Game {
                         let toward = Vec3::new(80.0, 1.2, 195.0);
                         if let Some(spot) = self.zap_place(t, at, toward, false) {
                             if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
-                                br.duty = Duty::Guard { at: spot, facing: 0.0 };
+                                br.duty = Duty::Guard {
+                                    at: spot,
+                                    facing: 0.0,
+                                };
                             }
                             self.zap_trooper(t, spot, toward, "the base's demo");
                         }
                     }
                 }
             }
+            // (a zap across a wall: the base robot nearest the first player brought to the street
+            // outside the north yard's south wall, out of the picture; 5 s on, zapped straight to
+            // the yard just inside it, 6 m, the puddle fading out on the street and in in the yard.
+            // Made so for the picture: in play a place must be in sight from its chest, so a wall
+            // crossed is under about 1.2 m)
+            "zapwall" => {
+                let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
+                let near = (0..self.troopers.list.len())
+                    .filter(|&t| self.troopers.list[t].brain.is_some())
+                    .min_by(|&a, &b| {
+                        let pa = self.body_at(self.troopers.list[a].body.parts[h::PELVIS]);
+                        let pb = self.body_at(self.troopers.list[b].body.parts[h::PELVIS]);
+                        pa.distance(me).total_cmp(&pb.distance(me))
+                    });
+                let wall = crate::city::base::YARD[1];
+                let ground = |g: &Self, x: f32, z: f32| Vec3::new(x, g.floor_at(x, z, 1.0), z);
+                if let Some(t) = near {
+                    if self.base.demo_stage == 0 {
+                        let out = ground(self, 90.0, wall - 3.5);
+                        if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
+                            br.duty = Duty::Guard {
+                                at: out,
+                                facing: 0.0,
+                            };
+                        }
+                        self.zap_trooper(
+                            t,
+                            out,
+                            out + Vec3::Z * 5.0,
+                            "the base's demo, out of the picture",
+                        );
+                        self.base.demo_stage = 1;
+                        self.base.demo_done = false;
+                        self.base.demo_join = Some(self.tick - ((secs - 5.0).max(0.0) / DT) as u64);
+                    } else {
+                        let inside = ground(self, 90.0, wall + 2.5);
+                        if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
+                            br.duty = Duty::Guard {
+                                at: inside,
+                                facing: 0.0,
+                            };
+                        }
+                        self.zap_trooper(t, inside, inside + Vec3::Z * 5.0, "the base's demo");
+                    }
+                }
+            }
             // (the base robot nearest the first player zapped as a stuck one would be, toward a
-            // point 30 m past it from the player: as far as it may, up to 15 m)
-            "zapfar" => {
+            // point 30 m past it from the player: as far as it may, up to 15 m; `zapnear`, 5 m, as a
+            // close one is seen the whole way)
+            "zapfar" | "zapnear" => {
                 let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
                 let near = (0..self.troopers.list.len())
                     .filter(|&t| self.troopers.list[t].brain.is_some())
@@ -2717,7 +3428,7 @@ impl Game {
                 if let Some(t) = near {
                     let at = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
                     let side = Vec3::new(-(at - me).z, 0.0, (at - me).x).normalize_or(Vec3::X);
-                    let toward = at + side * 30.0;
+                    let toward = at + side * if what == "zapfar" { 30.0 } else { 5.0 };
                     if let Some(spot) = self.zap_place(t, at, toward, false) {
                         self.zap_trooper(t, spot, toward, "the base's demo");
                     }
@@ -2741,7 +3452,9 @@ impl Game {
                     println!("play: the base's demo: robot {t} shoved over");
                 }
             }
-            _ => eprintln!("play: PLAY_BASE_DEMO is zombie, caught, breakout, doom, zap, zapfar or zapledge"),
+            _ => eprintln!(
+                "play: PLAY_BASE_DEMO is zombie, caught, breakout, doom, zap, zapnear, zapfar, zapwall or zapledge"
+            ),
         }
     }
 }

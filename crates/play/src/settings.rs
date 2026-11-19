@@ -71,7 +71,6 @@ pub(crate) enum K {
     BeamReach,
     BeamForce,
     CarTorque,
-    RedFor,
     StuckFor,
     EndlessAmmo,
     MagPistol,
@@ -172,7 +171,7 @@ pub(crate) enum K {
     FirePace,
     CrashFire,
 }
-pub(crate) const COUNT: usize = 88;
+pub(crate) const COUNT: usize = 87;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -283,8 +282,6 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::CarTorque, "car_torque", "Vehicles", "engine power", "×", Num, (CAR_TORQUE, 1.0, 3.0, 0.1),
         "The game's multiple of each car file's torque (not the beam jeeps'). For cars made after it: respawn the lot's below.",
         "D-19", New),
-    row(K::RedFor, "red_for", "Vehicles", "the red line blows an engine after", "s", Num, (RED_FOR, 2.0, 30.0, 0.5),
-        "Time on the red line, in gear or out, before the engine blows.", "D-49", Now),
     row(K::StuckFor, "stuck_for", "Rules", "a stuck hunter dies after", "s", Num, (stuck::STILL_FOR, 10.0, 300.0, 5.0),
         "A zombie or spider after someone that has not moved its few metres in this long dies.", "D-61", Now),
     row(K::EndlessAmmo, "endless_ammo", "Rules", "every gun's rounds without end", "", Bool, (1.0, 0.0, 1.0, 1.0),
