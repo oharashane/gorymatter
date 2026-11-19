@@ -1015,4 +1015,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   floor stands off the hill. A lot's rooms' hulls are `City::room_solids`, kept with a part index of
   the lot's (remapped in `take_props`) so a plot re-made takes them away; `PLAY_HILLS_DOORS=0` is
   D-186's drape for a comparison. Play's `hills_doors_meet_the_street` measures every door.
+- Rounds fly (D-198, `crates/play/src/flight.rs`, the world's `flying_rounds` setting, on): a shot
+  `launch`es its rounds into `Game::flight` and `rounds_tick` (just before `sleep_tick`) steps each
+  a falling segment through `round_way` (the old `round_path_by` with the skip kept), its first the
+  tick it is fired. A test that shoots further than one tick's travel (the pistol 6 m, a pellet
+  6.7 m, the rifle 14 m) waits with `g.land_rounds(60)` before it reads what the round did; where it
+  ended is the `impact` event's `ends` (the `shot` event has no `to`), a ricochet a `glance`. What a
+  shot's rounds do together is carried from tick to tick (`flight::Carry`: a barrel counted once, a
+  zombie torn by a shell's pellets over two ticks); `round_hits_with` takes each round's momentum
+  (a glanced one carries less). The town's static surfaces a round meets are looked up by place
+  (`Game::surface_of`, the parts' surface names through `Surface::of_town`), found again when a plot
+  is re-made. `End::Thing` carries the face's normal.
 - `cargo fmt` before committing.

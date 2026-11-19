@@ -370,6 +370,14 @@ impl Game {
                 (false, true) => (reach_key("cut:limb:through"), "gore"),
                 (false, false) => (reach_key("cut:flesh:through"), "gore"),
             },
+            // (a flown round's end, by what it met, D-198: flesh and glass are heard by their own)
+            "impact" => match more["m"].as_str() {
+                Some(
+                    m @ ("steel" | "metal" | "concrete" | "asphalt" | "wood" | "earth" | "soft"),
+                ) => (reach_key(&format!("impact:{m}")), "knock"),
+                _ => return None,
+            },
+            "glance" => (reach_key("glance"), "knock"),
             "cut" if more["part"].as_str() == Some("head") => (reach_key("cut:head"), "gore"),
             "cut" => (reach_key("cut:limb"), "gore"),
             "gave" if more["lights"].as_array().is_some_and(|l| !l.is_empty()) => {

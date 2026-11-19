@@ -1148,19 +1148,8 @@ fn a_rider_shoots_out_of_a_window() {
     i.clicks += 1;
     g.events.clear();
     g.step();
-    let to = g
-        .events
-        .iter()
-        .find(|e| e["k"] == "shot")
-        .and_then(|e| {
-            let t = &e["to"];
-            Some(Vec3::new(
-                t[0].as_f64()? as f32,
-                t[1].as_f64()? as f32,
-                t[2].as_f64()? as f32,
-            ))
-        })
-        .expect("a shot");
+    // (where its round ended, a few ticks on if it flies, D-198)
+    let to = crate::flight::tests::shot_end(&mut g).expect("a shot");
     for _ in 0..10 {
         g.step();
     }

@@ -1043,15 +1043,8 @@ pub(crate) mod tests {
             i.clicks += 1;
             g.events.clear();
             g.step();
-            let shot = g.events.iter().find(|e| e["k"] == "shot").cloned();
-            shot.and_then(|e| {
-                let t = &e["to"];
-                Some(Vec3::new(
-                    t[0].as_f64()? as f32,
-                    t[1].as_f64()? as f32,
-                    t[2].as_f64()? as f32,
-                ))
-            })
+            // (where its round ended, a few ticks on if it flies, D-198)
+            crate::flight::tests::shot_end(g)
         };
         let (p, r) = g.car_pose(car).unwrap();
         // ahead through the windscreen, and across at the driver's head

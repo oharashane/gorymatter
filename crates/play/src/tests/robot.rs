@@ -290,6 +290,8 @@ fn a_shot_robot_sparks_sheds_pieces_and_heals_and_keeps_driving() {
         g.players[0].input.aim = true;
         let dir = (e + rot * aim - eye).normalize();
         g.fire(0, eye, dir, crate::guns::Gun::pistol());
+        // (a round that flies gets there a tick or two on, D-198)
+        g.land_rounds(60);
         let h = took(&mut g, "robot_hit");
         hits += h.len();
         sparks_told += h.len();
@@ -342,6 +344,7 @@ fn a_shot_robot_sparks_sheds_pieces_and_heals_and_keeps_driving() {
         (e + rot * crate::robot::TORSO[1] - eye).normalize(),
         crate::guns::Gun::pistol(),
     );
+    g.land_rounds(60);
     let torso_met = took(&mut g, "robot_hit").len();
     steps(&mut g, HEAL_WAIT + HEAL_SECS + 0.5);
     // the pieces gone after they faded
@@ -361,6 +364,7 @@ fn a_shot_robot_sparks_sheds_pieces_and_heals_and_keeps_driving() {
         (e + rot * crate::robot::HEAD_AT - eye).normalize(),
         crate::guns::Gun::pistol(),
     );
+    g.land_rounds(60);
     let hit_driving = took(&mut g, "robot_hit").len();
     steps(&mut g, 8.0);
     let went = (frame(&g, slot).0 - from).with_y(0.0).length();
