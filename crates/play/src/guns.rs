@@ -1633,8 +1633,14 @@ pub(crate) mod tests {
     }
 
     /// One shot down the sights at `at`, the click's aim sent as the page sends it; the gun
-    /// made ready for it (a round in, no wait).
+    /// made ready for it (a round in, no wait); stepped until its rounds are down (D-198).
     pub(crate) fn shoot_at(g: &mut Game, at: Vec3) {
+        click_at(g, at);
+        g.land_rounds(60);
+    }
+
+    /// `shoot_at`'s shot, one step and no more: its rounds still in the air beyond a tick's way.
+    pub(crate) fn click_at(g: &mut Game, at: Vec3) {
         if let Some(gun) = g.players[0].gun.as_mut() {
             gun.ready = true;
             gun.mag = gun.mag.max(1);
@@ -1650,8 +1656,6 @@ pub(crate) mod tests {
         i.aimed = Some([yaw, pitch]);
         i.clicks += 1;
         g.step();
-        // (a round that flies: until it is down, D-198)
-        g.land_rounds(60);
     }
 
     fn count(g: &Game, k: &str) -> usize {

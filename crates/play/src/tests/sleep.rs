@@ -1156,9 +1156,13 @@ fn a_sleeping_car_wakes_to_what_would_move_an_awake_one() {
     let before = rest(&mut g, s);
     let (p0, _) = at_of(&g, s);
     g.events.clear();
-    crate::guns::tests::shoot_at(&mut g, p0 + Vec3::Y * 0.2);
-    g.step();
-    let ok = before && whole(&g, s);
+    // (the round flies: every body awake by the tick after it gets there, D-198)
+    crate::guns::tests::click_at(&mut g, p0 + Vec3::Y * 0.2);
+    let mut ok = false;
+    for _ in 0..4 {
+        g.step();
+        ok |= before && whole(&g, s);
+    }
     g.step();
     let hits: Vec<String> = g
         .events

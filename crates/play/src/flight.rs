@@ -721,6 +721,7 @@ impl Game {
         let mut on_robots = Vec::new();
         let mut on_tyres = Vec::new();
         let mut impacts: Vec<(Surface, u16, Vec3)> = Vec::new();
+        let mut spent: Vec<(u16, Vec3)> = Vec::new();
         for (r, what) in ended {
             match what {
                 Landed::Thing(b, at, dir, push, surface) => {
@@ -740,7 +741,8 @@ impl Game {
                     on_tyres.push((slot, i, at, dir, push));
                     impacts.push((Surface::Soft, r.i, at));
                 }
-                Landed::Out | Landed::On => {}
+                Landed::Out => spent.push((r.i, r.at)),
+                Landed::On => {}
             }
         }
         // (where each ended, by what it met: the page's sounds and puffs, its tracer stopped)
@@ -760,6 +762,17 @@ impl Game {
                 "impact",
                 ats[0],
                 json!({"s": shot, "n": ns, "ends": ends, "m": s.word(), "by": by, "kind": spec.name}),
+            );
+        }
+        // (those that ran out of their reach or fell under the ground: their tracers stopped there,
+        // no sound)
+        if let Some(&(_, at)) = spent.first() {
+            let ns: Vec<u16> = spent.iter().map(|q| q.0).collect();
+            let ends: Vec<Value> = spent.iter().map(|q| json!([q.1.x, q.1.y, q.1.z])).collect();
+            self.event_unheard(
+                "spent",
+                at,
+                json!({"s": shot, "n": ns, "ends": ends, "by": by}),
             );
         }
         let alive = hits.iter().any(|&(b, _, _, _)| self.alive_or_target(b))
@@ -829,6 +842,29 @@ impl Game {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// Where the last shot's first round ended (D-198: its rounds stepped down first, at most 60
+    /// ticks): the instant shot's `to`, or the flown round's `impact`, its last `glance`'s way on
+    /// to where it was `spent`.
+    pub(crate) fn shot_end(g: &mut Game) -> Option<Vec3> {
+        g.land_rounds(60);
+        let shot = g.events.iter().rev().find(|e| e["k"] == "shot")?.clone();
+        let p = |t: &Value| {
+            Some(Vec3::new(
+                t[0].as_f64()? as f32,
+                t[1].as_f64()? as f32,
+                t[2].as_f64()? as f32,
+            ))
+        };
+        if shot.get("to").is_some() {
+            return p(&shot["to"]);
+        }
+        let s = shot["s"].as_u64()?;
+        g.events
+            .iter()
+            .filter(|e| (e["k"] == "impact" || e["k"] == "spent") && e["s"].as_u64() == Some(s))
+            .find_map(|e| p(&e["ends"][0]))
+    }
 
     /// The sparks a round's end threw in `events`: the instant round's `ricochet`, or a flown one's
     /// `impact` on something hard, or its `glance` (D-198: a flown round's end sends its own).

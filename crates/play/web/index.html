@@ -6027,6 +6027,7 @@ function onEvent(e) {
   // rounds that fly (D-198): each round's tracer flown along its arc; stopped where it ends, and
   // on again from where it glanced, with the sparks and the puffs of what it met
   if (e.k === 'shot' && e.v && e.o) e.v.forEach((v, i) => flyStart(e.s, i, e.o, v, performance.now(), false));
+  if (e.k === 'spent' && e.n) e.n.forEach((i, j) => flyEnd(e.s, i, (e.ends && e.ends[j]) || e.at));
   if (e.k === 'impact' && e.n) e.n.forEach((i, j) => { const at = (e.ends && e.ends[j]) || e.at; flyThen(flyEnd(e.s, i, at), () => impactPuff(e.m, at)); });
   if (e.k === 'glance') { const f = flyEnd(e.s, e.i, e.at); flyStart(e.s, e.i, e.at, e.v, f ? f.t0 + f.end * 1000 * flySlow : performance.now(), f ? f.rod : false); flyThen(f, () => { burst(sparks, e.at, 40, 5, e.v, 0.5, SPARK, 0.6, 6, { size: 0.07 }); burst(gore, e.at, 8, 1, null, 1, DUST, 0.9, 1, { size: 0.08, drag: 1.5 }); }); }
   // a mounted gun's round (D-163): its tracer, the muzzle's flash, a spent case thrown out of its side
