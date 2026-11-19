@@ -163,18 +163,29 @@ impl Game {
         let (p0, q0) = pose(&self.world, old.parts[k0]).ok_or("no pose")?;
         // (each kept part as a box of its own size: a part's capsule is round, and a limb of two
         // made one body rolled on the floor like a log for good, `solid_roll_probe`)
+        // (a part cut through by the sword, the stretch of its axis it keeps: its box set along
+        // its axis where that is)
         let shapes: Vec<Shape> = old
             .spec
             .parts
             .iter()
-            .map(|part| match part.geometry {
-                h::Geometry::Capsule {
-                    half_height,
-                    radius,
-                } => Shape::new_box(oxijolt::Vec3::new(radius, half_height + radius, radius)),
-                h::Geometry::Box(half) => Shape::new_box(half.into()),
+            .map(|part| {
+                let (lo, hi) = part.span();
+                let half_y = (hi - lo) * 0.5;
+                match part.geometry {
+                    h::Geometry::Capsule { radius, .. } => {
+                        Shape::new_box(oxijolt::Vec3::new(radius, half_y.max(0.005), radius))
+                    }
+                    h::Geometry::Box(half) => {
+                        Shape::new_box(oxijolt::Vec3::new(half.x, half_y.max(0.005), half.z))
+                    }
+                }
             })
             .collect::<Result<_, _>>()?;
+        let mid = |k: usize| {
+            let (lo, hi) = old.spec.parts[k].span();
+            Vec3::new(0.0, (lo + hi) * 0.5, 0.0)
+        };
         let (mut mass, mut momentum, mut spin) = (0.0f32, Vec3::ZERO, Vec3::ZERO);
         let mut locals = Vec::new();
         for &k in &kept {
@@ -187,14 +198,14 @@ impl Game {
             locals.push((k, q0.inverse() * (p - p0), (q0.inverse() * q).normalize()));
         }
         let compound;
-        let shape = if kept.len() == 1 {
+        let shape = if kept.len() == 1 && mid(k0) == Vec3::ZERO {
             &shapes[k0]
         } else {
             let children: Vec<oxijolt::CompoundChild<'_>> = locals
                 .iter()
                 .map(|&(k, lp, lq)| oxijolt::CompoundChild {
                     shape: &shapes[k],
-                    position: lp.into(),
+                    position: (lp + lq * mid(k)).into(),
                     rotation: lq.into(),
                     user_data: k as u32,
                 })

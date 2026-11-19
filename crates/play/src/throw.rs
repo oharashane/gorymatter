@@ -372,7 +372,15 @@ impl Game {
                 }
             }
         }
-        for (hit, at, along, speed) in hits {
+        // (a zombie's parts by which part: a cut earlier this tick rebuilt its body)
+        let hits: Vec<_> = hits
+            .into_iter()
+            .map(|(b, at, along, speed)| (b, self.zombie_part(b), at, along, speed))
+            .collect();
+        for (hit, zp0, at, along, speed) in hits {
+            let hit = zp0
+                .and_then(|(z, i)| self.zombies.get(z).map(|zb| zb.body.parts[i]))
+                .unwrap_or(hit);
             // (static: a kinematic body is a player's own, whom the blade strikes as drawn; one
             // gone since the ray met it is nothing)
             let Some(kind) = self.world.body(hit).ok().map(|b| b.motion_type()) else {
@@ -404,7 +412,16 @@ impl Game {
             } else {
                 self.thrown[i].cuts_back += 1;
             }
-            self.strike_at(hit, along, by, speed);
+            // (cut along the blade's plane, as the sword in the hand cuts)
+            let line = now[now.len() - 1] - now[0];
+            let cut = crate::slice::Blade::through(at, line, along);
+            let (zp, before) = (self.zombie_part(hit), self.pieces.len());
+            let was = self.zombie_bodies(zp);
+            self.strike_cut(hit, along, by, speed, Some(cut));
+            let struck: Vec<BodyId> = self.thrown[i].struck.iter().map(|s| s.0).collect();
+            for b in self.cut_made(zp, before, &was, &struck) {
+                self.thrown[i].struck.push((b, tick));
+            }
         }
         // the players its sweep meets (its thrower too, once it is coming home)
         let mut met: Vec<(usize, Vec3, wounds::Zone, Vec3)> = Vec::new();
@@ -613,18 +630,18 @@ mod tests {
         let before: usize = g
             .zombies
             .iter()
-            .map(|z| z.body.spec.parts.iter().filter(|p| p.cut).count())
+            .map(|z| z.body.spec.parts.iter().filter(|p| p.lost()).count())
             .sum();
         let f = throw(&mut g, 0.0);
         let after: usize = g
             .zombies
             .iter()
-            .map(|z| z.body.spec.parts.iter().filter(|p| p.cut).count())
+            .map(|z| z.body.spec.parts.iter().filter(|p| p.lost()).count())
             .sum();
         let heads = g
             .zombies
             .iter()
-            .filter(|z| z.body.spec.parts[h::HEAD].cut)
+            .filter(|z| z.body.spec.parts[h::HEAD].lost())
             .count();
         println!(
             "THROW past zombies 4 and 8 m out, a metre aside, and one 11 m out 3.5 m to the left: it struck {} things going out and {} coming back; {} parts came off ({} cuts heard), {heads} heads; it was {} after {:.2} s, out to {:.1} m",

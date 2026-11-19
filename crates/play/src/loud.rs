@@ -13,7 +13,8 @@
 //! `bubble_pop`, the `bubble` hum's loop), `door_torn` and `bar_torn` the same way on 2026-11-18 (the police's grab,
 //! struggle and freeing gone with the bubble), and `saddle_creak`, `seat_squeak`, `shuffle` and
 //! `squeeze_fail` (getting in and out along a path, D-193) the same way that day, and prying out of a wreck's, `pry:*`, `pry_strain` and `crawl`, the same
-//! way that day (D-196), the rest left as made.
+//! way that day (D-196), and a cut through along the sword's plane, `cut:*:through`, the same way on
+//! 2026-11-19 (D-199), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -49,8 +50,11 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("crunch:0", 0.0277, 4.0, 1.2),
     ("crunch:1", 0.1170, 4.0, 1.2),
     ("crush", 0.4820, 4.0, 1.2),
+    ("cut:flesh:through", 0.2110, 4.0, 1.2),
     ("cut:head", 0.4207, 4.0, 1.2),
+    ("cut:head:through", 0.4219, 4.0, 1.2),
     ("cut:limb", 0.2098, 4.0, 1.2),
+    ("cut:limb:through", 0.2365, 4.0, 1.2),
     ("door_open", 0.0819, 4.0, 1.2),
     ("door_shut", 0.1927, 4.0, 1.2),
     ("door_torn", 0.1181, 4.0, 1.2),

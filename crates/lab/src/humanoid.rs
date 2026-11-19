@@ -490,16 +490,7 @@ pub fn bind_rotation(part: usize) -> Quat {
 }
 
 pub fn shapes(spec: &Spec) -> Vec<Shape> {
-    spec.parts
-        .iter()
-        .map(|part| match part.geometry {
-            Geometry::Capsule {
-                half_height,
-                radius,
-            } => Shape::new_capsule(half_height, radius).unwrap(),
-            Geometry::Box(half) => Shape::new_box(half.into()).unwrap(),
-        })
-        .collect()
+    spec.parts.iter().map(PartSpec::shape).collect()
 }
 
 pub fn skeleton() -> Skeleton {
@@ -862,6 +853,145 @@ pub struct PartSpec {
     /// drives the same fourteen, but it touches nothing, weighs next to nothing, has next to
     /// no muscle and is not drawn.
     pub cut: bool,
+    /// Cut through where a blade passed (the sword's plane): each plane in the part's own frame
+    /// (its axis Y, as its mesh), `[nx, ny, nz, d]`, keeping the side where `n·x <= d`. The part
+    /// collides as the stretch of its axis every plane keeps (`span`), its mesh is drawn cut
+    /// there and capped (the page cuts its own copy), and its mass and muscle are its share of
+    /// the length it keeps.
+    /// The game's alone: a body file never says it.
+    pub trim: Vec<[f32; 4]>,
+}
+
+/// The most a cut plane leans from square across a part's axis (radians, about 60 degrees): a
+/// blade along a limb cuts it on this slant, as its capsule can only be shortened.
+pub const TRIM_LEAN: f32 = 1.05;
+/// The least either side of a cut keeps of a part's axis, metres.
+pub const TRIM_MARGIN: f32 = 0.02;
+
+impl PartSpec {
+    /// The stretch of the part's own Y axis it fills whole, ends and all: a capsule's from cap
+    /// to cap, a box's from face to face.
+    pub fn full_span(&self) -> (f32, f32) {
+        let h = match self.geometry {
+            Geometry::Capsule {
+                half_height,
+                radius,
+            } => half_height + radius,
+            Geometry::Box(b) => b.y,
+        };
+        (-h, h)
+    }
+
+    /// The stretch of its axis it keeps, every `trim` plane's kept side.
+    pub fn span(&self) -> (f32, f32) {
+        let (mut lo, mut hi) = self.full_span();
+        for t in &self.trim {
+            let (ny, d) = (t[1], t[3]);
+            if ny > 1e-4 {
+                hi = hi.min(d / ny);
+            } else if ny < -1e-4 {
+                lo = lo.max(d / ny);
+            }
+        }
+        (lo, hi.max(lo + 1e-3))
+    }
+
+    /// Whether the part is lost to a body as a limb is (a crawl's rules): cut off, or cut
+    /// through anywhere.
+    pub fn lost(&self) -> bool {
+        self.cut || !self.trim.is_empty()
+    }
+
+    /// Its collision shape: its geometry, or what is left of it after `trim` (a capsule as
+    /// round as it was, as long as the stretch kept, set along its axis where that is).
+    pub fn shape(&self) -> Shape {
+        let whole = |g: Geometry| match g {
+            Geometry::Capsule {
+                half_height,
+                radius,
+            } => Shape::new_capsule(half_height, radius).unwrap(),
+            Geometry::Box(half) => Shape::new_box(half.into()).unwrap(),
+        };
+        if self.trim.is_empty() {
+            return whole(self.geometry);
+        }
+        let (lo, hi) = self.span();
+        let (len, mid) = (hi - lo, (hi + lo) * 0.5);
+        let piece = match self.geometry {
+            Geometry::Capsule { radius, .. } => {
+                let r = radius.min(len * 0.5).max(0.005);
+                Shape::new_capsule(((len - 2.0 * r) * 0.5).max(0.002), r).unwrap()
+            }
+            Geometry::Box(half) => {
+                Shape::new_box(Vec3::new(half.x, (len * 0.5).max(0.005), half.z).into()).unwrap()
+            }
+        };
+        Shape::new_compound(&[CompoundChild {
+            shape: &piece,
+            position: Vec3::new(0.0, mid, 0.0).into(),
+            rotation: Quat::IDENTITY.into(),
+            user_data: 0,
+        }])
+        .unwrap()
+    }
+
+    /// Cut through by the plane `[n, d]` (own frame) keeping the side where `n·x <= d`: the
+    /// plane leant no more than `TRIM_LEAN` from square to the axis and moved so either side
+    /// keeps `TRIM_MARGIN` of what it had; its mass and muscle by the share of length kept, its
+    /// mesh as it was (whoever draws it cuts its own copy by `trim`). The plane used, or none for
+    /// a part that cannot be cut so.
+    pub fn trimmed(&mut self, plane: [f32; 4]) -> Option<[f32; 4]> {
+        let plane = self.fit_plane(plane)?;
+        self.trim_by(plane);
+        Some(plane)
+    }
+
+    /// Cut through by `plane` as it is (`trimmed` without fitting it): its mass and muscle by
+    /// the share of length kept. The two sides of one cut (`[n, d]` and `[-n, -d]`) share the
+    /// part's mass and muscle between them.
+    pub fn trim_by(&mut self, plane: [f32; 4]) {
+        let (lo, hi) = self.span();
+        self.trim.push(plane);
+        let (nlo, nhi) = self.span();
+        let share = ((nhi - nlo) / (hi - lo)).clamp(0.0, 1.0);
+        self.mass_fraction *= share;
+        self.strength *= share;
+    }
+
+    /// `plane` as `trimmed` would use it: leant at most `TRIM_LEAN` from square, crossing the
+    /// axis inside what is kept now, `TRIM_MARGIN` from either end. None if what is kept now is
+    /// too short to cut again.
+    pub fn fit_plane(&self, plane: [f32; 4]) -> Option<[f32; 4]> {
+        let (lo, hi) = self.span();
+        if hi - lo < 3.0 * TRIM_MARGIN {
+            return None;
+        }
+        let mut n = Vec3::new(plane[0], plane[1], plane[2]).normalize_or_zero();
+        if n == Vec3::ZERO {
+            return None;
+        }
+        // where the plane crosses the axis (the point nearest the axis's middle if it misses)
+        let mid = Vec3::new(0.0, (lo + hi) * 0.5, 0.0);
+        let on = mid + n * (plane[3] - n.dot(mid));
+        let least = TRIM_LEAN.cos();
+        if n.y.abs() < least {
+            // (leant too far: tipped toward square, keeping its way round the axis)
+            let side = Vec3::new(n.x, 0.0, n.z).normalize_or_zero();
+            let up = if n.y < 0.0 { -1.0 } else { 1.0 };
+            n = side * (1.0 - least * least).sqrt() + Vec3::Y * least * up;
+        }
+        // the plane through `on`, crossing the axis at y
+        let y = (n.dot(on) / n.y).clamp(lo + TRIM_MARGIN, hi - TRIM_MARGIN);
+        Some([n.x, n.y, n.z, n.y * y])
+    }
+
+    /// How thick the bone in its middle is drawn on a cut, metres: a third of its girth.
+    pub fn bone_radius(&self) -> f32 {
+        match self.geometry {
+            Geometry::Capsule { radius, .. } => radius * 0.33,
+            Geometry::Box(b) => b.x.min(b.z) * 0.33,
+        }
+    }
 }
 
 /// What is left of a cut part: this share of its mass and of its muscle (so its motor's
@@ -935,6 +1065,7 @@ impl Spec {
                     mesh: None,
                     strength: 1.0,
                     cut: false,
+                    trim: Vec::new(),
                 })
                 .collect(),
         }
@@ -1038,6 +1169,9 @@ impl Spec {
             };
             p.centre *= s;
             p.joint *= s;
+            for t in &mut p.trim {
+                t[3] *= s;
+            }
             if let Some(m) = p.mesh.as_mut() {
                 for (v, _) in &mut m.vertices {
                     *v *= s;
@@ -1236,6 +1370,7 @@ impl Spec {
                     1.0
                 },
                 cut: line.contains(&"cut"),
+                trim: Vec::new(),
             });
         }
         if !(spec.mass > 0.0 && spec.pelvis_height > 0.0) {
