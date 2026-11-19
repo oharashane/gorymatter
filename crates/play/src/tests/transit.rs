@@ -701,3 +701,162 @@ fn players_are_sent_far_off_by_the_robots_zap() {
     assert!((arrived - to).with_y(0.0).length() < 0.3);
     assert!((up - stood).abs() < 0.05 && g.players[0].mode == Mode::Walk);
 }
+
+/// D-193 round two (the audit's 5): the bus's driver gets up out of the seat into the aisle beside it
+/// along a path, and back down into it, not at once.
+#[test]
+fn the_bus_driver_sits_down_and_gets_up_along_a_path() {
+    let mut g = floor(1);
+    let slot = model_at(&mut g, "bus", AT + Vec3::new(0.0, 0.0, -6.0));
+    steps(&mut g, 30);
+    g.enter_vehicle(0, slot).unwrap();
+    steps(&mut g, 30);
+    // up: Q (the engine off)
+    g.players[0].input.quits += 1;
+    g.step();
+    let began = g.players[0].transit.as_ref().map(|t| t.way);
+    let w = watch(&mut g, 0, 300, &[0.5]);
+    let stood = local(&g, slot, feet(&g, 0));
+    println!(
+        "BUS up: {began:?}, moved {} ticks, the most a part went in a tick {:.3} m; standing at {stood:.2?} in the bus's frame (the aisle's spot {:.2?})",
+        w.moved,
+        w.most_step,
+        crate::bus::STANDS
+    );
+    assert_eq!(began, Some(Way::CarOut));
+    assert!(g.players[0].mode == Mode::Walk);
+    assert!(w.most_step < 0.3 && (40..=70).contains(&w.moved));
+    assert!(
+        (stood - crate::bus::STANDS).with_y(0.0).length() < 0.3,
+        "in the aisle"
+    );
+    // down: E looking at the wheel
+    steps(&mut g, 20);
+    let wheel = g.bus_wheel(slot).unwrap().0;
+    g.look_at(0, wheel);
+    assert_eq!(g.usable(0), Some(crate::usable::Use::BusWheel(slot)));
+    press_e(&mut g, 0);
+    let w = watch(&mut g, 0, 300, &[0.5]);
+    println!(
+        "BUS down: walked {} ticks, moved {} ticks, the most a part went in a tick {:.3} m; driving {}",
+        w.walked,
+        w.moved,
+        w.most_step,
+        g.players[0].mode == Mode::Drive { veh: slot }
+    );
+    assert!(g.players[0].mode == Mode::Drive { veh: slot });
+    assert!(w.most_step < 0.3 && (40..=70).contains(&w.moved));
+}
+
+/// D-193 round two (the audit's 6): into a beam car over its side along a path, and out the same
+/// way.
+#[test]
+fn players_get_into_and_out_of_a_beam_car_along_a_path() {
+    let mut g = floor(1);
+    let c = g
+        .beams
+        .iter()
+        .position(|b| b.model == "jeep4")
+        .expect("a beam jeep");
+    g.reset_beam(c, AT + Vec3::new(0.0, 0.05, -6.0), 0.0);
+    steps(&mut g, 60);
+    let (cp, cr) = g.beams[c].body.frame();
+    stand_at(
+        &mut g,
+        0,
+        (cp + cr * Vec3::new(2.2, 0.0, 0.0)).with_y(0.05),
+        0.0,
+    );
+    steps(&mut g, 3);
+    let seat = g.beam_seat(c).0;
+    g.look_at(0, seat);
+    let u = g.usable(0);
+    press_e(&mut g, 0);
+    let began = g.players[0].transit.as_ref().map(|t| t.way);
+    let w = watch(&mut g, 0, 400, &[0.5]);
+    println!(
+        "BEAM in: E would {u:?}; {began:?}; walked {} ticks, moved {} ticks, the most a part went in a tick {:.3} m; in {}",
+        w.walked,
+        w.moved,
+        w.most_step,
+        g.players[0].mode == Mode::Beam { car: c }
+    );
+    assert_eq!(began, Some(Way::CarIn));
+    assert!(g.players[0].mode == Mode::Beam { car: c });
+    assert!(w.most_step < 0.3 && (60..=90).contains(&w.moved));
+    steps(&mut g, 30);
+    g.players[0].input.quits += 1;
+    g.step();
+    let began = g.players[0].transit.as_ref().map(|t| t.way);
+    let w = watch(&mut g, 0, 400, &[0.5]);
+    let (cp, cr) = g.beams[c].body.frame();
+    let out = cr.inverse() * (feet(&g, 0) - cp);
+    println!(
+        "BEAM out: {began:?}; moved {} ticks, the most a part went in a tick {:.3} m; standing at {out:.2?} in its frame",
+        w.moved, w.most_step
+    );
+    assert_eq!(began, Some(Way::CarOut));
+    assert!(g.players[0].mode == Mode::Walk);
+    assert!(w.most_step < 0.3 && out.x > 1.2);
+}
+
+/// D-193 round two, the owner's q199: a motorbike lying on its side is lifted upright by hand (a
+/// torque, not a snap: it comes up over a second or so), then the leg goes over it.
+#[test]
+fn a_fallen_bike_is_lifted_upright_before_the_leg_goes_over() {
+    let mut g = floor(1);
+    let slot = model_at(&mut g, "motorbike", AT + Vec3::new(0.0, 0.0, -6.0));
+    // (pushed over: a shove about its length, and let lie)
+    steps(&mut g, 30);
+    let (_, r0) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let chassis = g.vehs[slot].built.chassis;
+    g.wake_whole(slot);
+    if let Ok(mut b) = g.world.body_mut(chassis) {
+        let _ = b.add_angular_impulse((r0 * Vec3::Z * 140.0).into());
+    }
+    steps(&mut g, 240);
+    let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let lay = (cr * Vec3::Y).y;
+    let f = (cr * Vec3::Z).with_y(0.0).normalize();
+    let left = Vec3::Y.cross(f);
+    stand_at(&mut g, 0, (cp + left * 1.2).with_y(0.05), 0.0);
+    steps(&mut g, 3);
+    g.look_at(0, cp + Vec3::Y * 0.3);
+    let u = g.usable(0);
+    press_e(&mut g, 0);
+    let mut ups = Vec::new();
+    let mut lifting = 0;
+    let mut chassis = g.vehs[slot].built.chassis;
+    for _ in 0..400 {
+        let before = g.players[0].transit.as_ref().map(|t| t.stage);
+        g.step();
+        if matches!(before, Some(Stage::Lift { .. })) {
+            lifting += 1;
+            if let Some((_, r)) = pose(&g.world, chassis) {
+                ups.push((r * Vec3::Y).y.clamp(-1.0, 1.0).acos());
+            }
+        }
+        chassis = g.vehs[slot].built.chassis;
+        if g.players[0].transit.is_none() && before.is_some() {
+            break;
+        }
+    }
+    let most_tilt_step = ups
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0f32, f32::max);
+    println!(
+        "LIFT the motorbike lying (its up {lay:.2}); E would {u:?}; lifted over {lifting} ticks, its lean {:.2?} rad at the start, {:.2?} a third of the way, {:.2?} at the end; the most its lean changed in a tick {most_tilt_step:.3} rad; on it {}",
+        ups.first(),
+        ups.get(ups.len() / 3),
+        ups.last(),
+        g.players[0].mode == Mode::Drive { veh: slot }
+    );
+    assert!(lay < 0.7, "it lay down: {lay:.2}");
+    assert!(
+        lifting >= 20,
+        "lifted over time, not at once: {lifting} ticks"
+    );
+    assert!(most_tilt_step < 0.17, "no snap: {most_tilt_step:.3} rad");
+    assert!(g.players[0].mode == Mode::Drive { veh: slot });
+}

@@ -396,15 +396,6 @@ impl Game {
         })
     }
 
-    /// Player `k` into the passenger seat of `car`.
-    pub(crate) fn ride_shotgun(
-        &mut self,
-        k: usize,
-        car: Car,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        self.ride_shotgun_in(k, car, 0)
-    }
-
     /// Player `k` into passenger seat `n` of `car`.
     pub(crate) fn ride_shotgun_in(
         &mut self,

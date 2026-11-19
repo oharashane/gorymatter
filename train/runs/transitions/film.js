@@ -48,7 +48,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await browser.close();
     return;
   }
-  const model = scene === 'bike' ? 'motorbike' : 'sedan';
+  const model = scene === 'bike' || scene === 'bikelift' ? 'motorbike' : 'sedan';
   const vehOf = (P) => P((m) => {
     const p = window.__play, me = p.players().find((q) => q.id === p.you()) || p.players()[0];
     let best = null;
@@ -73,9 +73,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return [c[0] + ix * w + iw * -x + iy * -z - iz * -y, c[1] + iy * w + iw * -y + iz * -x - ix * -z, c[2] + iz * w + iw * -z + ix * -y - iy * -x];
   }, [slot, l]);
   // O's camera: close beside the vehicle's left, looking at the doorway or the saddle
-  const camFrom = scene === 'bike' ? [2.8, 1.3, -1.6] : [3.0, 1.6, -2.2];
-  const camAt = scene === 'bike' ? [0.3, 0.6, -0.1] : [0.7, 0.8, 0.1];
+  const bikeish = scene === 'bike' || scene === 'bikelift';
+  const camFrom = bikeish ? [2.8, 1.3, -1.6] : [3.0, 1.6, -2.2];
+  const camAt = bikeish ? [0.3, 0.6, -0.1] : [0.7, 0.8, 0.1];
   const placeCam = async () => {
+    if (scene === 'bikelift') {
+      // (the bike lies on its side: the camera off its middle in the world's frame)
+      const c = await world(PO, [0, 0, 0]);
+      if (c) await PO((c) => window.__play.cam([c[0] - 2.6, c[1] + 1.3, c[2] + 2.6, c[0] - 0.3, c[1] + 0.2, c[2]]), c);
+      return;
+    }
     const f = await world(PO, camFrom), t = await world(PO, camAt);
     if (f && t) await PO(([f, t]) => window.__play.cam([f[0], f[1], f[2], t[0], t[1], t[2]]), [f, t]);
   };
@@ -144,7 +151,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await film(800);
     await PA(() => window.__play.press('KeyE'));
     await note('E: on');
-    const onSeen = await filmMove(1, 5000);
+    const onSeen = await filmMove(1, 7000);
     console.log(`bikeon: the move seen ${onSeen}`);
     await sleep(800);
     begin('bikeoff');

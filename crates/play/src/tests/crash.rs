@@ -176,7 +176,7 @@ pub(super) fn set_up(model: &str, what: What, passenger: bool) -> (Game, usize) 
     // (in the gear a driver would be in at the speed it is sent at, `gear_for`, set by `crash_run`)
     // (beside the driver where it has a seat for one)
     if passenger && g.passenger_seats(Car::Jolt(slot)) > 0 {
-        g.ride_shotgun(1, Car::Jolt(slot))
+        g.ride_shotgun_in(1, Car::Jolt(slot), 0)
             .expect("in the passenger seat");
     }
     for _ in 0..40 {

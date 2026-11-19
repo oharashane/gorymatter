@@ -344,11 +344,20 @@ impl Game {
                 self.got_in(k, slot, door, from);
             }
             Use::BusWheel(slot) => {
+                // (from where they stand in the bus, down into its seat, D-193)
+                if self.begin_in(k, slot, None, None, None) {
+                    return;
+                }
                 if let Err(e) = self.enter_vehicle(k, slot) {
                     eprintln!("play: getting in: {e}");
                 }
             }
-            Use::Beam { car, .. } => self.enter_beam(k, car),
+            Use::Beam { car, .. } => {
+                // (walked to its side and over it into the seat, D-193)
+                if !self.begin_in_beam(k, car) {
+                    self.enter_beam(k, car);
+                }
+            }
             Use::Shotgun { car, n } => {
                 if let Car::Jolt(slot) = car {
                     let door = self.seat_door(slot, Some(n));
