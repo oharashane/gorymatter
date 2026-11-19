@@ -44,6 +44,10 @@ const VARIANTS = [
   ['throw:beam', 'throw', { beam: true }], ['throw:hard', 'throw', { hard: true }], ['throw:soft', 'throw', {}],
   ['tear:glass', 'tear', { panel: 'windscreen' }], ['tear:metal', 'tear', { panel: 'door_l' }],
   ['cut:head', 'cut', { part: 'head' }], ['cut:limb', 'cut', { part: 'arm' }],
+  // cut through along the blade's plane: its slice, with a crack through bone (the abdomen none)
+  ['cut:head:through', 'cut', { part: 'head', through: [0, 1, 0], bone: true }],
+  ['cut:limb:through', 'cut', { part: 'forearm_l', through: [0, 1, 0], bone: true }],
+  ['cut:flesh:through', 'cut', { part: 'abdomen', through: [0, 1, 0], bone: false }],
   ['gave:lit', 'gave', { lights: [1], mat: 'steel' }], ['gave:wood', 'gave', { mat: 'wood' }], ['gave:steel', 'gave', { mat: 'steel' }],
   ['strike:flesh', 'strike', { flesh: true }], ['strike:solid', 'strike', {}],
   ['swish:0', 'swish', { v: 0.001 }], ['swish:1', 'swish', { v: 15 }],

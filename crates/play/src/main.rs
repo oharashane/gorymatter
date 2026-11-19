@@ -103,6 +103,8 @@ mod shock;
 mod shop;
 mod show;
 mod sleep;
+mod slice;
+mod slicedemo;
 mod smart;
 mod solid;
 mod spatter;
@@ -1363,6 +1365,9 @@ struct Game {
     /// The spiders' webs (D-184), and their pictures.
     webs: webs::Webs,
     webs_demo: webdemo::WebsDemo,
+    slice_demo: slicedemo::SliceDemo,
+    /// The planes the blades' strokes are cutting zombies on (the sword's plane).
+    strokes: slice::Strokes,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -2337,6 +2342,8 @@ impl Game {
             spider_demo: spiderdemo::SpiderDemo::default(),
             webs: webs::Webs::default(),
             webs_demo: webdemo::WebsDemo::default(),
+            slice_demo: slicedemo::SliceDemo::default(),
+            strokes: slice::Strokes::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -6869,6 +6876,7 @@ impl Game {
         self.spider_demo();
         // (for pictures, the webs, D-184)
         self.webs_demo();
+        self.slice_demo();
         // (fire's pictures, D-188)
         self.fire_demo();
         // (prying your way out's pictures, D-196)
@@ -8848,10 +8856,13 @@ impl Game {
                 let ray = oxijolt::RayCast::new(v3(*a), sweep.into());
                 if let Ok(Some(hit)) = self.world.cast_ray(&ray, &seats::tool_filter(&own)) {
                     if !p.struck.iter().any(|&(b, _)| b == hit.body)
-                        && !hits.iter().any(|(h, _, _)| *h == hit.body)
+                        && !hits.iter().any(|(h, _, _, _)| *h == hit.body)
                     {
-                        // (how fast this point of the blade went: input comes every other tick)
-                        hits.push((hit.body, sweep.normalize(), sweep.length() / DT));
+                        // (how fast this point of the blade went: input comes every other tick;
+                        // and the plane it cut on, its line and its way, through where it met)
+                        let at = *a + sweep * hit.fraction;
+                        let cut = slice::Blade::through(at, points[8] - points[0], sweep);
+                        hits.push((hit.body, sweep.normalize(), sweep.length() / DT, cut));
                     }
                 }
             }
@@ -8867,9 +8878,24 @@ impl Game {
         if let Some((at, speed)) = swish {
             self.event("swish", at, json!({"by": by, "v": speed}));
         }
-        for (body, along, speed) in hits {
+        // (a zombie's parts by which part: a cut earlier this tick rebuilt its body)
+        let hits: Vec<_> = hits
+            .into_iter()
+            .map(|(b, along, speed, cut)| (b, self.zombie_part(b), along, speed, cut))
+            .collect();
+        for (body, zp, along, speed, cut) in hits {
+            let body = zp
+                .and_then(|(z, i)| self.zombies.get(z).map(|zb| zb.body.parts[i]))
+                .unwrap_or(body);
             self.players[k].struck.push((body, tick));
-            self.strike_at(body, along, by, speed);
+            let (zp, before) = (self.zombie_part(body), self.pieces.len());
+            let was = self.zombie_bodies(zp);
+            self.strike_cut(body, along, by, speed, Some(cut));
+            // (what the cut made is struck too: the blade cuts a part once a stroke)
+            let struck: Vec<BodyId> = self.players[k].struck.iter().map(|s| s.0).collect();
+            for b in self.cut_made(zp, before, &was, &struck) {
+                self.players[k].struck.push((b, tick));
+            }
         }
         // (a tyre the blade sweeps through goes flat, D-165; not the car you sit in)
         if !sweeps.is_empty() {
@@ -8911,6 +8937,20 @@ impl Game {
     /// `strike`, the blade going through at `speed` m/s where it met (a robot's part is struck by
     /// how fast, D-183).
     fn strike_at(&mut self, body: BodyId, along: Vec3, by: u32, speed: f32) {
+        self.strike_cut(body, along, by, speed, None);
+    }
+
+    /// `strike_at` by a blade on the plane `cut` (where it met, its line and its way): a
+    /// zombie's limb, head or trunk is cut through along that plane (`slice::slice_zombie`);
+    /// with none, a limb comes off at its joint as before.
+    fn strike_cut(
+        &mut self,
+        body: BodyId,
+        along: Vec3,
+        by: u32,
+        speed: f32,
+        cut: Option<slice::Blade>,
+    ) {
         // (a black robot: a spark and a knock, or at a big hit a limb off or wrecked, D-183)
         if let Some((t, part)) = self.trooper_of(body) {
             let at = self.body_at(body);
@@ -8928,6 +8968,23 @@ impl Game {
         }) {
             if self.zombies[z].body.spec.parts[part].cut {
                 return; // the stub where a part was cut away: nothing there to cut
+            }
+            // (along the blade's own plane, wherever it went through)
+            if let Some(cut) = cut
+                && self.slices(z, part)
+            {
+                let was = self.zombie_alive(z);
+                match self.slice_zombie(z, part, cut, along, Some(by)) {
+                    Ok(true) => {
+                        self.tally_zombie(z, was, "zombies_sword", Some(by));
+                        return;
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        eprintln!("play: cutting a zombie through: {e}");
+                        return;
+                    }
+                }
             }
             let at = self.body_at(body);
             if !matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
@@ -9043,14 +9100,42 @@ impl Game {
                 o.body = Some(to);
             }
         }
-        let gone = |a: usize| body.spec.parts[a].cut;
+        let brain = self.brain_after_cut(z, &body.spec, part == h::HEAD)?;
+        self.zombies[z].body = body;
+        self.zombies[z].brain = brain;
+        self.zombies[z].settle = 0;
+        self.zombies[z].last.clear();
+        self.pieces.extend(fallen);
+        Ok(())
+    }
+
+    /// The brain zombie `z` goes on with, cut to `spec` (`head`: its head was cut, off or
+    /// through): none with no head, a crawl for a lost leg (the city zombie's; any other kind
+    /// lies) or a lost arm, else its walk, down. A limb cut through anywhere counts as lost
+    /// (`PartSpec::lost`).
+    fn brain_after_cut(
+        &self,
+        z: usize,
+        spec: &h::Spec,
+        head: bool,
+    ) -> Result<Option<brain::Brain<'static>>, Box<dyn std::error::Error>> {
+        let gone = |a: usize| spec.parts[a].lost();
         let left = gone(h::THIGH_L) || gone(h::SHIN_L) || gone(h::FOOT_L);
         let right = gone(h::THIGH_R) || gone(h::SHIN_R) || gone(h::FOOT_R);
         let arm_l = gone(h::UPPER_ARM_L) || gone(h::FOREARM_L);
         let arm_r = gone(h::UPPER_ARM_R) || gone(h::FOREARM_R);
         let wish = self.zombies[z].brain.as_ref().map_or(Vec3::Z, |b| b.wish);
-        let brain = if part == h::HEAD {
-            println!("play: a zombie lost its head");
+        // (cut in two through the trunk: the top goes on, crawling legless on its arms if it has
+        // one, else it dies)
+        let halved = gone(h::PELVIS) || gone(h::ABDOMEN) || gone(h::CHEST);
+        // (a head cut before stays dead: an arm cut later never stands it up again)
+        let brain = if head || gone(h::HEAD) {
+            if head {
+                println!("play: a zombie lost its head");
+            }
+            None
+        } else if halved && arm_l && arm_r {
+            println!("play: a zombie cut in two with no arm left dies");
             None
         } else if (left || right)
             && self
@@ -9109,12 +9194,7 @@ impl Game {
             println!("play: a zombie lost an arm");
             Some(b)
         };
-        self.zombies[z].body = body;
-        self.zombies[z].brain = brain;
-        self.zombies[z].settle = 0;
-        self.zombies[z].last.clear();
-        self.pieces.extend(fallen);
-        Ok(())
+        Ok(brain)
     }
 
     fn drive(&mut self, k: usize, slot: usize) {

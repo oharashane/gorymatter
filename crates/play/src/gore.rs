@@ -884,9 +884,10 @@ pub(crate) mod tests {
                 .filter_map(|e| e["part"].as_str().map(str::to_string))
                 .filter(|n| limb(n))
                 .collect();
+            // (off, or cut through along the blade: the sword's plane)
             let gone = LIMBS
                 .iter()
-                .filter(|&&p| g.zombies[z].body.spec.parts[p].cut)
+                .filter(|&&p| g.zombies[z].body.spec.parts[p].lost())
                 .count();
             met += cut.len();
             off += cut
@@ -895,7 +896,7 @@ pub(crate) mod tests {
                     h::PARTS
                         .iter()
                         .position(|p| p.name == n.as_str())
-                        .is_some_and(|i| g.zombies[z].body.spec.parts[i].cut)
+                        .is_some_and(|i| g.zombies[z].body.spec.parts[i].lost())
                 })
                 .count();
             eprintln!(

@@ -2415,7 +2415,8 @@ function addObj(o) {
       // through them (a flat glow would paint the whole body the lamp's colour); a player's
       // body in its model's own colours, a band and its hands glowing the player's colour
       // (D-78; or tinted all over in it, `tintMode`), a corpse as its player's was
-      const geom = meshGeom(p.d[0]);
+      // (cut through by the sword along its plane, its own copy cut and capped)
+      const geom = p.c && p.c.cut ? cutGeom(p.d[0], p.c.cut, p.c.bone || 0, p.c.part === 'head') : meshGeom(p.d[0]);
       // (a black robot's metal shines, D-183: drawn on its own, not in the zombies' batch)
       const robotPart = !!(p.c && p.c.robot != null);
       const mat = robotPart ? new T.MeshPhongMaterial({ vertexColors: true, emissive: 0x000000, shininess: 60, specular: 0x6a6e76 }) : new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
@@ -2832,6 +2833,82 @@ function meshGeom(i) {
   g.computeVertexNormals();
   g.userData.shared = true;
   meshCache.set(i, g);
+  return g;
+}
+// A part the sword cut through (the sword's plane, realism proposal 3): its mesh cut by each plane
+// it keeps (`cut`: [nx, ny, nz, d] in its own frame at size 1, keeping n·x <= d), every face across
+// a plane clipped there, and each cut face capped in flesh with the bone in its middle (`bone`, its
+// radius; the head's is the brain). The server sends only the planes; this cuts its own copy.
+const cutCache = new Map(), CUT_FLESH = [0.62, 0.07, 0.06], CUT_DEEP = [0.42, 0.03, 0.03], CUT_BONE = [0.9, 0.86, 0.76], CUT_BRAIN = [0.86, 0.6, 0.6];
+function cutTris(tris, n, dd, segs) {
+  const out = [];
+  for (const t of tris) {
+    const s = t.map((v) => v.p[0] * n[0] + v.p[1] * n[1] + v.p[2] * n[2] - dd);
+    const poly = [], cut = [];
+    for (let a = 0; a < 3; a++) {
+      const A = t[a], B = t[(a + 1) % 3], sa = s[a], sb = s[(a + 1) % 3];
+      if (sa <= 0) poly.push(A);
+      if ((sa <= 0) !== (sb <= 0)) {
+        const u = sa / (sa - sb);
+        const P = { p: [0, 1, 2].map((k) => A.p[k] + (B.p[k] - A.p[k]) * u), c: [0, 1, 2].map((k) => A.c[k] + (B.c[k] - A.c[k]) * u) };
+        poly.push(P); cut.push(P.p);
+      }
+    }
+    for (let a = 1; a + 1 < poly.length; a++) out.push([poly[0], poly[a], poly[a + 1]]);
+    if (segs && cut.length === 2) segs.push(cut);
+  }
+  return out;
+}
+function cutGeom(i, planes, bone, head) {
+  const key = i + '|' + JSON.stringify(planes) + '|' + bone + (head ? 'h' : '');
+  if (cutCache.has(key)) return cutCache.get(key);
+  const d = meshDefs[i] || { v: [], c: [], f: [] };
+  const col = (vi) => {
+    if (d.h) return [d.c[vi * 3], d.c[vi * 3 + 1], d.c[vi * 3 + 2]];
+    const l = 0.3 * d.c[vi * 3] + 0.59 * d.c[vi * 3 + 1] + 0.11 * d.c[vi * 3 + 2], shade = Math.min(1.35, Math.max(0.55, l / 0.13));
+    return ZOMBIE_GREEN.map((g) => g * shade);
+  };
+  let tris = [];
+  for (let k = 0; k + 2 < d.f.length; k += 3) tris.push([0, 1, 2].map((a) => { const vi = d.f[k + a]; return { p: [d.v[vi * 3], d.v[vi * 3 + 1], d.v[vi * 3 + 2]], c: col(vi) }; }));
+  const caps = [];
+  planes.forEach((pl, j) => {
+    const n = [pl[0], pl[1], pl[2]], dd = pl[3], segs = [];
+    tris = cutTris(tris, n, dd, segs);
+    if (!segs.length) return;
+    // the cap: a fan from the cut's middle over every cut edge, facing out (+n)
+    const c = [0, 0, 0];
+    for (const sg of segs) for (const q of sg) for (let k = 0; k < 3; k++) c[k] += q[k] / (segs.length * 2);
+    let cap = [];
+    const facing = (a, b) => { const u = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], w = [b[0] - c[0], b[1] - c[1], b[2] - c[2]]; return (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2]; };
+    for (const [a, b] of segs) {
+      const [x, y] = facing(a, b) >= 0 ? [a, b] : [b, a];
+      cap.push([{ p: c, c: CUT_DEEP }, { p: x, c: CUT_FLESH }, { p: y, c: CUT_FLESH }]);
+    }
+    // the bone (the brain in a head): a disc where the part's axis crosses the cut, just proud of it
+    if (bone > 0 && Math.abs(n[1]) > 1e-3) {
+      const o = [n[0] * 0.0015, dd / n[1] + n[1] * 0.0015, n[2] * 0.0015];
+      const u0 = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1];
+      const dot = u0[0] * n[0] + u0[1] * n[1] + u0[2] * n[2];
+      let u = [u0[0] - n[0] * dot, u0[1] - n[1] * dot, u0[2] - n[2] * dot];
+      const ul = Math.hypot(u[0], u[1], u[2]); u = u.map((x) => x / ul);
+      const w = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+      const r = head ? bone * 1.8 : bone, bc = head ? CUT_BRAIN : CUT_BONE, N = 10;
+      const at = (t) => [0, 1, 2].map((k) => o[k] + (u[k] * Math.cos(t) + w[k] * Math.sin(t)) * r);
+      for (let a = 0; a < N; a++) cap.push([{ p: o, c: bc }, { p: at((a / N) * Math.PI * 2), c: bc }, { p: at(((a + 1) / N) * Math.PI * 2), c: bc }]);
+    }
+    // (cut again by the part's other planes)
+    planes.forEach((q, m) => { if (m !== j) cap = cutTris(cap, [q[0], q[1], q[2]], q[3], null); });
+    caps.push(...cap);
+  });
+  const all = tris.concat(caps);
+  const g = new T.BufferGeometry();
+  const pos = new Float32Array(all.length * 9), colr = new Float32Array(all.length * 9);
+  all.forEach((t, k) => t.forEach((v, a) => { for (let x = 0; x < 3; x++) { pos[k * 9 + a * 3 + x] = v.p[x]; colr[k * 9 + a * 3 + x] = v.c[x]; } }));
+  g.setAttribute('position', new T.BufferAttribute(pos, 3));
+  g.setAttribute('color', new T.BufferAttribute(colr, 3));
+  g.computeVertexNormals();
+  g.userData.shared = true;
+  cutCache.set(key, g);
   return g;
 }
 // A player's body in their colour (D-78, the owner: "would also be cool to tint or glow their
@@ -3458,6 +3535,12 @@ const SOUNDS = {
   },
   // a cut: the blade through flesh, and the zombie's howl
   cut: (out, t, e) => {
+    // (cut through along the blade's plane: a wet slice through the flesh, and a crack where it goes
+    // through bone)
+    if (e && e.through) {
+      noise(out, t, 0.07, 'highpass', 2600, 1, 0.35); noise(out, t + 0.01, 0.14, 'bandpass', 1400, 3, 0.45);
+      if (e.bone) { noise(out, t + 0.02, 0.025, 'highpass', 3500, 1, 0.7); tone(out, t + 0.02, 0.05, 'square', 480, 170, 0.22); }
+    }
     noise(out, t, 0.22, 'bandpass', 900, 2, 0.6); noise(out, t + 0.03, 0.4, 'lowpass', 500, 1, 0.5); tone(out, t, 0.25, 'sine', 180, 60, 0.3);
     // (a head off pops, D-88: a cork's pop and a wet burst; no howl from a head that is gone)
     if (e && e.part === 'head') { tone(out, t, 0.09, 'sine', 900, 260, 0.6); noise(out, t, 0.05, 'highpass', 2000, 1, 0.5); noise(out, t + 0.04, 0.5, 'lowpass', 700, 0.8, 0.7); return; }
@@ -12322,7 +12405,8 @@ function render(dt) {
   const leanWant = gunUp && aiming ? (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) : 0;
   lean += (leanWant - lean) * (1 - Math.exp(-9 * dt));
   if (Math.abs(lean) < 1e-3 && leanWant === 0) lean = 0;
-  const fov = 72 - (72 - (G ? G.fov : 50)) * aimK;
+  // (a film's camera may say its own field of view, its tenth number: close on a sword's cut)
+  const fov = camOverride && camOverride.length >= 10 ? camOverride[9] : 72 - (72 - (G ? G.fov : 50)) * aimK;
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); resizeScales(); }
   if (scopeView.visible) { const h = 2 * 0.3 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)); scopeView.scale.set(h, h, 1); scopeView.material.opacity = scopeK; }
   const flashOn = performance.now() - lastShot < 50;
@@ -12637,7 +12721,7 @@ window.__audioBits = { SOUNDS, ENGINES, lopeAt, IDLE_RPM };
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { fires: () => ({ flames: fireFlames.size, drawn: flameMesh ? flameMesh.count : 0, chars: fireChars.size, boxes: fireBoxes.size, lit: firePool.filter((l) => l.intensity > 0).length }), fireCost: () => { const r = { ms: fireSpent / Math.max(1, fireFrames), frames: fireFrames }; fireSpent = 0; fireFrames = 0; return r; }, flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, sprinting: () => sprinting, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: (ms) => { reloads++; keys.add('KeyR'); clearTimeout(rTapTimer); rTapTimer = setTimeout(() => keys.delete('KeyR'), ms ?? 80); }, holdR: (on) => { clearTimeout(rTapTimer); if (on) { if (!keys.has('KeyR')) reloads++; keys.add('KeyR'); } else keys.delete('KeyR'); }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { cuts: () => [...cutCache.values()].map((g) => g.attributes.position.count / 3), fires: () => ({ flames: fireFlames.size, drawn: flameMesh ? flameMesh.count : 0, chars: fireChars.size, boxes: fireBoxes.size, lit: firePool.filter((l) => l.intensity > 0).length }), fireCost: () => { const r = { ms: fireSpent / Math.max(1, fireFrames), frames: fireFrames }; fireSpent = 0; fireFrames = 0; return r; }, flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, sprinting: () => sprinting, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: (ms) => { reloads++; keys.add('KeyR'); clearTimeout(rTapTimer); rTapTimer = setTimeout(() => keys.delete('KeyR'), ms ?? 80); }, holdR: (on) => { clearTimeout(rTapTimer); if (on) { if (!keys.has('KeyR')) reloads++; keys.add('KeyR'); } else keys.delete('KeyR'); }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (the town's day as the page last heard it, and when it swapped the new town in, D-176)
 window.__play.town = () => townDay;
 // (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)

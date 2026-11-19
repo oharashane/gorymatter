@@ -361,6 +361,15 @@ impl Game {
                 Some("hinge") => (reach_key("pry:hinge"), "crash"),
                 _ => (reach_key("pry:dent"), "knock"),
             },
+            // (cut through along the blade's plane: its slice, and a crack through bone)
+            "cut" if more["through"].is_array() => match (
+                more["part"].as_str() == Some("head"),
+                more["bone"].as_bool() == Some(true),
+            ) {
+                (true, _) => (reach_key("cut:head:through"), "gore"),
+                (false, true) => (reach_key("cut:limb:through"), "gore"),
+                (false, false) => (reach_key("cut:flesh:through"), "gore"),
+            },
             "cut" if more["part"].as_str() == Some("head") => (reach_key("cut:head"), "gore"),
             "cut" => (reach_key("cut:limb"), "gore"),
             "gave" if more["lights"].as_array().is_some_and(|l| !l.is_empty()) => {
