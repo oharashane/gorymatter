@@ -396,7 +396,14 @@ impl Game {
         let yaw = self.players[k].input.yaw;
         let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
         let side = if s == 0 { -1.0 } else { 1.0 };
-        let from = eye + right * (side * SHOULDER[0]) - Vec3::Y * SHOULDER[1];
+        // (stuck in a wreck's seat, a cramped jab from before the face: from the shoulder, as the
+        // world's up has it, the right fist of a driver lying on their side met the door under the
+        // window, D-196)
+        let from = if self.is_stuck(k) {
+            eye
+        } else {
+            eye + right * (side * SHOULDER[0]) - Vec3::Y * SHOULDER[1]
+        };
         let ray = oxijolt::RayCast::new(v3(eye), (look * PUNCH_REACH).into());
         let d = self
             .tool_ray(k, &ray)
@@ -451,6 +458,11 @@ impl Game {
             return None;
         };
         let at = from + line * h.fraction;
+        // (stuck in a wreck, a jab at its glass cracks it, D-196)
+        if self.pry_fist(k, h.body, at) {
+            self.event("punch", at, json!({"by": by, "what": "car", "hand": hand}));
+            return Some((h.body, 0.0));
+        }
         let dynamic = self
             .world
             .body(h.body)

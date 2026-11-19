@@ -326,7 +326,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "The speed, the revs, the gear and the engine's lamp are on the dash."],
    ["", "Getting in, the keys that vehicle has beyond these, its kits' too, are listed low at the left for a few seconds; this help shows them at its top while you drive."],
    ["", "In reverse, a car's or a truck's camera shows what is behind you at the top of the screen; the pause screen's rear camera button turns it off."],
-   ["", "Stuck in a wreck (no door opens far enough: against the ground or a wall, or jammed by the crash): you are off the wheel and free in your seat. With your wand, tap the windscreen out, tap a door off its hinges, or hold the left button on the roof and pull it back; then E or Q crawls you out. Without one, a stuck wreck catches fire after a minute."]]},
+   ["", "Stuck in a wreck (no door opens far enough: against the ground or a wall, or jammed by the crash): you are off the wheel and free in your seat. With your wand, tap the windscreen out, tap a door off its hinges, or hold the left button on the roof and pull it back; with your bare hands (1), jab a window until it breaks; then E or Q crawls you out. A wreck that traps you smokes, then catches fire at a minute."]]},
   {"title": "Electric cars", "rows": [
    ["R, left click", "drive"],
    ["C, right click", "reverse, taken once it is nearly stopped"],
@@ -6149,7 +6149,7 @@ function onEvent(e) {
   if (e.k === 'pane') {
     const o = objs.get(e.id);
     if (o) { (o.cracks || (o.cracks = [])).push(e.hit); crackGlass(o, o.cracks, e.n); }
-    burst(sparks, e.at, 6 + 3 * e.n, 1.5, null, 1, [0.8, 0.9, 0.95], 0.5, 9.8, { size: 0.02 });
+    burst(sparks, e.at, 6 + 3 * Math.min(e.n, 5), 1.5, null, 1, [0.8, 0.9, 0.95], 0.5, 9.8, { size: 0.02 }); // (a fist's sixty jabs no worse than a zombie's five, D-196)
   }
   if (e.k === 'knock') burst(sparks, e.at, 16, 3, e.n, 0.8, SPARK, 0.3, 6, { size: 0.028 });
   // a screen's rows changed, or its glass shot out (D-126): dark, in a shower of glass
@@ -11279,7 +11279,9 @@ function updateArms(me, G, scopeK) {
   const ready = !!armBuild && ARM_PARTS.every((p) => fpArm.parts[p]);
   for (const p of ARM_PARTS) if (fpArm.parts[p]) fpArm.parts[p].m.visible = false;
   fpHands = [null, null];
-  const on = ready && !!me && armed(me) && !camOverride && scopeK < 0.6 && !Number.isNaN(me.feet[0]);
+  // (stuck in a wreck's seat, D-196: your arms in your view as on foot, though you have no feet)
+  const stuckMe = !!me && me.mode === 1 && stuckIds.has(you);
+  const on = ready && !!me && armed(me) && !camOverride && scopeK < 0.6 && (!Number.isNaN(me.feet[0]) || stuckMe);
   if (!on) return;
   { const b = renderer.getDrawingBufferSize(fadeSize); roundsFadeRect(b.x, b.y, camera); }
   const now = performance.now();
@@ -11295,7 +11297,7 @@ function updateArms(me, G, scopeK) {
     if (myTool === 1 && (grabbing || (me.wandWhat & 3) || eraseNow() > 0)) hands[0] = [v3a(ARM3.GRAB_LEFT), new T.Vector3(0.5, 0.2, -1).normalize()];
   } else {
     // (both round a thing the hands hold; the sword just thrown, the right flung after it)
-    const bare = myTool === 0 && me.mode === 0;
+    const bare = myTool === 0 && (me.mode === 0 || stuckMe);
     if (bare && (me.act & ARM3.TWO)) {
       // the bare hands, each its own (D-172's addition): a jab out and back, a grab reaching out low
       // toward what it holds, a light thing carried on its side; at rest swaying with the walk
@@ -11321,7 +11323,7 @@ function updateArms(me, G, scopeK) {
   if (!hands[0] && !hands[1]) return;
   // your chest where it stands from your eye, in your view's frame (the view pitched and rolled)
   const lr = clamp(lean, -(me.room ? me.room[0] : 1), me.room ? me.room[1] : 1);
-  fpR.setFromEuler(fpE.set(clamp(pitch + kickP, -1.45, 1.45), 0, me.mode === 0 ? -LEAN_ROLL * lr : 0, 'YXZ')).invert();
+  fpR.setFromEuler(fpE.set(stuckMe ? lookPitch : clamp(pitch + kickP, -1.45, 1.45), 0, me.mode === 0 ? -LEAN_ROLL * lr : 0, 'YXZ')).invert();
   fpCP.copy(armBuild.chest).applyQuaternion(fpR); fpCQ.copy(fpR).multiply(armBuild.chestQ);
   // (lit as your body is, by the light where you are)
   if (frameN % 3 === 0) { lightAt(camera.position.x, camera.position.y - 0.3, camera.position.z, fpArm.lit).multiplyScalar(0.3); fpArm.lit.r = Math.min(fpArm.lit.r, 0.8); fpArm.lit.g = Math.min(fpArm.lit.g, 0.8); fpArm.lit.b = Math.min(fpArm.lit.b, 0.8); }
