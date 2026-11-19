@@ -6910,8 +6910,9 @@ impl Game {
                     Mode::Drive { veh } => Some(veh),
                     _ => None,
                 };
+                let beam = matches!(self.players[k].mode, Mode::Beam { .. });
                 // (below the bail's speed, out along a path, D-193)
-                if was.is_some() && !self.bails_now(k) && self.begin_out(k) {
+                if (was.is_some() || beam) && !self.bails_now(k) && self.begin_out(k) {
                     continue;
                 }
                 self.quit_vehicle(k);
@@ -15992,6 +15993,8 @@ mod tests {
         g.look_at(0, door);
         g.players[0].input.act += 1;
         g.step();
+        // (over its side into the seat along a path, D-193: waited out)
+        g.settle_transits();
         // (its engine started, D-96)
         g.start_up(0);
         assert!(g.players[0].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
@@ -16060,6 +16063,8 @@ mod tests {
         g.look_at(0, door);
         g.players[0].input.act += 1;
         g.step();
+        // (over its side into the seat along a path, D-193: waited out)
+        g.settle_transits();
         // (its engine started, D-96)
         g.start_up(0);
         assert!(g.players[0].mode == Mode::Beam { car: c }, "in the v4 jeep");
@@ -17006,6 +17011,8 @@ mod tests {
         g.look_at(1, door);
         g.players[1].input.act += 1;
         g.step();
+        // (over its side into the seat along a path, D-193: waited out)
+        g.settle_transits();
         // (its engine started, D-96)
         g.start_up(1);
         assert!(g.players[1].mode == Mode::Beam { car: 0 }, "in the v3 jeep");

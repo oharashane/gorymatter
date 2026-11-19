@@ -884,6 +884,13 @@ fn on_foot_at_the_board_a_sedan_each() {
     for _ in 0..((crate::rival::COMMIT + 0.5) / DT) as usize {
         g.step();
     }
+    // (zapped beside the sedan's door and in by it, D-193: waited out)
+    let zapped = g.players[k]
+        .transit
+        .as_ref()
+        .is_some_and(|t| t.way == crate::transit::Way::Zap);
+    g.settle_transits();
+    assert!(zapped, "zapped to the sedan, not put in it");
     let track = g.city.track.clone().unwrap();
     let (pole, _) = track.grid[0];
     let mine = match g.players[k].mode {

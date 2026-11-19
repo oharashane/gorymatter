@@ -3554,6 +3554,9 @@ const SOUNDS = {
   shuffle: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.22, 0.16, 'bandpass', 700 + i * 150, 0.9, 0.09, 400); noise(out, t + 0.5, 0.1, 'lowpass', 500, 1, 0.12); },
   seat_squeak: (out, t) => { tone(out, t, 0.11, 'triangle', 980, 1250, 0.05); tone(out, t + 0.13, 0.09, 'triangle', 1150, 900, 0.04); noise(out, t, 0.2, 'lowpass', 300, 1, 0.18); },
   saddle_creak: (out, t) => { noise(out, t, 0.18, 'bandpass', 900, 3, 0.08, 600); tone(out, t, 0.12, 'triangle', 420, 380, 0.03); },
+  // a fallen bike lifted by hand (D-193's round two): its tyre and bars scraping round, a clunk as it
+  // comes upright on its tyres
+  bike_lift: (out, t) => { noise(out, t, 0.55, 'bandpass', 650, 2, 0.1, 320); noise(out, t + 0.1, 0.4, 'highpass', 2500, 1.5, 0.03, 1800); clank(out, t + 0.6, 0.12, 380); },
   squeeze_fail: (out, t) => { noise(out, t, 0.08, 'lowpass', 450, 1, 0.45); tone(out, t, 0.1, 'sine', 110, 70, 0.25); },
   shock: (out, t) => { noise(out, t, 0.06, 'highpass', 3000, 0.7, 0.8); tone(out, t, 0.35, 'square', 120, 95, 0.08); },
   smoke: (out, t) => { for (let i = 0; i < 4; i++) noise(out, t + Math.random() * 0.12, 0.02, 'highpass', 3500 + Math.random() * 3000, 1, 0.35); tone(out, t, 0.13, 'sawtooth', 110 + Math.random() * 20, 90, 0.06); },

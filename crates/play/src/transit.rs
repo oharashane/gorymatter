@@ -27,6 +27,14 @@
 //! - **A bike** (`BIKE_TICKS`): you walk to its side; it is stood up as before (D-16's one shortcut), and
 //!   you swing the far leg up and over its saddle and settle astride, feet down. Off, the leg back over,
 //!   and you stand beside it.
+//! - **The bus's driver** (round two) stands up out of its seat into the aisle beside it (`bus::STANDS`)
+//!   and sits back down from there along a path (`INSIDE_TICKS`); **a beam car** (`BEAM` added to its
+//!   number in `slot`) is got into over its side and out the same way, as a car without doors.
+//! - **A bike lying on its side** (the owner's q199) is lifted upright by hand first (`Stage::Lift`: a
+//!   torque toward upright, at most `LIFT_TORQUE`), then the leg goes over.
+//! - **Sent far off** (the pits' help point, the hospital's button and lift, the clear switch, the robot
+//!   race from on foot; the owner's q197) by the robots' zap (`Way::Zap`, `zap_player`): sunk into a
+//!   puddle, the puddle run over the ground, risen out of it there.
 //! - **Meanwhile** nothing but the look does anything (E, Q, the keys and the buttons are let pass); the
 //!   car is held on its brakes; the page's eye rides the body's head (`arms::ENTER`, `arms::OUT` and
 //!   the path's share in the hands' record) and eases into the seat's view, or out of it, without a cut.
@@ -40,6 +48,16 @@ pub(crate) const IN_TICKS: u64 = 72;
 pub(crate) const OUT_TICKS: u64 = 72;
 /// Onto a bike, and off it (ticks: 0.9 s).
 pub(crate) const BIKE_TICKS: u64 = 54;
+/// A player's zap (D-189's numbers for a robot's, its run shortened for the long ways a player is
+/// sent): sinking, the run at `ZAP_RUN` m/s between its least and most, rising (s); how deep the body
+/// goes into the puddle (m, the page's `PUDDLE_DEEP`); how far from each end the puddle fades (m).
+const ZAP_SINK: f32 = 0.5;
+const ZAP_RUN: f32 = 18.0;
+const ZAP_RUN_LEAST: f32 = 0.25;
+const ZAP_RUN_MOST: f32 = 1.0;
+const ZAP_RISE: f32 = 0.6;
+const ZAP_DEEP: f32 = 2.0;
+const ZAP_FADE: f32 = 2.5;
 /// Back up in the seat from how the body lay in the car (ticks: 0.6 s).
 pub(crate) const SIT_UP_TICKS: u64 = 36;
 /// Up off the ground after a throw (ticks: 1.1 s): onto the knees by `KNEEL_AT` of it, then up.
@@ -64,6 +82,18 @@ pub(crate) const DOOR_WAIT: u64 = 36;
 pub(crate) const GAP_FREE: f32 = 0.55;
 pub(crate) const GAP_LEAST: f32 = 0.3;
 pub(crate) const SLOWEST: f32 = 0.35;
+/// Lifting a fallen bike (the owner's q199: "keep the behavior but let's watch the bike be moved
+/// upright instead of instant snapping, might involve having to get back on the bike"): the most
+/// torque the hands put on it (N·m: a 200 kg motorbike's weight 0.4 m out from its tyres is about
+/// 800), how hard toward upright by its lean (N·m a radian) and against its turning (N·m s), upright
+/// enough within `LIFT_DONE` (its up's height), and given up after `LIFT_MOST` (ticks: 3 s).
+const LIFT_TORQUE: f32 = 1600.0;
+const LIFT_K: f32 = 1400.0;
+const LIFT_D: f32 = 260.0;
+const LIFT_DONE: f32 = 0.985;
+const LIFT_MOST: u64 = 180;
+/// Out of a beam car: this far to its side (m, as `exit_beam` has always stood them).
+const BEAM_OUT: f32 = 1.5;
 /// Where someone stands to get on a bike: this far to its side of its middle (m), and back along it.
 const BIKE_SIDE: f32 = 0.55;
 const BIKE_BACK: f32 = -0.2;
@@ -78,6 +108,12 @@ pub(crate) struct Blocked {
     pub(crate) tried: Vec<(usize, f32)>,
 }
 
+/// A beam car's number in a move's `slot`: this added to it (the Jolt cars' slots are below).
+pub(crate) const BEAM: usize = 1 << 20;
+/// The bus's driver (and anyone else seated from inside a vehicle): from where they stand in it into
+/// the seat beside them, and back up (ticks: 0.8 s).
+pub(crate) const INSIDE_TICKS: u64 = 48;
+
 /// Which move.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Way {
@@ -89,6 +125,10 @@ pub(crate) enum Way {
     GetUp,
     /// Back up in the seat after being thrown about in the car (D-171's `back_in_seat`).
     SitUp,
+    /// Sent far off (the pits' help point, the hospital's button, the race's clear switch, the robot
+    /// race from on foot) by the robots' zap (D-189's puddle; the owner's q197): sunk into an
+    /// electric puddle where they stand, the puddle run over the ground, risen out of it there.
+    Zap,
 }
 
 /// Where in the move.
@@ -98,6 +138,9 @@ pub(crate) enum Stage {
     Approach { since: u64 },
     /// Getting out: the door swinging open, since this tick.
     Door { since: u64 },
+    /// Getting on a bike lying on its side: lifting it upright by hand first, since this tick, and
+    /// how far it leaned then (its up's height, 1 upright).
+    Lift { since: u64, from: f32 },
     /// The body along its path: this far (0 to 1).
     Move { q: f32 },
 }
@@ -131,7 +174,7 @@ pub(crate) struct Transit {
     pub(crate) way: Way,
     pub(crate) slot: usize,
     /// The vehicle's chassis when it began (a slot made again is another vehicle).
-    pub(crate) chassis: BodyId,
+    pub(crate) chassis: Option<BodyId>,
     /// The seat: none the driver's, else the passenger seat's number.
     pub(crate) seat: Option<usize>,
     /// The door (its panel's index), if the way is by one.
@@ -154,6 +197,12 @@ pub(crate) struct Transit {
     pub(crate) from_parts: Vec<(Vec3, Quat)>,
     /// Getting in: the tick the door was pushed wide by hand at the doorway, if it was.
     pub(crate) pushed: Option<u64>,
+    /// A zap: the share of its time the sinking ends at and the share the run ends at; and the car to
+    /// be got into at its end (its slot and its driver's door), for the robot race from on foot.
+    pub(crate) zap: Option<(f32, f32)>,
+    pub(crate) then_in: Option<(usize, Option<usize>)>,
+    /// Getting on a bike: whether it has been lifted upright (or stood so).
+    pub(crate) lifted: bool,
 }
 
 /// smoothstep, 0 to 1.
@@ -230,6 +279,12 @@ impl Game {
             Mode::Ride {
                 car: Car::Jolt(slot),
             } => slot,
+            Mode::Beam { car } => {
+                return self
+                    .beams
+                    .get(car)
+                    .is_some_and(|b| b.body.velocity().length() > speed);
+            }
             _ => return false,
         };
         self.vehs.get(slot).is_some_and(|v| {
@@ -239,8 +294,36 @@ impl Game {
         })
     }
 
+    /// A move's vehicle's place and turn: a Jolt car's chassis, or a beam car's frame (`BEAM`).
+    pub(crate) fn veh_frame(&self, slot: usize) -> Option<(Vec3, Quat)> {
+        if slot >= BEAM {
+            self.beams.get(slot - BEAM).map(|b| b.body.frame())
+        } else {
+            pose(&self.world, self.vehs.get(slot)?.built.chassis)
+        }
+    }
+
+    /// A move's vehicle's model.
+    fn veh_model(&self, slot: usize) -> &'static str {
+        if slot >= BEAM {
+            self.beams.get(slot - BEAM).map_or("", |b| b.model)
+        } else {
+            self.vehs.get(slot).map_or("", |v| v.model)
+        }
+    }
+
+    /// Whether a move in vehicle `slot` is from where one stands inside it (the bus).
+    fn stands_inside(&self, slot: usize) -> bool {
+        self.veh_model(slot) == "bus"
+    }
+
     /// The seat `seat` (none: the driver's) of car `slot` as built, in its chassis's frame.
     fn seat_local(&self, slot: usize, seat: Option<usize>) -> Option<Vec3> {
+        if slot >= BEAM {
+            let (cp, cr) = self.veh_frame(slot)?;
+            let (sp, _) = self.beam_seat(slot - BEAM);
+            return Some(cr.inverse() * (sp - cp));
+        }
         let v = self.vehs.get(slot)?;
         match seat {
             None => Some(
@@ -293,8 +376,9 @@ impl Game {
         if !self.transits()
             || self.players[k].mode != Mode::Walk
             || self.players[k].character.is_none()
-            || self.players[k].aboard.is_some()
-            || self.vehs.get(slot).is_none_or(|v| v.model == "bus")
+            || (self.players[k].aboard.is_some()
+                && self.vehs.get(slot).is_none_or(|v| v.model != "bus"))
+            || self.vehs.get(slot).is_none()
         {
             return false;
         }
@@ -317,6 +401,13 @@ impl Game {
                 -1.0
             };
             (s, Vec3::new(s * BIKE_SIDE, 0.0, BIKE_BACK))
+        } else if self.stands_inside(slot) {
+            // (standing in it beside the seat, where getting up has always stood them)
+            let Some(at) = self.seat_local(slot, via) else {
+                return false;
+            };
+            let spot = crate::bus::STANDS;
+            (if at.x >= spot.x { 1.0 } else { -1.0 }, spot)
         } else {
             let Some(at) = self.seat_local(slot, via) else {
                 return false;
@@ -325,6 +416,13 @@ impl Game {
             (s, Vec3::new(s * self.out_from(slot), 0.0, at.z))
         };
         let chassis = self.vehs[slot].built.chassis;
+        let ticks = if bike {
+            BIKE_TICKS
+        } else if self.stands_inside(slot) {
+            INSIDE_TICKS
+        } else {
+            IN_TICKS
+        };
         let p = &mut self.players[k];
         p.held = None;
         p.line = None;
@@ -333,18 +431,63 @@ impl Game {
         p.transit = Some(Transit {
             way: if bike { Way::BikeOn } else { Way::CarIn },
             slot,
-            chassis,
+            chassis: Some(chassis),
             seat,
             door,
             side,
             spot,
             stage: Stage::Approach { since: self.tick },
             path: Vec::new(),
-            ticks: if bike { BIKE_TICKS } else { IN_TICKS },
+            ticks,
             squeaked: false,
             tried: Vec::new(),
             from_parts: Vec::new(),
             pushed: None,
+            zap: None,
+            then_in: None,
+            lifted: false,
+        });
+        true
+    }
+
+    /// Player `k` on foot begins to get into beam car `car` (D-39): they walk to its side by the
+    /// driver's seat, then step over its side into the seat, as into a car without doors.
+    pub(crate) fn begin_in_beam(&mut self, k: usize, car: usize) -> bool {
+        if !self.transits()
+            || self.players[k].mode != Mode::Walk
+            || self.players[k].character.is_none()
+            || car >= self.beams.len()
+        {
+            return false;
+        }
+        let slot = BEAM + car;
+        let Some(at) = self.seat_local(slot, None) else {
+            return false;
+        };
+        let s = if at.x >= 0.0 { 1.0 } else { -1.0 };
+        let p = &mut self.players[k];
+        p.held = None;
+        p.line = None;
+        p.lean = 0.0;
+        p.entry = None;
+        p.transit = Some(Transit {
+            way: Way::CarIn,
+            slot,
+            chassis: None,
+            seat: None,
+            door: None,
+            side: s,
+            spot: Vec3::new(s * BEAM_OUT, 0.0, at.z),
+            stage: Stage::Approach { since: self.tick },
+            path: Vec::new(),
+            ticks: IN_TICKS,
+            squeaked: false,
+            tried: Vec::new(),
+            from_parts: Vec::new(),
+            pushed: None,
+            zap: None,
+            then_in: None,
+            lifted: false,
         });
         true
     }
@@ -360,7 +503,10 @@ impl Game {
     /// The spot of `t` in the world now: on the floor beside its vehicle. A bike's in its heading
     /// alone (it may lie on its side).
     fn spot_now(&self, t: &Transit) -> Option<Vec3> {
-        let (cp, cr) = pose(&self.world, self.vehs.get(t.slot)?.built.chassis)?;
+        let (cp, cr) = self.veh_frame(t.slot)?;
+        if self.stands_inside(t.slot) {
+            return Some(cp + cr * t.spot);
+        }
         let turn = if matches!(t.way, Way::BikeOn | Way::BikeOff) {
             let f = (cr * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
             Quat::from_rotation_arc(Vec3::Z, f)
@@ -387,13 +533,76 @@ impl Game {
                 let n = self.riders.iter().find(|r| r.id == id).map_or(0, |r| r.n);
                 (slot, Some(n))
             }
+            Mode::Beam { car } => {
+                // (a beam car: up and over its side, as out of a car without doors)
+                let slot = BEAM + car;
+                let Some(at) = self.seat_local(slot, None) else {
+                    return false;
+                };
+                let s = if at.x >= 0.0 { 1.0 } else { -1.0 };
+                self.players[k].entry = None;
+                self.players[k].transit = Some(Transit {
+                    way: Way::CarOut,
+                    slot,
+                    chassis: None,
+                    seat: None,
+                    door: None,
+                    side: s,
+                    spot: Vec3::new(s * BEAM_OUT, 0.0, at.z),
+                    stage: Stage::Move { q: 0.0 },
+                    path: Vec::new(),
+                    ticks: OUT_TICKS,
+                    squeaked: false,
+                    tried: Vec::new(),
+                    from_parts: Vec::new(),
+                    pushed: None,
+                    zap: None,
+                    then_in: None,
+                    lifted: false,
+                });
+                if !self.start_move(k) {
+                    self.players[k].transit = None;
+                    return false;
+                }
+                return true;
+            }
             _ => return false,
         };
         let Some(v) = self.vehs.get(slot) else {
             return false;
         };
         if v.model == "bus" {
-            return false;
+            // (the bus's driver: up out of the seat, standing in the aisle beside it, D-111)
+            let chassis = v.built.chassis;
+            let Some(at) = self.seat_local(slot, None) else {
+                return false;
+            };
+            let spot = crate::bus::STANDS;
+            self.players[k].entry = None;
+            self.players[k].transit = Some(Transit {
+                way: Way::CarOut,
+                slot,
+                chassis: Some(chassis),
+                seat: None,
+                door: None,
+                side: if at.x >= spot.x { 1.0 } else { -1.0 },
+                spot,
+                stage: Stage::Move { q: 0.0 },
+                path: Vec::new(),
+                ticks: INSIDE_TICKS,
+                squeaked: false,
+                tried: Vec::new(),
+                from_parts: Vec::new(),
+                pushed: None,
+                zap: None,
+                then_in: None,
+                lifted: false,
+            });
+            if !self.start_move(k) {
+                self.players[k].transit = None;
+                return false;
+            }
+            return true;
         }
         let bike = v.file.kind == "bike";
         if bike && (astride::astride(v.model).is_none() || v.built.rider.is_none()) {
@@ -440,7 +649,7 @@ impl Game {
         self.players[k].transit = Some(Transit {
             way: if bike { Way::BikeOff } else { Way::CarOut },
             slot,
-            chassis,
+            chassis: Some(chassis),
             seat,
             door,
             side,
@@ -452,6 +661,9 @@ impl Game {
             tried: Vec::new(),
             from_parts: Vec::new(),
             pushed: None,
+            zap: None,
+            then_in: None,
+            lifted: false,
         });
         if matches!(stage, Stage::Move { .. }) && !self.start_move(k) {
             self.players[k].transit = None;
@@ -493,25 +705,30 @@ impl Game {
         };
         let (way, stage, slot, chassis, seat) = (t.way, t.stage, t.slot, t.chassis, t.seat);
         // (the vehicle still the one it was, and they still where the move has them)
-        let same = self
-            .vehs
-            .get(slot)
-            .is_some_and(|v| v.built.chassis == chassis);
+        let same = if slot >= BEAM {
+            slot - BEAM < self.beams.len()
+        } else {
+            self.vehs
+                .get(slot)
+                .is_some_and(|v| Some(v.built.chassis) == chassis)
+        };
         let mode = self.players[k].mode;
         let placed = match stage {
-            Stage::Approach { .. } => {
+            Stage::Approach { .. } | Stage::Lift { .. } => {
                 mode == Mode::Walk
                     && self.players[k].character.is_some()
                     && self.players[k].grabber.is_none()
                     && !self.in_bubble(k)
                     && same
-                    && self.seat_free(Car::Jolt(slot), seat)
+                    && (slot >= BEAM || self.seat_free(Car::Jolt(slot), seat))
             }
             _ if way == Way::GetUp => {
-                matches!(mode, Mode::Thrown { body, .. } if body == chassis)
+                matches!(mode, Mode::Thrown { body, .. } if Some(body) == chassis)
             }
+            _ if way == Way::Zap => mode == Mode::Walk && self.players[k].character.is_some(),
             _ => match (seat, mode) {
                 (None, Mode::Drive { veh }) => veh == slot && same,
+                (None, Mode::Beam { car }) => car + BEAM == slot && same,
                 (Some(_), Mode::Ride { car }) => car == Car::Jolt(slot) && same,
                 _ => false,
             },
@@ -522,6 +739,7 @@ impl Game {
         }
         match stage {
             Stage::Approach { since } => self.walk_to_spot(k, since),
+            Stage::Lift { since, .. } => self.lift_bike(k, since),
             Stage::Door { since } => {
                 self.hold_still(k);
                 let gap = self.players[k]
@@ -544,12 +762,24 @@ impl Game {
                     return true;
                 };
                 let pace = self.door_pace(t);
+                let was = q;
                 let q = (q + pace / t.ticks as f32).min(1.0);
+                // (a zap: at the end of the sinking, the body is where the puddle will rise)
+                if let (Way::Zap, Some((s1, _))) = (way, t.zap)
+                    && was < s1
+                    && q >= s1
+                {
+                    let to = t.spot;
+                    self.zap_across(k, to);
+                }
+                let Some(t) = self.players[k].transit.as_ref() else {
+                    return true;
+                };
                 let squeak = !t.squeaked
                     && match way {
                         Way::CarIn | Way::BikeOn => q >= 0.45,
                         Way::CarOut | Way::BikeOff => q > 0.0,
-                        Way::GetUp | Way::SitUp => false,
+                        Way::GetUp | Way::SitUp | Way::Zap => false,
                     };
                 if let Some(t) = self.players[k].transit.as_mut() {
                     t.stage = Stage::Move { q };
@@ -595,6 +825,13 @@ impl Game {
             input.run = false;
             let (mut shifted, mut grind) = (None, false);
             self.drive_with(Some(k), veh, input, &mut shifted, &mut grind);
+        } else if let Mode::Beam { car } = self.players[k].mode {
+            let mut input = self.players[k].input;
+            input.f = 0.0;
+            input.s = 0.0;
+            input.hb = true;
+            input.run = false;
+            self.drive_beam_with(Some(k), car, input);
         }
     }
 
@@ -652,7 +889,7 @@ impl Game {
             println!(
                 "play: player {} could not reach the {}'s side ({far:.2} m short)",
                 self.players[k].id,
-                self.vehs[self.players[k].transit.as_ref().unwrap().slot].model
+                self.veh_model(self.players[k].transit.as_ref().unwrap().slot)
             );
             self.players[k].transit = None;
             return;
@@ -698,6 +935,50 @@ impl Game {
             }
         }
         self.players[k].vel = Vec3::ZERO;
+    }
+
+    /// Lifting the fallen bike of player `k`'s move upright by hand: a torque about the line it lies
+    /// along, toward upright and against its turning, no more than the hands give (`LIFT_TORQUE`);
+    /// upright, the leg goes over (`start_move`); not upright in `LIFT_MOST`, given up.
+    fn lift_bike(&mut self, k: usize, since: u64) {
+        let Some(slot) = self.players[k].transit.as_ref().map(|t| t.slot) else {
+            return;
+        };
+        let Some(chassis) = self.vehs.get(slot).map(|v| v.built.chassis) else {
+            self.players[k].transit = None;
+            return;
+        };
+        let Some((_, r)) = pose(&self.world, chassis) else {
+            self.players[k].transit = None;
+            return;
+        };
+        let up = r * Vec3::Y;
+        if up.y >= LIFT_DONE {
+            if !self.start_move(k) {
+                self.players[k].transit = None;
+            }
+            return;
+        }
+        if self.tick >= since + LIFT_MOST {
+            println!(
+                "play: player {} could not lift the {} (its up at {:.2})",
+                self.players[k].id, self.vehs[slot].model, up.y
+            );
+            self.players[k].transit = None;
+            return;
+        }
+        let axis = up.cross(Vec3::Y);
+        let lean = axis.length().asin().max(if up.y < 0.0 { 1.0 } else { 0.0 });
+        let axis = axis.normalize_or(r * Vec3::Z);
+        let spin = self
+            .world
+            .body(chassis)
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.angular_velocity()));
+        let want = (LIFT_K * lean - LIFT_D * spin.dot(axis)).clamp(-LIFT_TORQUE, LIFT_TORQUE);
+        self.wake_whole(slot);
+        if let Ok(mut b) = self.world.body_mut(chassis) {
+            let _ = b.add_torque((axis * want).into());
+        }
     }
 
     /// Nobody gets through the door's gap: in, they stay on their feet; out, they stay in the seat,
@@ -802,18 +1083,39 @@ impl Game {
         let Some(t) = self.players[k].transit.as_ref() else {
             return false;
         };
-        let (way, slot, seat) = (t.way, t.slot, t.seat);
+        let (way, slot, seat, door, lifted) = (t.way, t.slot, t.seat, t.door, t.lifted);
         let Some(spec) = self.pkit.as_ref().map(|kit| kit.spec.clone()) else {
             return false;
         };
         let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+        // (a bike lying on its side is lifted upright by hand first)
+        if way == Way::BikeOn && !lifted {
+            let up = self.veh_frame(slot).map_or(1.0, |(_, r)| (r * Vec3::Y).y);
+            let tick = self.tick;
+            if let Some(t) = self.players[k].transit.as_mut() {
+                t.lifted = true;
+                if up < LIFT_DONE {
+                    t.stage = Stage::Lift {
+                        since: tick,
+                        from: up,
+                    };
+                }
+            }
+            if up < LIFT_DONE {
+                let at = self.feet_of(k).unwrap_or(Vec3::ZERO);
+                let id = self.players[k].id;
+                self.event("shuffle", at, json!({"by": id}));
+                self.event("bike_lift", at, json!({"by": id}));
+                return true;
+            }
+        }
         if matches!(way, Way::CarIn | Way::BikeOn) {
             // (a door shut again, or left too narrow, lets nobody through)
-            if t.door.and_then(|i| self.door_gap(slot, i)).unwrap_or(1.0) < GAP_LEAST {
+            if door.and_then(|i| self.door_gap(slot, i)).unwrap_or(1.0) < GAP_LEAST {
                 self.squeeze_fails(k, way);
                 return true;
             }
-            if !self.seat_free(Car::Jolt(slot), seat) {
+            if slot < BEAM && !self.seat_free(Car::Jolt(slot), seat) {
                 return false;
             }
             // (how they stand now, before their character goes)
@@ -829,6 +1131,10 @@ impl Game {
                 lab::learn::grounded(&spec, feet - fwd * 0.08, facing, &stand).root_offset,
             );
             let put = match seat {
+                _ if slot >= BEAM => {
+                    self.enter_beam(k, slot - BEAM);
+                    Ok(())
+                }
                 None => self.enter_vehicle(k, slot),
                 Some(n) => self.ride_shotgun_in(k, Car::Jolt(slot), n),
             };
@@ -837,8 +1143,8 @@ impl Game {
                 return false;
             }
             // (a bike stood up is another body: its chassis now)
-            let chassis = self.vehs[slot].built.chassis;
-            let Some((cp, cr)) = pose(&self.world, chassis) else {
+            let chassis = self.vehs.get(slot).map(|v| v.built.chassis);
+            let Some((cp, cr)) = self.veh_frame(slot) else {
                 return false;
             };
             let inv = cr.inverse();
@@ -867,7 +1173,7 @@ impl Game {
                     .collect();
             }
         } else {
-            let Some((cp, cr)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            let Some((cp, cr)) = self.veh_frame(slot) else {
                 return false;
             };
             let inv = cr.inverse();
@@ -876,7 +1182,7 @@ impl Game {
                 Way::BikeOff => {
                     let feet = self.players[k].stride.feet;
                     let Some((root, act)) =
-                        astride::astride_key(&spec, &stand, self.vehs[slot].model, feet)
+                        astride::astride_key(&spec, &stand, self.veh_model(slot), feet)
                     else {
                         return false;
                     };
@@ -890,7 +1196,7 @@ impl Game {
                     let Some((sc, sr)) = self.seat_pose_of(k) else {
                         return false;
                     };
-                    let (off, turn, act) = seats::seated_key(&stand, self.vehs[slot].model);
+                    let (off, turn, act) = seats::seated_key(&stand, self.veh_model(slot));
                     let (sc, sr) = (inv * (sc - cp), inv * sr);
                     Key {
                         root: sc + sr * off,
@@ -923,6 +1229,7 @@ impl Game {
         match self.players[k].mode {
             Mode::Drive { veh } => pose(&self.world, self.vehs[veh].seat.as_ref()?.body),
             Mode::Ride { .. } => self.rider_seat(k),
+            Mode::Beam { car } => Some(self.beam_seat(car)),
             _ => None,
         }
     }
@@ -937,9 +1244,14 @@ impl Game {
         rot: Quat,
         act: &[f32],
     ) -> Option<Key> {
-        let (cp, cr) = pose(&self.world, self.vehs.get(slot)?.built.chassis)?;
+        let (cp, cr) = self.veh_frame(slot)?;
         let w = cp + cr * spot;
-        let floor = self.floor_at(w.x, w.z, cp.y + 1.0);
+        // (standing in the bus, on its floor: the spot's own height)
+        let floor = if self.stands_inside(slot) {
+            w.y
+        } else {
+            self.floor_at(w.x, w.z, cp.y + 1.0)
+        };
         let fwd = (cr * rot * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
         let root = Vec3::from(
             lab::learn::grounded(spec, w.with_y(floor) - fwd * 0.08, cr * rot, act).root_offset,
@@ -964,8 +1276,8 @@ impl Game {
     ) -> Option<Vec<(f32, Key)>> {
         let t = self.players[k].transit.as_ref()?;
         let s = t.side;
-        let model = self.vehs[slot].model;
-        let (cp, cr) = pose(&self.world, self.vehs[slot].built.chassis)?;
+        let model = self.veh_model(slot);
+        let (cp, cr) = self.veh_frame(slot)?;
         let inv = cr.inverse();
         // the seat, in the car's frame
         let (sc, sr) = self.seat_pose_of(k)?;
@@ -1021,6 +1333,22 @@ impl Game {
             ..seat.clone()
         };
         let crossing = (sill_x - seat.root.x).abs() > 0.1;
+        if self.stands_inside(slot) {
+            // (in the bus: from standing beside the seat, the back turned to it, half down onto it,
+            // seated; out the same back up, standing where they look)
+            let away = yawed(-s * std::f32::consts::FRAC_PI_2);
+            let beside = self.standing_key(spec, slot, t.spot, away, &ducked(stand, 0.3, 0.2))?;
+            let mut half = beside.mix(&seat, 0.6);
+            half.rot = beside.rot.slerp(seat.rot, 0.5);
+            half.root.y = half.root.y.max(seat.root.y + 0.08);
+            return Some(if inward {
+                vec![(0.0, from), (0.35, beside), (0.7, half), (1.0, seat)]
+            } else {
+                let look = self.out_facing(k, cr);
+                let up = self.standing_key(spec, slot, t.spot, look, stand)?;
+                vec![(0.0, from), (0.3, half), (0.65, beside), (1.0, up)]
+            });
+        }
         if inward {
             if crossing {
                 Some(vec![
@@ -1065,6 +1393,7 @@ impl Game {
     fn out_facing(&self, k: usize, cr: Quat) -> Quat {
         let p = &self.players[k];
         match p.mode {
+            Mode::Beam { .. } => Quat::IDENTITY,
             Mode::Ride { .. } => yawed(astride::yaw_in(cr, p.input.yaw)),
             _ => yawed(p.input.look[0]),
         }
@@ -1169,13 +1498,25 @@ impl Game {
                 }
             }
             Way::SitUp => {}
+            Way::Zap => {
+                if let Some((slot, door)) = t.then_in {
+                    // (into the car beside them: its door opened, and in by its doorway)
+                    if let Some(i) = door {
+                        let id = self.players[k].id;
+                        self.open_door(slot, i, Some(id));
+                    }
+                    self.begin_in(k, slot, None, None, door);
+                }
+            }
             Way::CarOut | Way::BikeOff => {
                 let feet = self.spot_now(&t).map(|f| f + Vec3::Y * 0.004);
-                let face = pose(&self.world, self.vehs[t.slot].built.chassis)
+                let face = self
+                    .veh_frame(t.slot)
                     .map(|(_, cr)| cr * self.out_facing(k, cr) * Vec3::Z);
                 match self.players[k].mode {
                     Mode::Drive { .. } => self.exit_vehicle_at(k, feet),
                     Mode::Ride { .. } => self.leave_shotgun_at(k, feet),
+                    Mode::Beam { .. } => self.exit_beam_at(k, feet),
                     _ => {}
                 }
                 self.settle_feet(k);
@@ -1198,19 +1539,138 @@ impl Game {
             return;
         };
         let g = self.settings.foot().gravity;
-        if let Ok(mut cm) = self.world.character_mut(cid) {
-            let _ = cm.set_linear_velocity(oxijolt::Vec3::new(0.0, -0.5, 0.0));
+        // (a few small drops, to the floor, a vehicle's floor too)
+        for _ in 0..6 {
+            if self
+                .world
+                .character(cid)
+                .is_ok_and(|c| c.ground_state() == oxijolt::GroundState::OnGround)
+            {
+                break;
+            }
+            if let Ok(mut cm) = self.world.character_mut(cid) {
+                let _ = cm.set_linear_velocity(oxijolt::Vec3::new(0.0, -0.5, 0.0));
+            }
+            let _ = self.world.update_character(
+                cid,
+                DT,
+                oxijolt::Vec3::new(0.0, -g, 0.0),
+                &ExtendedUpdateSettings::default(),
+                &QueryFilter::new(),
+            );
         }
-        let _ = self.world.update_character(
-            cid,
-            DT,
-            oxijolt::Vec3::new(0.0, -g, 0.0),
-            &ExtendedUpdateSettings::default(),
-            &QueryFilter::new(),
-        );
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity(oxijolt::Vec3::new(0.0, 0.0, 0.0));
         }
+    }
+
+    /// Player `k` on their feet sent to `feet` far off by the robots' zap (the owner's q197: "keep the
+    /// teleport, but give it the robot zap effect. like the robots programmed these long range zaps
+    /// that you are able to use"): they sink into a puddle where they stand, the puddle runs over the
+    /// ground (fading out as it leaves and in as it arrives, as a robot's far zap does), and they rise
+    /// out of it there. With ways along a path off, put there at once.
+    pub(crate) fn zap_player(&mut self, k: usize, feet: Vec3) {
+        self.zap_player_then(k, feet, None);
+    }
+
+    /// `zap_player`, and then into car `then_in` (its slot and its driver's door) by its doorway.
+    pub(crate) fn zap_player_then(
+        &mut self,
+        k: usize,
+        feet: Vec3,
+        then_in: Option<(usize, Option<usize>)>,
+    ) {
+        let Some(from) = self.feet_of(k) else {
+            return;
+        };
+        if !self.transits() || self.players[k].mode != Mode::Walk {
+            self.zap_across(k, feet);
+            if let Some((slot, door)) = then_in {
+                self.begin_in(k, slot, None, None, door);
+            }
+            return;
+        }
+        let far = (feet - from).with_y(0.0).length();
+        let run = (far / ZAP_RUN).clamp(ZAP_RUN_LEAST, ZAP_RUN_MOST);
+        let dur = ZAP_SINK + run + ZAP_RISE;
+        let foot = self.floor_at(from.x, from.z, from.y + 0.5);
+        // (the ground's heights along the way for the page to lay the puddle on, every half metre or
+        // so, at most 32)
+        let pts = ((far / 0.5).ceil() as usize).clamp(1, 32);
+        let ground: Vec<f32> = (0..=pts)
+            .map(|i| {
+                let p = from.lerp(feet, i as f32 / pts as f32);
+                self.floor_at(p.x, p.z, p.y.max(feet.y) + 1.0)
+            })
+            .collect();
+        let fade = ZAP_FADE.min(0.45 * far).max(0.3_f32.min(0.45 * far));
+        let id = self.players[k].id;
+        let p = &mut self.players[k];
+        p.held = None;
+        p.line = None;
+        p.lean = 0.0;
+        p.entry = None;
+        p.vel = Vec3::ZERO;
+        p.transit = Some(Transit {
+            way: Way::Zap,
+            slot: usize::MAX,
+            chassis: None,
+            seat: None,
+            door: None,
+            side: 1.0,
+            spot: feet,
+            stage: Stage::Move { q: 0.0 },
+            path: Vec::new(),
+            ticks: ((dur / DT).round() as u64).max(1),
+            squeaked: true,
+            tried: Vec::new(),
+            from_parts: Vec::new(),
+            pushed: None,
+            zap: Some((ZAP_SINK / dur, (ZAP_SINK + run) / dur)),
+            then_in,
+            lifted: false,
+        });
+        println!(
+            "play: player {id} zapped from ({:.1}, {:.1}, {:.1}) to ({:.1}, {:.1}, {:.1}), {far:.1} m",
+            from.x, from.y, from.z, feet.x, feet.y, feet.z
+        );
+        // (the page draws the puddle as a robot's far zap and plays its sound; the body's sinking and
+        // rising are posed here, `transit_pose`)
+        self.event(
+            "robot_zap",
+            from,
+            json!({
+                "to": [feet.x, feet.y, feet.z],
+                "foot": foot,
+                "objs": [],
+                "old": [],
+                "mode": "fade",
+                "ground": ground,
+                "fade": [fade, fade],
+                "sink": ZAP_SINK,
+                "run": run,
+                "rise": ZAP_RISE,
+                "dur": dur,
+                "by": id,
+            }),
+        );
+    }
+
+    /// Player `k`'s body put at `feet` (the nearest place clear of everyone round it), still.
+    fn zap_across(&mut self, k: usize, feet: Vec3) {
+        let Some(cid) = self.players[k].character else {
+            return;
+        };
+        let spot = self.clear_feet(feet, Some(cid));
+        if let Ok(mut c) = self.world.character_mut(cid) {
+            let _ = c.set_position(v3(spot));
+        }
+        let p = &mut self.players[k];
+        p.vel = Vec3::ZERO;
+        p.ride_vel = Vec3::ZERO;
+        p.aboard = None;
+        p.floor = None;
+        p.stride.last = None;
     }
 
     /// Player `k`, just put back in seat `seat` of car `slot` after being thrown about in it (D-171),
@@ -1248,7 +1708,7 @@ impl Game {
         self.players[k].transit = Some(Transit {
             way: Way::SitUp,
             slot,
-            chassis,
+            chassis: Some(chassis),
             seat,
             door: None,
             side: 1.0,
@@ -1263,6 +1723,9 @@ impl Game {
                 .map(|&(c, r)| (inv * (c - cp), inv * r))
                 .collect(),
             pushed: None,
+            zap: None,
+            then_in: None,
+            lifted: false,
         });
     }
 
@@ -1302,7 +1765,7 @@ impl Game {
         self.players[k].transit = Some(Transit {
             way: Way::GetUp,
             slot: usize::MAX,
-            chassis: body,
+            chassis: Some(body),
             seat: None,
             door: None,
             side: 1.0,
@@ -1314,6 +1777,9 @@ impl Game {
             tried: Vec::new(),
             from_parts: lay,
             pushed: None,
+            zap: None,
+            then_in: None,
+            lifted: false,
         });
         self.event("shuffle", feet, json!({"by": id}));
         true
@@ -1323,10 +1789,44 @@ impl Game {
     /// or wait for the door).
     pub(crate) fn transit_pose(&self, k: usize) -> Option<Vec<(Vec3, Quat)>> {
         let t = self.players[k].transit.as_ref()?;
+        // (lifting a fallen bike: bent over it beside it, facing it, straightening as it comes up)
+        if let Stage::Lift { from, .. } = t.stage {
+            let spec = &self.pkit.as_ref()?.spec;
+            let feet = self.feet_of(k)?;
+            let (bp, br) = self.veh_frame(t.slot)?;
+            let rise = (((br * Vec3::Y).y - from) / (1.0 - from).max(1e-3)).clamp(0.0, 1.0);
+            let to = (bp - feet).with_y(0.0).normalize_or(Vec3::Z);
+            let facing = Quat::from_rotation_arc(Vec3::Z, to);
+            let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+            let act = ducked(&stand, 1.0 - 0.6 * rise, 0.7 - 0.5 * rise);
+            let root =
+                Vec3::from(lab::learn::grounded(spec, feet - to * 0.08, facing, &act).root_offset);
+            return Some(puppet_pose(spec, root, facing, &act, false));
+        }
         let Stage::Move { q } = t.stage else {
             return None;
         };
         let spec = &self.pkit.as_ref()?.spec;
+        // (a zap: standing where they are, sunk into the puddle, under the ground while it runs, risen
+        // out of it)
+        if let (Way::Zap, Some((s1, s2))) = (t.way, t.zap) {
+            let feet = self.feet_of(k)?;
+            let yaw = self.players[k].input.yaw;
+            let facing = Quat::from_rotation_y(yaw + std::f32::consts::PI);
+            let fwd = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+            let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+            let down = if q < s1 {
+                ZAP_DEEP * (q / s1).powi(2)
+            } else if q < s2 {
+                ZAP_DEEP
+            } else {
+                ZAP_DEEP * (1.0 - (q - s2) / (1.0 - s2).max(1e-3)).powi(2)
+            };
+            let root = Vec3::from(
+                lab::learn::grounded(spec, feet - fwd * 0.08, facing, &stand).root_offset,
+            ) - Vec3::Y * down;
+            return Some(puppet_pose(spec, root, facing, &stand, false));
+        }
         // (up off the ground: from how the body lay to the knees part by part, then up, in the world)
         if t.way == Way::GetUp {
             let first = t.path.first()?;
@@ -1344,7 +1844,7 @@ impl Game {
             let key = along(&t.path, q)?;
             return Some(puppet_pose(spec, key.root, key.rot, &key.act, false));
         }
-        let (cp, cr) = pose(&self.world, self.vehs.get(t.slot)?.built.chassis)?;
+        let (cp, cr) = self.veh_frame(t.slot)?;
         // (out, the last key stands facing where they look now: they get out turning to it)
         let key = match (t.way, t.path.last()) {
             (Way::CarOut | Way::BikeOff, Some(&(at, _))) => {
@@ -1378,7 +1878,7 @@ impl Game {
         let t = self.players.get(k)?.transit.as_ref()?;
         match t.stage {
             Stage::Move { q } => Some((t.way, q)),
-            Stage::Door { .. } => Some((t.way, 0.0)),
+            Stage::Door { .. } | Stage::Lift { .. } => Some((t.way, 0.0)),
             Stage::Approach { .. } => None,
         }
     }
@@ -1404,10 +1904,25 @@ impl Game {
                 }
             }
         }
-        if self.transit_demo_done || self.players.is_empty() {
+        if self.players.is_empty() {
             return;
         }
         let first = *self.transit_demo_from.get_or_insert(self.tick);
+        // (`zap`: ten seconds in, the first player zapped 10 m off, as the pits' help point does)
+        if what == "zap" {
+            if self.tick == first + 600
+                && let Some(at) = self.feet_of(0)
+            {
+                let to = at + Vec3::new(8.0, 0.0, -6.0);
+                let to = to.with_y(self.floor_at(to.x, to.z, to.y + 2.0));
+                self.zap_player(0, to);
+            }
+            self.transit_demo_done = true;
+            return;
+        }
+        if self.transit_demo_done {
+            return;
+        }
         if self.tick < first + 120 {
             return;
         }
@@ -1416,7 +1931,7 @@ impl Game {
             return;
         };
         let (model, off) = match what.as_str() {
-            "bike" => ("motorbike", Vec3::new(1.2, 0.0, 0.0)),
+            "bike" | "bikelift" => ("motorbike", Vec3::new(1.2, 0.0, 0.0)),
             _ => ("sedan", Vec3::new(2.2, 0.0, 0.6)),
         };
         let Some(slot) = self.vehs.iter().position(|v| v.model == model) else {
@@ -1435,6 +1950,16 @@ impl Game {
             .is_ok()
         {
             println!("play: the transit demo: the {model} at {p:.2?}, slot {slot}");
+            // (`bikelift`: pushed over on its side to lie there, for the lift, the owner's q199)
+            if what == "bikelift"
+                && let Some((_, r)) = pose(&self.world, self.vehs[slot].built.chassis)
+            {
+                let chassis = self.vehs[slot].built.chassis;
+                self.wake_whole(slot);
+                if let Ok(mut b) = self.world.body_mut(chassis) {
+                    let _ = b.add_angular_impulse((r * Vec3::Z * -140.0).into());
+                }
+            }
         }
     }
 }

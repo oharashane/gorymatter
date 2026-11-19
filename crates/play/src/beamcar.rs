@@ -836,12 +836,17 @@ impl Game {
 
     /// Out on your feet beside it, on its left.
     pub(crate) fn exit_beam(&mut self, k: usize) {
+        self.exit_beam_at(k, None);
+    }
+
+    /// Out on your feet at `feet` (where a path out stood you, D-193), or beside it on its left.
+    pub(crate) fn exit_beam_at(&mut self, k: usize, feet: Option<Vec3>) {
         let Mode::Beam { car } = self.players[k].mode else {
             return;
         };
         let (p, r) = self.beams[car].body.frame();
         let b = p + r * Vec3::new(1.5, 0.0, 0.0);
-        let feet = b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2);
+        let feet = feet.unwrap_or_else(|| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2));
         // (left as it is, its engine running or not, in its gear, D-96)
         self.beams[car].driver = None;
         self.beams[car].ign.parked = false;

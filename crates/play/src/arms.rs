@@ -1153,10 +1153,12 @@ impl Game {
             // (along a path into a seat, the hands reach the wheel over its last quarter; out, they
             // let go of it over its first, D-193)
             let reach = match (p.mode, sent.act & 15) {
-                (Mode::Drive { .. }, ENTER) => {
+                (Mode::Drive { .. } | Mode::Beam { .. }, ENTER) => {
                     Some(crate::transit::ease((sent.phase() - 0.72) / 0.28))
                 }
-                (Mode::Drive { .. }, OUT) => Some(1.0 - crate::transit::ease(sent.phase() / 0.22)),
+                (Mode::Drive { .. } | Mode::Beam { .. }, OUT) => {
+                    Some(1.0 - crate::transit::ease(sent.phase() / 0.22))
+                }
                 _ => None,
             };
             let parts = match reach {

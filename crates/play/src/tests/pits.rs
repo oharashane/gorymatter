@@ -757,6 +757,8 @@ fn a_help_point_by_the_track_sends_you_to_the_pits() {
     assert_eq!(g.usable(k), Some(usable::Use::Help(i)), "on foot");
     g.use_it(k, usable::Use::Help(i));
     g.step();
+    // (zapped there by the robots' zap, D-193: its sinking, run and rising waited out)
+    g.settle_transits();
     let walked = feet(&g);
     // from a car's seat beside it, facing along the wall
     let along = Vec3::new(-n.z, 0.0, n.x);
@@ -779,6 +781,7 @@ fn a_help_point_by_the_track_sends_you_to_the_pits() {
         g.use_it(k, usable::Use::Help(i));
     }
     g.step();
+    g.settle_transits();
     let drove = g.players[k].character.map_or(Vec3::NAN, |_| feet(&g));
     let (left, _) = pose(&g.world, g.vehs[car].built.chassis).unwrap();
     println!(
@@ -825,6 +828,8 @@ fn the_hospitals_lift_and_its_button_to_the_pits() {
         for _ in 0..20 {
             g.step();
         }
+        // (zapped there by the robots' zap, D-193: waited out)
+        g.settle_transits();
     };
     put_from(&mut g, k, h.lift_to[1].x, h.lift_to[1].z, 2.0);
     settle(&mut g);
@@ -856,6 +861,7 @@ fn the_hospitals_lift_and_its_button_to_the_pits() {
     let u = g.usable(k);
     g.use_it(k, usable::Use::HospitalPits);
     g.step();
+    g.settle_transits();
     let sent = feet(&g);
     println!(
         "HOSPITAL: up the lift to ({:.1}, {:.2}, {:.1}), {:.1} m from the pad's middle; down to ({:.1}, {:.2}, {:.1}); walked {m} of {} marks to the button, at ({:.1}, {:.1}), E would use {u:?}; sent to ({:.1}, {:.2}, {:.1})",

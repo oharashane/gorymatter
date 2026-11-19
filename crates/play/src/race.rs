@@ -381,7 +381,7 @@ impl Game {
                 self.get_out(j);
                 continue;
             };
-            self.set_down(j, spot);
+            self.zap_down(j, spot);
             println!(
                 "play: player {} moved off the track to the pits ({:.1}, {:.1})",
                 self.players[j].id, spot.x, spot.z
@@ -546,6 +546,16 @@ impl Game {
         self.players[j].floor = None;
     }
 
+    /// Player `j` out of whatever they are in and sent to `spot` by the robots' zap (the owner's q197,
+    /// D-193: `Game::zap_player`), not put there at once.
+    pub(crate) fn zap_down(&mut self, j: usize, spot: Vec3) {
+        self.get_out(j);
+        if self.players[j].character.is_some() {
+            let spot = self.clear_feet(spot, self.players[j].character);
+            self.zap_player(j, spot);
+        }
+    }
+
     /// Player `j` to a free spot of their own in the pits, as the clear switch moves people (a
     /// help point by the track's wall, the hospital's button, D-136's addition); whether there was
     /// one.
@@ -553,7 +563,7 @@ impl Game {
         let Some(&spot) = self.pit_spots(1).first() else {
             return false;
         };
-        self.set_down(j, spot);
+        self.zap_down(j, spot);
         println!(
             "play: player {} sent to the pits ({:.1}, {:.1})",
             self.players[j].id, spot.x, spot.z
@@ -568,7 +578,7 @@ impl Game {
             return;
         };
         let spot = to.with_y(self.floor_at(to.x, to.z, to.y + 1.5) + 0.05);
-        self.set_down(k, spot);
+        self.zap_down(k, spot);
         println!(
             "play: player {} took the hospital's lift {} ({:.1}, {:.1}, {:.1})",
             self.players[k].id,

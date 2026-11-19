@@ -131,6 +131,8 @@ fn the_clear_switch_clears_the_track_but_the_grid() {
     for _ in 0..30 {
         g.step();
     }
+    // (zapped there by the robots' zap, D-193: waited out)
+    g.settle_transits();
     let (b, c) = (feet(&g, kb), feet(&g, kc));
     println!("CLEAR: Bo set down at {b}, Cy at {c}");
     for (who, k, at) in [("Bo", kb, b), ("Cy", kc, c)] {

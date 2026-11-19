@@ -2161,17 +2161,13 @@ impl Game {
                 false,
             ) {
                 self.rival.foot_slot = Some(s);
-                if let Some(cid) = self.players[k].character {
-                    let door = pole + way.cross(Vec3::Y).normalize_or_zero() * -1.6;
-                    let y = self.floor_at(door.x, door.z, 3.0) + 0.05;
-                    if let Ok(mut c) = self.world.character_mut(cid) {
-                        let _ = c.set_position(v3(door.with_y(y)));
-                    }
-                }
-                match self.enter_vehicle(k, s) {
-                    Ok(()) => self.vehs[s].ign.run = ignition::Run::On,
-                    Err(e) => eprintln!("play: into the robot race's sedan: {e}"),
-                }
+                // (zapped beside its driver's door by the robots' zap and in by it, D-193, the
+                // owner's q197; its engine running, the race's car)
+                self.vehs[s].ign.run = ignition::Run::On;
+                let door = pole + way.cross(Vec3::Y).normalize_or_zero() * -1.6;
+                let y = self.floor_at(door.x, door.z, 3.0);
+                let driver_door = self.seat_door(s, None);
+                self.zap_player_then(k, door.with_y(y + 0.004), Some((s, driver_door)));
             }
         }
         self.rival.count += 1;
