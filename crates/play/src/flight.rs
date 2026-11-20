@@ -39,6 +39,100 @@ use crate::wounds::End;
 pub(crate) const GAS: f32 = 1.5;
 /// Gravity on a round (m/s²).
 pub(crate) const ROUND_G: f32 = 9.81;
+/// Sea-level air (kg/m³, the ISA's 15 °C).
+pub(crate) const AIR: f32 = 1.225;
+/// With drag (D-198's addition), the longest a round flies (s): the rifle's round fired straight
+/// up comes back down in 47.0 s (`a_round_shot_up_comes_back_down`), and about a quarter more.
+pub(crate) const DRAG_LIFE: f32 = 60.0;
+/// A round past this from the world's middle on any axis (m) stops: Jolt's f32 frame ends at 5 km.
+const FRAME_MOST: f32 = 4800.0;
+/// Each tick's drag stepped in this many parts.
+const DRAG_STEPS: u32 = 4;
+
+/// What a round is in the air (D-198's addition): its mass (kg), its width (m) and its drag
+/// coefficient, from the published ballistics of the round each gun is modelled on (the sources in
+/// D-198's addition): the pistol's Federal American Eagle 9 mm 124 gr FMJ, the rifle's 7.62×51 mm
+/// NATO ball (Federal XM80C, 149 gr), the shotgun's 00 buckshot pellet (54 gr, 0.33 in). Each
+/// coefficient is the one a drag by the speed squared needs to keep the speed its maker publishes
+/// downrange (the pistol at 100 yd, the rifle at 100 yd, the pellet at 50 and 100 yd together).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ballistics {
+    pub(crate) mass: f32,
+    pub(crate) width: f32,
+    pub(crate) cd: f32,
+}
+
+pub(crate) fn ballistics(kind: Kind) -> Ballistics {
+    match kind {
+        // 1,150 fps at the muzzle, 977 at 100 yd: k = ln(1150/977)/91.44 m
+        Kind::Pistol => Ballistics {
+            mass: 0.00804,
+            width: 0.00901,
+            cd: 0.367,
+        },
+        // 2,790 fps at the muzzle, 2,591 at 100 yd: k = ln(2790/2591)/91.44 m
+        Kind::Rifle => Ballistics {
+            mass: 0.00966,
+            width: 0.00782,
+            cd: 0.266,
+        },
+        // 1,290 fps at the muzzle, 1,060 at 50 yd and 780 at 100: k fitted to both
+        Kind::Shotgun => Ballistics {
+            mass: 0.0035,
+            width: 0.00838,
+            cd: 0.545,
+        },
+    }
+}
+
+impl Ballistics {
+    /// Its drag's constant (1/m): the slowing a second is `k·v²` m/s² (ρ·Cd·A / 2m).
+    pub(crate) fn k(self) -> f32 {
+        let area = std::f32::consts::PI * self.width * self.width / 4.0;
+        AIR * self.cd * area / (2.0 * self.mass)
+    }
+
+    /// The speed it falls at in still air (m/s), its drag equal to its weight.
+    pub(crate) fn terminal(self) -> f32 {
+        (ROUND_G / self.k()).sqrt()
+    }
+}
+
+/// A round at `at` with velocity `vel` and drag `k` (1/m) over `dt` s, in `DRAG_STEPS` parts
+/// (each the velocity's change by gravity and drag, the place by its mean): where it is, its
+/// velocity.
+pub(crate) fn drag_step(at: Vec3, vel: Vec3, k: f32, dt: f32) -> (Vec3, Vec3) {
+    let h = dt / DRAG_STEPS as f32;
+    let (mut p, mut v) = (at, vel);
+    for _ in 0..DRAG_STEPS {
+        let a = |v: Vec3| Vec3::NEG_Y * ROUND_G - v * (k * v.length());
+        // (a second-order step: the slope at the start and at the end of the part)
+        let v1 = v + a(v) * h;
+        let vn = v + (a(v) + a(v1)) * (0.5 * h);
+        p += (v + vn) * (0.5 * h);
+        v = vn;
+    }
+    (p, v)
+}
+
+/// The direction a round of drag `k` leaves along at `speed` to cross the sights' line `look`
+/// again at `zero` m: its fall over the time it takes to get there slowing (`t = (e^{kz} − 1) /
+/// (k·v)`), as `launched` for none.
+pub(crate) fn launched_drag(look: Vec3, speed: f32, zero: f32, k: f32) -> Vec3 {
+    if k <= 0.0 {
+        return launched(look, speed, zero);
+    }
+    let right = look.cross(Vec3::Y).normalize_or_zero();
+    if right == Vec3::ZERO || speed <= 0.0 {
+        return look;
+    }
+    let up = right.cross(look);
+    let across = ROUND_G * look.with_y(0.0).length();
+    let t = ((k * zero).exp() - 1.0) / (k * speed);
+    let lift = (across * t * t / (2.0 * zero)).clamp(0.0, 0.2);
+    (look * lift.cos() + up * lift.sin()).normalize()
+}
+
 /// The most ricochets one round makes.
 const GLANCES_MOST: u8 = 3;
 /// A round stops this far under the ground (m), whatever it is over.
@@ -190,6 +284,11 @@ pub(crate) struct Round {
     pub(crate) glances: u8,
     /// What it passes: the car it was fired from, the car it went into through glass.
     pub(crate) skip: Vec<BodyId>,
+    /// Air drag (D-198's addition): its `drag_k` (1/m; 0: none, the setting off), its ticks in the
+    /// air, and its speed where it met what it met.
+    pub(crate) drag: f32,
+    pub(crate) age: u32,
+    pub(crate) hit_speed: f32,
 }
 
 /// One shot's rounds in flight, and what they have done so far.
@@ -451,6 +550,11 @@ impl Game {
         self.settings.on(settings::K::FlyingRounds)
     }
 
+    /// Whether flying rounds slow in the air (D-198's addition, the `round_drag` setting).
+    pub(crate) fn dragging(&self) -> bool {
+        self.settings.on(settings::K::RoundDrag)
+    }
+
     /// One shot's rounds leaving `eye` along `dirs` (where each pointed: its zero's lift is added
     /// here), fired by player `k` (or nobody) with `kind`'s numbers, passing `skip` (the car it is
     /// fired from); `mounted`, a mounted gun's. Its number, and each round's velocity.
@@ -469,8 +573,14 @@ impl Game {
         let reach = mounted.map_or(spec.reach, |m| m.1);
         let speed = mounted.map_or(spec.speed, |m| m.2);
         let mut vels = Vec::with_capacity(dirs.len());
+        // (air drag, the experiment of D-198's addition: none while its setting is off)
+        let drag = if self.dragging() {
+            ballistics(kind).k()
+        } else {
+            0.0
+        };
         for (i, &d) in dirs.iter().enumerate() {
-            let vel = launched(d, speed, spec.zero) * speed;
+            let vel = launched_drag(d, speed, spec.zero, drag) * speed;
             vels.push(vel);
             self.flight.rounds.push(Round {
                 shot: id,
@@ -481,6 +591,9 @@ impl Game {
                 push: spec.push,
                 glances: 0,
                 skip: skip.clone(),
+                drag,
+                age: 0,
+                hit_speed: speed,
             });
         }
         let tally = self.range.tally.take();
@@ -615,6 +728,9 @@ impl Game {
 
     /// Round `r` (fired by player `k`, id `by`; its shot's `reach`) over this tick's segment.
     fn round_on(&mut self, r: &mut Round, k: Option<usize>, by: Option<u32>, reach: f32) -> Landed {
+        if r.drag > 0.0 {
+            return self.round_on_drag(r, k, by);
+        }
         let g = Vec3::NEG_Y * ROUND_G;
         let mut seg = r.vel * DT + g * (0.5 * DT * DT);
         let left = reach - r.gone;
@@ -691,6 +807,120 @@ impl Game {
         Landed::On
     }
 
+    /// Round `r` with air drag (D-198's addition) over this tick: its segment from where it is to
+    /// where gravity and drag take it, through the same way and the same glances as `round_on`;
+    /// it flies until it meets something or the ground (no reach), `DRAG_LIFE` s at most; what it
+    /// carries falls with its speed. The shooter is passed for its first half second, then not:
+    /// one shot up may come down on them.
+    fn round_on_drag(&mut self, r: &mut Round, k: Option<usize>, by: Option<u32>) -> Landed {
+        r.age += 1;
+        if r.age as f32 * DT > DRAG_LIFE {
+            return Landed::Out;
+        }
+        let (to, vel) = drag_step(r.at, r.vel, r.drag, DT);
+        let seg = to - r.at;
+        let (v0, v1) = (r.vel.length(), vel.length());
+        let shooter = if r.glances == 0 && r.age <= 30 {
+            k
+        } else {
+            None
+        };
+        let from = r.at;
+        let dir = seg.normalize_or_zero();
+        let end = self.round_way(shooter, &mut r.skip, from, seg);
+        let f = match &end {
+            End::Player(_, f, _, _)
+            | End::Robot(_, f, _, _)
+            | End::Tyre(_, _, f, _)
+            | End::Thing(_, f, _) => *f,
+            End::Nothing => 1.0,
+        };
+        // (its speed and what it carries where it met it)
+        let speed = v0 + (v1 - v0) * f;
+        if v0 > 0.0 {
+            r.push *= speed / v0;
+        }
+        r.hit_speed = speed;
+        r.vel = r.vel.normalize_or_zero() * speed;
+        let out = match end {
+            End::Player(j, _, at, zone) => Landed::Player(j, at, dir, zone, r.push),
+            End::Robot(i, _, at, head) => Landed::Robot(i, at, dir, head),
+            End::Tyre(slot, i, _, at) => Landed::Tyre(slot, i, at, dir, r.push),
+            End::Thing(body, _, n) => {
+                let at = from + seg * f;
+                match self.glance_off(r, by, body, at, n, dir) {
+                    Some(l) => l,
+                    None => {
+                        self.passed(by, from, at);
+                        r.gone += seg.length() * f;
+                        return Landed::On;
+                    }
+                }
+            }
+            End::Nothing => Landed::On,
+        };
+        let at = from + seg * f;
+        self.passed(by, from, at);
+        r.gone += seg.length() * f;
+        r.at = at;
+        if !matches!(out, Landed::On) {
+            return out;
+        }
+        r.vel = vel;
+        r.push *= if speed > 0.0 { v1 / speed } else { 1.0 };
+        r.hit_speed = v1;
+        let off = r.at.abs().max_element() > FRAME_MOST;
+        if off || r.at.y < self.ground_at(r.at.x, r.at.z) - UNDER {
+            return Landed::Out;
+        }
+        Landed::On
+    }
+
+    /// Round `r` met `body` at `at` (its face's normal `n`) going along `dir`: glanced off it if it
+    /// came in shallow enough on a hard surface (none: it flies on from there, as `round_on`'s
+    /// glance), or stopped there.
+    fn glance_off(
+        &mut self,
+        r: &mut Round,
+        by: Option<u32>,
+        body: BodyId,
+        at: Vec3,
+        n: Vec3,
+        dir: Vec3,
+    ) -> Option<Landed> {
+        let surface = self.surface_of(body, at, n);
+        let n = if n.dot(dir) > 0.0 { -n } else { n };
+        let angle = (-dir.dot(n)).clamp(0.0, 1.0).asin();
+        match surface.glance() {
+            Some(gl) if angle < gl.critical && r.glances < GLANCES_MOST => {
+                let q = angle / gl.critical;
+                let keep = gl.keep_graze + (gl.keep_critical - gl.keep_graze) * q;
+                let (a, b) = (self.draw(), self.draw());
+                let leave = angle * gl.leave * (1.0 + 0.2 * a);
+                let along = (dir - n * dir.dot(n)).normalize_or_zero();
+                let along = Quat::from_axis_angle(n, b * 0.08) * along;
+                let out = (along * leave.cos() + n * leave.sin()).normalize_or_zero();
+                let speed = r.vel.length() * keep;
+                let push = r.push * keep;
+                let gave = dir * r.push - out * push;
+                self.knock(body, at, gave);
+                self.tidy.hit(body);
+                let more = json!({"s": r.shot, "i": r.i, "by": by, "m": surface.word(),
+                    "v": [out.x * speed, out.y * speed, out.z * speed],
+                    "deg": (angle.to_degrees() * 10.0).round() / 10.0,
+                    "keep": (keep * 100.0).round() / 100.0});
+                self.event("glance", at, more);
+                r.at = at + out * 0.01;
+                r.vel = out * speed;
+                r.push = push;
+                r.hit_speed = speed;
+                r.glances += 1;
+                None
+            }
+            _ => Some(Landed::Thing(body, at, dir, r.push, surface)),
+        }
+    }
+
     /// A round from `from` to `to` passed what does not stop it: the range's paper (holed), a
     /// web's strands (cut, D-184), a spider near it (it backs off, D-100). Whether it holed paper.
     fn passed(&mut self, by: Option<u32>, from: Vec3, to: Vec3) -> bool {
@@ -720,49 +950,55 @@ impl Game {
         let mut push_players = spec.push;
         let mut on_robots = Vec::new();
         let mut on_tyres = Vec::new();
-        let mut impacts: Vec<(Surface, u16, Vec3)> = Vec::new();
+        let mut impacts: Vec<(Surface, u16, Vec3, f32)> = Vec::new();
+        let dragged = ended.iter().any(|(r, _)| r.drag > 0.0);
         let mut spent: Vec<(u16, Vec3)> = Vec::new();
         for (r, what) in ended {
             match what {
                 Landed::Thing(b, at, dir, push, surface) => {
                     hits.push((b, at, dir, push));
-                    impacts.push((surface, r.i, at));
+                    impacts.push((surface, r.i, at, r.hit_speed));
                 }
                 Landed::Player(j, at, dir, zone, push) => {
                     on_players.push((j, at, dir, zone));
                     push_players = push_players.min(push);
-                    impacts.push((Surface::Flesh, r.i, at));
+                    impacts.push((Surface::Flesh, r.i, at, r.hit_speed));
                 }
                 Landed::Robot(i, at, dir, head) => {
                     on_robots.push((i, at, dir, head));
-                    impacts.push((Surface::Metal, r.i, at));
+                    impacts.push((Surface::Metal, r.i, at, r.hit_speed));
                 }
                 Landed::Tyre(slot, i, at, dir, push) => {
                     on_tyres.push((slot, i, at, dir, push));
-                    impacts.push((Surface::Soft, r.i, at));
+                    impacts.push((Surface::Soft, r.i, at, r.hit_speed));
                 }
                 Landed::Out => spent.push((r.i, r.at)),
                 Landed::On => {}
             }
         }
         // (where each ended, by what it met: the page's sounds and puffs, its tracer stopped)
-        let mut by_surface: Vec<(Surface, Vec<u16>, Vec<Vec3>)> = Vec::new();
-        for (s, i, at) in impacts {
+        let mut by_surface: Vec<(Surface, Vec<u16>, Vec<Vec3>, Vec<f32>)> = Vec::new();
+        for (s, i, at, v) in impacts {
             match by_surface.iter_mut().find(|q| q.0 == s) {
                 Some(q) => {
                     q.1.push(i);
                     q.2.push(at);
+                    q.3.push(v);
                 }
-                None => by_surface.push((s, vec![i], vec![at])),
+                None => by_surface.push((s, vec![i], vec![at], vec![v])),
             }
         }
-        for (s, ns, ats) in by_surface {
+        for (s, ns, ats, vs) in by_surface {
             let ends: Vec<Value> = ats.iter().map(|a| json!([a.x, a.y, a.z])).collect();
-            self.event(
-                "impact",
-                ats[0],
-                json!({"s": shot, "n": ns, "ends": ends, "m": s.word(), "by": by, "kind": spec.name}),
-            );
+            let mut e = json!({"s": shot, "n": ns, "ends": ends, "m": s.word(), "by": by, "kind": spec.name});
+            // (with drag, D-198's addition: each round's speed there, m/s, and its energy, J)
+            if dragged {
+                let m = ballistics(kind).mass;
+                let r1 = |x: f32| (x * 10.0).round() / 10.0;
+                e["spd"] = json!(vs.iter().map(|&v| r1(v)).collect::<Vec<_>>());
+                e["j"] = json!(vs.iter().map(|&v| r1(0.5 * m * v * v)).collect::<Vec<_>>());
+            }
+            self.event("impact", ats[0], e);
         }
         // (those that ran out of their reach or fell under the ground: their tracers stopped there,
         // no sound)
@@ -1055,6 +1291,9 @@ pub(crate) mod tests {
             push: kind.spec().push,
             glances: GLANCES_MOST - 1,
             skip: Vec::new(),
+            drag: 0.0,
+            age: 0,
+            hit_speed: speed,
         });
         g.flight.shots.push(Shot {
             id: s,
@@ -1273,6 +1512,340 @@ pub(crate) mod tests {
 }
 
 #[cfg(test)]
+mod drag {
+    use super::*;
+    use crate::settings::K;
+
+    /// A test's town with air drag on (D-198's addition) or off.
+    fn town(on: bool) -> Game {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        g.settings
+            .set_for_test(K::RoundDrag, if on { 1.0 } else { 0.0 });
+        for _ in 0..3 {
+            g.step();
+        }
+        g
+    }
+
+    /// One round of `kind` launched from `from` along `dir` exactly (no zero's lift), nobody's;
+    /// stepped until it ends (at most `most` ticks): its highest point and the tick it was there,
+    /// the ticks it flew, the event that ended it.
+    fn fly(
+        g: &mut Game,
+        kind: Kind,
+        from: Vec3,
+        dir: Vec3,
+        most: u32,
+    ) -> (Vec3, u32, u32, Option<Value>) {
+        let spec = kind.spec();
+        let k = if g.dragging() {
+            ballistics(kind).k()
+        } else {
+            0.0
+        };
+        let s = g.flight.next;
+        g.flight.next += 1;
+        g.flight.rounds.push(Round {
+            shot: s,
+            i: 0,
+            at: from,
+            vel: dir * spec.speed,
+            gone: 0.0,
+            push: spec.push,
+            glances: 0,
+            skip: Vec::new(),
+            drag: k,
+            age: 0,
+            hit_speed: spec.speed,
+        });
+        g.flight.shots.push(Shot {
+            id: s,
+            by: None,
+            kind,
+            mounted: None,
+            reach: spec.reach,
+            tally: None,
+            struck: false,
+            carry: Carry::default(),
+        });
+        g.events.clear();
+        let (mut top, mut top_at, mut n) = (from, 0, 0);
+        while n < most {
+            g.step();
+            n += 1;
+            if let Some(r) = g.flight.rounds.iter().find(|r| r.shot == s) {
+                if r.at.y > top.y {
+                    (top, top_at) = (r.at, n);
+                }
+            }
+            let end = g
+                .events
+                .iter()
+                .find(|e| {
+                    (e["k"] == "impact" || e["k"] == "spent") && e["s"].as_u64() == Some(s as u64)
+                })
+                .cloned();
+            if end.is_some() {
+                return (top, top_at, n, end);
+            }
+            g.events.clear();
+        }
+        (top, top_at, n, None)
+    }
+
+    fn v(e: &Value) -> Vec3 {
+        Vec3::new(
+            e[0].as_f64().unwrap_or(0.0) as f32,
+            e[1].as_f64().unwrap_or(0.0) as f32,
+            e[2].as_f64().unwrap_or(0.0) as f32,
+        )
+    }
+
+    /// D-198's addition: each round's speed kept downrange, against its maker's published figures
+    /// (fps converted at 0.3048): fired level 300 m over the town at a wall at each distance, its
+    /// speed where it struck over its speed leaving; within 2% (the pistol and the rifle), within
+    /// 6% (the pellet: no one coefficient keeps both of its published points); and the speed left at
+    /// each gun's reach.
+    #[test]
+    fn drag_keeps_the_published_speeds() {
+        let mut g = town(true);
+        let from = Vec3::new(0.0, 300.0, 0.0);
+        // (gun, yards, the published share kept, the tolerance)
+        let rows: [(Kind, f32, f32, f32); 7] = [
+            (Kind::Pistol, 50.0, 1049.0 / 1150.0, 0.02),
+            (Kind::Pistol, 100.0, 977.0 / 1150.0, 0.02),
+            (Kind::Rifle, 100.0, 2591.0 / 2790.0, 0.02),
+            (Kind::Rifle, 200.0, 2401.0 / 2790.0, 0.02),
+            (Kind::Rifle, 300.0, 2219.0 / 2790.0, 0.02),
+            (Kind::Shotgun, 50.0, 1060.0 / 1290.0, 0.06),
+            (Kind::Shotgun, 100.0, 780.0 / 1290.0, 0.06),
+        ];
+        let mut said = Vec::new();
+        let mut bad = Vec::new();
+        for (n, &(kind, yd, published, tol)) in rows.iter().enumerate() {
+            let d = yd * 0.9144;
+            let a = n as f32 * 0.9;
+            let dir = Vec3::new(a.sin(), 0.0, a.cos());
+            let mid = from + dir * (d + 0.5);
+            let w = g
+                .world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(20.0, 20.0, 0.5)).expect("a box"),
+                    &BodySettings::new_static()
+                        .position(v3(mid))
+                        .rotation(Quat::from_rotation_arc(Vec3::Z, dir).into()),
+                )
+                .expect("a wall");
+            let (_, _, ticks, end) = fly(&mut g, kind, from, dir, 300);
+            let _ = g.world.remove_body(w);
+            let e = end.expect("it struck the wall");
+            let spd = e["spd"][0].as_f64().unwrap_or(0.0) as f32;
+            let kept = spd / kind.spec().speed;
+            said.push(format!(
+                "{} {yd} yd: kept {:.1}% ({:.0} m/s, {:.0} mph) against the published {:.1}%, {ticks} ticks",
+                kind.spec().name,
+                kept * 100.0,
+                spd,
+                spd * 2.23694,
+                published * 100.0
+            ));
+            if (kept / published - 1.0).abs() > tol {
+                bad.push(format!("{} at {yd} yd", kind.spec().name));
+            }
+        }
+        // the speed left at each gun's reach, and the drop there with drag and without (fired level
+        // from the eye, its zero's lift each way)
+        for kind in Kind::ALL {
+            let spec = kind.spec();
+            let k = ballistics(kind).k();
+            let mut reach = Vec::new();
+            for kk in [0.0, k] {
+                let dir = launched_drag(Vec3::X, spec.speed, spec.zero, kk);
+                let (mut p, mut vel) = (Vec3::ZERO, dir * spec.speed);
+                let mut t = 0.0;
+                while p.x < spec.reach {
+                    let (np, nv) = if kk > 0.0 {
+                        drag_step(p, vel, kk, DT)
+                    } else {
+                        (
+                            p + vel * DT + Vec3::NEG_Y * (0.5 * ROUND_G * DT * DT),
+                            vel + Vec3::NEG_Y * ROUND_G * DT,
+                        )
+                    };
+                    if np.x >= spec.reach {
+                        let u = (spec.reach - p.x) / (np.x - p.x);
+                        p += (np - p) * u;
+                        vel += (nv - vel) * u;
+                        t += DT * u;
+                        break;
+                    }
+                    (p, vel, t) = (np, nv, t + DT);
+                }
+                reach.push((-p.y, vel.length(), t));
+            }
+            said.push(format!(
+                "{} at its reach ({} m): {:.0} m/s ({:.0} mph) left, dropped {:.2} m under its sights in {:.2} s (without drag {:.2} m in {:.2} s); falls at {:.0} m/s ({:.0} mph)",
+                spec.name,
+                spec.reach,
+                reach[1].1,
+                reach[1].1 * 2.23694,
+                reach[1].0,
+                reach[1].2,
+                reach[0].0,
+                reach[0].2,
+                ballistics(kind).terminal(),
+                ballistics(kind).terminal() * 2.23694
+            ));
+        }
+        // the published drop: the pistol at 1,150 fps zeroed at 25 yd with its sights 0.9 in over
+        // the bore, 8.8 in under them at 100 yd (Federal's table)
+        let k = ballistics(Kind::Pistol).k();
+        let (v0, sight, zero, at) = (1150.0 * 0.3048, 0.9 * 0.0254, 25.0 * 0.9144, 100.0 * 0.9144);
+        let path = |lift: f32| {
+            let (mut p, mut vel) = (Vec3::ZERO, Vec3::new(lift.cos(), lift.sin(), 0.0) * v0);
+            let (mut at_zero, mut at_far) = (0.0, 0.0);
+            while p.x < at {
+                let (np, nv) = drag_step(p, vel, k, DT / 4.0);
+                for (x, out) in [(zero, &mut at_zero), (at, &mut at_far)] {
+                    if p.x < x && np.x >= x {
+                        *out = p.y + (np.y - p.y) * (x - p.x) / (np.x - p.x);
+                    }
+                }
+                (p, vel) = (np, nv);
+            }
+            (at_zero - sight, at_far - sight)
+        };
+        let (mut lo, mut hi) = (0.0f32, 0.02f32);
+        for _ in 0..40 {
+            let mid = (lo + hi) / 2.0;
+            if path(mid).0 > 0.0 {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        let drop = -path(lo).1 / 0.0254;
+        said.push(format!("the pistol's drop at 100 yd zeroed at 25 yd, its sights 0.9 in up: {drop:.1} in (published 8.8)"));
+        eprintln!("DRAG {}", said.join("; "));
+        assert!(bad.is_empty(), "off the published speeds: {bad:?}");
+        assert!(
+            (drop - 8.8).abs() < 1.0,
+            "the pistol's drop at 100 yd: {drop} in"
+        );
+    }
+
+    /// D-198's addition: a round shot straight up comes back down, lands within `DRAG_LIFE` near
+    /// where it was fired (still air), and its energy where it lands is its mass times its speed
+    /// squared over two. The rifle's against Hatcher's (*Hatcher's Notebook*: a .30 caliber 150 gr
+    /// ball round up about 9,000 ft, 18 s up and 31 s down, back at about 300 fps, base first):
+    /// its height, times and the speed it comes back at within 15%, 20%, 20% and 25%.
+    #[test]
+    fn a_round_shot_up_comes_back_down() {
+        let mut g = town(true);
+        let from = Vec3::from(g.city.spawn) + Vec3::Y * 1.6;
+        let mut said = Vec::new();
+        for kind in [Kind::Pistol, Kind::Rifle] {
+            let (top, up, n, end) = fly(&mut g, kind, from, Vec3::Y, (DRAG_LIFE / DT) as u32 + 10);
+            let e = end.expect("it ended");
+            assert_eq!(
+                e["k"],
+                "impact",
+                "{} came back down onto something",
+                kind.spec().name
+            );
+            let at = v(&e["ends"][0]);
+            let spd = e["spd"][0].as_f64().unwrap_or(0.0) as f32;
+            let j = e["j"][0].as_f64().unwrap_or(0.0) as f32;
+            let m = ballistics(kind).mass;
+            let (t_up, t_all) = (up as f32 * DT, n as f32 * DT);
+            let off = (at - from).with_y(0.0).length();
+            said.push(format!(
+                "{}: up {:.0} m ({:.0} ft) in {t_up:.1} s, down in {:.1} s, {t_all:.1} s in all; back at {spd:.1} m/s ({:.0} mph, {:.0} fps; it falls at {:.1}), {j:.1} J ({:.1} by m·v²/2), {off:.2} m from where it left, on {}",
+                kind.spec().name,
+                top.y - from.y,
+                (top.y - from.y) / 0.3048,
+                t_all - t_up,
+                spd * 2.23694,
+                spd / 0.3048,
+                ballistics(kind).terminal(),
+                0.5 * m * spd * spd,
+                e["m"]
+            ));
+            assert!(t_all < DRAG_LIFE, "{} within the cap", kind.spec().name);
+            assert!(
+                off < 1.0,
+                "{} near where it left: {off} m",
+                kind.spec().name
+            );
+            assert!(
+                (j - 0.5 * m * spd * spd).abs() <= 0.1,
+                "its energy: {j} J at {spd} m/s"
+            );
+            if kind == Kind::Rifle {
+                let (h, ft) = (top.y - from.y, 9000.0 * 0.3048);
+                assert!((h / ft - 1.0).abs() < 0.15, "the rifle's height {h} m");
+                assert!((t_up / 18.0 - 1.0).abs() < 0.2, "up in {t_up} s");
+                assert!(
+                    ((t_all - t_up) / 31.0 - 1.0).abs() < 0.2,
+                    "down in {} s",
+                    t_all - t_up
+                );
+                assert!(
+                    (spd / (300.0 * 0.3048) - 1.0).abs() < 0.25,
+                    "back at {spd} m/s"
+                );
+            }
+        }
+        eprintln!("UP {}", said.join("; "));
+    }
+
+    /// D-198's addition, the setting off (as it ships): no drag. A rifle round straight up keeps
+    /// its speed but for gravity and ends at its reach, 500 m up, `spent` in the air; the shot's
+    /// event and its end carry nothing of drag; a level pistol round at a wall arrives at its
+    /// muzzle speed's momentum.
+    #[test]
+    fn without_drag_rounds_are_as_they_were() {
+        let mut g = town(false);
+        assert!(!g.dragging());
+        let from = Vec3::from(g.city.spawn) + Vec3::Y * 1.6;
+        let (top, _, n, end) = fly(&mut g, Kind::Rifle, from, Vec3::Y, 200);
+        let e = end.expect("it ended");
+        eprintln!(
+            "NODRAG a rifle round straight up: {} at {:.1} m after {n} ticks",
+            e["k"],
+            top.y - from.y
+        );
+        assert_eq!(e["k"], "spent");
+        assert!(((top.y - from.y) - 500.0).abs() < 15.0 && n <= 37);
+        assert!(e.get("spd").is_none());
+        // a level shot's round keeps its momentum as before
+        let p = Vec3::new(0.0, 300.0, 0.0);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(20.0, 20.0, 0.5)).expect("a box"),
+                &BodySettings::new_static().position(v3(p + Vec3::Z * 50.5)),
+            )
+            .expect("a wall");
+        let s = g.flight.next;
+        g.launch(None, p, &[Vec3::Z], Kind::Pistol, Vec::new(), None);
+        assert!(
+            g.flight
+                .rounds
+                .iter()
+                .all(|r| r.shot != s || (r.drag == 0.0 && r.push == PISTOL_PUSH))
+        );
+        g.land_rounds(60);
+        let hit = g
+            .events
+            .iter()
+            .find(|e| e["k"] == "impact" && e["s"].as_u64() == Some(s as u64));
+        assert!(hit.is_some_and(|e| e.get("spd").is_none()));
+    }
+
+    const PISTOL_PUSH: f32 = crate::guns::PISTOL.push;
+}
+
+#[cfg(test)]
 mod places {
     use super::*;
 
@@ -1306,6 +1879,46 @@ mod places {
         }
         let lay = city::range_layout();
         eprintln!("LINE {:.2},{:.2} spawn {spawn:?}", lay.line.x, lay.line.z);
+        // (a far wall for the drag film: from the start, level at the eye, the first static face
+        // between 350 and 450 m off, every 2 degrees)
+        let mut found = 0;
+        'all: for (ox, oz) in
+            (-6..=6).flat_map(|x| (-6..=6).map(move |z| (x as f32 * 60.0, z as f32 * 60.0)))
+        {
+            let base = Vec3::new(ox, 0.0, oz);
+            let fl = g.floor_at(base.x, base.z, 3.0);
+            if fl > 0.3 {
+                continue;
+            }
+            for i in 0..90 {
+                let a = (i as f32 * 4.0).to_radians();
+                let d = Vec3::new(a.sin(), 0.0, a.cos());
+                let from = base + Vec3::Y * 1.62;
+                let _ = spawn;
+                let cast = oxijolt::RayCast::new(v3(from), (d * 450.0).into());
+                if let Some(h) = g.world.cast_ray(&cast, &QueryFilter::new()).ok().flatten() {
+                    let dist = 450.0 * h.fraction;
+                    let n = Vec3::from(h.normal);
+                    if dist > 330.0 && n.y.abs() < 0.2 {
+                        let at = from + d * dist;
+                        eprintln!(
+                            "FAR from {:.0},{:.0} {:.0} deg: {dist:.0} m to {:.1},{:.1},{:.1} normal {:?}",
+                            base.x,
+                            base.z,
+                            i as f32 * 4.0,
+                            at.x,
+                            at.y,
+                            at.z,
+                            n
+                        );
+                        found += 1;
+                        if found > 12 {
+                            break 'all;
+                        }
+                    }
+                }
+            }
+        }
         for p in &g.range.plates {
             let at = pose(&g.world, p.body).map(|q| q.0).unwrap_or_default();
             let lane = &g.range.lanes[p.lane];

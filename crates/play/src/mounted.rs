@@ -304,13 +304,13 @@ impl Game {
             self.knock(body, muzzle, -dir * push * crate::flight::GAS);
             let r = |p: Vec3| [p.x, p.y, p.z];
             let v = vels[0];
-            self.mounted_fired(
-                i,
-                car,
-                muzzle,
-                br,
-                json!({"veh": car, "by": by, "s": s, "o": r(muzzle), "v": r(v), "dir": r(dir)}),
-            );
+            let mut news =
+                json!({"veh": car, "by": by, "s": s, "o": r(muzzle), "v": r(v), "dir": r(dir)});
+            // (with air drag, D-198's addition: its constant, for the pages' tracers)
+            if self.dragging() {
+                news["drag"] = json!(crate::flight::ballistics(guns::Kind::Pistol).k());
+            }
+            self.mounted_fired(i, car, muzzle, br, news);
             return;
         }
         let to = match self.round_path_by(k, skip, muzzle, dir * reach) {
