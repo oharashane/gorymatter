@@ -236,6 +236,19 @@ pub(crate) fn up_the_step(
     climbers: f32,
     smart: bool,
 ) -> (bool, u32, u32, u32) {
+    up_the_step_as(walk, aside, high, secs, climbers, smart, false)
+}
+
+/// As `up_the_step`, of the kind a measure names when `measured` (`zombie_measured`).
+fn up_the_step_as(
+    walk: &str,
+    aside: f32,
+    high: f32,
+    secs: f32,
+    climbers: f32,
+    smart: bool,
+    measured: bool,
+) -> (bool, u32, u32, u32) {
     let mut g = quiet();
     block(
         &mut g,
@@ -244,7 +257,11 @@ pub(crate) fn up_the_step(
     );
     let you = AT + Vec3::Z * 5.5;
     put(&mut g, you);
-    let z = zombie(&mut g, AT + Vec3::new(aside, 0.0, -6.0), 0.0, walk);
+    let z = if measured {
+        super::smart::zombie_measured(&mut g, AT + Vec3::new(aside, 0.0, -6.0), 0.0, walk)
+    } else {
+        zombie(&mut g, AT + Vec3::new(aside, 0.0, -6.0), 0.0, walk)
+    };
     g.settings.set_for_test(settings::K::Climbers, climbers);
     if smart {
         make_smart(&mut g, z);
@@ -304,7 +321,8 @@ fn a_walking_zombie_steps_up_what_its_walk_cannot() {
 /// places (D-186's addition): each walk (`STEPUP_WALKS`: the city zombie's 16_15 and 104_02 walks,
 /// each as trained on slopes and as trained before, by name or by file) at a step of each height (`STEPUP_HIGHS`, 0.3,0.4,0.5) from each place across
 /// (`STEPUP_ASIDES`, -1.5 to 1.5 every 0.25), every zombie stepping up, 15 s: per walk and height,
-/// how many got up on it, handed over at all, ended up, and fell.
+/// how many got up on it, handed over at all, ended up, and fell. `ZOMBIE_KIND` another kind
+/// (`zombie_measured`).
 #[test]
 #[ignore = "slow: cargo test --release stepup_hand_over_measured -- --ignored --nocapture"]
 fn stepup_hand_over_measured() {
@@ -331,7 +349,9 @@ fn stepup_hand_over_measured() {
             }
         }
     }
-    let res = pool(&jobs, |&(w, h, a)| up_the_step(w, a, h, 15.0, 2.0, false));
+    let res = pool(&jobs, |&(w, h, a)| {
+        up_the_step_as(w, a, h, 15.0, 2.0, false, true)
+    });
     for w in &walks {
         for &h in &highs {
             let rows: Vec<_> = jobs
@@ -357,7 +377,8 @@ fn stepup_hand_over_measured() {
 /// each walk (`GETUP_WALKS`, the two the town deals) walking at you 20 m off on the far floor,
 /// shoved at the chest after 2 s from each of 12 ways round at each of `GETUP_SHOVES` (150,250)
 /// N·s, watched 20 s: per way it lay at its first get-up, how many, how many were on their feet
-/// again (the brain's first up) within 15 s of the shove, and the seconds that took.
+/// again (the brain's first up) within 15 s of the shove, and the seconds that took. `ZOMBIE_KIND`
+/// another kind (`zombie_measured`).
 #[test]
 #[ignore = "slow: cargo test --release getup_lie_measured -- --ignored --nocapture"]
 fn getup_lie_measured() {
@@ -380,7 +401,7 @@ fn getup_lie_measured() {
         let mut g = quiet();
         let you = AT + Vec3::Z * 20.0;
         put(&mut g, you);
-        let z = zombie(&mut g, AT, 0.0, w);
+        let z = super::smart::zombie_measured(&mut g, AT, 0.0, w);
         for _ in 0..120 {
             g.step();
         }
