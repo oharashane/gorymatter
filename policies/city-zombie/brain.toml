@@ -27,6 +27,15 @@ idle = "idle-city-zombie-fl"
 # rounds' best by the push ladder, kept as -kerb-ladder). The brain's scenarios (a shove, a
 # fall on the face, on the side) came out the same; "changes its mind" missed one check with
 # either (the -fl: not running at 11 s; the -kerb: down at 30 s after getting up at 20).
+# (2026-11-17, D-186's addition) walk: 16_15-kerb trained on through slope_walking's run (80% of
+# episodes on slopes, 60% with kerbs; slope-16_15's end). In the town walking up to you (mix_measured,
+# 18 runs): level, 0 falls (3), took hold at 27.0 s (29.4); on 1 m hills 3 falls (3), 29.6 s (29.6).
+# The lab: a slope and a kerb 16 of 20 (13), a kerb 14 (14). walk-16_15-kerb's file stays.
+# (2026-11-19, D-186's second addition) not shipped: its step-up hand-over is worse (up a 0.3, 0.4 or
+# 0.5 m step from 13 places each, stepup_hand_over_measured: 27 of 39 got up and 15 falls, against
+# 36 and 4 for -kerb; the step-up was trained taking over from -kerb's stride), and in the town that
+# day (mix_measured, 18 runs) on 1 m hills it fell 9 times against -kerb's 0 (level: 0 against 3).
+# walk-16_15-slope's file stays.
 walk = "walk-16_15-kerb"
 # (2026-11-03, D-55) more walks, dealt in turn: each joins only taking hold at the town's kerb
 # at least half as often as walk-16_15-kerb (10 of 16 that day), on its feet from the floor in
@@ -45,7 +54,20 @@ walk = "walk-16_15-kerb"
 # tests/mix.rs, 18 approaches in three towns) it fell 1.70 times a minute and lay 50% of the
 # time, against 0.88 and 17% for walk-16_15-kerb and 0.68 and 18% for walk-104_02-r100-kerb.
 # Its file stays.
-walks = ["walk-104_02-r100-kerb"]
+# (2026-11-17, D-186's addition) walks: 104_02-r100-kerb trained on the same way (slope-104_02's
+# snapshot 21,000). In the town: level 6 falls (15), down 7% of the time (23%); on 1 m hills 0 falls
+# (6), 0% (14%); walking 0.94 m/s (1.11-1.15). The lab: a slope and a kerb 20 of 20 (10), a kerb 16
+# (10). walk-104_02-r100-kerb's file stays.
+# (2026-11-19, D-186's second addition) shipped alone: in the town that day (mix_measured, 18 runs)
+# on 1 m hills 0 falls against -kerb's 18, on the level 0 against 15; up a step from 13 places at
+# each of 0.3, 0.4 and 0.5 m (stepup_hand_over_measured) 24 of 39 got up with 15 falls, against 15
+# and 28.
+# (2026-11-20, D-186's third addition) the owner: "the new zombie walk is ok as an additional walk
+# style, but let's keep it as variation". So it is dealt beside -kerb, not in its place: the three
+# walks in turn, a third of the city zombies each (16_15-kerb, 104_02-slope, 104_02-kerb), each in
+# its builds (main.rs's BUILDS). Its place after -slope keeps the walk of a zombie made after the
+# starting horde (five city zombies) the -kerb one, as before.
+walks = ["walk-104_02-r100-slope", "walk-104_02-r100-kerb"]
 # (2026-11-04, D-92) run-city-zombie-s150-kerb: run-city-zombie-kerb taken up its speed ladder,
 # its clip at 1.25 of its rate (2.41 m/s) an hour on two cores, then at 1.5 (2.89 m/s) an hour,
 # both keeping the hand-overs, then the kerb and hand-over round at 1.5, two hours (snapshot
@@ -89,7 +111,16 @@ getup = "getup-140_08-edge"
 # times and never reached the player in 60 s (with 140_02: 1 fall, took hold at 33.2 s). Its file
 # stays for another night.
 getup_front = "getup-140_02"
-getup_side = "getup-139_18"
+# (2026-11-19, D-186's second addition) getup_side: 139_18 trained on through the drop night
+# (train/runs/drops, 09:54 to 15:52, cores 8 and 9: 0.6 of its episodes from a fall, every one a
+# drop from 1.0 to 1.4 m dropped again until it lay on its side as the brain judges it; snapshot
+# 38,000). The lab, 20 each: laid in the capture's first frame 20 (20), dropped onto its side 20
+# (14), shoved any way 8 (5). In play: of the wand's 15 grab drops (grab_drop_measured) up again
+# within 15 s 8 (5); the town's walks shoved from 12 ways at 150 and 250 N·s (getup_lie_measured),
+# up within 15 s 104_02-slope 21 of 22 (21), 16_15-kerb 22 of 24 (22), from the side 9 of 9 and 6
+# of 7 as before, in 7.7 and 7.5 s on average (7.9, 8.0). The night's front pick (it035600) is not
+# shipped: with it 104_02's front get-ups stood 6 of 8 (7). getup-139_18's file stays.
+getup_side = "getup-139_18-drop"
 crawl = "crawl"
 # (2026-11-06, D-108) step: up onto a step 0.25 to 0.6 m high, from the walk's stride. CMU 88_02's
 # step up onto a platform (clips/stepup-88_02-warm.gmcl, scaled in over its first second),

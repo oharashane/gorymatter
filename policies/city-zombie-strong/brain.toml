@@ -22,6 +22,13 @@
 # in 24 of 36. Its own walk's file stays.
 idle = "idle-city-zombie-strong"
 walk = "policies/city-zombie/walk-104_02-r100-kerb.gmpl"
+# (2026-11-20, D-186's third addition) and every other strong zombie walks 104_02's walk trained on
+# slopes, a walk style beside -kerb (the owner: "the new zombie walk is ok as an additional walk
+# style, but let's keep it as variation"). Measured at its 1.05 (D-186's second addition): in the
+# town on 1 m hills 0.93 falls a minute and 23% down against -kerb's 3.00 and 51%, on the level 0.24
+# and 9% against 2.54 and 46%; but shoved it was up within 15 s 10 of 23 against 20 of 24 (it lands
+# on its front more often, and its front get-up seldom stands it).
+walks = ["policies/city-zombie/walk-104_02-r100-slope.gmpl"]
 run = "run-city-zombie-strong"
 getup = "getup-140_08"
 getup_front = "getup-140_02"

@@ -82,6 +82,46 @@ pub(crate) fn zombie(g: &mut Game, at: Vec3, yaw: f32, walk: &str) -> usize {
     g.zombies.len() - 1
 }
 
+/// As `zombie`, of the kind a measure names (`ZOMBIE_KIND`: unset or `city-zombie` the plain city
+/// zombie; `city-zombie-strong` the strong zombie, at `STRONG_SIZE` in `STRONG_TINT` as the town
+/// builds it, D-92), on `walk` given to that kind's kit (a name it has or a `.gmpl` path under the
+/// repo, added to its walks).
+pub(crate) fn zombie_measured(g: &mut Game, at: Vec3, yaw: f32, walk: &str) -> usize {
+    let kind = std::env::var("ZOMBIE_KIND").unwrap_or_default();
+    if kind.is_empty() || kind == "city-zombie" {
+        return zombie(g, at, yaw, walk);
+    }
+    let k = g
+        .kits
+        .iter()
+        .position(|kit| kit.model == kind)
+        .unwrap_or_else(|| panic!("no kind {kind}"));
+    let w = match g.kits[k].walks.iter().position(|w| w.0 == walk) {
+        Some(i) => i,
+        None => {
+            assert!(walk.ends_with(".gmpl"), "no walk {walk} for {kind}");
+            let path = repo_root().join(walk);
+            let p = Policy::load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            g.kits[k]
+                .walks
+                .push((walk.to_string(), Box::leak(Box::new(p))));
+            g.kits[k].walks.len() - 1
+        }
+    };
+    let var = if kind == "city-zombie-strong" {
+        Variant {
+            size: STRONG_SIZE,
+            tint: STRONG_TINT,
+            ..Variant::default()
+        }
+    } else {
+        Variant::default()
+    };
+    g.spawn_zombie_as(k, w, var, false, at, yaw)
+        .expect("a zombie");
+    g.zombies.len() - 1
+}
+
 /// A static box: its middle and half sizes.
 pub(crate) fn block(g: &mut Game, centre: Vec3, half: Vec3) -> BodyId {
     g.world

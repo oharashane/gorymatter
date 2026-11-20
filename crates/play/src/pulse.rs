@@ -253,64 +253,73 @@ mod tests {
         g.step();
     }
 
-    /// D-95: a zombie `d` m off, facing each of four ways, tapped at its chest: whether it went
-    /// over (its head under 0.6 m within 2 s), and when it was up again (over 1.3 m).
+    /// D-95: a zombie `d` m off, tapped at its chest, goes over (its head under 0.6 m within 2 s).
+    /// D-186's addition: from 32 shots a distance (facing each of eight ways, tapped 45, 60, 75 or
+    /// 90 ticks after it was made), each distance's share over at least `OVER`'s. The owner,
+    /// 2026-11-19 (Q216): "sound like flaky tests that should either be dropped or rewritten": four
+    /// shots a distance had been a coin toss at 20 m, where a walking zombie's chest moves while
+    /// the pulse flies to it (half a second); 30 m is measured, not judged.
     #[test]
     fn the_pulse_knocks_zombies_over() {
+        // (the least over of 32 at 5, 10 and 20 m, under what both of 104_02's walks reached on
+        // D-186's second addition's day: 31 and 32 at 5 m, 27 and 27 at 10 m, 16 and 20 at 20 m)
+        const OVER: [(f32, u32); 3] = [(5.0, 30), (10.0, 24), (20.0, 12)];
         let mut rows = Vec::new();
         for d in [5.0f32, 10.0, 20.0, 30.0] {
-            let (mut over, mut ups, mut n, mut hit) = (0, Vec::new(), 0, 0);
-            let mut missed: Vec<String> = Vec::new();
-            for facing in [0.0f32, 90.0, 180.0, 270.0] {
-                let (mut g, floor) = world_of(1);
-                // (the open ground south of the car lot, the zombie along +z)
-                g.spawn_zombie(floor + Vec3::new(0.0, 0.0, d), facing.to_radians())
-                    .expect("a zombie");
-                let z = g.zombies.len() - 1;
-                for _ in 0..45 {
-                    g.step();
-                }
-                let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
-                g.events.clear();
-                tap(&mut g, chest);
-                let (mut down, mut up) = (None, None);
-                for t in 0..600 {
-                    g.step();
-                    hit += g
-                        .events
-                        .iter()
-                        .filter(|e| e["k"] == "pulse_hit" && e["what"] == "zombie")
-                        .count();
-                    for e in g.events.iter().filter(|e| {
-                        (e["k"] == "pulse_hit" && e["what"] != "zombie") || e["k"] == "pulse_end"
-                    }) {
-                        missed.push(format!("{} at {}", e["k"], e["at"]));
+            let (mut over, mut n, mut hit) = (0u32, 0u32, 0u32);
+            let mut missed = 0;
+            for wait in [45u32, 60, 75, 90] {
+                for k in 0..8 {
+                    let facing = k as f32 * 45.0;
+                    let (mut g, floor) = world_of(1);
+                    // (the open ground south of the car lot, the zombie along +z)
+                    g.spawn_zombie(floor + Vec3::new(0.0, 0.0, d), facing.to_radians())
+                        .expect("a zombie");
+                    let z = g.zombies.len() - 1;
+                    for _ in 0..wait {
+                        g.step();
                     }
+                    let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
                     g.events.clear();
-                    let y = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD].y - floor.y;
-                    if down.is_none() && t < 120 && y < 0.6 {
-                        down = Some(t);
+                    tap(&mut g, chest);
+                    let (mut down, mut struck) = (false, false);
+                    for _ in 0..120 {
+                        g.step();
+                        struck |= g
+                            .events
+                            .iter()
+                            .any(|e| e["k"] == "pulse_hit" && e["what"] == "zombie");
+                        missed += g
+                            .events
+                            .iter()
+                            .filter(|e| {
+                                (e["k"] == "pulse_hit" && e["what"] != "zombie")
+                                    || e["k"] == "pulse_end"
+                            })
+                            .count();
+                        g.events.clear();
+                        let y = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD].y - floor.y;
+                        down |= y < 0.6;
                     }
-                    if down.is_some() && up.is_none() && y > 1.3 {
-                        up = Some(t as f32 * DT);
-                    }
+                    n += 1;
+                    over += down as u32;
+                    hit += struck as u32;
                 }
-                n += 1;
-                if down.is_some() {
-                    over += 1;
-                }
-                ups.extend(up);
             }
             println!(
-                "PULSE zombies {d} m off, four facings: struck {hit}, over {over} of {n}; up again after {:?} s; the rest {missed:?}",
-                ups.iter()
-                    .map(|u| (u * 10.0).round() / 10.0)
-                    .collect::<Vec<_>>()
+                "PULSE zombies {d} m off, 32 shots: struck {hit}, over {over} of {n}; {missed} spent on something else or nothing"
             );
             rows.push((d, over, n, hit));
         }
-        assert!(rows[0].1 == rows[0].2, "{rows:?}");
-        assert!(rows.iter().take(3).all(|r| r.1 * 4 >= r.2 * 3), "{rows:?}");
+        for (d, least) in OVER {
+            let r = rows.iter().find(|r| r.0 == d).expect("a row");
+            assert!(
+                r.1 >= least,
+                "{d} m: over {} of {}, wanted {least}: {rows:?}",
+                r.1,
+                r.2
+            );
+        }
     }
 
     /// D-95: a crate, another player and the spider tapped: knocked, shoved, kicked; past its

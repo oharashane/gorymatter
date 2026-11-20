@@ -760,6 +760,9 @@ pub(crate) mod tests {
     /// A zombie set down 5 m before you, facing you: the grab at its chest. Its head's height
     /// and whether it has its brain, each tick.
     fn zombie_before(g: &mut Game, floor: Vec3) -> usize {
+        // (on 104_02's -kerb walk, as these tests were measured: D-186's third addition keeps the
+        // grab's bar on it; the walk trained on slopes is measured by `grab_drop_measured`)
+        deal(g, "walk-104_02-r100-kerb");
         g.spawn_zombie(floor + Vec3::new(0.0, 0.0, 5.0), std::f32::consts::PI)
             .expect("a zombie");
         let z = g.zombies.len() - 1;
@@ -767,6 +770,107 @@ pub(crate) mod tests {
             g.step();
         }
         z
+    }
+
+    /// The city zombie's next walk dealt the one named.
+    fn deal(g: &mut Game, walk: &str) {
+        let w = g.kits[0]
+            .walks
+            .iter()
+            .position(|w| w.0 == walk)
+            .unwrap_or_else(|| panic!("no walk {walk}"));
+        g.kits[0].next_walk = w;
+    }
+
+    /// The grab's drop measured wider than `the_grab_holds_a_zombie_then_electrocutes_it`'s one
+    /// (D-186's addition): a zombie made 5 m before you (each of -1, 0 and 1 m across, turned each of
+    /// -0.6, -0.3, 0, 0.3 and 0.6 rad off facing you), grabbed at its chest 45 ticks on, held 1 s
+    /// (the view raised as that test raises it), let go: how many were down (the head under
+    /// 0.6 m) and up again (over 1.3 m) within 15 s, and which way each lay at its first get-up.
+    /// On `GRAB_WALK` (104_02's walk trained on slopes; D-186's third addition: the test's own bar
+    /// stays on -kerb's).
+    #[test]
+    #[ignore = "a measure: cargo test --release grab_drop_measured -- --ignored --nocapture"]
+    fn grab_drop_measured() {
+        let walk = std::env::var("GRAB_WALK").unwrap_or_else(|_| "walk-104_02-r100-slope".into());
+        let mut rows = Vec::new();
+        for aside in [-1.0f32, 0.0, 1.0] {
+            for turn in [-0.6f32, -0.3, 0.0, 0.3, 0.6] {
+                let (mut g, floor) = world_of(1);
+                deal(&mut g, &walk);
+                g.spawn_zombie(
+                    floor + Vec3::new(aside, 0.0, 5.0),
+                    std::f32::consts::PI + turn,
+                )
+                .expect("a zombie");
+                let z = g.zombies.len() - 1;
+                for _ in 0..45 {
+                    g.step();
+                }
+                let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
+                aim(&mut g, chest);
+                g.events.clear();
+                g.players[0].input.grab = false;
+                g.step();
+                g.players[0].input.grab = true;
+                let mut held_at = None;
+                for t in 0..60u64 {
+                    if held_at.is_some_and(|h| t < h + 30) {
+                        g.players[0].input.pitch += 0.3 / 30.0;
+                    }
+                    g.step();
+                    if held_at.is_none() && g.players[0].hand.shock.is_some() {
+                        held_at = Some(t);
+                    }
+                    g.events.clear();
+                }
+                g.players[0].input.grab = false;
+                let (mut up, mut down, mut lay) = (None, false, None);
+                for t in 0..900u64 {
+                    g.step();
+                    g.events.clear();
+                    if g.zombies.len() <= z {
+                        break;
+                    }
+                    let y = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD].y - floor.y;
+                    down |= y < 0.6;
+                    if up.is_none() && down && y > 1.3 {
+                        up = Some(t as f32 * DT);
+                    }
+                    if lay.is_none() {
+                        lay = g.zombies[z].brain.as_ref().and_then(|b| b.lay);
+                    }
+                }
+                eprintln!(
+                    "GRABDROP {aside} m across, turned {turn}: held {}, down {down}, up again {up:?} s, lay {:?}",
+                    held_at.is_some(),
+                    lay.map(|l| l.word())
+                );
+                rows.push((down, up, lay));
+            }
+        }
+        let ups: Vec<f32> = rows.iter().filter_map(|r| r.1).collect();
+        let by = |w: &str| {
+            let r: Vec<_> = rows
+                .iter()
+                .filter(|r| r.2.map(|l| l.word()) == Some(w))
+                .collect();
+            format!(
+                "{w} {} (up {})",
+                r.len(),
+                r.iter().filter(|r| r.1.is_some()).count()
+            )
+        };
+        eprintln!(
+            "GRABDROP: {walk}: {} drops, down {}, up again within 15 s {} (mean {:.1} s); lay {}, {}, {}",
+            rows.len(),
+            rows.iter().filter(|r| r.0).count(),
+            ups.len(),
+            ups.iter().sum::<f32>() / ups.len().max(1) as f32,
+            by("back"),
+            by("front"),
+            by("side")
+        );
     }
 
     /// The press-to-current and current-to-death times as the world's settings have them (s).

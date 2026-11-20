@@ -1963,13 +1963,19 @@ const KINDS: [(&str, usize, u64); 2] = [("city-zombie", 5, 7), ("city-zombie-str
 /// falling no more often than the city zombie's two walks did nudged a hundredth bigger or
 /// smaller (at most 32% and 1.52 a minute). A walk with none walks at size 1 and its clip's own
 /// rate. Not listed, because they fell more: sizes 0.9, 0.95 and 1.1; 16_15 at 0.8 and 1.2 of
-/// its rate, 104_02 at 0.8.
+/// its rate, 104_02 at 0.8. D-186's second addition: 104_02's builds carried to its walk trained on
+/// slopes, measured there (18 approaches each, on the level and on 1 m hills): at 1.05 1.25 falls a
+/// minute and 20% of the time down on the level, 0.48 and 12% on the hills; at 1.2 of its rate 0 and
+/// 0%, 0.28 and 4%; at 1, 0 falls on either.
 const BUILDS: &[(&str, f32, f32)] = &[
     ("walk-16_15-kerb", 1.0, 1.0),
     ("walk-16_15-kerb", 1.05, 1.0),
     ("walk-104_02-r100-kerb", 1.0, 1.0),
     ("walk-104_02-r100-kerb", 1.05, 1.0),
     ("walk-104_02-r100-kerb", 1.0, 1.2),
+    ("walk-104_02-r100-slope", 1.0, 1.0),
+    ("walk-104_02-r100-slope", 1.05, 1.0),
+    ("walk-104_02-r100-slope", 1.0, 1.2),
 ];
 
 /// How much faster than it was trained a runner's run's clip runs (D-87, `Brain::with_rates`).
