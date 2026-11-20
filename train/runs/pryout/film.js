@@ -141,8 +141,16 @@ fs.mkdirSync(out, { recursive: true });
     await P(() => window.__play.slot(1));
     const win = scene === 'fistsout' ? [0.25, 0.55, 0.75] : upDoor[0] > 0 ? [0.78, 0.55, 0.4] : [-0.78, 0.55, 0.4];
     await camLook();
+    // (a punch every half second, left and right in turn: the window over you is tempered and gives at
+    // the third, the windscreen laminated and gives at the fifth, D-196's round three)
     let n = 0;
-    await film(scene === 'fistsout' ? 26000 : 16000, async () => { await look(win); await camLook(); if (n % 2 === 0) await P(() => window.__play.click()); else await P(() => window.__play.rclick()); n++; });
+    const punches = scene === 'fistsout' ? 7 : 5;
+    await film(800, async () => { await look(win); await camLook(); });
+    for (; n < punches; n++) {
+      await look(win);
+      if (n % 2 === 0) await P(() => window.__play.click()); else await P(() => window.__play.rclick());
+      await film(550, async () => { await look(win); await camLook(); });
+    }
     await note(`jabbed ${n} times`);
     await film(500);
     await P(() => window.__play.press('KeyE'));

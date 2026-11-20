@@ -26,8 +26,10 @@
 //! - **Fists on the glass** (the owner: "you should be able to use your fists to punch crack and
 //!   eventually break the glass on windows and attempt to get out that way"): stuck, your bare
 //!   hands' jab (1, each button its own hand, D-172) at your own car's windscreen or a side window
-//!   cracks it, drawn and heard each time (`pry_fist`), and `FIST_HITS` break it: a seated jab with
-//!   nothing behind it counts for less than a zombie's standing blow or the wand's tap. Then E or Q
+//!   cracks it, drawn and heard each time (`pry_fist`), and a few break it (`fist_hits`; the owner,
+//!   2026-11-20: "breaking window with fist should take only a few punches, 2-5 or so"): a side or
+//!   back window's tempered glass, which shatters whole once its skin is cracked through, at the
+//!   third; the windscreen's laminated glass, held together by its layer, at the fifth. Then E or Q
 //!   crawls you out through the hole. The cyber truck's glass is its steel body's and bulletproof
 //!   (D-86): a fist only knocks.
 //! - **The ways out** (`way_out`, E or Q while stuck; anything else in the way and you stay):
@@ -67,8 +69,19 @@ pub(crate) const ROOF_FLOW: f32 = 120_000.0;
 pub(crate) const FOLD_HOLDS: f32 = 60_000.0;
 /// Stuck this long (s), the wreck catches fire (its engine heated to failing over it).
 pub(crate) const STUCK_FIRE: f32 = 60.0;
-/// Seated jabs of the bare hands that break a pane of your own car's glass.
-pub(crate) const FIST_HITS: u32 = 60;
+/// Seated jabs of the bare hands that break a pane of your own car's glass: tempered (a side or back
+/// window) and laminated (the windscreen, its layer holding it together while it cracks).
+pub(crate) const FIST_TEMPERED: u32 = 3;
+pub(crate) const FIST_LAMINATED: u32 = 5;
+
+/// The jabs that break the pane `id` (`FIST_TEMPERED`, the windscreen `FIST_LAMINATED`).
+pub(crate) fn fist_hits(id: &str) -> u32 {
+    if id == "windscreen" {
+        FIST_LAMINATED
+    } else {
+        FIST_TEMPERED
+    }
+}
 /// Taps of the wand that spring a jammed door's latch, and that take a door off its hinges (in all).
 pub(crate) const JAM_BLOWS: u32 = 3;
 pub(crate) const HINGE_BLOWS: u32 = 6;
@@ -1082,7 +1095,7 @@ impl Game {
     }
 
     /// Player `k`'s seated jab landed on `body` at `at`: a pane of the car they are stuck in cracks
-    /// (drawn where it struck, heard), and breaks at `FIST_HITS`; the cyber truck's steel glass
+    /// (drawn where it struck, heard), and breaks at its `fist_hits`; the cyber truck's steel glass
     /// (D-86) only knocks. Whether it was theirs.
     pub(crate) fn pry_fist(&mut self, k: usize, body: BodyId, at: Vec3) -> bool {
         let Some(i) = self.reaches(k, body) else {
@@ -1101,13 +1114,8 @@ impl Game {
             *n
         };
         let by = self.players[k].id;
-        if n % 10 == 0 && n < FIST_HITS {
-            println!(
-                "play: player {by}'s jabs at a {}'s {id}: {n}",
-                self.vehs[slot].model
-            );
-        }
-        if n >= FIST_HITS {
+        let most = fist_hits(&id);
+        if n >= most {
             self.shatter(slot, i, at, json!({"fist": true}));
             println!(
                 "play: player {by} punched out a {}'s {id} ({n} jabs)",
@@ -1131,7 +1139,7 @@ impl Game {
         self.event(
             "pane",
             at,
-            json!({"id": obj, "hit": hit, "n": n, "of": FIST_HITS, "v": 3.0, "by": by}),
+            json!({"id": obj, "hit": hit, "n": n, "of": most, "v": 3.0, "by": by}),
         );
         true
     }

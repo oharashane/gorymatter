@@ -6274,7 +6274,7 @@ function onEvent(e) {
   if (e.k === 'pane') {
     const o = objs.get(e.id);
     if (o) { (o.cracks || (o.cracks = [])).push(e.hit); crackGlass(o, o.cracks, e.n); }
-    burst(sparks, e.at, 6 + 3 * Math.min(e.n, 5), 1.5, null, 1, [0.8, 0.9, 0.95], 0.5, 9.8, { size: 0.02 }); // (a fist's sixty jabs no worse than a zombie's five, D-196)
+    burst(sparks, e.at, 6 + 3 * Math.min(e.n, 5), 1.5, null, 1, [0.8, 0.9, 0.95], 0.5, 9.8, { size: 0.02 });
   }
   if (e.k === 'knock') burst(sparks, e.at, 16, 3, e.n, 0.8, SPARK, 0.3, 6, { size: 0.028 });
   // a screen's rows changed, or its glass shot out (D-126): dark, in a shower of glass
