@@ -317,6 +317,36 @@ pub fn rate_weight() -> f32 {
     })
 }
 
+/// Several bodies to train one skill on (`LAB_BODIES`, GMBD paths, comma-separated): each
+/// episode builds one of them, drawn by its seed (D-199's addition: top halves cut at many
+/// heights and slants, for a crawl that drives any of them). Unset, the one body as before.
+fn lab_bodies() -> Option<&'static Vec<std::sync::Arc<h::Spec>>> {
+    static S: std::sync::OnceLock<Option<Vec<std::sync::Arc<h::Spec>>>> =
+        std::sync::OnceLock::new();
+    S.get_or_init(|| {
+        let v = std::env::var("LAB_BODIES").ok()?;
+        let list: Vec<_> = v
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(|n| h::Spec::from_name(n).unwrap_or_else(|e| panic!("LAB_BODIES: {e}")))
+            .collect();
+        (!list.is_empty()).then_some(list)
+    })
+    .as_ref()
+}
+
+/// The body an episode on `seed` starts with: one of `LAB_BODIES` drawn by the seed, else the
+/// default (`LAB_BODY`, the capsule man).
+fn body_for(seed: u64) -> std::sync::Arc<h::Spec> {
+    match lab_bodies() {
+        Some(list) => {
+            list[(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 33) as usize % list.len()].clone()
+        }
+        None => h::default_spec(),
+    }
+}
+
 /// The crawl's speed toward +Z worth the whole reward, m/s (`LAB_CRAWL_SPEED`, 0.5 when
 /// unset): faster earns less, nothing at twice it (with faster only unpaid, crawlers asked
 /// for 0.3 went 0.6 to 0.8, 2026-10-29). Written into no policy: it shapes the training
@@ -720,7 +750,7 @@ pub fn shove_ramp() -> u32 {
 
 impl Env {
     pub fn new(seed: u64, task: Task, repeat: u32) -> Self {
-        Self::build(seed, task, repeat, None, h::default_spec(), None)
+        Self::build(seed, task, repeat, None, body_for(seed), None)
     }
 
     /// The climb with the step this high every episode, for measuring.
@@ -730,7 +760,7 @@ impl Env {
             Task::Climb,
             repeat,
             Some(height),
-            h::default_spec(),
+            body_for(seed),
             None,
         )
     }
@@ -742,7 +772,11 @@ impl Env {
         let episodes = self.episodes;
         let clip = self.clip.take();
         let share = self.share;
-        let spec = self.spec.clone();
+        // (one of `LAB_BODIES` for this episode, by its seed)
+        let spec = match lab_bodies() {
+            Some(_) => body_for(seed),
+            None => self.spec.clone(),
+        };
         *self = Self::build(
             seed,
             self.task,
@@ -1211,7 +1245,8 @@ impl Env {
     /// The body to build from now on: this episode is rebuilt to it at once, on the same
     /// seed's world as a fresh env would be.
     pub fn set_body(&mut self, spec: std::sync::Arc<h::Spec>) {
-        if self.spec == spec {
+        // (`LAB_BODIES` given, each episode's body is one of them, whatever is set)
+        if self.spec == spec || lab_bodies().is_some() {
             return;
         }
         self.spec = spec;

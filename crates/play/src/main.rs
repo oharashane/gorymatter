@@ -1777,6 +1777,11 @@ struct Zombie {
     nap: wander::Nap,
     /// Who it sees or feels (D-179).
     eyes: eyes::Eyes,
+    /// Cut through the legs or the upper chest by the blade: the tick it dies of it, and by whom
+    /// (the sword's plane, D-199's addition).
+    bleeds: Option<(u64, Option<u32>)>,
+    /// Cut in two at the trunk: it writhes where it lies until it bleeds out.
+    writhes: bool,
 }
 
 /// How one zombie differs from another of its kind and walk (D-87): `size` times its kind's
@@ -3400,6 +3405,8 @@ impl Game {
             wits: smart::Wits::default(),
             nap: wander::Nap::default(),
             eyes: eyes::Eyes::default(),
+            bleeds: None,
+            writhes: false,
         });
         Ok(())
     }
@@ -3770,6 +3777,14 @@ impl Game {
                 continue;
             }
             let state = State::read(&self.world, &z.body);
+            // (a top half read by its sensor pelvis, as before D-199's addition: a measure's
+            // switch)
+            #[cfg(test)]
+            let state = if self.strokes.by_hips {
+                State::read_hips(&self.world, &z.body)
+            } else {
+                state
+            };
             if z.settle > 0 {
                 z.settle -= 1;
                 let s = control::tick(&mut self.world, &z.body, &z.stand);
@@ -4015,6 +4030,14 @@ impl Game {
                 if let Some((up, _)) = square.filter(|s| self.tick < s.1 && !br.stepping()) {
                     br.wish = smart::turned(wish0, up, smart::TURN * DT);
                 }
+            }
+            // (cut in two at the trunk: it writhes where it lies until it bleeds out, its crawl
+            // asked one way and then the opposite in turn, so it goes nowhere; D-199's addition,
+            // until a crawl is trained for top halves)
+            if z.writhes {
+                let flip = (self.tick as f32 * DT / slice::WRITHE_FLIP) as u64 % 2 == 0;
+                let way = Quat::from_rotation_y(zi as f32 * 1.7) * Vec3::Z;
+                br.wish = if flip { way } else { -way };
             }
             let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]) * z.var.size;
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
@@ -7270,6 +7293,8 @@ impl Game {
         self.burn_fuses();
         self.fire_tick();
         self.stuck();
+        // (and one cut through the legs or the upper chest bleeds out, D-199's addition)
+        self.bleed_out();
         self.range_step();
         self.barrel_bursts();
         self.sheet_demo();
@@ -9015,6 +9040,10 @@ impl Game {
             if let Err(e) = self.cut_zombie(z, part) {
                 eprintln!("play: cutting a zombie: {e}");
             }
+            // (a leg or a foot off to the blade leaves it dying, D-199's addition)
+            if slice::bleeds_out(part) {
+                self.bleeds(z, Some(by));
+            }
             self.tally_zombie(z, was, "zombies_sword", Some(by));
             return;
         }
@@ -9142,17 +9171,11 @@ impl Game {
         let arm_l = gone(h::UPPER_ARM_L) || gone(h::FOREARM_L);
         let arm_r = gone(h::UPPER_ARM_R) || gone(h::FOREARM_R);
         let wish = self.zombies[z].brain.as_ref().map_or(Vec3::Z, |b| b.wish);
-        // (cut in two through the trunk: the top goes on, crawling legless on its arms if it has
-        // one, else it dies)
-        let halved = gone(h::PELVIS) || gone(h::ABDOMEN) || gone(h::CHEST);
-        // (a head cut before stays dead: an arm cut later never stands it up again)
-        let brain = if head || gone(h::HEAD) {
+        // (dead before stays dead: an arm cut later never stands it up again)
+        let brain = if head || self.zombies[z].brain.is_none() {
             if head {
                 println!("play: a zombie lost its head");
             }
-            None
-        } else if halved && arm_l && arm_r {
-            println!("play: a zombie cut in two with no arm left dies");
             None
         } else if (left || right)
             && self
