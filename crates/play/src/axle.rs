@@ -187,13 +187,18 @@ pub(crate) fn wheel_mass(r: f32, w: f32) -> f32 {
 
 impl Game {
     /// Whether vehicle `slot`'s axles can bend and its wheels come off (D-200): a Jolt car's (its
-    /// file's kind a car), not the helicopter's hidden wheels nor the works yard's roller.
+    /// file's kind a car), not the helicopter's hidden wheels, the works yard's roller or the track
+    /// car.
     pub(crate) fn axle_able(&self, slot: usize) -> bool {
         let v = &self.vehs[slot];
         matches!(v.built.vehicle, Ride::Car(_))
             && v.file.kind == "car"
             && v.model != heli::MODEL
             && v.model != "roller"
+            // (the track car's wheels keep to its frame alone, D-110's 2026-11-06 addition: with
+            // its axles bending too, its frame test's hit at 30 km/h toed its front wheels 0.77°
+            // where its bent frame asked 0.12°)
+            && v.model != "trackcar"
             && !v.wheels0.is_empty()
             && self.world.body(v.built.chassis).is_ok()
     }
