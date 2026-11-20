@@ -62,7 +62,12 @@ walk = "walk-16_15-kerb"
 # on 1 m hills 0 falls against -kerb's 18, on the level 0 against 15; up a step from 13 places at
 # each of 0.3, 0.4 and 0.5 m (stepup_hand_over_measured) 24 of 39 got up with 15 falls, against 15
 # and 28.
-walks = ["walk-104_02-r100-slope"]
+# (2026-11-20, D-186's third addition) the owner: "the new zombie walk is ok as an additional walk
+# style, but let's keep it as variation". So it is dealt beside -kerb, not in its place: the three
+# walks in turn, a third of the city zombies each (16_15-kerb, 104_02-slope, 104_02-kerb), each in
+# its builds (main.rs's BUILDS). Its place after -slope keeps the walk of a zombie made after the
+# starting horde (five city zombies) the -kerb one, as before.
+walks = ["walk-104_02-r100-slope", "walk-104_02-r100-kerb"]
 # (2026-11-04, D-92) run-city-zombie-s150-kerb: run-city-zombie-kerb taken up its speed ladder,
 # its clip at 1.25 of its rate (2.41 m/s) an hour on two cores, then at 1.5 (2.89 m/s) an hour,
 # both keeping the hand-overs, then the kerb and hand-over round at 1.5, two hours (snapshot

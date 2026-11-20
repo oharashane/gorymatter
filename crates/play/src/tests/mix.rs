@@ -427,7 +427,15 @@ fn the_town_is_city_zombies_built_many_ways() {
         let walk = g.kits[z.kind].walks[z.walk].0.clone();
         if g.kits[z.kind].model == "city-zombie-strong" {
             strong += 1;
-            assert_eq!(walk, "policies/city-zombie/walk-104_02-r100-kerb.gmpl");
+            // (or, every other one, the walk trained on slopes: D-186's third addition)
+            assert!(
+                [
+                    "policies/city-zombie/walk-104_02-r100-kerb.gmpl",
+                    "policies/city-zombie/walk-104_02-r100-slope.gmpl"
+                ]
+                .contains(&walk.as_str()),
+                "{walk}"
+            );
             assert_eq!((z.var.size, z.var.tint), (STRONG_SIZE, STRONG_TINT));
             assert!(!z.runner, "the strong zombie does not run");
             continue;

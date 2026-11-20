@@ -465,7 +465,7 @@ fn climb_measured() {
         .map(|s| s.trim().to_string())
         .collect();
     let walks: Vec<String> = std::env::var("CLIMB_WALKS")
-        .unwrap_or_else(|_| "walk-16_15-kerb,walk-104_02-r100-slope".into())
+        .unwrap_or_else(|_| "walk-16_15-kerb,walk-104_02-r100-kerb".into())
         .split(',')
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -703,7 +703,7 @@ pub(crate) fn row(name: &str, w: &[Went]) -> String {
 
 const ROW_HEAD: &str = "what | runs | took hold | s to (mean) | died stuck | s to die (mean) | falls | falls a minute | s watched (mean)";
 
-const WALKS: [&str; 2] = ["walk-16_15-kerb", "walk-104_02-r100-slope"];
+const WALKS: [&str; 2] = ["walk-16_15-kerb", "walk-104_02-r100-kerb"];
 
 #[test]
 #[ignore = "slow: cargo test --release smart_walled -- --ignored --nocapture"]

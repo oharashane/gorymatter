@@ -386,7 +386,7 @@ pub(crate) mod tests {
         if let Some(w) = g.kits[0]
             .walks
             .iter()
-            .position(|w| w.0 == "walk-104_02-r100-slope")
+            .position(|w| w.0 == "walk-104_02-r100-kerb")
         {
             g.kits[0].next_walk = w;
         }

@@ -492,6 +492,16 @@ pub fn drop_share() -> f32 {
     })
 }
 
+/// Drops as the gravity wand's grab makes them (`LAB_DROP_HANG=1`, D-186's third addition): instead
+/// of lifting the whole body, its chest is pulled up `drop_heights` over half a second toward a point
+/// that rises as the grab's view does (8 times the gap a second, at most 25 m/s, as the game's beam
+/// pulls what it holds), held there another half second with the rest hanging from it, motors off,
+/// then let go.
+pub fn drop_hang() -> bool {
+    static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *S.get_or_init(|| std::env::var("LAB_DROP_HANG").is_ok_and(|s| s.trim() == "1"))
+}
+
 /// How high a drop starts (`LAB_DROP_HEIGHTS=LOW,HIGH`, m clear; 1.0 to 1.4 when unset), as its
 /// lowest and its span.
 pub fn drop_heights() -> (f32, f32) {
@@ -1144,6 +1154,41 @@ impl Env {
             let drift = Vec3::new(a.cos(), 0.0, a.sin()) * (self.next_f32() * 0.4);
             let spin = (self.next_f32() - 0.5) * 1.0;
             let centre = Vec3::from(stand[0].1);
+            if drop_hang() {
+                // (from the stand, still; the chest pulled up and held, then let go)
+                for &(id, p, q) in &stand {
+                    if let Ok(mut b) = self.world.body_mut(id) {
+                        let _ = b.set_position_and_rotation(p, q.into(), Activation::Activate);
+                        let _ = b.set_linear_velocity(oxijolt::Vec3::ZERO);
+                        let _ = b.set_angular_velocity(oxijolt::Vec3::ZERO);
+                    }
+                }
+                let chest = self.body.parts[h::CHEST];
+                let from = self
+                    .world
+                    .body(chest)
+                    .map_or(centre, |b| Vec3::from(b.position()));
+                for t in 0..60u32 {
+                    let rise = (t as f32 / 30.0).min(1.0);
+                    let target = from + Vec3::Y * (lift * rise) + drift * (t as f32 * DT);
+                    if let Ok(mut b) = self.world.body_mut(chest) {
+                        let at = Vec3::from(b.position());
+                        let v = ((target - at) * 8.0).clamp_length_max(25.0);
+                        let _ = b.set_linear_velocity(v.into());
+                    }
+                    let _ = self.world.step(DT).expect("a step");
+                }
+                for _ in 0..TOPPLE_TICKS {
+                    let _ = self.world.step(DT).expect("a step");
+                }
+                let Some((want, lies)) = drop_lie() else {
+                    return;
+                };
+                if lie_kind(&State::read(&self.world, &self.body), &lies) == want {
+                    return;
+                }
+                continue;
+            }
             for &(id, p, q) in &stand {
                 let p = Vec3::from(p);
                 let v = drift + Vec3::Y.cross(p - centre) * spin;

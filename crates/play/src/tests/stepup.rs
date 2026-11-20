@@ -329,7 +329,7 @@ fn stepup_hand_over_measured() {
     let walks: Vec<String> = std::env::var("STEPUP_WALKS")
         .unwrap_or_else(|_| {
             "walk-16_15-kerb,policies/city-zombie/walk-16_15-slope.gmpl,walk-104_02-r100-slope,\
-             policies/city-zombie/walk-104_02-r100-kerb.gmpl"
+             walk-104_02-r100-kerb"
                 .into()
         })
         .split(',')
@@ -374,7 +374,7 @@ fn stepup_hand_over_measured() {
 }
 
 /// The get-ups the brain hands a fallen zombie to, measured (D-186's addition): a city zombie on
-/// each walk (`GETUP_WALKS`, the two the town deals) walking at you 20 m off on the far floor,
+/// each walk (`GETUP_WALKS`, the three the town deals) walking at you 20 m off on the far floor,
 /// shoved at the chest after 2 s from each of 12 ways round at each of `GETUP_SHOVES` (150,250)
 /// N·s, watched 20 s: per way it lay at its first get-up, how many, how many were on their feet
 /// again (the brain's first up) within 15 s of the shove, and the seconds that took. `ZOMBIE_KIND`
@@ -383,7 +383,7 @@ fn stepup_hand_over_measured() {
 #[ignore = "slow: cargo test --release getup_lie_measured -- --ignored --nocapture"]
 fn getup_lie_measured() {
     let walks: Vec<String> = std::env::var("GETUP_WALKS")
-        .unwrap_or_else(|_| "walk-16_15-kerb,walk-104_02-r100-slope".into())
+        .unwrap_or_else(|_| "walk-16_15-kerb,walk-104_02-r100-kerb,walk-104_02-r100-slope".into())
         .split(',')
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -596,7 +596,7 @@ fn stepup_cost() {
     let horde: usize = list("STEP_COST_HORDE", "24")[0];
     let secs: f32 = list("STEP_COST_SECS", "20")[0];
     let town_secs: f32 = list("STEP_COST_TOWN_SECS", "60")[0];
-    let walks = ["walk-16_15-kerb", "walk-104_02-r100-slope"];
+    let walks = ["walk-16_15-kerb", "walk-104_02-r100-kerb"];
     let stats = |times: &mut Vec<f64>| {
         times.sort_by(|a, b| a.total_cmp(b));
         let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
@@ -1067,7 +1067,7 @@ pub(crate) fn at_a_place(
 fn town_climb_measured() {
     let seeds: Vec<u32> = list("TOWN_CLIMB_SEEDS", "1987,7,2026");
     let walks: Vec<String> = std::env::var("CLIMB_WALKS")
-        .unwrap_or_else(|_| "walk-16_15-kerb,walk-104_02-r100-slope".into())
+        .unwrap_or_else(|_| "walk-16_15-kerb,walk-104_02-r100-kerb".into())
         .split(',')
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())

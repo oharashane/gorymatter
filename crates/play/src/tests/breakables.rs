@@ -671,7 +671,7 @@ fn rubble_street_measured() {
     let mut jobs = Vec::new();
     for fixed in [true, false] {
         for smart in [false, true] {
-            for w in ["walk-16_15-kerb", "walk-104_02-r100-slope"] {
+            for w in ["walk-16_15-kerb", "walk-104_02-r100-kerb"] {
                 for a in [-1.5f32, 0.0, 1.5] {
                     jobs.push((fixed, smart, w, a));
                 }

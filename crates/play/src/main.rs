@@ -1965,6 +1965,9 @@ const KINDS: [(&str, usize, u64); 2] = [("city-zombie", 5, 7), ("city-zombie-str
 const BUILDS: &[(&str, f32, f32)] = &[
     ("walk-16_15-kerb", 1.0, 1.0),
     ("walk-16_15-kerb", 1.05, 1.0),
+    ("walk-104_02-r100-kerb", 1.0, 1.0),
+    ("walk-104_02-r100-kerb", 1.05, 1.0),
+    ("walk-104_02-r100-kerb", 1.0, 1.2),
     ("walk-104_02-r100-slope", 1.0, 1.0),
     ("walk-104_02-r100-slope", 1.05, 1.0),
     ("walk-104_02-r100-slope", 1.0, 1.2),
