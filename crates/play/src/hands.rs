@@ -604,7 +604,9 @@ impl Game {
             Vec3::from(b.angular_velocity()),
         );
         let mass = self.lift_mass(held);
-        let target = self.hand_place(k, s, eye, look, HAND_HOLD);
+        // (a wheel being fitted is offered up to its hub, turned as the hub is, D-200)
+        let fitting = self.fit_carry(k, held);
+        let target = fitting.map_or_else(|| self.hand_place(k, s, eye, look, HAND_HOLD), |f| f.0);
         if pos.distance(target) > HAND_SNAG + HAND_HOLD {
             self.players[k].bare.hands[s].let_go();
             return;
@@ -612,10 +614,19 @@ impl Game {
         let want = ((target - pos) * 12.0).clamp_length_max(10.0);
         let impulse = ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT)
             .clamp_length_max(HAND_FORCE * CARRY_SHARE * DT);
+        let turn = match (fitting, pose(&self.world, held)) {
+            (Some((_, to)), Some((_, now))) => {
+                // (its axle brought to the hub's, either face out: a wheel goes on either way)
+                let (a, b) = (now * Vec3::Y, to * Vec3::Y);
+                let b = if a.dot(b) < 0.0 { -b } else { b };
+                a.cross(b) * 6.0
+            }
+            _ => spin * 0.85,
+        };
         if let Ok(mut bm) = self.world.body_mut(held) {
             bm.activate();
             let _ = bm.add_impulse(impulse.into());
-            let _ = bm.set_angular_velocity((spin * 0.85).into());
+            let _ = bm.set_angular_velocity(turn.into());
         }
     }
 

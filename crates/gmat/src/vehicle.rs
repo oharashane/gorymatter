@@ -2689,13 +2689,15 @@ pub struct Built {
 }
 
 /// A tyre (D-165): whole, flat (punctured: it stands on its rim through the squashed carcass), or
-/// off its rim (the carcass come away at speed: the bare rim on the road).
+/// off its rim (the carcass come away at speed: the bare rim on the road); or the whole wheel
+/// knocked off its hub (D-200), the corner down on the hub itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TyreState {
     #[default]
     Whole,
     Flat,
     Rim,
+    Off,
 }
 
 /// A flat tyre's rolling radius as a share of its radius: the rim (a 16-inch rim in a car's
@@ -2718,6 +2720,13 @@ pub const FLAT_AT: f32 = 10.0;
 pub const RIM_RADIUS: f32 = 0.62;
 pub const RIM_GRIP: f32 = 0.25;
 pub const RIM_ROLLING: f32 = 0.06;
+/// A wheel knocked off (D-200): the corner comes down on its hub (the brake disc and the knuckle
+/// round it, a car's about 0.4 of its tyre's radius), steel on the road gripping a little and
+/// dragging hard as it grinds: Jolt's wheel made that small, that slippery and that draggy (its
+/// rolling resistance a share of the weight on it at `FLAT_AT` m/s, as a flat's).
+pub const HUB_RADIUS: f32 = 0.4;
+pub const HUB_GRIP: f32 = 0.3;
+pub const HUB_ROLLING: f32 = 0.6;
 
 /// Puts the vehicle on the ground at `at` (the point under the chassis's centre), facing
 /// `heading` degrees (0 is +Z, 90 is +X). `group` keeps the chassis and its panels from
@@ -3530,9 +3539,10 @@ impl Built {
 
     /// Wheel `i`'s tyre made `state` (D-165): its radius, its grip along and across and its
     /// rolling resistance (Jolt's wheel settings, read every step) as built for `Whole`, else a
-    /// flat's (`FLAT_RADIUS`, `FLAT_GRIP`, `FLAT_ALONG`, `FLAT_ROLLING`) or a bare rim's
-    /// (`RIM_*`). A smaller radius lowers that corner by as much: the wheel's cast reaches its
-    /// longest suspension plus its radius. `file` is the vehicle's, for the weight on each wheel.
+    /// flat's (`FLAT_RADIUS`, `FLAT_GRIP`, `FLAT_ALONG`, `FLAT_ROLLING`), a bare rim's (`RIM_*`)
+    /// or, the wheel knocked off, its hub's (`HUB_*`, D-200). A smaller radius lowers that corner
+    /// by as much: the wheel's cast reaches its longest suspension plus its radius. `file` is the
+    /// vehicle's, for the weight on each wheel.
     /// False for a tracked vehicle's (no tyres) or no such wheel.
     pub fn set_tyre(
         &mut self,
@@ -3561,12 +3571,11 @@ impl Built {
         };
         let tyre = match state {
             TyreState::Whole => built,
-            TyreState::Flat | TyreState::Rim => {
-                let rim = state == TyreState::Rim;
-                let (radius, across, along, rolling) = if rim {
-                    (RIM_RADIUS, RIM_GRIP, RIM_GRIP, RIM_ROLLING)
-                } else {
-                    (FLAT_RADIUS, FLAT_GRIP, FLAT_ALONG, FLAT_ROLLING)
+            TyreState::Flat | TyreState::Rim | TyreState::Off => {
+                let (radius, across, along, rolling) = match state {
+                    TyreState::Rim => (RIM_RADIUS, RIM_GRIP, RIM_GRIP, RIM_ROLLING),
+                    TyreState::Off => (HUB_RADIUS, HUB_GRIP, HUB_GRIP, HUB_ROLLING),
+                    _ => (FLAT_RADIUS, FLAT_GRIP, FLAT_ALONG, FLAT_ROLLING),
                 };
                 let r = built.radius * radius;
                 // (the drag Jolt's damping gives is the wheel's inertia times its spin times the

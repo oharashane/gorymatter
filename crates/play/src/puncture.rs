@@ -249,6 +249,10 @@ impl Game {
                 continue;
             }
             for i in 0..v.built.tyres.len() {
+                // (a wheel knocked off is not there to strike: its loose body is, D-200)
+                if v.built.tyres[i] == TyreState::Off {
+                    continue;
+                }
                 let Some((c, a, r, h)) = self.wheel_now(slot, i) else {
                     continue;
                 };
@@ -334,7 +338,7 @@ impl Game {
             .built
             .tyres
             .get(i)
-            .is_none_or(|t| *t == TyreState::Whole)
+            .is_none_or(|t| matches!(t, TyreState::Whole | TyreState::Off))
         {
             return false;
         }
@@ -377,13 +381,14 @@ impl Game {
         })
     }
 
-    /// Whether vehicle `slot` has a tyre that is not whole.
+    /// Whether vehicle `slot` has a tyre that is flat or on its bare rim (a wheel knocked off is not
+    /// a flat: no hand on it and no robot mends it, D-200).
     pub(crate) fn has_flat(&self, slot: usize) -> bool {
         self.vehs[slot]
             .built
             .tyres
             .iter()
-            .any(|t| *t != TyreState::Whole)
+            .any(|t| matches!(t, TyreState::Flat | TyreState::Rim))
     }
 
     /// A car's window broken (`windows::shatter`): its glass in a patch on the floor under it.
@@ -649,7 +654,10 @@ impl Game {
         let (eye, dir) = self.look_of(k)?;
         let far = usable::USE_REACH;
         let (slot, i, t) = self.tyre_on_ray(eye, dir * far, None)?;
-        if self.vehs[slot].built.tyres.get(i) == Some(&TyreState::Whole) {
+        if !matches!(
+            self.vehs[slot].built.tyres.get(i),
+            Some(TyreState::Flat | TyreState::Rim)
+        ) {
             return None;
         }
         // (something else nearer that is not that car's hides it)
@@ -778,7 +786,8 @@ impl Game {
     }
 
     /// The snapshot's flats section (D-165): each vehicle with a tyre not whole, its slot, the
-    /// flats' wheels and the bare rims' as bits; then the section's length (u16), as the robots'.
+    /// flats' wheels and the bare rims' as bits (a wheel knocked off in both, D-200); then the
+    /// section's length (u16), as the robots'.
     pub(crate) fn flats_sent(&self) -> Vec<u8> {
         let mut rows: Vec<u8> = Vec::new();
         let mut n = 0u8;
@@ -797,6 +806,11 @@ impl Game {
                 match t {
                     TyreState::Flat => flat |= 1 << i,
                     TyreState::Rim => rim |= 1 << i,
+                    // (a wheel knocked off, D-200: both bits, which no tyre is, the hub drawn)
+                    TyreState::Off => {
+                        flat |= 1 << i;
+                        rim |= 1 << i;
+                    }
                     TyreState::Whole => {}
                 }
             }

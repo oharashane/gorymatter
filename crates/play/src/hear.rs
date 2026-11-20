@@ -312,7 +312,8 @@ impl Game {
             "hit" if more["m"].as_str() == Some("flesh") => return None,
             "hit" => {
                 let m = match more["m"].as_str() {
-                    Some(m @ ("wood" | "glass")) => m,
+                    // (a loose wheel bouncing, D-200)
+                    Some(m @ ("wood" | "glass" | "tyre")) => m,
                     _ => "metal",
                 };
                 let k = ((f("p") - 30.0) / 300.0).clamp(0.12, 1.0);
@@ -320,6 +321,17 @@ impl Game {
                 (reach_mix(&a, &b, (k - 0.12) / 0.88), "knock")
             }
             "land" => (reach_mix("land:0", "land:1", f("dv") / 7.0), "knock"),
+            // (an axle bent, a wheel knocked off, a bare hub grinding by its car's speed, a wheel
+            // fitted: the wrench each second, the clunk as it goes on, D-200)
+            "axle_bent" | "wheel_off" => (reach_key(kind), "crash"),
+            "hub_scrape" => (
+                reach_mix("hub_scrape:0", "hub_scrape:1", f("s") / 15.0),
+                "crash",
+            ),
+            "wheel_fit" if more["done"].as_bool() == Some(true) => {
+                (reach_key("wheel_fit:1"), "knock")
+            }
+            "wheel_fit" => (reach_key("wheel_fit:0"), "tool"),
             "pane" => {
                 let of = more["of"].as_f64().unwrap_or(5.0).max(1.0) as f32;
                 (reach_mix("pane:0", "pane:1", f("n") / of), "glass")

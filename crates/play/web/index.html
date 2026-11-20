@@ -3477,6 +3477,17 @@ const SOUNDS = {
   },
   rim: (out, t) => { noise(out, t, 0.9, 'bandpass', 2600, 4, 0.3, 1400); clank(out, t, 0.4, 320); },
   tyre_fixed: (out, t) => { clank(out, t, 0.25, 520); noise(out, t + 0.05, 0.5, 'highpass', 3000, 1, 0.12); },
+  // an axle bent by a hit at its wheel (D-200): steel groaning as it gives and a dull knock; a wheel
+  // torn off its hub: a bolt's snap, shrieking metal and the tyre's thump as it drops; a bare hub
+  // grinding along the road; a wheel being fitted, a wrench's ratchet each second and the clunk as
+  // it goes on
+  axle_bent: (out, t) => { tone(out, t, 0.5, 'sawtooth', 160, 70, 0.14); noise(out, t, 0.45, 'bandpass', 600, 3, 0.22, 260); clank(out, t + 0.04, 0.45, 230); },
+  wheel_off: (out, t) => { noise(out, t, 0.04, 'highpass', 3500, 2, 0.5); clank(out, t, 0.6, 700); tone(out, t + 0.02, 0.5, 'sawtooth', 1100, 240, 0.16); noise(out, t + 0.02, 0.4, 'bandpass', 2600, 5, 0.3); tone(out, t + 0.12, 0.25, 'sine', 85, 45, 0.45); noise(out, t + 0.12, 0.2, 'lowpass', 400, 1, 0.4); },
+  hub_scrape: (out, t, e) => { const k = Math.min(1, ((e && e.s) || 3) / 15); noise(out, t, 0.24, 'bandpass', 2200 + 1200 * k, 3, 0.08 + 0.17 * k, 1500); noise(out, t, 0.22, 'lowpass', 500, 1, 0.06 + 0.08 * k); },
+  wheel_fit: (out, t, e) => {
+    if (e && e.done) { clank(out, t, 0.6, 340); tone(out, t, 0.18, 'sine', 120, 70, 0.3); noise(out, t + 0.04, 0.3, 'highpass', 3000, 1, 0.1); return; }
+    for (let i = 0; i < 4; i++) { noise(out, t + i * 0.07, 0.03, 'bandpass', 3200, 6, 0.14); tink(out, t + i * 0.07, 0.35); }
+  },
   // a crash: the thump, crumpling metal, and for a hard one bits raining down after
   crash: (out, t, e) => {
     const k = Math.min(1, (e.dv || 2) / 8);
@@ -3552,6 +3563,8 @@ const SOUNDS = {
     if (e.m === 'wood') { noise(out, t, 0.14, 'bandpass', 520 + Math.random() * 200, 3, 0.7 * k); tone(out, t, 0.18, 'triangle', 170 + Math.random() * 40, 120, 0.45 * k); }
     else if (e.m === 'flesh') { noise(out, t, 0.16, 'lowpass', 320, 1, 0.8 * k); tone(out, t, 0.18, 'sine', 75, 45, 0.6 * k); }
     else if (e.m === 'glass') shatter(out, t, k);
+    // (a loose wheel bouncing, D-200: the tyre's rubbery thump, the rim's ring under it)
+    else if (e.m === 'tyre') { tone(out, t, 0.22, 'sine', 95, 60, 0.55 * k); noise(out, t, 0.12, 'lowpass', 280, 1, 0.5 * k); clank(out, t + 0.01, 0.25 * k, 520 + Math.random() * 120); }
     else { clank(out, t, k, 260 + Math.random() * 300); noise(out, t, 0.05, 'highpass', 2500, 1, 0.3 * k); }
   },
   groan: (out, t) => groanInto(out, t, 0.7),
@@ -6089,6 +6102,13 @@ function onEvent(e) {
   if (e.k === 'puncture') { burst(gore, e.at, 26, 2.2, [0, 0.6, 0], 1, [0.2, 0.2, 0.21], 1.0, 0.6, { size: 0.08, drag: 2.2 }); burst(gore, e.at, 8, 3, [0, 0.8, 0], 0.8, [0.06, 0.06, 0.06], 0.7, 9.8, { size: 0.03 }); }
   if (e.k === 'rim') { burst(sparks, e.at, 40, 4, [0, 0.6, 0], 1, SPARK, 0.6, 6, { size: 0.03 }); burst(gore, e.at, 14, 4, [0, 1, 0], 0.8, [0.05, 0.05, 0.05], 1.0, 9.8, { size: 0.06 }); }
   if (e.k === 'tyre_fixed') burst(gore, e.at, 10, 1.2, [0, 0.5, 0], 1, DUST, 0.8, 1, { size: 0.06, drag: 2 });
+  // an axle bent, a wheel knocked off or fitted (D-200: the whole vehicle woken, its wheel bent,
+  // gone or back); a wheel torn off throws sparks and bits; a bare hub grinding along sparks
+  if ((e.k === 'axle_bent' || e.k === 'wheel_off' || e.k === 'wheel_fit') && e.veh != null && vehicles[e.veh]) for (const id of vehicles[e.veh].objs || []) wake(objs.get(id));
+  if (e.k === 'wheel_off') wheelsOff.push({ obj: e.obj, veh: e.veh, wheel: e.wheel });
+  if (e.k === 'wheel_off') { burst(sparks, e.at, 50, 5, [0, 0.8, 0], 1, SPARK, 0.6, 6, { size: 0.035 }); burst(gore, e.at, 16, 4, [0, 1, 0], 0.8, [0.08, 0.08, 0.08], 1.0, 9.8, { size: 0.05 }); }
+  if (e.k === 'axle_bent') burst(gore, e.at, 12, 1.5, [0, 0.6, 0], 1, DUST, 0.7, 1, { size: 0.06, drag: 2 });
+  if (e.k === 'hub_scrape') burst(sparks, e.at, 12, 3, [0, 0.9, 0], 0.7, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'glass') { glassPatches.set(e.id, { at: e.at, r: e.r }); if (glassPatches.size > GLASS_MOST) glassPatches.delete(glassPatches.keys().next().value); drawGlass(); }
   if (e.k === 'glass_gone') { glassPatches.delete(e.id); drawGlass(); }
   if (e.k === 'selection' && e.by === you) { carrying = e.carried; selected = new Set(e.ids); }
@@ -7946,7 +7966,7 @@ let robotRecs = [];
 // ---- flat tyres (D-165): which wheels of which vehicles are flat or on their bare rims (the
 // snapshot's flats section), drawn squashed and sagging; the broken glass lying on the road; the
 // hint and the ring while E is held on a flat
-const TYRE_HINT = 'hold E to fix the tyre';
+const TYRE_HINT = 'hold E to fix the tyre', WHEEL_HINT = 'hold E to fit the wheel', FIT_SECS = 4; // (FIT_SECS: play's axle::FIT_SECS, D-200)
 const FLAT_RADIUS = 0.7, RIM_RADIUS = 0.62; // (gmat's FLAT_RADIUS, RIM_RADIUS)
 let tyreFlats = new Map(), flatsOff = false, flatSpent = 0, flatFrames = 0;
 // A flat tyre drawn as one (the owner, on the first pictures: "tire didn't look flat enough in the
@@ -8008,7 +8028,9 @@ function updateFlats(dt) {
     if (!v || !v.wheels) continue;
     v.wheels.forEach((id, wi) => {
       const flat = (f.flat >> wi) & 1, rim = (f.rim >> wi) & 1;
-      if (flat || rim) now.set(id, rim ? 2 : 1);
+      // (both: the wheel knocked off, its bare hub drawn, D-200)
+      if (flat && rim) now.set(id, 3);
+      else if (flat || rim) now.set(id, rim ? 2 : 1);
     });
   }
   // (the ones fixed, or gone: round again)
@@ -8016,7 +8038,7 @@ function updateFlats(dt) {
     if (now.has(id)) continue;
     const o = objs.get(id), mesh = flatMeshes.get(id);
     if (mesh) { scene.remove(mesh); flatMeshes.delete(id); }
-    if (o) setTyreHidden(o, false);
+    if (o) { if (flatMarked.get(id) === 3) setWheelHidden(o, false); else setTyreHidden(o, false); }
   }
   for (const [id, key] of now) {
     const o = objs.get(id);
@@ -8026,10 +8048,12 @@ function updateFlats(dt) {
     let mesh = flatMeshes.get(id);
     if (!mesh || flatMarked.get(id) !== key) {
       if (mesh) scene.remove(mesh);
-      mesh = new T.Mesh(flatGeom(T0.r, T0.hh, key === 2), key === 2 ? flatRimMat : flatTyreMat);
+      if (key === 3) mesh = new T.Mesh(hubGeom(T0.r, T0.hh), flatRimMat);
+      else mesh = new T.Mesh(flatGeom(T0.r, T0.hh, key === 2), key === 2 ? flatRimMat : flatTyreMat);
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
       scene.add(mesh); flatMeshes.set(id, mesh);
-      setTyreHidden(o, true);
+      if (key === 3) setWheelHidden(o, true);
+      else { if (flatMarked.get(id) === 3) setWheelHidden(o, false); setTyreHidden(o, true); }
     }
     // (placed where the wheel is, its axle as the wheel's, its bottom down)
     const g = o.group;
@@ -8041,13 +8065,36 @@ function updateFlats(dt) {
     flatZ.crossVectors(flatX, flatY);
     flatB.makeBasis(flatX, flatY, flatZ).setPosition(g.position);
     mesh.matrix.copy(flatB); mesh.matrixWorldNeedsUpdate = true;
-    if (key === 2) {
+    if (key === 2 || key === 3) {
       const p = g.position, st = o.lastP || (o.lastP = p.clone());
       const moved = st.distanceTo(p); st.copy(p);
-      if (moved > 0.05 && Math.random() < Math.min(1, moved * 3)) burst(sparks, [p.x, p.y - T0.r * RIM_RADIUS, p.z], 6, 2.5, [0, 0.8, 0], 0.6, SPARK, 0.35, 6, { size: 0.025 });
+      if (moved > 0.05 && Math.random() < Math.min(1, moved * 3)) burst(sparks, [p.x, p.y - T0.r * (key === 3 ? HUB_RADIUS : RIM_RADIUS), p.z], 6, 2.5, [0, 0.8, 0], 0.6, SPARK, 0.35, 6, { size: 0.025 });
     }
   }
   flatMarked.clear(); for (const [id, key] of now) flatMarked.set(id, key);
+}
+// a wheel knocked off (D-200): its bare hub, a steel disc at the hub's size (gmat's HUB_RADIUS of the
+// tyre's) with the knuckle's boss on it, drawn where Jolt's wheel is now; the whole wheel's parts
+// out of their batches (or hidden), the wheel woken
+const HUB_RADIUS = 0.4;
+const hubGeoms = new Map();
+let wheelsOff = []; // (each wheel knocked off seen: its loose object, for pictures and tests)
+function hubGeom(r, hh) {
+  const key = `${r.toFixed(3)} ${hh.toFixed(3)}`;
+  if (hubGeoms.has(key)) return hubGeoms.get(key);
+  const disc = new T.CylinderGeometry(r * HUB_RADIUS, r * HUB_RADIUS, hh * 0.35, 20).toNonIndexed();
+  const boss = new T.CylinderGeometry(r * HUB_RADIUS * 0.45, r * HUB_RADIUS * 0.45, hh * 0.9, 12).toNonIndexed();
+  const pos = [...disc.attributes.position.array, ...boss.attributes.position.array];
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  hubGeoms.set(key, g);
+  return g;
+}
+function setWheelHidden(o, hide) {
+  if (o.bat) { for (const e of o.bat) e.hide = hide; o.batP.set(NaN, NaN, NaN); }
+  else for (const m of o.group.children) if (m.isMesh) m.visible = !hide;
+  wake(o);
 }
 // a wheel's round tyre out of its batch (a flat's own drawn instead) or back, the wheel woken so the
 // batch takes it at once (D-166)
@@ -8089,12 +8136,16 @@ tyreHint.querySelector('span').textContent = TYRE_HINT;
 document.body.appendChild(tyreHint);
 let tyreRingK = 0;
 function updateTyreHint(dt) {
-  const on = !!(eUse && eUse.k === 'tyre');
+  // (a flat looked at, D-165; or a loose wheel carried to a bare hub, D-200)
+  const wheel = !!(eUse && eUse.k === 'hub');
+  const on = !!(eUse && eUse.k === 'tyre') || wheel;
   tyreHint.style.display = on ? 'flex' : 'none';
   if (!on) { tyreRingK = 0; return; }
+  const say = wheel ? WHEEL_HINT : TYRE_HINT, sp = tyreHint.querySelector('span');
+  if (sp.textContent !== say) sp.textContent = say;
   // (the server's twentieths, eased between them while E is held)
   const p = eUse.p || 0;
-  tyreRingK = p <= 0 ? 0 : Math.min(1, Math.max(p, tyreRingK + (keys.has('KeyE') ? dt / 10 : 0)));
+  tyreRingK = p <= 0 ? 0 : Math.min(1, Math.max(p, tyreRingK + (keys.has('KeyE') ? dt / (wheel ? FIT_SECS : 10) : 0)));
   tyreHint.querySelector('#tyre-ring').setAttribute('stroke-dashoffset', String(62.83 * (1 - tyreRingK)));
 }
 const robotVis = new Map();
@@ -11944,6 +11995,8 @@ function eFrom(u) {
   if (u.k === 'wheel' || u.k === 'rear') return { kind: u.k, v };
   // (a flat tyre, D-165: the glow on the wheel itself)
   if (u.k === 'tyre') { const o = v.wheels ? objs.get(v.wheels[u.wheel]) : null; return o && o.group.visible ? { kind: 'tyre', o } : null; }
+  // (a bare hub a carried wheel would go on, D-200: the glow at the hub)
+  if (u.k === 'hub') return { kind: 'spot', at: u.at };
   if (u.k === 'thing') { const o = objs.get(u.obj); return o && o.group.visible ? { kind: 'thing', o } : null; }
   if (u.k === 'screen') return shopAt ? { kind: 'screen' } : null;
   // (the dealership's terminal, D-128)
@@ -12815,7 +12868,7 @@ window.__audioBits = { SOUNDS, ENGINES, lopeAt, IDLE_RPM };
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { flySlow: (k) => { flySlow = k > 0 ? k : 1; }, flying: () => flying.map((f) => ({ s: f.s, i: f.i, end: f.end, rod: f.rod })), cuts: () => [...cutCache.values()].map((g) => g.attributes.position.count / 3), fires: () => ({ flames: fireFlames.size, drawn: flameMesh ? flameMesh.count : 0, chars: fireChars.size, boxes: fireBoxes.size, lit: firePool.filter((l) => l.intensity > 0).length }), fireCost: () => { const r = { ms: fireSpent / Math.max(1, fireFrames), frames: fireFrames }; fireSpent = 0; fireFrames = 0; return r; }, flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, sprinting: () => sprinting, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: (ms) => { reloads++; keys.add('KeyR'); clearTimeout(rTapTimer); rTapTimer = setTimeout(() => keys.delete('KeyR'), ms ?? 80); }, holdR: (on) => { clearTimeout(rTapTimer); if (on) { if (!keys.has('KeyR')) reloads++; keys.add('KeyR'); } else keys.delete('KeyR'); }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { wheelsOff: () => wheelsOff, flySlow: (k) => { flySlow = k > 0 ? k : 1; }, flying: () => flying.map((f) => ({ s: f.s, i: f.i, end: f.end, rod: f.rod })), cuts: () => [...cutCache.values()].map((g) => g.attributes.position.count / 3), fires: () => ({ flames: fireFlames.size, drawn: flameMesh ? flameMesh.count : 0, chars: fireChars.size, boxes: fireBoxes.size, lit: firePool.filter((l) => l.intensity > 0).length }), fireCost: () => { const r = { ms: fireSpent / Math.max(1, fireFrames), frames: fireFrames }; fireSpent = 0; fireFrames = 0; return r; }, flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, sprinting: () => sprinting, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: (ms) => { reloads++; keys.add('KeyR'); clearTimeout(rTapTimer); rTapTimer = setTimeout(() => keys.delete('KeyR'), ms ?? 80); }, holdR: (on) => { clearTimeout(rTapTimer); if (on) { if (!keys.has('KeyR')) reloads++; keys.add('KeyR'); } else keys.delete('KeyR'); }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (the town's day as the page last heard it, and when it swapped the new town in, D-176)
 window.__play.town = () => townDay;
 // (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)
