@@ -1106,8 +1106,54 @@ impl Spec {
                 };
                 let dir = path.parent().unwrap_or(std::path::Path::new("."));
                 let mut spec = Spec::load(&dir.join(base))?;
-                spec.cut(&words[3..])
+                // (`trim PART NX NY NZ D` after the parts cut: that part cut through, keeping
+                // the side where n·x <= d in its own frame, the sword's plane; `pelvis` among
+                // the parts cut only beside a trunk part trimmed: a top half)
+                let end = words
+                    .iter()
+                    .position(|w| *w == "trim")
+                    .unwrap_or(words.len());
+                let names = &words[3..end];
+                let mut trims = Vec::new();
+                let mut rest = &words[end..];
+                while let [_, part, a, b, c, d, more @ ..] = rest {
+                    let n = |w: &str| {
+                        w.parse::<f32>()
+                            .map_err(|_| format!("body {}: trim {part}: {w}", path.display()))
+                    };
+                    let i = PARTS
+                        .iter()
+                        .position(|p| p.name == *part)
+                        .ok_or_else(|| format!("body {}: no part {part}", path.display()))?;
+                    trims.push((i, [n(a)?, n(b)?, n(c)?, n(d)?]));
+                    rest = more;
+                }
+                if !rest.is_empty() {
+                    return Err(format!("body {}: `trim PART NX NY NZ D`", path.display()).into());
+                }
+                let top = trims
+                    .iter()
+                    .any(|t| matches!(t.0, PELVIS | ABDOMEN | CHEST));
+                let others: Vec<&str> = names.iter().copied().filter(|n| *n != "pelvis").collect();
+                spec.cut(&others)
                     .map_err(|e| format!("body {}: {e}", path.display()))?;
+                if others.len() < names.len() {
+                    if !top {
+                        return Err(format!(
+                            "body {}: the pelvis cut off with no trunk part trimmed",
+                            path.display()
+                        )
+                        .into());
+                    }
+                    let p = &mut spec.parts[PELVIS];
+                    p.cut = true;
+                    p.mesh = None;
+                    p.mass_fraction *= CUT_SHARE;
+                    p.strength *= CUT_SHARE;
+                }
+                for (i, plane) in trims {
+                    spec.parts[i].trim_by(plane);
+                }
                 spec
             }
             None => Spec::parse(&text).map_err(|e| format!("body {}: {e}", path.display()))?,
@@ -1429,7 +1475,42 @@ pub struct State {
 }
 
 impl State {
+    /// The body as it is, every part where its body is; but a body cut through above its hips
+    /// (its pelvis cut away, a sensor, with its abdomen or its chest kept: a top half) read by
+    /// the lowest part of its trunk it kept, as `by_trunk` has it, so a skill steering by the
+    /// pelvis steers by that.
     pub fn read(world: &PhysicsWorld, body: &Body) -> Self {
+        let mut s = Self::read_hips(world, body);
+        s.by_trunk(&body.spec);
+        s
+    }
+
+    /// A top half (see `read`) read as if the lowest part of its trunk it kept were its pelvis:
+    /// that part's turn and motion, its place carried down to where the pelvis sits under it in
+    /// the bind pose, and a cut abdomen between likewise. A trained skill reads the pelvis for
+    /// which way it faces and how it moves; a pelvis that is a weightless sensor swinging on the
+    /// waist tells it nothing. Nothing is moved: only what is read. Any other body as it is.
+    pub fn by_trunk(&mut self, spec: &Spec) {
+        if self.pos.len() < PART_COUNT || !spec.parts[PELVIS].cut {
+            return;
+        }
+        let Some(k) = [ABDOMEN, CHEST].into_iter().find(|&i| !spec.parts[i].cut) else {
+            return;
+        };
+        let (rot, pos, vel, ang) = (self.rot[k], self.pos[k], self.vel[k], self.ang[k]);
+        for i in [PELVIS, ABDOMEN] {
+            if i == k || !spec.parts[i].cut {
+                continue;
+            }
+            self.rot[i] = rot;
+            self.pos[i] = pos - rot * (spec.parts[k].centre - spec.parts[i].centre);
+            self.vel[i] = vel;
+            self.ang[i] = ang;
+        }
+    }
+
+    /// The body as it is, every part where its body is, a top half's sensor pelvis too.
+    pub fn read_hips(world: &PhysicsWorld, body: &Body) -> Self {
         let n = body.parts.len();
         let mut s = State {
             pos: Vec::with_capacity(n),

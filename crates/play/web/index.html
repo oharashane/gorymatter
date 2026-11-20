@@ -2884,16 +2884,17 @@ function cutGeom(i, planes, bone, head) {
       const [x, y] = facing(a, b) >= 0 ? [a, b] : [b, a];
       cap.push([{ p: c, c: CUT_DEEP }, { p: x, c: CUT_FLESH }, { p: y, c: CUT_FLESH }]);
     }
-    // the bone (the brain in a head): a disc where the part's axis crosses the cut, just proud of it
+    // the bone (the brain in a head): where the part's axis crosses the cut, just proud of it, the
+    // bone's round section cut on the same slant: an oval, longer along the slope by 1 / |n·axis|
     if (bone > 0 && Math.abs(n[1]) > 1e-3) {
       const o = [n[0] * 0.0015, dd / n[1] + n[1] * 0.0015, n[2] * 0.0015];
-      const u0 = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1];
-      const dot = u0[0] * n[0] + u0[1] * n[1] + u0[2] * n[2];
-      let u = [u0[0] - n[0] * dot, u0[1] - n[1] * dot, u0[2] - n[2] * dot];
-      const ul = Math.hypot(u[0], u[1], u[2]); u = u.map((x) => x / ul);
+      // (u: the axis's way laid in the cut, the slope's; w across it)
+      let u = [-n[0] * n[1], 1 - n[1] * n[1], -n[2] * n[1]];
+      const ul = Math.hypot(u[0], u[1], u[2]);
+      u = ul > 1e-4 ? u.map((x) => x / ul) : (Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1]);
       const w = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
-      const r = head ? bone * 1.8 : bone, bc = head ? CUT_BRAIN : CUT_BONE, N = 10;
-      const at = (t) => [0, 1, 2].map((k) => o[k] + (u[k] * Math.cos(t) + w[k] * Math.sin(t)) * r);
+      const r = head ? bone * 1.8 : bone, ru = r / Math.abs(n[1]), bc = head ? CUT_BRAIN : CUT_BONE, N = 12;
+      const at = (t) => [0, 1, 2].map((k) => o[k] + u[k] * Math.cos(t) * ru + w[k] * Math.sin(t) * r);
       for (let a = 0; a < N; a++) cap.push([{ p: o, c: bc }, { p: at((a / N) * Math.PI * 2), c: bc }, { p: at(((a + 1) / N) * Math.PI * 2), c: bc }]);
     }
     // (cut again by the part's other planes)

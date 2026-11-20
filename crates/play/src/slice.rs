@@ -38,6 +38,43 @@ pub(crate) struct Blade {
     pub(crate) normal: Option<Vec3>,
 }
 
+/// A cut through the head kills only when it takes at least this share of the head's length
+/// (neck to crown) away with its far side: from about the eyes down through the neck. A
+/// shallower one (the crown, the brow) leaves it going (the owner, 2026-11-20: "only deep cuts
+/// through neck or head should kill it").
+pub(crate) const HEAD_DEEP: f32 = 0.5;
+/// How long a zombie cut through the legs or the upper chest lives on, helpless, before it dies
+/// of it (s): D-61's stuck clock, the time a legless crawler that got nowhere had before D-199
+/// (the owner, 2026-11-20: "upper chest and legs should essentially decapacitate it, and after a
+/// while should die (i think like before)").
+pub(crate) const BLEEDS_FOR: f32 = crate::stuck::STILL_FOR;
+
+/// Whether a blade's cut through `part` leaves a zombie dying (`BLEEDS_FOR`): a leg's, a foot's,
+/// the trunk's.
+pub(crate) fn bleeds_out(part: usize) -> bool {
+    matches!(
+        part,
+        h::THIGH_L
+            | h::THIGH_R
+            | h::SHIN_L
+            | h::SHIN_R
+            | h::FOOT_L
+            | h::FOOT_R
+            | h::PELVIS
+            | h::ABDOMEN
+            | h::CHEST
+    )
+}
+
+/// How long a writhing half asks its crawl one way before the opposite way (s): cut in two at
+/// the trunk it goes nowhere (the owner, 2026-11-20, of the top half crawling the wrong way:
+/// "should fix the backwards crawl when cut in half"; until a crawl is trained for top halves,
+/// it writhes where it lies and bleeds out, as a cut through the upper chest does).
+pub(crate) const WRITHE_FLIP: f32 = 0.8;
+/// A half's muscles, of what they were (a share of each joint's torque): bleeding out, it
+/// writhes and drags itself nowhere.
+pub(crate) const WRITHE_STRENGTH: f32 = 0.3;
+
 /// Below this sine between the blade's line and its way the blade is thrust along itself.
 const THRUST_SINE: f32 = 0.15;
 
@@ -105,6 +142,10 @@ const STROKE_KEEPS: u64 = STRIKE_AGAIN;
 #[derive(Default)]
 pub(crate) struct Strokes {
     list: Vec<(Option<u32>, usize, Vec3, f32, u64)>,
+    /// For a measure: a top half read by its sensor pelvis (`State::read_hips`), as before the
+    /// game read it by its trunk (`State::read`).
+    #[cfg(test)]
+    pub(crate) by_hips: bool,
 }
 
 /// A body rebuilt as `spec` in the pose it is in, moving as it moved, motors off, and each of
@@ -379,6 +420,13 @@ impl Game {
             }
         }
         spec.parts[part] = near;
+        // (cut in two at the trunk: what is left is feeble, its muscles at `WRITHE_STRENGTH`, so
+        // its crawl only writhes)
+        if matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
+            for q in spec.parts.iter_mut() {
+                q.strength *= WRITHE_STRENGTH;
+            }
+        }
         let pieces: Vec<h::Spec> = groups
             .iter()
             .map(|g| {
@@ -410,6 +458,11 @@ impl Game {
             .ok_or("no far side")?;
         let far_body = fallen[far].parts[part];
         let far_trim = fallen[far].spec.parts[part].trim.clone();
+        // (the share of the part's length its far side took: a head cut deep enough kills)
+        let (lo, hi) = old_spec.parts[part].span();
+        let (flo, fhi) = fallen[far].spec.parts[part].span();
+        let took = ((fhi - flo) / (hi - lo).max(1e-4)).clamp(0.0, 1.0);
+        let kills = part == h::HEAD && took >= HEAD_DEEP;
         // the drawn parts follow: what stays to the new body, what fell to its piece; the part
         // cut through drawn on both, each side cut by the planes it keeps
         let mut near_obj = None;
@@ -480,6 +533,7 @@ impl Game {
             "floor": self.floor_under(world_at),
             "through": [world_n.x, world_n.y, world_n.z],
             "bone": part != h::ABDOMEN,
+            "took": (took * 100.0).round() / 100.0,
             "stump": side(near_obj, out),
             "end": side(far_obj, -out),
         });
@@ -487,13 +541,68 @@ impl Game {
             e["by"] = json!(by);
         }
         self.event("cut", world_at, e);
-        let brain = self.brain_after_cut(z, &body.spec, part == h::HEAD)?;
+        if part == h::HEAD {
+            println!(
+                "play: a zombie's head cut through, {:.0}% of it off: {}",
+                took * 100.0,
+                if kills {
+                    "deep, it dies"
+                } else {
+                    "shallow, it goes on"
+                }
+            );
+        }
+        let brain = self.brain_after_cut(z, &body.spec, kills)?;
         self.zombies[z].body = body;
         self.zombies[z].brain = brain;
         self.zombies[z].settle = 0;
         self.zombies[z].last.clear();
         self.pieces.extend(fallen);
+        if bleeds_out(part) {
+            self.bleeds(z, by);
+        }
+        // (cut in two at the trunk, the top writhes until then)
+        if matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) && self.zombies[z].brain.is_some() {
+            self.zombies[z].writhes = true;
+        }
         Ok(true)
+    }
+
+    /// Zombie `z`, cut through the legs or the upper chest by `by`, dies `BLEEDS_FOR` s on (the
+    /// first such cut's clock; one dead already is let be).
+    pub(crate) fn bleeds(&mut self, z: usize, by: Option<u32>) {
+        let at = self.tick + (BLEEDS_FOR / DT) as u64;
+        if let Some(zb) = self.zombies.get_mut(z)
+            && zb.brain.is_some()
+            && zb.bleeds.is_none()
+        {
+            zb.bleeds = Some((at, by));
+        }
+    }
+
+    /// Each tick: a zombie whose cut's clock has run out dies of it as a stuck one does (D-61:
+    /// its motors off, its brain gone), counted to whoever cut it.
+    pub(crate) fn bleed_out(&mut self) {
+        let tick = self.tick;
+        for z in 0..self.zombies.len() {
+            let Some((at, by)) = self.zombies[z].bleeds else {
+                continue;
+            };
+            if tick < at {
+                continue;
+            }
+            self.zombies[z].bleeds = None;
+            if self.zombies[z].brain.is_none() {
+                continue;
+            }
+            if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
+                r.stop_motors();
+            }
+            let was = self.zombie_alive(z);
+            self.zombies[z].brain = None;
+            self.tally_zombie(z, was, "zombies_sword", by);
+            println!("play: a zombie cut through died of it {BLEEDS_FOR} s on");
+        }
     }
 }
 
@@ -815,5 +924,255 @@ pub(crate) mod tests {
             );
         }
         assert!(halves >= 2, "only {halves} strokes cut the trunk through");
+    }
+
+    /// A zombie 4 m in front of the player cut through its trunk on a slant at `part`, `up` m
+    /// over that part's middle, read by its trunk (or by its sensor pelvis, `by_hips`): how far
+    /// its chest went and how much nearer the player, 10 s on, and whether it still lived.
+    fn half_crawl(part: usize, up: f32, by_hips: bool) -> (f32, f32, bool, String) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        g.strokes.by_hips = by_hips;
+        g.smart_tune.telepathy = true;
+        let feet = gt::feet(&g);
+        g.spawn_zombie(feet - Vec3::Z * 4.0, 0.0).expect("a zombie");
+        let z = g.zombies.len() - 1;
+        for _ in 0..90 {
+            g.step();
+        }
+        let (p, _) = pose(&g.world, g.zombies[z].body.parts[part]).expect("a pose");
+        let n = Vec3::new(0.25, 1.0, 0.15).normalize();
+        let cut = Blade {
+            at: p + Vec3::Y * up,
+            normal: Some(n),
+        };
+        g.slice_zombie(z, part, cut, Vec3::X, Some(1))
+            .expect("a cut");
+        let kept: Vec<&str> = (0..h::PART_COUNT)
+            .filter(|&i| !g.zombies[z].body.spec.parts[i].cut)
+            .map(|i| h::PARTS[i].name)
+            .collect();
+        let top = |g: &Game| {
+            let zb = &g.zombies[z];
+            let i = [h::CHEST, h::ABDOMEN]
+                .into_iter()
+                .find(|&i| !zb.body.spec.parts[i].cut)
+                .unwrap_or(h::HEAD);
+            pose(&g.world, zb.body.parts[i]).map(|p| p.0)
+        };
+        let c0 = top(&g).expect("a top");
+        for _ in 0..600 {
+            g.step();
+        }
+        let c1 = top(&g).expect("a top");
+        let moved = (c1 - c0).with_y(0.0).length();
+        let nearer = (c0 - feet).with_y(0.0).length() - (c1 - feet).with_y(0.0).length();
+        (
+            moved,
+            nearer,
+            g.zombies[z].brain.is_some(),
+            format!("{kept:?}"),
+        )
+    }
+
+    /// The top half's crawl, read by its trunk against by its sensor pelvis, at five cut
+    /// heights through the trunk (the owner, 2026-11-20: "should fix the backwards crawl when
+    /// cut in half").
+    #[test]
+    #[ignore = "a measure: cargo test half_crawl_measured -- --ignored --nocapture"]
+    fn half_crawl_measured() {
+        for (part, up) in [
+            (h::PELVIS, 0.04f32),
+            (h::ABDOMEN, -0.03),
+            (h::ABDOMEN, 0.04),
+            (h::CHEST, -0.08),
+            (h::CHEST, 0.02),
+        ] {
+            for by_hips in [true, false] {
+                let (moved, nearer, alive, kept) = half_crawl(part, up, by_hips);
+                eprintln!(
+                    "HALF the {} cut {up:+.2} m: read by {}: its top went {moved:.2} m, {nearer:+.2} m nearer the player in 10 s{}; kept {kept}",
+                    h::PARTS[part].name,
+                    if by_hips {
+                        "its hips (before)"
+                    } else {
+                        "its trunk"
+                    },
+                    if alive { "" } else { ", dead" }
+                );
+            }
+        }
+    }
+
+    /// For the 60-degree still (`train/runs/slice/slant.js`): the city zombie's left forearm as
+    /// the page draws it (its low-poly mesh), into `train/runs/slice/forearm-mesh.json`.
+    #[test]
+    #[ignore = "for the still: cargo test slant_still_mesh -- --ignored"]
+    fn slant_still_mesh() {
+        let spec = h::Spec::from_name("bodies/city-zombie.gmbd").expect("the city zombie");
+        let part = &spec.parts[h::FOREARM_L];
+        let m = part.mesh.as_ref().expect("a mesh").simplified(220);
+        let v: Vec<f32> = m
+            .vertices
+            .iter()
+            .flat_map(|(p, _)| [p.x, p.y, p.z])
+            .collect();
+        let c: Vec<f32> = m
+            .vertices
+            .iter()
+            .flat_map(|(_, c)| c.map(|x| x as f32 / 255.0))
+            .collect();
+        let f: Vec<u32> = m.faces.iter().flatten().copied().collect();
+        let out = json!({"v": v, "c": c, "f": f, "h": false, "bone": part.bone_radius(), "span": part.full_span()});
+        let dir = repo_root().join("train/runs/slice");
+        std::fs::create_dir_all(&dir).expect("a folder");
+        std::fs::write(dir.join("forearm-mesh.json"), out.to_string()).expect("written");
+    }
+
+    /// The top half after a real stroke through the trunk (as `the_sword_cuts_the_trunk_through`),
+    /// read by its hips or its trunk, the zombie knowing where the player is by its eyes or
+    /// always (`telepathy`): how much nearer the player its chest came in 10 s.
+    #[test]
+    #[ignore = "a measure: cargo test half_after_stroke_measured -- --ignored --nocapture"]
+    fn half_after_stroke_measured() {
+        for (y, from, to) in [
+            (1.05f32, [-0.5f32, 0.3f32], [0.5, -0.3]),
+            (1.25, [0.5, 0.25], [-0.5, -0.25]),
+        ] {
+            for (by_hips, telepathy) in [(true, false), (false, false), (true, true), (false, true)]
+            {
+                let mut g = sword_at(1.0, y, 0.0);
+                g.strokes.by_hips = by_hips;
+                g.smart_tune.telepathy = telepathy;
+                let z = g.zombies.len() - 1;
+                stroke(&mut g, from, to, 16);
+                let spec = g.zombies[z].body.spec.clone();
+                if !spec.parts[h::PELVIS].cut || g.zombies[z].brain.is_none() {
+                    eprintln!("HALFSTROKE at {y} m: not cut in two with a crawl");
+                    continue;
+                }
+                let feet = gt::feet(&g);
+                let top = |g: &Game| pose(&g.world, g.zombies[z].body.parts[h::CHEST]).map(|p| p.0);
+                let c0 = top(&g).expect("a chest");
+                let mut nearest = f32::MAX;
+                for _ in 0..600 {
+                    g.step();
+                    if let Some(c) = top(&g) {
+                        nearest = nearest.min((c - feet).with_y(0.0).length());
+                    }
+                }
+                let c1 = top(&g).expect("a chest");
+                let nearer = (c0 - feet).with_y(0.0).length() - (c1 - feet).with_y(0.0).length();
+                eprintln!(
+                    "HALFSTROKE at {y} m, read by {}, {}: started {:.2} m off, {nearer:+.2} m nearer in 10 s (nearest {nearest:.2} m)",
+                    if by_hips { "its hips" } else { "its trunk" },
+                    if telepathy {
+                        "always knowing where the player is"
+                    } else {
+                        "by its eyes"
+                    },
+                    (c0 - feet).with_y(0.0).length()
+                );
+            }
+        }
+    }
+
+    /// The kill rules (D-199's addition): a head cut kills only when deep (`HEAD_DEEP`); a cut
+    /// through a leg or the upper chest leaves it going, helpless, and it dies `BLEEDS_FOR` s on;
+    /// an arm cut through does not.
+    #[test]
+    fn the_kill_rules() {
+        // (part, where along its length from the joint's end the cut goes, dies at once, dies
+        // after a while)
+        for (part, at, now, later) in [
+            (h::HEAD, 0.75f32, false, false),
+            (h::HEAD, 0.3, true, true),
+            (h::THIGH_L, 0.5, false, true),
+            (h::CHEST, 0.6, false, true),
+            (h::ABDOMEN, 0.5, false, true),
+            (h::FOREARM_L, 0.5, false, false),
+        ] {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+            let feet = gt::feet(&g);
+            // (far off and facing away: nobody it is after, so the stuck rule never runs)
+            g.spawn_zombie(feet - Vec3::Z * 40.0, std::f32::consts::PI)
+                .expect("a zombie");
+            let z = g.zombies.len() - 1;
+            for _ in 0..60 {
+                g.step();
+            }
+            let (p, r) = pose(&g.world, g.zombies[z].body.parts[part]).expect("a pose");
+            let spec = g.zombies[z].body.spec.clone();
+            let (lo, hi) = spec.parts[part].span();
+            // (from its joint's end: a limb's joint end and the head's neck; the chest's waist)
+            let j = match up_of(part) {
+                Some(up) => child_joint(&spec, part, up),
+                None => joint_local(&spec, part),
+            };
+            let y = if j.y < 0.0 {
+                lo + (hi - lo) * at
+            } else {
+                hi - (hi - lo) * at
+            };
+            let cut = Blade {
+                at: p + r * Vec3::new(0.0, y, 0.0),
+                normal: Some(r * Vec3::new(0.2, 1.0, 0.0).normalize()),
+            };
+            assert!(
+                g.slice_zombie(z, part, cut, Vec3::X, Some(1))
+                    .expect("a cut")
+            );
+            let dead_now = g.zombies[z].brain.is_none();
+            let head = |g: &Game| {
+                g.zombies
+                    .get(z)
+                    .and_then(|zb| pose(&g.world, zb.body.parts[h::HEAD]))
+                    .map(|p| p.0)
+            };
+            // (from where its head lies 2 s on, once it has fallen)
+            let mut h0 = None;
+            let mut went = 0.0f32;
+            for t in 0..((BLEEDS_FOR + 1.0) / DT) as usize {
+                g.step();
+                if t as f32 * DT >= 2.0
+                    && let Some(p) = head(&g)
+                {
+                    let o = *h0.get_or_insert(p);
+                    went = went.max((p - o).with_y(0.0).length());
+                }
+            }
+            // (cut in two at the trunk, it writhes where it lies)
+            if matches!(part, h::ABDOMEN | h::CHEST) {
+                eprintln!(
+                    "KILL the {} cut through: from 2 s on its head went at most {went:.2} m from where it lay",
+                    h::PARTS[part].name
+                );
+                assert!(went < 1.0, "it went {went} m");
+            }
+            let dead_later = g.zombies.get(z).is_none_or(|zb| zb.brain.is_none());
+            eprintln!(
+                "KILL the {} cut {:.0}% of the way from its joint: dead at once {dead_now}, {} s on {dead_later}",
+                h::PARTS[part].name,
+                at * 100.0,
+                BLEEDS_FOR + 1.0
+            );
+            assert_eq!(
+                dead_now,
+                now,
+                "the {} at {at}: dead at once",
+                h::PARTS[part].name
+            );
+            assert_eq!(
+                dead_later,
+                later,
+                "the {} at {at}: dead later",
+                h::PARTS[part].name
+            );
+        }
     }
 }
