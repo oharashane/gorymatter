@@ -31,6 +31,12 @@ walk = "policies/city-zombie/walk-104_02-r100-kerb.gmpl"
 walks = ["policies/city-zombie/walk-104_02-r100-slope.gmpl"]
 run = "run-city-zombie-strong"
 getup = "getup-140_08"
-getup_front = "getup-140_02"
+# (2026-11-20, D-186's fourth addition) getup_front: its getup-140_02 trained on through the second
+# drop run (train/runs/drops2, 03:55 to 09:52: 0.6 of its episodes shoved from behind onto its
+# front, LAB_TOPPLE_FRONT; snapshot 60,000). The lab, 20 each: laid 20 (20), shoved onto its front
+# 14 (2), shoved any way 5 (3). In play, shoved from 12 ways (getup_lie_measured,
+# ZOMBIE_KIND=city-zombie-strong), its face-down get-ups up within 15 s on 104_02-slope 10 of 11
+# (3), on -kerb 3 of 3 (1). getup-140_02's file stays.
+getup_front = "getup-140_02-front"
 # (2026-11-06, D-108) step: the city zombie's step-up, as its walk is the city zombie's 104_02.
 step = "policies/city-zombie/stepup-88_02.gmpl"

@@ -120,7 +120,14 @@ getup_front = "getup-140_02"
 # up within 15 s 104_02-slope 21 of 22 (21), 16_15-kerb 22 of 24 (22), from the side 9 of 9 and 6
 # of 7 as before, in 7.7 and 7.5 s on average (7.9, 8.0). The night's front pick (it035600) is not
 # shipped: with it 104_02's front get-ups stood 6 of 8 (7). getup-139_18's file stays.
-getup_side = "getup-139_18-drop"
+# (2026-11-20, D-186's fourth addition) getup_side: getup-139_18-drop trained on through the second
+# drop run (train/runs/drops2, 03:55 to 09:52, cores 8 and 9: 0.6 of its episodes from a fall, every
+# one a drop hung from the chest as the wand's grab holds it, LAB_DROP_HANG, onto its side; snapshot
+# 58,800). The lab, 20 each: laid 20 (20), hang drops onto its side 19 (14), the first run's drops
+# 20 (20). In play: grab_drop_measured up again within 15 s on 104_02-slope 13 of 15 (8), on -kerb
+# 12 (11); shoved from 12 ways (getup_lie_measured) the same or more but 104_02-slope's side get-ups,
+# 8 of 9 (9). getup-139_18-drop's file stays.
+getup_side = "getup-139_18-hang"
 crawl = "crawl"
 # (2026-11-06, D-108) step: up onto a step 0.25 to 0.6 m high, from the walk's stride. CMU 88_02's
 # step up onto a platform (clips/stepup-88_02-warm.gmcl, scaled in over its first second),
