@@ -18,7 +18,7 @@
 // shooting Bo (a leg: injured) and cutting him with the sword, Bo dead and starting again; Bo
 // leaving, the others seeing him go; and last, a horde climbing out across the town, A, C and D
 // getting and drawing every zombie part alike (until then the world has no zombies and no spiders,
-// `CALM`: a bite at random is not what this checks, mpflake). Every wait is in
+// `CALM`: a bite at random is not what this checks, mpflake; nor cybercabs, mpcab). Every wait is in
 // the server's own time, so a loaded machine slows it but does not fail it; the timing checks (the
 // lag) are waived below 90% of real time. Prints PASS, FAIL or WAIVED for each check with what it
 // measured, a last line `mp: N passed, M failed, K waived`, and exits 1 if anything failed. Pictures
@@ -98,7 +98,10 @@ let server = null;
 // wand, and the fight, its shot, its cut and Bo's death, could not happen (mpflake). What is
 // checked here is the players and the network; a bite by chance is not. What the horde covered,
 // its bodies got and drawn alike under the load of a crowd, has its own phase, last.
-const CALM = { horde: 0, horde_start: 0, spiders: 0 };
+// (and no cybercabs: a player standing in the street looking at a free one for a second hails it
+// (D-148), and B retrying the sedan's door with its view on the handle hailed one that came to the
+// kerb beside it and shoved the car away, three drives of eleven on a busy machine, 2026-11-20)
+const CALM = { horde: 0, horde_start: 0, spiders: 0, cabs: 0 };
 // the settings file, written whole and moved into place (the server reads it again when it changes)
 function writeSettings(set) {
   fs.mkdirSync(OUT, { recursive: true });
@@ -952,6 +955,7 @@ async function phase(pages, track, who) {
     }
     // ---- A gets out; B gets out and takes the wheel by the same door; B drives, A and C watch
     {
+      const dw0 = Date.now();
       await A.ev(() => window.__play.quit());
       // (the door opened first, then out along a path, D-193)
       const aOut = !!(await until(4, async () => (await A.mode()) === 0));
@@ -983,6 +987,23 @@ async function phase(pages, track, who) {
       const sa = sameTicks(a.recv, ref, B.id);
       const atWheel = a.frames.filter((f) => f.ps.some((q) => q[0] === B.id && q[1] === 1 && q[2] === slot)).length;
       check('drive: A has B at the wheel as D does', sa.common > 20 && sa.diff === 0 && atWheel > 0.9 * a.frames.length, `${sa.common} snapshots matched D's record of B (mode 1, the car's slot) at the tick; A drew B at its wheel in ${atWheel} of ${a.frames.length} frames`);
+      // (a cybercab within 5 m of the sedan at any tick of the drive, as D had them: none should be
+      // in the world, `CALM`; said so if one ever is, mpcab)
+      {
+        const cabs = [...D.welcome.vehicles.entries()].filter(([, v]) => v.model === 'cab');
+        let near = null;
+        for (const x of D.snaps) {
+          if (x.at < dw0) continue;
+          const car = x.poses.get(chassis);
+          if (!car) continue;
+          for (const [cs, v] of cabs) {
+            const p = x.poses.get(v.chassis);
+            if (p && (!near || flat(p, car) < near.d)) near = { d: flat(p, car), slot: cs, at: x.at - dw0 };
+          }
+        }
+        if (near && near.d < 5) note(`CAB NEAR: cab ${near.slot} came within ${f2(near.d)} m of the sedan ${ms(near.at)} into the drive`);
+        else note(`no cybercab within 5 m of the sedan during the drive (${cabs.length} in the world${near ? `, the nearest ${f2(near.d)} m` : ''})`);
+      }
       await B.ev(() => window.__play.quit());
       // (the door opened first, then out along a path, D-193)
       await until(4, async () => (await B.mode()) === 0);

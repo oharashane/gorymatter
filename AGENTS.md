@@ -68,7 +68,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   starts and stops its own server of `target/release/play`): before every stable deploy, and before
   dev whenever the network, the sessions, the snapshot or the page's syncing changes (`net.rs`,
   `serve` and `session`, `Game::snapshot`, `Game::take_commands` and `Game::send_out`, the page's
-  `onSnapshot`, `playersAt` and `poseRaw`). Its last line is `mp: N passed, M failed, K waived`; a
+  `onSnapshot`, `playersAt` and `poseRaw`). Its world is `CALM`: no horde, no spiders and no cybercabs (a
+  player looking at a free cab for a second hails it, and one came to the sedan in the drive scenario on a
+  busy machine and shoved it away); it says if a cab ever comes within 5 m of the sedan (`CAB NEAR`).
+  Its last line is `mp: N passed, M failed, K waived`; a
   WAIVED line is a timing check the loaded machine could not measure (the server below 90% of real
   time), not a pass. Play's `tests::mp` runs two players through the sockets in the suite.
 
