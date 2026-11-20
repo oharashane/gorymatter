@@ -183,6 +183,7 @@ pub struct BodySettings {
     pub(crate) user_data: u64,
     pub(crate) allow_dynamic_or_kinematic: bool,
     pub(crate) collision_group: Option<CollisionGroup>,
+    gyroscopic: bool,
 }
 
 impl Default for BodySettings {
@@ -210,6 +211,7 @@ impl Default for BodySettings {
             user_data: 0,
             allow_dynamic_or_kinematic: false,
             collision_group: None,
+            gyroscopic: false,
         }
     }
 }
@@ -369,6 +371,16 @@ impl BodySettings {
     #[must_use]
     pub fn gravity_factor(mut self, value: f32) -> Self {
         self.gravity_factor = value;
+        self
+    }
+
+    /// Whether Jolt applies the gyroscopic force to the body (Jolt
+    /// `BodyCreationSettings::mApplyGyroscopicForce`): a spinning body then keeps its spin's axis
+    /// as a real one does, so a rolling wheel stays up and leans into a turn. Default false (Jolt's).
+    /// Added in gorymatter's vendored copy, for loose wheels (D-200).
+    #[must_use]
+    pub fn gyroscopic_force(mut self, value: bool) -> Self {
+        self.gyroscopic = value;
         self
     }
 
@@ -672,6 +684,7 @@ impl CreationSettings {
             );
             JPH_BodyCreationSettings_SetAllowedDOFs(ptr, settings.allowed_dofs.to_jph());
             JPH_BodyCreationSettings_SetIsSensor(ptr, settings.sensor);
+            JPH_BodyCreationSettings_SetApplyGyroscopicForce(ptr, settings.gyroscopic);
             JPH_BodyCreationSettings_SetUserData(ptr, settings.user_data);
             JPH_BodyCreationSettings_SetAllowDynamicOrKinematic(
                 ptr,

@@ -396,7 +396,14 @@ impl Game {
         let yaw = self.players[k].input.yaw;
         let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
         let side = if s == 0 { -1.0 } else { 1.0 };
-        let from = eye + right * (side * SHOULDER[0]) - Vec3::Y * SHOULDER[1];
+        // (stuck in a wreck's seat, a cramped jab from before the face: from the shoulder, as the
+        // world's up has it, the right fist of a driver lying on their side met the door under the
+        // window, D-196)
+        let from = if self.is_stuck(k) {
+            eye
+        } else {
+            eye + right * (side * SHOULDER[0]) - Vec3::Y * SHOULDER[1]
+        };
         let ray = oxijolt::RayCast::new(v3(eye), (look * PUNCH_REACH).into());
         let d = self
             .tool_ray(k, &ray)
@@ -451,6 +458,11 @@ impl Game {
             return None;
         };
         let at = from + line * h.fraction;
+        // (stuck in a wreck, a jab at its glass cracks it, D-196)
+        if self.pry_fist(k, h.body, at) {
+            self.event("punch", at, json!({"by": by, "what": "car", "hand": hand}));
+            return Some((h.body, 0.0));
+        }
         let dynamic = self
             .world
             .body(h.body)
@@ -592,7 +604,9 @@ impl Game {
             Vec3::from(b.angular_velocity()),
         );
         let mass = self.lift_mass(held);
-        let target = self.hand_place(k, s, eye, look, HAND_HOLD);
+        // (a wheel being fitted is offered up to its hub, turned as the hub is, D-200)
+        let fitting = self.fit_carry(k, held);
+        let target = fitting.map_or_else(|| self.hand_place(k, s, eye, look, HAND_HOLD), |f| f.0);
         if pos.distance(target) > HAND_SNAG + HAND_HOLD {
             self.players[k].bare.hands[s].let_go();
             return;
@@ -600,10 +614,19 @@ impl Game {
         let want = ((target - pos) * 12.0).clamp_length_max(10.0);
         let impulse = ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT)
             .clamp_length_max(HAND_FORCE * CARRY_SHARE * DT);
+        let turn = match (fitting, pose(&self.world, held)) {
+            (Some((_, to)), Some((_, now))) => {
+                // (its axle brought to the hub's, either face out: a wheel goes on either way)
+                let (a, b) = (now * Vec3::Y, to * Vec3::Y);
+                let b = if a.dot(b) < 0.0 { -b } else { b };
+                a.cross(b) * 6.0
+            }
+            _ => spin * 0.85,
+        };
         if let Ok(mut bm) = self.world.body_mut(held) {
             bm.activate();
             let _ = bm.add_impulse(impulse.into());
-            let _ = bm.set_angular_velocity((spin * 0.85).into());
+            let _ = bm.set_angular_velocity(turn.into());
         }
     }
 

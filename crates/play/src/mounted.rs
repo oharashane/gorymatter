@@ -286,6 +286,33 @@ impl Game {
         );
         let by = k.map(|k| self.players[k].id);
         let push = guns::PISTOL.push;
+        // rounds that fly (D-198): the pistol's round from the muzzle at its speed, flown from this
+        // same tick (`flight::rounds_tick`); the barrel pushed back by it and its gases
+        if self.flying() {
+            let speed = guns::PISTOL.speed;
+            let (s, vels) = self.launch(
+                k,
+                muzzle,
+                &[dir],
+                guns::Kind::Pistol,
+                skip,
+                Some((i, reach, speed)),
+            );
+            if let Some(id) = by {
+                self.tally(Some(id), "shots", 1.0);
+            }
+            self.knock(body, muzzle, -dir * push * crate::flight::GAS);
+            let r = |p: Vec3| [p.x, p.y, p.z];
+            let v = vels[0];
+            self.mounted_fired(
+                i,
+                car,
+                muzzle,
+                br,
+                json!({"veh": car, "by": by, "s": s, "o": r(muzzle), "v": r(v), "dir": r(dir)}),
+            );
+            return;
+        }
         let to = match self.round_path_by(k, skip, muzzle, dir * reach) {
             wounds::End::Player(j, f, at, zone) => {
                 self.rounds_on_players(&[(j, at, dir, zone)], by.unwrap_or(u32::MAX), push);
@@ -297,7 +324,7 @@ impl Game {
                 self.mounteds[i].struck += 1;
                 muzzle + dir * reach * f
             }
-            wounds::End::Thing(hit, f) => {
+            wounds::End::Thing(hit, f, _) => {
                 let at = muzzle + dir * reach * f;
                 if self.alive_or_target(hit) {
                     self.mounteds[i].struck += 1;
@@ -324,18 +351,30 @@ impl Game {
         }
         // (the round's push, the gun gives back to its barrel)
         self.knock(body, muzzle, -dir * push);
+        let r = |p: Vec3| [p.x, p.y, p.z];
+        self.mounted_fired(
+            i,
+            car,
+            muzzle,
+            br,
+            json!({"veh": car, "by": by, "to": r(to), "dir": r(dir)}),
+        );
+        let _ = heat;
+    }
+
+    /// Gun `i` (on car `car`, its barrel turned `br`) fired a round from `muzzle`: heated, counted,
+    /// its `burst` (`news`, with the side its case goes and its heat) sent, overheated at 1.
+    fn mounted_fired(&mut self, i: usize, car: usize, muzzle: Vec3, br: Quat, mut news: Value) {
+        let heat = self.mounteds[i].spec.heat;
         let m = &mut self.mounteds[i];
         m.rounds += 1;
         m.heat = (m.heat + heat).min(1.0);
         let hot = m.heat >= 1.0;
         let h = (m.heat * 100.0).round() / 100.0;
-        let r = |p: Vec3| [p.x, p.y, p.z];
         let side = br * Vec3::NEG_X;
-        self.event(
-            "burst",
-            muzzle,
-            json!({"veh": car, "by": by, "to": r(to), "dir": r(dir), "side": r(side), "heat": h}),
-        );
+        news["side"] = json!([side.x, side.y, side.z]);
+        news["heat"] = json!(h);
+        self.event("burst", muzzle, news);
         if hot {
             self.mounteds[i].hot = true;
             println!(

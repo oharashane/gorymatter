@@ -10,6 +10,7 @@
 mod arms;
 mod astride;
 mod autodrive;
+mod axle;
 mod balance;
 mod base;
 mod bats;
@@ -44,6 +45,7 @@ mod falls;
 mod fastcars;
 mod fire;
 mod firedemo;
+mod flight;
 mod footing;
 mod gore;
 mod grapple;
@@ -103,6 +105,8 @@ mod shock;
 mod shop;
 mod show;
 mod sleep;
+mod slice;
+mod slicedemo;
 mod smart;
 mod solid;
 mod spatter;
@@ -954,6 +958,8 @@ struct Veh {
     /// was when its wheel was last set (0 to 1), and the engine's health (1 whole, 0 dead).
     wheels0: Vec<(Vec3, Vec3)>,
     bent: [f32; 4],
+    /// Its axles: bent, and where D-25's crush put each wheel (D-200).
+    axles: axle::Axles,
     engine: f32,
     /// Its fuse (D-47): `FUSE` and more once a gear dropped far past its red line has lit it, else
     /// 0; and the revs it reads, rpm (the engine's own, or what the road forces past them).
@@ -1363,6 +1369,9 @@ struct Game {
     /// The spiders' webs (D-184), and their pictures.
     webs: webs::Webs,
     webs_demo: webdemo::WebsDemo,
+    slice_demo: slicedemo::SliceDemo,
+    /// The planes the blades' strokes are cutting zombies on (the sword's plane).
+    strokes: slice::Strokes,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -1538,6 +1547,8 @@ struct Game {
     kit_demo_slot: Option<usize>,
     /// The mounted guns of the bolt-on kits (D-163, `mounted`).
     mounteds: Vec<mounted::Mounted>,
+    /// Rounds in flight (D-198).
+    flight: flight::Flight,
     /// The players in a turret's seat last tick, by id (their pages are told when it changes).
     gunners: Vec<u32>,
     kit_demo_wreck: Option<usize>,
@@ -1600,6 +1611,8 @@ struct Game {
     robots: robot::Robots,
     /// Flat tyres' glass, passes, hands and robots between ticks (D-165, `puncture`).
     punctures: puncture::Punctures,
+    /// The loose wheels and the hands fitting them (D-200).
+    wheels: axle::Wheels,
     /// The factory's assembly line, its orders and its deliveries (D-149).
     factory: factory::Factory,
     /// The crane over the factory's build bay (D-149).
@@ -2340,6 +2353,8 @@ impl Game {
             spider_demo: spiderdemo::SpiderDemo::default(),
             webs: webs::Webs::default(),
             webs_demo: webdemo::WebsDemo::default(),
+            slice_demo: slicedemo::SliceDemo::default(),
+            strokes: slice::Strokes::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -2423,6 +2438,7 @@ impl Game {
             kit_forced: HashMap::new(),
             kit_demo_slot: None,
             mounteds: Vec::new(),
+            flight: flight::Flight::default(),
             gunners: Vec::new(),
             kit_demo_wreck: None,
             kit_demo_grab: false,
@@ -2469,6 +2485,7 @@ impl Game {
             auto: std::collections::BTreeMap::new(),
             robots: robot::Robots::default(),
             punctures: puncture::Punctures::default(),
+            wheels: axle::Wheels::default(),
             factory: factory::Factory {
                 on: !cfg!(test),
                 ..factory::Factory::default()
@@ -4030,15 +4047,9 @@ impl Game {
         // (the track car's frame ends alone, D-110's 2026-11-06 addition: nothing at its corners
         // crushes, its wings come off at a knock and its engine is left as it was)
         let frame_only = v.model == "trackcar";
-        let corners: [&str; 4] = match v.model {
-            "sedan" | "police" | "muscle" | "wagon" | "hatch" | "mini" | "saloon" | "rally" => {
-                ["wing_l", "wing_r", "quarter_l", "quarter_r"]
-            }
-            "jeep" | "jeep2" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
-            "trackcar" => ["", "", "", ""],
-            // (the work trucks' front wings, D-118: nothing at their back corners crushes)
-            "pickup" | "van" => ["wing_l", "wing_r", "", ""],
-            _ => return,
+        // (the work trucks' front wings alone, D-118: nothing at their back corners crushes)
+        let Some(corners) = axle::crush_corners(v.model) else {
+            return;
         };
         let share = |id: &str, v: &Veh, world: &PhysicsWorld| -> (f32, f32) {
             let Some(p) = v.built.panels.iter().find(|p| p.id == id) else {
@@ -4077,9 +4088,10 @@ impl Game {
                 v.engine = 0.0;
             }
         }
-        let Ride::Car(id) = v.built.vehicle else {
+        let Ride::Car(_) = v.built.vehicle else {
             return;
         };
+        let mut moved = Vec::new();
         // a frame end bent side to side turns its axle's wheels with it, by `FRAME_TOE` of
         // the bend (D-27): the car crabs and pulls
         let frame_yaw = |id: &str, v: &Veh, world: &PhysicsWorld| {
@@ -4099,7 +4111,7 @@ impl Game {
             if w >= v.wheels0.len() {
                 continue;
             }
-            let (p0, f0) = v.wheels0[w];
+            let (p0, _) = v.wheels0[w];
             let front = p0.z > 0.0;
             let skew = yaws[if front { 0 } else { 1 }] * FRAME_TOE;
             // (the change that moves it: the corner's crush, and the frame's bend, in one; the
@@ -4117,10 +4129,14 @@ impl Game {
             let left = p0.x > 0.0;
             let back = if front { -1.0 } else { 1.0 } * WHEEL_SETBACK * metres.min(0.5);
             let toe = if left { 1.0 } else { -1.0 } * WHEEL_TOE.to_radians() * bend + skew;
-            let f = Quat::from_rotation_y(toe) * f0;
-            if let Ok(mut c) = self.world.vehicle_mut(id) {
-                let _ = c.set_wheel_geometry(w as u32, (p0 + Vec3::Z * back).into(), f.into());
+            // (with the axle's own bend on it, D-200)
+            if let Some(c) = v.axles.crush.get_mut(w) {
+                *c = (back, toe);
             }
+            moved.push(w);
+        }
+        for w in moved {
+            self.wheel_geometry(slot, w);
         }
     }
 
@@ -5718,6 +5734,7 @@ impl Game {
             Ride::Tracked(_) => Vec::new(),
         };
         let bounds = usable::file_bounds(&file);
+        let axles = axle::Axles::new(file.wheel_count());
         let veh = Veh {
             model,
             file,
@@ -5738,6 +5755,7 @@ impl Game {
             bang_cool: 0,
             wheels0,
             bent: [0.0; 4],
+            axles,
             engine: 1.0,
             strain: 0.0,
             revs: 0.0,
@@ -6815,6 +6833,7 @@ impl Game {
         self.valet_demo();
         // (flat tyres for pictures, D-165)
         self.flat_demo();
+        self.wheel_demo();
         // (for pictures, electrics at the pit stop's charging posts, D-167)
         self.pit_charge_demo();
         self.robot_shoot_demo();
@@ -6872,6 +6891,7 @@ impl Game {
         self.spider_demo();
         // (for pictures, the webs, D-184)
         self.webs_demo();
+        self.slice_demo();
         // (fire's pictures, D-188)
         self.fire_demo();
         // (prying your way out's pictures, D-196)
@@ -7106,6 +7126,8 @@ impl Game {
         self.troopers_tick();
         // (the robots' bubbles pushed by their fields toward where their robots want them, D-194)
         self.bubble_tick();
+        // (the rounds in flight, D-198: those fired this tick on their first segment)
+        self.rounds_tick();
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
@@ -7242,6 +7264,9 @@ impl Game {
         self.run_over();
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
         self.punctures_after();
+        // (hubs jolted: an axle bent, a wheel knocked off; the hubs grinding; hands fitting wheels,
+        // D-200)
+        self.axles_after();
         self.spider_hits();
         // (a bat knocked past what its wings did dies, D-181)
         self.bats_after();
@@ -8851,10 +8876,13 @@ impl Game {
                 let ray = oxijolt::RayCast::new(v3(*a), sweep.into());
                 if let Ok(Some(hit)) = self.world.cast_ray(&ray, &seats::tool_filter(&own)) {
                     if !p.struck.iter().any(|&(b, _)| b == hit.body)
-                        && !hits.iter().any(|(h, _, _)| *h == hit.body)
+                        && !hits.iter().any(|(h, _, _, _)| *h == hit.body)
                     {
-                        // (how fast this point of the blade went: input comes every other tick)
-                        hits.push((hit.body, sweep.normalize(), sweep.length() / DT));
+                        // (how fast this point of the blade went: input comes every other tick;
+                        // and the plane it cut on, its line and its way, through where it met)
+                        let at = *a + sweep * hit.fraction;
+                        let cut = slice::Blade::through(at, points[8] - points[0], sweep);
+                        hits.push((hit.body, sweep.normalize(), sweep.length() / DT, cut));
                     }
                 }
             }
@@ -8870,9 +8898,24 @@ impl Game {
         if let Some((at, speed)) = swish {
             self.event("swish", at, json!({"by": by, "v": speed}));
         }
-        for (body, along, speed) in hits {
+        // (a zombie's parts by which part: a cut earlier this tick rebuilt its body)
+        let hits: Vec<_> = hits
+            .into_iter()
+            .map(|(b, along, speed, cut)| (b, self.zombie_part(b), along, speed, cut))
+            .collect();
+        for (body, zp, along, speed, cut) in hits {
+            let body = zp
+                .and_then(|(z, i)| self.zombies.get(z).map(|zb| zb.body.parts[i]))
+                .unwrap_or(body);
             self.players[k].struck.push((body, tick));
-            self.strike_at(body, along, by, speed);
+            let (zp, before) = (self.zombie_part(body), self.pieces.len());
+            let was = self.zombie_bodies(zp);
+            self.strike_cut(body, along, by, speed, Some(cut));
+            // (what the cut made is struck too: the blade cuts a part once a stroke)
+            let struck: Vec<BodyId> = self.players[k].struck.iter().map(|s| s.0).collect();
+            for b in self.cut_made(zp, before, &was, &struck) {
+                self.players[k].struck.push((b, tick));
+            }
         }
         // (a tyre the blade sweeps through goes flat, D-165; not the car you sit in)
         if !sweeps.is_empty() {
@@ -8914,6 +8957,20 @@ impl Game {
     /// `strike`, the blade going through at `speed` m/s where it met (a robot's part is struck by
     /// how fast, D-183).
     fn strike_at(&mut self, body: BodyId, along: Vec3, by: u32, speed: f32) {
+        self.strike_cut(body, along, by, speed, None);
+    }
+
+    /// `strike_at` by a blade on the plane `cut` (where it met, its line and its way): a
+    /// zombie's limb, head or trunk is cut through along that plane (`slice::slice_zombie`);
+    /// with none, a limb comes off at its joint as before.
+    fn strike_cut(
+        &mut self,
+        body: BodyId,
+        along: Vec3,
+        by: u32,
+        speed: f32,
+        cut: Option<slice::Blade>,
+    ) {
         // (a black robot: a spark and a knock, or at a big hit a limb off or wrecked, D-183)
         if let Some((t, part)) = self.trooper_of(body) {
             let at = self.body_at(body);
@@ -8931,6 +8988,23 @@ impl Game {
         }) {
             if self.zombies[z].body.spec.parts[part].cut {
                 return; // the stub where a part was cut away: nothing there to cut
+            }
+            // (along the blade's own plane, wherever it went through)
+            if let Some(cut) = cut
+                && self.slices(z, part)
+            {
+                let was = self.zombie_alive(z);
+                match self.slice_zombie(z, part, cut, along, Some(by)) {
+                    Ok(true) => {
+                        self.tally_zombie(z, was, "zombies_sword", Some(by));
+                        return;
+                    }
+                    Ok(false) => {}
+                    Err(e) => {
+                        eprintln!("play: cutting a zombie through: {e}");
+                        return;
+                    }
+                }
             }
             let at = self.body_at(body);
             if !matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
@@ -9046,14 +9120,42 @@ impl Game {
                 o.body = Some(to);
             }
         }
-        let gone = |a: usize| body.spec.parts[a].cut;
+        let brain = self.brain_after_cut(z, &body.spec, part == h::HEAD)?;
+        self.zombies[z].body = body;
+        self.zombies[z].brain = brain;
+        self.zombies[z].settle = 0;
+        self.zombies[z].last.clear();
+        self.pieces.extend(fallen);
+        Ok(())
+    }
+
+    /// The brain zombie `z` goes on with, cut to `spec` (`head`: its head was cut, off or
+    /// through): none with no head, a crawl for a lost leg (the city zombie's; any other kind
+    /// lies) or a lost arm, else its walk, down. A limb cut through anywhere counts as lost
+    /// (`PartSpec::lost`).
+    fn brain_after_cut(
+        &self,
+        z: usize,
+        spec: &h::Spec,
+        head: bool,
+    ) -> Result<Option<brain::Brain<'static>>, Box<dyn std::error::Error>> {
+        let gone = |a: usize| spec.parts[a].lost();
         let left = gone(h::THIGH_L) || gone(h::SHIN_L) || gone(h::FOOT_L);
         let right = gone(h::THIGH_R) || gone(h::SHIN_R) || gone(h::FOOT_R);
         let arm_l = gone(h::UPPER_ARM_L) || gone(h::FOREARM_L);
         let arm_r = gone(h::UPPER_ARM_R) || gone(h::FOREARM_R);
         let wish = self.zombies[z].brain.as_ref().map_or(Vec3::Z, |b| b.wish);
-        let brain = if part == h::HEAD {
-            println!("play: a zombie lost its head");
+        // (cut in two through the trunk: the top goes on, crawling legless on its arms if it has
+        // one, else it dies)
+        let halved = gone(h::PELVIS) || gone(h::ABDOMEN) || gone(h::CHEST);
+        // (a head cut before stays dead: an arm cut later never stands it up again)
+        let brain = if head || gone(h::HEAD) {
+            if head {
+                println!("play: a zombie lost its head");
+            }
+            None
+        } else if halved && arm_l && arm_r {
+            println!("play: a zombie cut in two with no arm left dies");
             None
         } else if (left || right)
             && self
@@ -9112,12 +9214,7 @@ impl Game {
             println!("play: a zombie lost an arm");
             Some(b)
         };
-        self.zombies[z].body = body;
-        self.zombies[z].brain = brain;
-        self.zombies[z].settle = 0;
-        self.zombies[z].last.clear();
-        self.pieces.extend(fallen);
-        Ok(())
+        Ok(brain)
     }
 
     fn drive(&mut self, k: usize, slot: usize) {
@@ -10137,6 +10234,8 @@ impl Game {
             let v = &mut self.vehs[slot];
             v.built.pose_wheels(&self.world, &mut v.rec);
         }
+        // (a bent wheel leans as drawn, D-200)
+        self.camber_wheels();
         let posed: Vec<Vec<Option<(Vec3, Quat)>>> = self
             .vehs
             .iter()
@@ -11491,6 +11590,7 @@ mod tests {
         }
     }
 
+    mod axles;
     mod balance;
     mod base;
     mod bats;

@@ -31,7 +31,8 @@ const VARIANTS = [
   // a crash by its change of speed (the page: k = dv / 8, at most 1)
   ['crash:0', 'crash', { dv: 0.001 }], ['crash:0.5', 'crash', { dv: 4 }], ['crash:1', 'crash', { dv: 8 }],
   // a thing hitting something, by what it is and how hard (k = (p - 30) / 300, 0.12 to 1)
-  ...['wood', 'flesh', 'glass', 'metal'].flatMap((m) => [[`hit:${m}:0`, 'hit', { m, p: 60 }], [`hit:${m}:1`, 'hit', { m, p: 330 }]]),
+  // (a loose wheel's tyre bouncing, D-200)
+  ...['wood', 'flesh', 'glass', 'metal', 'tyre'].flatMap((m) => [[`hit:${m}:0`, 'hit', { m, p: 60 }], [`hit:${m}:1`, 'hit', { m, p: 330 }]]),
   // a vehicle landing (k = dv / 7), metal bending (k = m / 0.4), a fist on glass (k = n / of)
   ['land:0', 'land', { dv: 0.001 }], ['land:1', 'land', { dv: 7 }],
   ['crunch:0', 'crunch', { m: 0.001 }], ['crunch:1', 'crunch', { m: 0.4 }],
@@ -44,6 +45,10 @@ const VARIANTS = [
   ['throw:beam', 'throw', { beam: true }], ['throw:hard', 'throw', { hard: true }], ['throw:soft', 'throw', {}],
   ['tear:glass', 'tear', { panel: 'windscreen' }], ['tear:metal', 'tear', { panel: 'door_l' }],
   ['cut:head', 'cut', { part: 'head' }], ['cut:limb', 'cut', { part: 'arm' }],
+  // cut through along the blade's plane: its slice, with a crack through bone (the abdomen none)
+  ['cut:head:through', 'cut', { part: 'head', through: [0, 1, 0], bone: true }],
+  ['cut:limb:through', 'cut', { part: 'forearm_l', through: [0, 1, 0], bone: true }],
+  ['cut:flesh:through', 'cut', { part: 'abdomen', through: [0, 1, 0], bone: false }],
   ['gave:lit', 'gave', { lights: [1], mat: 'steel' }], ['gave:wood', 'gave', { mat: 'wood' }], ['gave:steel', 'gave', { mat: 'steel' }],
   ['strike:flesh', 'strike', { flesh: true }], ['strike:solid', 'strike', {}],
   ['swish:0', 'swish', { v: 0.001 }], ['swish:1', 'swish', { v: 15 }],
@@ -60,10 +65,16 @@ const VARIANTS = [
   // (its rate from 0.1 to 0.6 rad/s: at its hardest), a jammed latch's pop, a door's hinges giving
   ['pry:dent', 'pry', { what: 'dent' }], ['pry:seam', 'pry', { what: 'seam' }], ['pry:groan', 'pry', { what: 'groan', rate: 0.6 }],
   ['pry:latch', 'pry', { what: 'latch' }], ['pry:hinge', 'pry', { what: 'hinge' }],
+  // a bare hub grinding along (D-200: by its car's speed, 0 to 15 m/s), a wheel being fitted (the
+  // wrench each second, the clunk as it goes on)
+  ['hub_scrape:0', 'hub_scrape', { s: 0.001 }], ['hub_scrape:1', 'hub_scrape', { s: 15 }],
+  ['wheel_fit:0', 'wheel_fit', { done: false }], ['wheel_fit:1', 'wheel_fit', { done: true }],
   // footsteps as another's (`g` 0.8) at a run's loudness (k 1: the page's `stepLoud` scales them,
   // all of their parts alike), on the asphalt and on the sidewalk; the thud of a fall
   ['step:soft', 'step', { k: 1, g: 0.8, hard: false }], ['step:hard', 'step', { k: 1, g: 0.8, hard: true }],
   ['thud:0', 'thud', { k: 0.39 }], ['thud:1', 'thud', { k: 1 }],
+  // a flown round's end by what it met (D-198; flesh and glass are heard by their own events)
+  ...['steel', 'metal', 'concrete', 'asphalt', 'wood', 'earth', 'soft'].map((m) => [`impact:${m}`, 'impact', { m }]),
 ];
 // SOUNDS' names whose only key is a variant above
 const BY_VARIANT = new Set(VARIANTS.map((v) => v[1]));

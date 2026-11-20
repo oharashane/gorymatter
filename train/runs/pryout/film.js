@@ -25,7 +25,7 @@ fs.mkdirSync(out, { recursive: true });
   await page.evaluate(() => { document.getElementById('lock').hidden = true; window.__play.moon(0.3); window.__play.sunPin(1); });
   // (roofout: a second page standing by films the car; the first, in it, does as in roof)
   let cam = null;
-  if (scene === 'roofout') {
+  if (scene === 'roofout' || scene === 'burn' || scene === 'fistsout') {
     cam = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await cam.addInitScript(() => { try { localStorage.setItem('gm-name', 'spectator'); } catch (e) {} });
     cam.on('pageerror', (e) => errs.push('cam: ' + e.message));
@@ -63,8 +63,20 @@ fs.mkdirSync(out, { recursive: true });
     await cam.evaluate(() => { document.getElementById('lock').hidden = true; window.__play.moon(0.3); window.__play.sunPin(1); });
     // (stood off the car's roof side, looking at the roof)
     await sleep(1500);
+    // (fistsout: walked over before the car's windscreen, a few metres off)
+    if (scene === 'fistsout') {
+      const k = (c, d) => cam.evaluate(([c, d]) => window.dispatchEvent(new KeyboardEvent(d ? 'keydown' : 'keyup', { code: c })), [c, d]);
+      const p = await carPoint([0, 0.3, 4.2]);
+      if (p) await cam.evaluate((q) => window.__play.lookAt([q[0], q[1] + 1.3, q[2]]), p);
+      for (let i = 0; i < 40; i++) {
+        const me = await cam.evaluate(() => window.__play.me().feet);
+        if (!p || Math.hypot(me[0] - p[0], me[2] - p[2]) < 0.8) break;
+        await cam.evaluate((q) => window.__play.lookAt([q[0], q[1] + 1.3, q[2]]), p);
+        await k('KeyW', true); await sleep(120); await k('KeyW', false);
+      }
+    }
   }
-  const camLook = async () => { if (!cam) return; const p = await carPoint([0, 0.8, 0]); if (p) await cam.evaluate((q) => window.__play.lookAt(q), p); };
+  const camLook = async () => { if (!cam) return; const p = await carPoint(scene === 'burn' ? [0, 0.3, 1.2] : scene === 'fistsout' ? [0.2, 0.5, 0.5] : [0, 0.8, 0]); if (p) await cam.evaluate((q) => window.__play.lookAt(q), p); };
   await note(await stuck() ? 'stuck' : 'not stuck');
   // (the higher of the two doors: the one not on the ground)
   const doors = { l: [0.83, 0.07, 0.4], r: [-0.83, 0.07, 0.4] };
@@ -122,6 +134,29 @@ fs.mkdirSync(out, { recursive: true });
     await note('a minute stuck');
     await look([0, 0.4, 2.2]);
     await film(20000, () => look([0, 0.4, 2.2]));
+  } else if (scene === 'fists' || scene === 'fistsout') {
+    // stuck without a wand: the bare hands (1), each button its own, jabbing the window over you in
+    // turn until it breaks; then E crawls out through it (D-196's round two); fistsout: the
+    // windscreen, filmed by a second player standing before the car's nose
+    await P(() => window.__play.slot(1));
+    const win = scene === 'fistsout' ? [0.25, 0.55, 0.75] : upDoor[0] > 0 ? [0.78, 0.55, 0.4] : [-0.78, 0.55, 0.4];
+    await camLook();
+    let n = 0;
+    await film(scene === 'fistsout' ? 26000 : 16000, async () => { await look(win); await camLook(); if (n % 2 === 0) await P(() => window.__play.click()); else await P(() => window.__play.rclick()); n++; });
+    await note(`jabbed ${n} times`);
+    await film(500);
+    await P(() => window.__play.press('KeyE'));
+    await note('E: out through the window');
+    await film(3500, camLook);
+  } else if (scene === 'burn') {
+    // stuck (with your wand or not, it burns): seen from outside by a second player standing by,
+    // from the smoke to its catching at the minute
+    await camLook();
+    await film(3000, camLook);
+    await note('stuck: the minute starts');
+    await sleep(38000);
+    await note('the smoke soon');
+    await film(24000, camLook);
   } else if (scene === 'respawn') {
     await look([0, 0.5, 2]);
     await film(1500);
@@ -134,7 +169,7 @@ fs.mkdirSync(out, { recursive: true });
     await film(9000);
   }
   // out: turned to look back at the car
-  if (['windscreen', 'door', 'roof'].includes(scene)) {
+  if (['windscreen', 'door', 'roof', 'fists'].includes(scene)) {
     const car = await P(() => { const me = window.__play.me(); let best = null; for (const v of Object.values(window.__play.vehicles())) { if (!v || v.chassis == null) continue; const o = window.__play.objAt(v.chassis); if (!o) continue; const d = Math.hypot(o[0] - me.feet[0], o[2] - me.feet[2]); if (!best || d < best.d) best = { d, o }; } return best && best.o; });
     if (car) { await P((c) => window.__play.lookAt([c[0], c[1] + 0.3, c[2]]), car); await film(2500); }
   }

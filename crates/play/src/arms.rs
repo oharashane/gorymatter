@@ -1032,7 +1032,8 @@ impl Game {
                     } else if code == 0 && sent.act & TWO != 0 {
                         // the bare hands, each its own (D-172's addition): a jab out and back from
                         // the chin, a grab on the very point it holds, a light thing carried before
-                        // you on its side; a hand at rest swings with the walk
+                        // you on its side (a loose wheel by its tread, D-200); a hand at rest
+                        // swings with the walk
                         let hold =
                             |s: usize| p.bare.hands[s].held.and_then(|hb| pose(&self.world, hb));
                         for s in 0..2usize {
@@ -1056,9 +1057,17 @@ impl Game {
                                     }
                                 }
                                 BEAR => {
-                                    let at = mirror(CARRY_AT);
+                                    // (a loose wheel carried, D-200: each hand on its tread at
+                                    // its side, so everyone sees it held and offered up to a hub)
+                                    let on_wheel = p.bare.hands[s].held.and_then(|hb| {
+                                        let l = self.wheels.loose.iter().find(|l| l.body == hb)?;
+                                        let (c, _) = pose(&self.world, hb)?;
+                                        let side = (look * Vec3::X).with_y(0.0).normalize_or_zero();
+                                        Some(c + side * (x * l.r * 0.85) + Vec3::Y * (l.r * 0.3))
+                                    });
                                     let palm = look * v(-x, 0.0, 0.0);
-                                    set.push((s, b.arm(s, chest, to_world(at), palm, pole(s))));
+                                    let at = on_wheel.unwrap_or_else(|| to_world(mirror(CARRY_AT)));
+                                    set.push((s, b.arm(s, chest, at, palm, pole(s))));
                                 }
                                 _ => {}
                             }

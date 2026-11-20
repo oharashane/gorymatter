@@ -2667,6 +2667,8 @@ impl Game {
 
     /// A plot re-made (D-176): the fires on it go, and the town's boxes that burn are found again.
     pub(crate) fn fire_plot_gone(&mut self, area: &[Vec<[f32; 2]>]) {
+        // (and the town's surfaces a round meets, D-198)
+        self.flight.town_changed();
         let before = self.fire.entries.len();
         let mut gone = Vec::new();
         self.fire.entries.retain(|e| {

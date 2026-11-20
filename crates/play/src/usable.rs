@@ -139,6 +139,12 @@ pub(crate) enum Use {
         slot: usize,
         wheel: usize,
     },
+    /// A loose wheel carried to a bare hub of its size (D-200): held, E fits it (`axle`); a press
+    /// alone does nothing.
+    Wheel {
+        slot: usize,
+        wheel: usize,
+    },
 }
 
 /// The form a look is tested against: a ball (middle, radius) or a box (middle, turn, half sizes).
@@ -432,8 +438,9 @@ impl Game {
                     self.door_on_the_way_out(k, slot);
                 }
             }
-            // (held, it fixes the tyre, `puncture::hands_on_flats`)
-            Use::Tyre { .. } => {}
+            // (held, it fixes the tyre, `puncture::hands_on_flats`; or fits the wheel,
+            // `axle::hands_on_wheels`, D-200)
+            Use::Tyre { .. } | Use::Wheel { .. } => {}
             Use::StandBike => {
                 // Down with you still on it: stand it up again, you on it.
                 if let Mode::Drive { veh } = self.players[k].mode {
@@ -448,6 +455,10 @@ impl Game {
 
     /// On foot: the first usable thing along the look within reach, or the one passed nearest.
     fn usable_on_foot(&self, k: usize) -> Option<Use> {
+        // (a wheel in your hands at a bare hub of its size first, D-200)
+        if let Some((slot, wheel, _)) = self.hub_to_fit(k) {
+            return Some(Use::Wheel { slot, wheel });
+        }
         // (a flat tyre looked at first, before its car's door, D-165)
         if let Some((slot, wheel, _)) = self.flat_looked_at(k) {
             return Some(Use::Tyre { slot, wheel });
@@ -1413,6 +1424,14 @@ impl Game {
                     .fix_progress(k)
                     .map_or(0.0, |p| (p * 20.0).floor() / 20.0);
                 json!({"k": "tyre", "veh": slot, "wheel": wheel, "at": [at.x, at.y, at.z], "p": p})
+            }
+            // (the hub's middle, and how far along the fitting is, in twentieths, D-200)
+            Use::Wheel { slot, wheel } => {
+                let at = self.wheel_now(slot, wheel).map_or(Vec3::ZERO, |w| w.0);
+                let p = self
+                    .fit_progress(k)
+                    .map_or(0.0, |p| (p * 20.0).floor() / 20.0);
+                json!({"k": "hub", "veh": slot, "wheel": wheel, "at": [at.x, at.y, at.z], "p": p})
             }
             Use::Out => match self.players[k].mode {
                 Mode::Drive { veh } if ignition::doorless(self.vehs[veh].model) => {

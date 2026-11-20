@@ -13,15 +13,19 @@
 //! `bubble_pop`, the `bubble` hum's loop), `door_torn` and `bar_torn` the same way on 2026-11-18 (the police's grab,
 //! struggle and freeing gone with the bubble), and `saddle_creak`, `seat_squeak`, `shuffle` and
 //! `squeeze_fail` (getting in and out along a path, D-193) the same way that day, and prying out of a wreck's, `pry:*`, `pry_strain` and `crawl`, the same
-//! way that day (D-196), the rest left as made.
+//! way that day (D-196), a cut through along the sword's plane, `cut:*:through`, and a flown round's
+//! end by what it met (`impact:*`) and its ricochet's whine (`glance`), the same way on 2026-11-19
+//! (D-199, D-198), and a wheel knocked off's, `axle_bent`, `wheel_off`, `hub_scrape:*`, `wheel_fit:*`
+//! and a loose wheel's bounce `hit:tyre:*`, the same way that day (D-200), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("autodrive", 0.0400, 4.0, 1.2),
+    ("axle_bent", 0.0872, 4.0, 1.2),
+    ("bar_torn", 0.0890, 4.0, 1.2),
     ("bat_dies", 0.0256, 4.0, 1.2),
     ("bats:1", 0.0529, 4.0, 1.2),
     ("bats:10", 0.1917, 4.0, 1.2),
-    ("bar_torn", 0.0890, 4.0, 1.2),
     ("beam", 0.0367, 4.0, 1.2),
     ("bike_lift", 0.0210, 4.0, 1.2),
     ("bite", 0.0824, 4.0, 1.2),
@@ -49,8 +53,11 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("crunch:0", 0.0277, 4.0, 1.2),
     ("crunch:1", 0.1170, 4.0, 1.2),
     ("crush", 0.4820, 4.0, 1.2),
+    ("cut:flesh:through", 0.2110, 4.0, 1.2),
     ("cut:head", 0.4207, 4.0, 1.2),
+    ("cut:head:through", 0.4219, 4.0, 1.2),
     ("cut:limb", 0.2098, 4.0, 1.2),
+    ("cut:limb:through", 0.2365, 4.0, 1.2),
     ("door_open", 0.0819, 4.0, 1.2),
     ("door_shut", 0.1927, 4.0, 1.2),
     ("door_torn", 0.1181, 4.0, 1.2),
@@ -82,6 +89,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("gave:steel", 0.1270, 4.0, 1.2),
     ("gave:wood", 0.2588, 4.0, 1.2),
     ("gib", 0.5563, 4.0, 1.2),
+    ("glance", 0.0972, 4.0, 1.2),
     ("grab", 0.0453, 4.0, 1.2),
     ("grapple", 0.0565, 4.0, 1.2),
     ("grind", 0.5794, 4.0, 1.2),
@@ -96,10 +104,21 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("hit:glass:1", 0.3098, 4.0, 1.2),
     ("hit:metal:0", 0.0243, 4.0, 1.2),
     ("hit:metal:1", 0.2030, 4.0, 1.2),
+    ("hit:tyre:0", 0.0421, 4.0, 1.2),
+    ("hit:tyre:1", 0.3403, 4.0, 1.2),
     ("hit:wood:0", 0.0296, 4.0, 1.2),
     ("hit:wood:1", 0.2375, 4.0, 1.2),
+    ("hub_scrape:0", 0.0110, 4.0, 1.2),
+    ("hub_scrape:1", 0.0363, 4.0, 1.2),
     ("idle_hum", 0.0190, 4.0, 1.2),
     ("ignite", 0.0213, 4.0, 1.2),
+    ("impact:asphalt", 0.0463, 4.0, 1.2),
+    ("impact:concrete", 0.0539, 4.0, 1.2),
+    ("impact:earth", 0.0302, 4.0, 1.2),
+    ("impact:metal", 0.0738, 4.0, 1.2),
+    ("impact:soft", 0.0198, 4.0, 1.2),
+    ("impact:steel", 0.1214, 4.0, 1.2),
+    ("impact:wood", 0.1126, 4.0, 1.2),
     ("instagib", 0.6619, 4.0, 1.2),
     ("knock", 0.2032, 4.0, 1.2),
     ("land:0", 0.1181, 4.0, 1.2),
@@ -199,4 +218,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("vend_buzz", 0.0470, 4.0, 1.2),
     ("wand_grab", 0.0730, 4.0, 1.2),
     ("wand_take", 0.0580, 4.0, 1.2),
+    ("wheel_fit:0", 0.0252, 4.0, 1.2),
+    ("wheel_fit:1", 0.2370, 4.0, 1.2),
+    ("wheel_off", 0.2607, 4.0, 1.2),
 ];

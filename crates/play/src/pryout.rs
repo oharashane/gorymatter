@@ -15,9 +15,21 @@
 //!   and your own wand, if you carry one, is out in your hand (none is given). Its tap and grab
 //!   reach your own car's panels (`reaches`): its glass, its doors, its roof (never its chassis or
 //!   its seats).
-//! - **Stuck without a wand** (the owner: "maybe after a while a car like that should catch fire
-//!   and end you"): `STUCK_FIRE` s on, the wreck's engine bay catches (D-188's fire), and the fire
-//!   may end you. The pause screen's Respawn ends you anywhere, as a death (`respawn_asked`).
+//! - **A wreck that traps you burns** (the owner: "a wreck (bad enough to trap you in) catches fire
+//!   after a minute"), wand or not: from the moment you are stuck its engine heats toward failing
+//!   (`stuck_heat`), so D-188's overheating does the rest: its strain heard from 0.7 of the way, its
+//!   smoke from 0.8 (48 s), thin then thick, and at a minute (`STUCK_FIRE`) it catches in its
+//!   engine bay, and the fire may end you; an electric's motor bay is lit at the minute. Getting out
+//!   stops the clock for you; what has caught burns on. Only a wreck that really shuts you in
+//!   (`make_stuck`), never an ordinary crash. The pause screen's Respawn ends you anywhere, as a
+//!   death (`respawn_asked`).
+//! - **Fists on the glass** (the owner: "you should be able to use your fists to punch crack and
+//!   eventually break the glass on windows and attempt to get out that way"): stuck, your bare
+//!   hands' jab (1, each button its own hand, D-172) at your own car's windscreen or a side window
+//!   cracks it, drawn and heard each time (`pry_fist`), and `FIST_HITS` break it: a seated jab with
+//!   nothing behind it counts for less than a zombie's standing blow or the wand's tap. Then E or Q
+//!   crawls you out through the hole. The cyber truck's glass is its steel body's and bulletproof
+//!   (D-86): a fist only knocks.
 //! - **The ways out** (`way_out`, E or Q while stuck; anything else in the way and you stay):
 //!   - *the windscreen or a side window*: its glass taken by taps of the wand (each tap a blow, as a
 //!     zombie's fist is, D-101: it cracks, and shatters at the setting's count), then you crawl out
@@ -53,8 +65,10 @@ pub(crate) const ROOF_FLOW: f32 = 120_000.0;
 /// What the fold line, with the pillars at it, holds once the seam has torn (N, N·m): more than the
 /// wand pulls, so it folds rather than comes away.
 pub(crate) const FOLD_HOLDS: f32 = 60_000.0;
-/// Stuck without a wand this long (s), the wreck catches fire.
+/// Stuck this long (s), the wreck catches fire (its engine heated to failing over it).
 pub(crate) const STUCK_FIRE: f32 = 60.0;
+/// Seated jabs of the bare hands that break a pane of your own car's glass.
+pub(crate) const FIST_HITS: u32 = 60;
 /// Taps of the wand that spring a jammed door's latch, and that take a door off its hinges (in all).
 pub(crate) const JAM_BLOWS: u32 = 3;
 pub(crate) const HINGE_BLOWS: u32 = 6;
@@ -114,6 +128,8 @@ pub(crate) struct Stuck {
 pub(crate) struct Pry {
     pub(crate) stuck: Vec<Stuck>,
     pub(crate) taps: HashMap<BodyId, u32>,
+    /// The seated jabs each pane has taken.
+    pub(crate) fists: HashMap<BodyId, u32>,
     pub(crate) folds: Vec<Fold>,
     /// The wand's pulls on panels pried at this tick: the panel, the point pulled and the force (N).
     pub(crate) pulls: Vec<(BodyId, Vec3, Vec3)>,
@@ -431,18 +447,10 @@ impl Game {
                 continue;
             }
             let (j, crawl) = (j.unwrap_or(0), s.crawl);
-            // (stuck without a wand a minute: the wreck's engine bay catches, D-188's fire)
-            if !s.fired
-                && !self.players[j].has_wand
-                && self.tick >= s.since + (STUCK_FIRE / DT) as u64
-            {
-                let slot = s.slot;
+            // (the wreck that traps you heats to catching over a minute, D-188's fire)
+            let (slot, since, fired) = (s.slot, s.since, s.fired);
+            if !fired && self.stuck_heat(slot, since) {
                 self.pry.stuck[k].fired = true;
-                if self.ignite(fire::Key::Veh(slot, fire::VehPart::Engine), None) {
-                    let at = self.body_at(self.vehs[slot].built.chassis);
-                    println!("play: a stuck {} caught fire", self.vehs[slot].model);
-                    self.event("ignite", at, json!({"stuck": true, "veh": slot}));
-                }
             }
             if let Some(c) = crawl
                 && self.tick >= c.from + CRAWL_TICKS
@@ -1038,3 +1046,93 @@ pub(crate) fn free_in_seat(posed: &mut [(Vec3, Quat)], seat: Quat, look: (f32, f
 /// How far the trunk turns and leans in the seat (rad).
 pub(crate) const TWIST_MOST: f32 = 0.9;
 pub(crate) const LEAN_MOST: f32 = 0.35;
+
+impl Game {
+    /// Car `slot`, someone stuck in it since tick `since`: its engine heated to where the share of the
+    /// way to failing is the share of `STUCK_FIRE` gone (never cooled by it), so D-188's overheating
+    /// strains, smokes and at the minute catches in its engine bay; an electric's motor bay (no heat
+    /// of its own here) lit at the minute. Whether it has caught.
+    pub(crate) fn stuck_heat(&mut self, slot: usize, since: u64) -> bool {
+        let q = (self.tick.saturating_sub(since) as f32 * DT / STUCK_FIRE).max(0.0);
+        let Some(v) = self.vehs.get_mut(slot) else {
+            return true;
+        };
+        if v.file.engine.electric {
+            if q < 1.0 {
+                return false;
+            }
+            if self.ignite(fire::Key::Veh(slot, fire::VehPart::Engine), None) {
+                let at = self.body_at(self.vehs[slot].built.chassis);
+                println!("play: a stuck {} caught fire", self.vehs[slot].model);
+                self.event("ignite", at, json!({"stuck": true, "veh": slot}));
+            }
+            return true;
+        }
+        if v.heat.failed {
+            println!("play: a stuck {} caught fire", v.model);
+            return true;
+        }
+        let want = crate::fire::AMBIENT
+            + (crate::overheat::ENGINE_FAILS - crate::fire::AMBIENT) * q.min(1.02);
+        if v.heat.temp < want {
+            v.heat.temp = want;
+            v.heat.most = v.heat.most.max(want);
+        }
+        false
+    }
+
+    /// Player `k`'s seated jab landed on `body` at `at`: a pane of the car they are stuck in cracks
+    /// (drawn where it struck, heard), and breaks at `FIST_HITS`; the cyber truck's steel glass
+    /// (D-86) only knocks. Whether it was theirs.
+    pub(crate) fn pry_fist(&mut self, k: usize, body: BodyId, at: Vec3) -> bool {
+        let Some(i) = self.reaches(k, body) else {
+            return false;
+        };
+        let Some(slot) = self.stuck_of(k).map(|s| s.slot) else {
+            return false;
+        };
+        let id = self.vehs[slot].built.panels[i].id.clone();
+        if !id.contains("windscreen") {
+            return false;
+        }
+        let n = {
+            let n = self.pry.fists.entry(body).or_insert(0);
+            *n += 1;
+            *n
+        };
+        let by = self.players[k].id;
+        if n % 10 == 0 && n < FIST_HITS {
+            println!(
+                "play: player {by}'s jabs at a {}'s {id}: {n}",
+                self.vehs[slot].model
+            );
+        }
+        if n >= FIST_HITS {
+            self.shatter(slot, i, at, json!({"fist": true}));
+            println!(
+                "play: player {by} punched out a {}'s {id} ({n} jabs)",
+                self.vehs[slot].model
+            );
+            return true;
+        }
+        // the crack where it struck, on the glass as drawn (for anyone who joins later too)
+        let obj = self.vehs[slot].by_body.get(&body).copied();
+        let local = pose(&self.world, body).map_or(Vec3::ZERO, |(p, r)| r.inverse() * (at - p));
+        let r3 = |x: f32| (x * 1000.0).round() / 1000.0;
+        let hit = json!([r3(local.x), r3(local.y), r3(local.z)]);
+        if let Some(o) = obj.and_then(|o| self.objs.get_mut(o))
+            && let Some(part) = o.parts.first_mut()
+        {
+            match part.colour.get_mut("cracks").and_then(|c| c.as_array_mut()) {
+                Some(c) => c.push(hit.clone()),
+                None => part.colour["cracks"] = json!([hit.clone()]),
+            }
+        }
+        self.event(
+            "pane",
+            at,
+            json!({"id": obj, "hit": hit, "n": n, "of": FIST_HITS, "v": 3.0, "by": by}),
+        );
+        true
+    }
+}

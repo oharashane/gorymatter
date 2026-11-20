@@ -517,6 +517,21 @@ impl Game {
         self.lane_news(t.lane);
     }
 
+    /// A flown shot (D-198) leaving the gun: one more fired on its lane now; whether it hit is
+    /// counted when its rounds are down (`tally_landed`).
+    pub(crate) fn tally_fired(&mut self, t: &Tally) {
+        self.range.counts[t.lane].shots += 1;
+        self.lane_news(t.lane);
+    }
+
+    /// A flown shot's rounds all down: a hit if one of them struck the lane's targets.
+    pub(crate) fn tally_landed(&mut self, t: &Tally) {
+        if t.hit {
+            self.range.counts[t.lane].hits += 1;
+        }
+        self.lane_news(t.lane);
+    }
+
     /// A round through paper `i` at `at`: its ring, counted if the shot is its lane's.
     pub(crate) fn tally_paper(&mut self, i: usize, at: Vec3) -> u32 {
         let p = &self.range.papers[i];
