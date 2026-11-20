@@ -628,49 +628,65 @@ fn a_wreck_that_traps_you_burns_at_a_minute() {
 }
 
 /// D-196 (the owner: "you should be able to use your fists to punch crack and eventually break the
-/// glass on windows and attempt to get out that way"): stuck without a wand, jabs of both hands
-/// taken in turn as fast as they come at the driver's side window crack it and break it at
-/// `FIST_HITS`; Q crawls out; out, the clock stops: the wreck does not catch at the minute.
+/// glass on windows and attempt to get out that way"; then "breaking window with fist should take only
+/// a few punches, 2-5 or so"): stuck without a wand, jabs of both hands taken in turn at the driver's
+/// side window (tempered) break it at the third, each before it cracking it; at the windscreen
+/// (laminated) at the fifth; Q crawls out; out, the clock stops: the wreck does not catch at the
+/// minute.
 #[test]
 fn fists_break_the_glass_and_you_crawl_out() {
-    let (mut g, slot) = stuck_with("sedan", false);
-    g.players[0].slot = 1;
-    let w = panel(&g, slot, "windscreen_fl");
-    let from = g.tick;
-    let mut jabs = 0;
-    let mut t = 0u64;
-    while g.vehs[slot].built.panels[w].weld.is_some() && t < 60 * 60 {
-        if t % 11 == 0 {
-            let at = on_panel(&g, slot, w, Vec3::new(0.0, 0.0, 0.0));
-            look_at(&mut g, slot, at);
-            if (t / 11) % 2 == 0 {
-                g.players[0].input.clicks += 1;
-            } else {
-                g.players[0].input.rclicks += 1;
+    for (id, most) in [
+        ("windscreen_fl", crate::pryout::FIST_TEMPERED),
+        ("windscreen", crate::pryout::FIST_LAMINATED),
+    ] {
+        let (mut g, slot) = stuck_with("sedan", false);
+        g.players[0].slot = 1;
+        let w = panel(&g, slot, id);
+        let body = g.vehs[slot].built.panels[w].body;
+        let from = g.tick;
+        let mut t = 0u64;
+        let mut cracks = Vec::new();
+        while g.vehs[slot].built.panels[w].weld.is_some() && t < 60 * 60 {
+            if t % 11 == 0 {
+                let at = on_panel(&g, slot, w, Vec3::new(0.0, 0.0, 0.0));
+                look_at(&mut g, slot, at);
+                if (t / 11) % 2 == 0 {
+                    g.players[0].input.clicks += 1;
+                } else {
+                    g.players[0].input.rclicks += 1;
+                }
+            }
+            g.step();
+            t += 1;
+            let n = g.pry.fists.get(&body).copied().unwrap_or(0);
+            if n > 0 && cracks.last() != Some(&n) && g.vehs[slot].built.panels[w].weld.is_some() {
+                cracks.push(n);
             }
         }
-        g.step();
-        t += 1;
-        jabs = g.pry.fists.values().copied().max().unwrap_or(0);
+        let jabs = g.pry.fists.get(&body).copied().unwrap_or(0);
+        let broke = (g.tick - from) as f32 * DT;
+        println!(
+            "fists ({id}): the pane cracked at jabs {cracks:?}, broke at jab {jabs}, {broke:.2} s of jabbing"
+        );
+        assert!(
+            g.vehs[slot].built.panels[w].weld.is_none(),
+            "the pane breaks"
+        );
+        assert_eq!(jabs, most, "it breaks at the jab it is rated for");
+        assert!((2..=5).contains(&jabs), "the owner's 2 to 5 punches");
+        let (out, took) = q_and_out(&mut g, slot);
+        println!("fists ({id}): out through it {took} ticks after Q");
+        assert!(out, "crawled out through the pane");
+        let since = (g.tick - from) as f32 * DT;
+        for _ in 0..((crate::pryout::STUCK_FIRE + 10.0 - since).max(0.0) / DT) as u64 {
+            g.step();
+        }
+        println!(
+            "fists ({id}): 10 s past the minute the engine alight {}",
+            g.engine_alight(slot)
+        );
+        assert!(!g.engine_alight(slot), "out, the clock stops");
     }
-    let broke = (g.tick - from) as f32 * DT;
-    println!("fists: the window broke after {jabs} jabs, {broke:.1} s of jabbing");
-    assert!(
-        g.vehs[slot].built.panels[w].weld.is_none(),
-        "the window breaks"
-    );
-    let (out, took) = q_and_out(&mut g, slot);
-    println!("fists: out through the window {took} ticks after Q");
-    assert!(out, "crawled out through the window");
-    let since = (g.tick - from) as f32 * DT;
-    for _ in 0..((crate::pryout::STUCK_FIRE + 10.0 - since).max(0.0) / DT) as u64 {
-        g.step();
-    }
-    println!(
-        "fists: 10 s past the minute the engine alight {}",
-        g.engine_alight(slot)
-    );
-    assert!(!g.engine_alight(slot), "out, the clock stops");
 }
 
 /// D-196: the pause screen's Respawn kills you where you are, a death by "other", and you start again
@@ -751,7 +767,11 @@ fn pryout_fists_rolled() {
     assert!(g.try_to_get_out(0));
     g.players[0].slot = 1;
     let w = panel(&g, slot, "windscreen_fl");
-    for t in 0..(6 * 60) {
+    let body = g.vehs[slot].built.panels[w].body;
+    let eye = g.hand_eye(0).unwrap();
+    let at = on_panel(&g, slot, w, Vec3::ZERO);
+    let mut t = 0u64;
+    while g.vehs[slot].built.panels[w].weld.is_some() && t < 6 * 60 {
         if t % 11 == 0 {
             let at = on_panel(&g, slot, w, Vec3::ZERO);
             look_at(&mut g, slot, at);
@@ -762,13 +782,13 @@ fn pryout_fists_rolled() {
             }
         }
         g.step();
+        t += 1;
     }
-    let eye = g.hand_eye(0).unwrap();
-    let at = on_panel(&g, slot, w, Vec3::ZERO);
     println!(
-        "fists rolled: jabs on the glass {:?}, the window on {}, eye {eye:.2?} window {at:.2?} ({:.2} m)",
-        g.pry.fists.values().collect::<Vec<_>>(),
-        g.vehs[slot].built.panels[w].weld.is_some(),
+        "fists rolled: jabs on the glass {}, the window broken {} after {:.2} s, the window {:.2} m from the eye",
+        g.pry.fists.get(&body).copied().unwrap_or(0),
+        g.vehs[slot].built.panels[w].weld.is_none(),
+        t as f32 * DT,
         eye.distance(at)
     );
 }
