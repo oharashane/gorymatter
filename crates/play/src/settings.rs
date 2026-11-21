@@ -172,8 +172,10 @@ pub(crate) enum K {
     CrashFire,
     // (D-198: rounds that fly)
     FlyingRounds,
+    // (D-203: the model dark magic asks)
+    DarkModel,
 }
-pub(crate) const COUNT: usize = 88;
+pub(crate) const COUNT: usize = 89;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -495,6 +497,11 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::FlyingRounds, "flying_rounds", "Rules", "rounds fly", "", Bool, (1.0, 0.0, 1.0, 1.0),
         "On, every round flies at its gun's real speed (the pistol's 805 mph, the rifle's 1,900, a pellet's 895), falling as it goes, its sights zeroed at one distance (the pistol's and the shotgun's 25 m, the rifle's 100 m), and glances off steel, a car's metal, concrete and asphalt when it meets them shallow enough; the recoil comes from what leaves the gun. Off, a round is the instant straight line it was (D-65). Applies to the next shot.",
         "D-198", Now),
+    // (D-203: the owner, "we can try sonnet model, but let's be clear what model it's used because i
+    // might want to switch to a higher one"; no kiosk shows it)
+    row(K::DarkModel, "dark_model", "Dark magic", "the model dark magic asks", "", Int, (0.0, 0.0, 2.0, 1.0),
+        "Which Claude model the caster asks for a spell: 0 Sonnet 5.5, 1 Opus 5.5 (the best, twice the price), 2 Haiku 5.5 (the cheapest). The spell list shows it beside dark magic, and every cast's line names the model that answered and what it cost. The caster stops at its monthly budget; then the local model answers if one is set, else the magic is spent until next month. Applies to the next cast.",
+        "D-203", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -613,6 +620,12 @@ pub(crate) enum Change {
     RespawnLot,
     /// The settings changed at the court house's kiosks put back (D-146's addition).
     CourtUndo,
+    /// A dark magic cast lifted by the owner (D-203).
+    CastLift(u32),
+    /// Dark magic casts to publish, with the owner's words (D-203): the game answers with the plan,
+    /// the request's own thread writes the branch, then `CastPublished` marks them.
+    CastPublish(Vec<u32>, String),
+    CastPublished(Vec<u32>, String),
 }
 
 /// The settings a game runs with, where they are kept, and the night's clock.
@@ -842,7 +855,12 @@ impl Live {
                 }
             }
             Change::ResetAll => map.clear(),
-            Change::Night(_) | Change::RespawnLot | Change::CourtUndo => {}
+            Change::Night(_)
+            | Change::RespawnLot
+            | Change::CourtUndo
+            | Change::CastLift(_)
+            | Change::CastPublish(..)
+            | Change::CastPublished(..) => {}
         };
         // (an owner's change of a setting takes the court house's change of it away, D-146's
         // addition: what the owner sets is what holds)
@@ -946,6 +964,7 @@ impl Game {
     /// A page's change (none: only the view), made and kept; the settings as they are now.
     pub(crate) fn settings_cmd(&mut self, change: Option<Change>) -> Value {
         let mut said = String::new();
+        let mut publish = None;
         if let Some(c) = change {
             let before = self.settings.v;
             match &c {
@@ -960,6 +979,21 @@ impl Game {
                 }
                 Change::CourtUndo => {
                     said = self.court_undo();
+                }
+                Change::CastLift(id) => {
+                    said = if self.dark_lift(*id, "the owner") {
+                        format!("Cast {id} lifted.")
+                    } else {
+                        format!("No live cast {id}.")
+                    };
+                }
+                Change::CastPublish(ids, words) => match self.publish_plan(ids, words) {
+                    Ok(plan) => publish = Some(plan),
+                    Err(e) => said = format!("Not published: {e}."),
+                },
+                Change::CastPublished(ids, branch) => {
+                    self.mark_published(ids, branch);
+                    said = format!("Published on the branch {branch}: not merged, not deployed.");
                 }
                 Change::RespawnLot => {
                     let (fresh, kept) = self.fresh_lot();
@@ -994,6 +1028,13 @@ impl Game {
         let mut v = self.settings.view();
         // (and what was changed at the court house's kiosks, D-146's addition)
         v["court"] = self.court_changes();
+        // (and dark magic's casts, D-203; a publish's plan for the request's thread to write)
+        v["casts"] = self.dark.view(50);
+        v["cast_history"] = self.dark.history_view(200);
+        v["publishing"] = json!(crate::darkmagic::publish_repo().is_some());
+        if let Some(p) = publish {
+            v["publish_plan"] = p;
+        }
         if !said.is_empty() {
             v["said"] = json!(said);
         }
@@ -1003,6 +1044,9 @@ impl Game {
     /// What a change of settings changes at once: the horde's refill target (unless
     /// `PLAY_HORDE` chose it), and the sky sent again.
     pub(crate) fn settings_applied(&mut self, before: Values) {
+        if before.0[K::DarkModel as usize] != self.settings.get(K::DarkModel) {
+            self.tell_dark_model();
+        }
         if !self.settings.horde_scripted {
             self.horde = self.settings.n(K::Horde) as usize;
         }
@@ -1416,6 +1460,34 @@ pub(crate) fn change_of(body: &[u8]) -> Result<Change, &'static str> {
     if v.get("do").and_then(Value::as_str) == Some("court-undo") {
         return Ok(Change::CourtUndo);
     }
+    // (dark magic, D-203: `{"do": "cast-lift", "id": 3}`, `{"do": "cast-publish", "ids": [3, 5],
+    // "words": "..."}`; what the game marks published is never asked from outside)
+    if v.get("do").and_then(Value::as_str) == Some("cast-lift") {
+        let id = v
+            .get("id")
+            .and_then(Value::as_u64)
+            .ok_or("lift which cast?")?;
+        return Ok(Change::CastLift(id.min(u32::MAX as u64) as u32));
+    }
+    if v.get("do").and_then(Value::as_str) == Some("cast-publish") {
+        let ids = v
+            .get("ids")
+            .and_then(Value::as_array)
+            .ok_or("publish which casts?")?
+            .iter()
+            .take(50)
+            .map(|x| x.as_u64().map(|n| n.min(u32::MAX as u64) as u32))
+            .collect::<Option<Vec<u32>>>()
+            .ok_or("publish which casts?")?;
+        let words = v
+            .get("words")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .chars()
+            .take(500)
+            .collect();
+        return Ok(Change::CastPublish(ids, words));
+    }
     Err("nothing to change")
 }
 
@@ -1522,6 +1594,42 @@ pub(crate) fn answer(mut stream: TcpStream, lines: &net::Lines, t: &dyn Tailnet)
             let Some(mut v) = ask(Req::Settings(Some(change))) else {
                 return respond(&mut stream, "503 Service Unavailable", &gone);
             };
+            // (a publish, D-203: the branch written here, on this request's thread, never in the
+            // step; then the casts marked)
+            if let Some(plan) = v.get("publish_plan").cloned() {
+                let written = match crate::darkmagic::publish_repo() {
+                    None => Err(
+                        "publishing is not set up on this server (GORYMATTER_PUBLISH_REPO)"
+                            .to_string(),
+                    ),
+                    Some((repo, base)) => crate::darkmagic::publish_branch(&repo, &base, &plan),
+                };
+                match written {
+                    Ok(branch) => {
+                        let ids: Vec<u32> = plan["casts"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|c| c["id"].as_u64().map(|n| n as u32))
+                            .collect();
+                        println!("play: dark magic: published {ids:?} on {branch}");
+                        match ask(Req::Settings(Some(Change::CastPublished(ids, branch)))) {
+                            Some(w) => v = w,
+                            None => return respond(&mut stream, "503 Service Unavailable", &gone),
+                        }
+                    }
+                    Err(e) => {
+                        println!(
+                            "play: dark magic: not published ({})",
+                            e.lines().next().unwrap_or("")
+                        );
+                        v["said"] = json!(format!("Not published: {e}"));
+                    }
+                }
+                if let Some(o) = v.as_object_mut() {
+                    o.remove("publish_plan");
+                }
+            }
             lab.put(net::LabRead::Settings, &v);
             v["may_change"] = json!(true);
             v["why"] = json!(why::MAY);
@@ -1925,6 +2033,101 @@ mod tests {
         assert!(
             (before - 1.16).abs() < 0.1 && (after - 3.33).abs() < 0.2,
             "{before} {after}"
+        );
+    }
+
+    /// Dark magic's publish (D-203: the owner, "not everyone can publish and make things permanent
+    /// (only me)"): from no tailnet device, from the public site, from another user's device, the
+    /// request never reaches the game; from the owner's own device it does (and, with no repo set
+    /// on this server, says publishing is not set up). A lift is the owner's alone the same way.
+    #[test]
+    fn only_the_owner_publishes_casts() {
+        let (tx, rx) = mpsc::sync_channel::<Cmd>(64);
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        {
+            let asked = asked.clone();
+            std::thread::spawn(move || {
+                while let Ok(cmd) = rx.recv() {
+                    let Cmd::Settings(Ask { req, reply }) = cmd else {
+                        continue;
+                    };
+                    let v = match req {
+                        Req::Settings(Some(Change::CastPublish(ids, _))) => {
+                            asked.lock().unwrap().push(format!("publish {ids:?}"));
+                            json!({"publish_plan": {"files": [], "casts": [{"id": 1}]}})
+                        }
+                        Req::Settings(Some(Change::CastLift(id))) => {
+                            asked.lock().unwrap().push(format!("lift {id}"));
+                            json!({"said": "lifted"})
+                        }
+                        _ => json!({}),
+                    };
+                    let _ = reply.send(v);
+                }
+            });
+        }
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = l.local_addr().unwrap();
+        let t = std::sync::Arc::new(fake());
+        {
+            let t = t.clone();
+            let lines = net::Lines::new(tx);
+            std::thread::spawn(move || {
+                for s in l.incoming().flatten() {
+                    answer(s, &lines, t.as_ref());
+                }
+            });
+        }
+        let send = |extra: &str, body: &str| {
+            let req = format!(
+                "POST /lab/settings HTTP/1.1\r\nHost: box:8090\r\nContent-Type: application/json\r\nX-Gorymatter-Settings: 1\r\n{extra}Content-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let mut s = TcpStream::connect(at).unwrap();
+            s.write_all(req.as_bytes()).unwrap();
+            let mut out = String::new();
+            s.read_to_string(&mut out).unwrap();
+            let (status, body) = out.split_once("\r\n\r\n").unwrap();
+            (
+                status.lines().next().unwrap().to_string(),
+                serde_json::from_str::<Value>(body).unwrap(),
+            )
+        };
+        let publish = r#"{"do": "cast-publish", "ids": [1], "words": "keep it"}"#;
+        let lift = r#"{"do": "cast-lift", "id": 1}"#;
+        for (who, extra) in [
+            ("no stamp", String::new()),
+            (
+                "the public site",
+                "CF-Connecting-IP: 203.0.113.9\r\n".to_string(),
+            ),
+            ("another user's device", format!("{STAMP}: {THEIRS}\r\n")),
+            ("this machine", format!("{STAMP}: {ME}\r\n")),
+        ] {
+            for body in [publish, lift] {
+                let (st, v) = send(&extra, body);
+                assert!(st.contains("403"), "{who}: {st} {v}");
+            }
+        }
+        assert!(
+            asked.lock().unwrap().is_empty(),
+            "{:?}",
+            asked.lock().unwrap()
+        );
+        let (st, v) = send(&format!("{STAMP}: {MINE}\r\n"), publish);
+        assert!(st.contains("200"), "{st} {v}");
+        assert!(
+            v["said"]
+                .as_str()
+                .unwrap_or("")
+                .contains("publishing is not set up"),
+            "{v}"
+        );
+        let (st, _) = send(&format!("{STAMP}: {MINE}\r\n"), lift);
+        assert!(st.contains("200"), "{st}");
+        assert_eq!(
+            *asked.lock().unwrap(),
+            vec!["publish [1]".to_string(), "lift 1".to_string()]
         );
     }
 

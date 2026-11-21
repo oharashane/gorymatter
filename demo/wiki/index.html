@@ -409,6 +409,24 @@ footer details { background: none; }
         return '<li>' + esc(String(c.ago)) + ' s ago, <b>' + esc(c.who) + '</b>: ' + esc(c.key) + ' ' + esc(String(c.old)) + ' → ' + esc(String(c.new)) + '</li>';
       }).join('') + '</ul>' : '<p class="empty">Nothing changed there since the server started (it remembers the last 50).</p>') +
       '<div class="ws-acts"><button type="button" data-do="court-undo"' + off + '>Put back what was changed at the court house</button></div></div>';
+    // dark magic's history (D-203): every cast, newest first, its outcome; lift a live one, publish
+    // any that took hold onto a branch (the owner's alone, as every change here); words are text
+    var hist = v.cast_history || [];
+    h += '<h3>Dark magic</h3><div class="ws-court">' + (v.said ? '<p><b>' + esc(v.said) + '</b></p>' : '') +
+      (hist.length ? '<ul class="ws-casts">' + hist.map(function (c) {
+        var ch = (c.changes || []).map(function (x) { return esc(String(x[0])) + ' ' + esc(String(+(+x[1]).toFixed(4))) + ' → ' + esc(String(+(+x[2]).toFixed(4))); }).join(', ');
+        var when = c.t ? new Date(c.t * 1000).toISOString().slice(0, 16).replace('T', ' ') : '';
+        var took = c.outcome !== 'refused' && c.outcome !== 'fizzled';
+        return '<li>' + (took && !c.published ? '<input type="checkbox" data-cast="' + esc(String(c.id)) + '"' + off + '> ' : '') +
+          '<b>#' + esc(String(c.id)) + '</b> ' + esc(when) + ' <b>' + esc(c.by || '') + '</b>: “' + esc(c.words || '') + '” on ' + esc(c.what || c.kind || '') +
+          (ch ? ': ' + ch : '') + ' · <i>' + esc(c.outcome) + '</i>' + (c.from ? ' (' + esc(c.from.how) + ' of #' + esc(String(c.from.id)) + ')' : '') +
+          (c.model ? ' · ' + esc(c.model) + (c.cost ? ' $' + esc((+c.cost).toFixed(4)) : '') : '') +
+          (c.published ? ' · published on ' + esc(c.published) : '') + (c.why ? ' · ' + esc(c.why) : '') +
+          (c.outcome === 'applied' ? ' <button type="button" data-lift="' + esc(String(c.id)) + '"' + off + '>lift</button>' : '') + '</li>';
+      }).join('') + '</ul>' : '<p class="empty">No casts yet.</p>') +
+      '<div class="ws-acts"><input type="text" data-publish-words maxlength="500" placeholder="why these stay"' + off + '>' +
+      '<button type="button" data-publish' + off + '>Publish the ticked casts onto a branch</button>' +
+      (v.publishing ? '' : ' <span class="empty">(publishing is not set up on this server)</span>') + '</div></div>';
     h += '<div class="ws-acts"><button type="button" data-do="respawn-lot"' + off + '>Make the lot\'s cars fresh</button>' +
       '<button type="button" data-reset-all' + off + '>Every setting back to its default</button></div>';
     h += '<div class="ws-restart"><b>Restart the world.</b> Everyone in the game is told, the server starts again, and the settings marked "after a restart" take hold; players come back to a fresh town.' +
@@ -427,6 +445,15 @@ footer details { background: none; }
     var all = el.querySelector('[data-reset-all]');
     if (all) all.addEventListener('click', function () { if (confirm('Every world setting back to its default?')) send(el, { reset: 'all' }); });
     el.querySelectorAll('[data-do]').forEach(function (b) { b.addEventListener('click', function () { send(el, { 'do': b.dataset.do }); }); });
+    el.querySelectorAll('[data-lift]').forEach(function (b) { b.addEventListener('click', function () { send(el, { 'do': 'cast-lift', id: Number(b.dataset.lift) }); }); });
+    var pub = el.querySelector('[data-publish]');
+    if (pub) pub.addEventListener('click', function () {
+      var ids = [];
+      el.querySelectorAll('input[data-cast]').forEach(function (c) { if (c.checked) ids.push(Number(c.dataset.cast)); });
+      if (!ids.length) return;
+      var w = el.querySelector('[data-publish-words]');
+      send(el, { 'do': 'cast-publish', ids: ids, words: w ? w.value : '' });
+    });
     // the restart asks twice: the first press only offers it
     var ask = el.querySelector('.ws-restart-ask');
     ask.querySelector('[data-restart]').addEventListener('click', function () {

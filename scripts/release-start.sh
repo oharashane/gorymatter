@@ -10,7 +10,14 @@ STATE=${GORYMATTER_STATE:-$HOME/.local/share/gorymatter}
 PREFIX=${GORYMATTER_PREFIX:-gorymatter}
 R="$STATE/releases/$BUILD"
 [ -x "$R/target/release/play" ] || { echo "release-start: no release $BUILD" >&2; exit 1; }
-systemd-run --user --quiet --collect --unit="$PREFIX-$BUILD" \
+# dev's releases ask dark magic's caster beside them and publish casts onto branches of the main
+# repo (D-203; `GORYMATTER_CASTER`, `GORYMATTER_PUBLISH_REPO` given win); stable has neither yet
+EXTRA=()
+if [ "$PREFIX" = gorymatter-dev ]; then
+  EXTRA+=(--setenv=GORYMATTER_CASTER="${GORYMATTER_CASTER:-127.0.0.1:8461}")
+  EXTRA+=(--setenv=GORYMATTER_PUBLISH_REPO="${GORYMATTER_PUBLISH_REPO:-$HOME/Desktop/gorymatter}")
+fi
+systemd-run --user --quiet --collect --unit="$PREFIX-$BUILD" "${EXTRA[@]}" \
   --property=Restart=on-failure --property=RestartSec=3 \
   --working-directory="$R" \
   --setenv=GORYMATTER_ROOT="$R" --setenv=GORYMATTER_BUILD="$BUILD" --setenv=GORYMATTER_STATE="$STATE" \

@@ -213,6 +213,20 @@ impl BodyRef<'_> {
         .unwrap_or(0.0)
     }
 
+    /// The body's restitution, as created or last set ([`BodySettings::restitution`],
+    /// [`BodyMut::set_restitution`]); 0 for a body that is gone. Added in gorymatter's vendored
+    /// copy, for dark magic (D-203).
+    ///
+    /// [`BodySettings::restitution`]: crate::BodySettings::restitution
+    pub fn restitution(&self) -> f32 {
+        with_read_locked_body(self.body_lock_interface, self.id, |body| {
+            // SAFETY: `body` is locked for reading for the duration of the closure; the getter
+            // only reads it.
+            unsafe { JPH_Body_GetRestitution(body.as_ptr()) }
+        })
+        .unwrap_or(0.0)
+    }
+
     /// Whether the body is a soft body ([`PhysicsWorld::create_soft_body`]).
     pub fn is_soft_body(&self) -> bool {
         with_read_locked_body(self.body_lock_interface, self.id, |body| {
@@ -501,6 +515,56 @@ impl BodyMut<'_> {
             "accumulated torque would exceed limits::MAX_ANGULAR_ACCELERATION for this body",
         )?;
         Ok(force)
+    }
+
+    /// Sets the friction, finite and between 0 and [`limits::MAX_FRICTION`], as
+    /// [`BodySettings::friction`](crate::BodySettings::friction) gives it at creation. Added in
+    /// gorymatter's vendored copy, for dark magic (D-203).
+    pub fn set_friction(&mut self, friction: f32) -> Result<(), BodyError> {
+        require(
+            friction.is_finite() && (0.0..=limits::MAX_FRICTION).contains(&friction),
+            "friction must be between 0 and limits::MAX_FRICTION",
+        )?;
+        // SAFETY: as in `set_position`.
+        unsafe { JPH_BodyInterface_SetFriction(self.interface(), self.id.raw, friction) };
+        Ok(())
+    }
+
+    /// Sets the restitution, `0..=1`, as
+    /// [`BodySettings::restitution`](crate::BodySettings::restitution) gives it at creation.
+    /// Added in gorymatter's vendored copy, for dark magic (D-203).
+    pub fn set_restitution(&mut self, restitution: f32) -> Result<(), BodyError> {
+        require(
+            restitution.is_finite() && (0.0..=1.0).contains(&restitution),
+            crate::body::RESTITUTION_RULE,
+        )?;
+        // SAFETY: as in `set_position`.
+        unsafe { JPH_BodyInterface_SetRestitution(self.interface(), self.id.raw, restitution) };
+        Ok(())
+    }
+
+    /// Gives a dynamic body the mass `mass` kg, finite and above 0, its inertia scaled with it
+    /// (Jolt `MotionProperties::ScaleToMass`: the same shape, denser or lighter). Static and
+    /// kinematic bodies, whose mass is infinite, are left as they are. Added in gorymatter's
+    /// vendored copy, for dark magic (D-203).
+    pub fn scale_to_mass(&mut self, mass: f32) -> Result<(), BodyError> {
+        require(
+            mass.is_finite() && mass > 0.0,
+            "a mass must be finite and above 0",
+        )?;
+        with_locked_body(self.inner.body_lock_interface, self.id, |body| {
+            // SAFETY: `body` is locked for writing for the duration of the closure; a dynamic
+            // body has motion properties, which `ScaleToMass` rescales in place.
+            unsafe {
+                if JPH_Body_IsDynamic(body.as_ptr()) {
+                    JPH_MotionProperties_ScaleToMass(
+                        JPH_Body_GetMotionProperties(body.as_ptr()),
+                        mass,
+                    );
+                }
+            }
+        });
+        Ok(())
     }
 
     /// Discards the force and torque added since the last step. Jolt clears them after every

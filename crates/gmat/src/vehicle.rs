@@ -396,6 +396,10 @@ pub struct Chassis {
     /// centre of mass is put at `centre_of_mass` from the chassis's centre. None by default.
     #[serde(default)]
     pub hull: Option<Vec<[f32; 2]>>,
+    /// How much it bounces off what it hits, chassis and panels (Jolt's restitution, 0 to 0.95;
+    /// D-203, a field dark magic may change). None: Jolt's 0, as every vehicle before it.
+    #[serde(default)]
+    pub restitution: Option<f32>,
     /// How the air and the road hold it back: the linear damping of the chassis and its panels,
     /// per second (Jolt takes `c × dt` of their speed off each step). None keeps Jolt's 0.05,
     /// as every car before the 18-wheeler (D-112) has it: on 35 tonnes that is 23 kN at 47 km/h,
@@ -1515,8 +1519,17 @@ pub fn model_path(model: &str) -> String {
 pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| vec![format!("{}: cannot read: {e}", path.display())])?;
-    let mut v: VehicleFile =
-        toml::from_str(&text).map_err(|e| vec![format!("{}: {e}", path.display())])?;
+    parse(&text).map_err(|errors| {
+        errors
+            .into_iter()
+            .map(|e| format!("{}: {e}", path.display()))
+            .collect()
+    })
+}
+
+/// A vehicle file's text, parsed and checked as `load` does (every problem listed).
+pub fn parse(text: &str) -> Result<VehicleFile, Vec<String>> {
+    let mut v: VehicleFile = toml::from_str(text).map_err(|e| vec![e.to_string()])?;
     let mut errors = Vec::new();
     // (a panel welded all round by a seam: its rating from its metal and its size, D-187)
     for p in v.panels.iter_mut() {
@@ -1870,13 +1883,19 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             _ => {}
         }
     }
+    // (every field a spell may change inside its range, D-203)
+    let values: Vec<(&str, f32)> = crate::cast::vehicle_fields(&v)
+        .iter()
+        .filter_map(|f| crate::cast::vehicle_get(&v, f.key).map(|x| (f.key, x)))
+        .collect();
+    errors.extend(crate::cast::range_problems(
+        crate::cast::Format::Vehicle,
+        &values,
+    ));
     if errors.is_empty() {
         Ok(v)
     } else {
-        Err(errors
-            .into_iter()
-            .map(|e| format!("{}: {e}", path.display()))
-            .collect())
+        Err(errors)
     }
 }
 
@@ -2849,6 +2868,7 @@ pub fn spawn(
             .rotation(rot.into())
             .mass(file.chassis.mass)
             .friction(0.6)
+            .restitution(file.chassis.restitution.unwrap_or(0.0))
             .linear_damping(file.chassis.drag.unwrap_or(0.05))
             .allow_sleeping(sleeps)
             .collision_group(chassis_group),
@@ -3226,6 +3246,7 @@ pub fn spawn(
                 .rotation(own.into())
                 .mass(p.mass)
                 .friction(p.friction)
+                .restitution(file.chassis.restitution.unwrap_or(0.0))
                 .linear_damping(if rotor {
                     0.0
                 } else {

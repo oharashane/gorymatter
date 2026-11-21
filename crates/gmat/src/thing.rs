@@ -56,6 +56,10 @@ pub struct ThingFile {
     pub mass: Option<f32>,
     #[serde(default)]
     pub density: Option<f32>,
+    /// How much it bounces (Jolt's restitution, 0 to 0.95; D-203, a field dark magic may
+    /// change). None: Jolt's 0, as every thing before it.
+    #[serde(default)]
+    pub restitution: Option<f32>,
     /// What a placer may set, each with its default: the numbers a part's expressions use.
     #[serde(default)]
     pub dimensions: BTreeMap<String, f64>,
@@ -233,16 +237,22 @@ pub fn model_path(name: &str) -> String {
 pub fn load(path: &Path) -> Result<ThingFile, Vec<String>> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| vec![format!("{}: cannot read: {e}", path.display())])?;
-    let t: ThingFile =
-        toml::from_str(&text).map_err(|e| vec![format!("{}: {e}", path.display())])?;
+    parse(&text).map_err(|errors| {
+        errors
+            .into_iter()
+            .map(|e| format!("{}: {e}", path.display()))
+            .collect()
+    })
+}
+
+/// A thing file's text, parsed and checked as `load` does.
+pub fn parse(text: &str) -> Result<ThingFile, Vec<String>> {
+    let t: ThingFile = toml::from_str(text).map_err(|e| vec![e.to_string()])?;
     let errors = problems(&t);
     if errors.is_empty() {
         Ok(t)
     } else {
-        Err(errors
-            .into_iter()
-            .map(|e| format!("{}: {e}", path.display()))
-            .collect())
+        Err(errors)
     }
 }
 
@@ -252,6 +262,15 @@ pub fn problems(t: &ThingFile) -> Vec<String> {
     if t.name.is_empty() {
         errors.push("name: wanted".into());
     }
+    // (every field a spell may change inside its range, D-203)
+    let values: Vec<(&str, f32)> = crate::cast::thing_fields(t)
+        .iter()
+        .filter_map(|f| crate::cast::thing_get(t, f.key).map(|x| (f.key, x)))
+        .collect();
+    errors.extend(crate::cast::range_problems(
+        crate::cast::Format::Thing,
+        &values,
+    ));
     if !MATERIALS.contains(&t.material.as_str()) {
         errors.push(format!(
             "material {:?}: one of {}",

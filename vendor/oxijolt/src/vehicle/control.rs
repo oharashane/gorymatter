@@ -303,6 +303,69 @@ impl<K: VehicleKind> VehicleMut<'_, K> {
         Ok(())
     }
 
+    /// Wheel `index`'s suspension spring as Jolt has it (`WheelSettings::mSuspensionSpring`): its
+    /// frequency (Hz) or stiffness (N/m), as its mode says, and its damping; `true` when the mode
+    /// is frequency. `None` for no such wheel. Added in gorymatter's vendored copy, for dark magic
+    /// (D-203).
+    pub fn suspension_spring(&self, index: u32) -> Option<(f32, f32, bool)> {
+        if index as usize >= self.entry.wheels.len() {
+            return None;
+        }
+        let mut s = JPH_SpringSettings {
+            mode: JPH_SpringMode_FrequencyAndDamping,
+            frequencyOrStiffness: 0.0,
+            damping: 0.0,
+        };
+        // SAFETY: as in `wheel_geometry`: the settings are only read, into a live local.
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let settings = JPH_Wheel_GetSettings(wheel);
+            JPH_WheelSettings_GetSuspensionSpring(settings, &mut s);
+        }
+        Some((
+            s.frequencyOrStiffness,
+            s.damping,
+            s.mode == JPH_SpringMode_FrequencyAndDamping,
+        ))
+    }
+
+    /// Sets wheel `index`'s suspension spring: `value` its frequency (Hz) when `frequency`, else
+    /// its stiffness (N/m), above 0 and finite, and its damping, 0 or more and finite. Jolt reads
+    /// it every step. Added in gorymatter's vendored copy, for dark magic (D-203).
+    pub fn set_suspension_spring(
+        &mut self,
+        index: u32,
+        value: f32,
+        damping: f32,
+        frequency: bool,
+    ) -> Result<(), VehicleError> {
+        if index as usize >= self.entry.wheels.len() {
+            return Err(VehicleError::InvalidValue("no such wheel"));
+        }
+        if !(value.is_finite() && value > 0.0 && damping.is_finite() && damping >= 0.0) {
+            return Err(VehicleError::InvalidValue(
+                "a spring's frequency or stiffness above 0, its damping 0 or more, both finite",
+            ));
+        }
+        let mut s = JPH_SpringSettings {
+            mode: if frequency {
+                JPH_SpringMode_FrequencyAndDamping
+            } else {
+                JPH_SpringMode_StiffnessAndDamping
+            },
+            frequencyOrStiffness: value,
+            damping,
+        };
+        // SAFETY: as in `set_wheel_geometry`; the settings are the wheel's own (one per wheel),
+        // written while no step runs; joltc copies the spring from a live local.
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let settings = JPH_Wheel_GetSettings(wheel).cast_mut();
+            JPH_WheelSettings_SetSuspensionSpring(settings, &mut s);
+        }
+        Ok(())
+    }
+
     /// Wheel `index`'s tyre (Jolt's `WheelSettings` radius and `WheelSettingsWV` friction curves
     /// and angular damping): its radius, m, its grip along (slip ratio, friction) and across (slip
     /// angle in degrees, friction), and its angular damping, 1/s. `None` for no such wheel or a
