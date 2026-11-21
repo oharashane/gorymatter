@@ -66,6 +66,13 @@ pub(crate) fn bleeds_out(part: usize) -> bool {
     )
 }
 
+/// Whether a top half crawls on the top-half crawl (true) or writhes as before (false). Off: in
+/// the game the crawl does not turn toward a player behind its head, and real strokes leave
+/// halves it never met (a hanging forearm cut away, the trunk cut twice); after a stroke with the
+/// player stepped back 3 m it gained +0.06 to +0.26 m in 10 s, and filmed it crawled head first
+/// away from the swordsman (D-199's addition, the top-half crawl, `top_half_measured`).
+pub(crate) const TOP_HALF_CRAWLS: bool = false;
+
 /// How long a writhing half asks its crawl one way before the opposite way (s): cut in two at
 /// the trunk it goes nowhere (the owner, 2026-11-20, of the top half crawling the wrong way:
 /// "should fix the backwards crawl when cut in half"; until a crawl is trained for top halves,
@@ -146,6 +153,10 @@ pub(crate) struct Strokes {
     /// game read it by its trunk (`State::read`).
     #[cfg(test)]
     pub(crate) by_hips: bool,
+    /// For a measure: a top half writhes (`WRITHE_FLIP`, `WRITHE_STRENGTH`) or crawls on the
+    /// top-half crawl, whatever `TOP_HALF_CRAWLS` says.
+    #[cfg(test)]
+    pub(crate) writhe: Option<bool>,
 }
 
 /// A body rebuilt as `spec` in the pose it is in, moving as it moved, motors off, and each of
@@ -262,6 +273,15 @@ fn planes_json(trim: &[[f32; 4]], size: f32) -> Value {
 }
 
 impl Game {
+    /// Whether a top half writhes rather than crawls (only ever for a measure since the top-half
+    /// crawl, D-199's addition).
+    pub(crate) fn writhing(&self) -> bool {
+        #[cfg(test)]
+        return self.strokes.writhe.unwrap_or(!TOP_HALF_CRAWLS);
+        #[cfg(not(test))]
+        !TOP_HALF_CRAWLS
+    }
+
     /// Which zombie `b` is a part of, and which part.
     pub(crate) fn zombie_part(&self, b: BodyId) -> Option<(usize, usize)> {
         self.zombies
@@ -420,9 +440,11 @@ impl Game {
             }
         }
         spec.parts[part] = near;
-        // (cut in two at the trunk: what is left is feeble, its muscles at `WRITHE_STRENGTH`, so
-        // its crawl only writhes)
-        if matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
+        // (cut in two at the trunk, writhing: what is left is feeble, its muscles at
+        // `WRITHE_STRENGTH`, so its crawl only writhes; a measure's switch since the top-half
+        // crawl, D-199's addition)
+        let trunk = matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST);
+        if trunk && self.writhing() {
             for q in spec.parts.iter_mut() {
                 q.strength *= WRITHE_STRENGTH;
             }
@@ -561,8 +583,9 @@ impl Game {
         if bleeds_out(part) {
             self.bleeds(z, by);
         }
-        // (cut in two at the trunk, the top writhes until then)
-        if matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) && self.zombies[z].brain.is_some() {
+        // (cut in two at the trunk, the top crawls on its own crawl until then; writhing, as
+        // before the top-half crawl, for the measure)
+        if trunk && self.writhing() && self.zombies[z].brain.is_some() {
             self.zombies[z].writhes = true;
         }
         Ok(true)
@@ -1173,6 +1196,158 @@ pub(crate) mod tests {
                 "the {} at {at}: dead later",
                 h::PARTS[part].name
             );
+        }
+    }
+
+    /// How a top half does in the game (D-199's addition, the top-half crawl): cut in two by a
+    /// real stroke (`stroke`, the zombie a metre off) or by a cut standing 4 m off (`up` m over
+    /// the middle of `part`), writhing as before or crawling; 10 s on, how much nearer the player
+    /// its chest came, when its chest first faced down (s), and whether it lives.
+    fn top_half(
+        swing: Option<f32>,
+        cut: (usize, f32),
+        writhe: bool,
+        back: bool,
+        knows: bool,
+    ) -> (f32, f32, Option<f32>, bool) {
+        let mut g = match swing {
+            Some(y) => sword_at(1.0, y, 0.0),
+            None => {
+                let mut g = Game::new(1987, &repo_root()).expect("a game");
+                let (tx, rx) = mpsc::channel();
+                std::mem::forget(rx);
+                g.join(tx);
+                let feet = gt::feet(&g);
+                g.spawn_zombie(feet - Vec3::Z * 4.0, 0.0).expect("a zombie");
+                for _ in 0..90 {
+                    g.step();
+                }
+                g
+            }
+        };
+        g.strokes.writhe = Some(writhe);
+        g.smart_tune.telepathy = knows;
+        let z = g.zombies.len() - 1;
+        match swing {
+            Some(y) => {
+                let (from, to) = if y > 1.1 {
+                    ([0.5f32, 0.25f32], [-0.5, -0.25])
+                } else {
+                    ([-0.5, 0.3], [0.5, -0.3])
+                };
+                stroke(&mut g, from, to, 16);
+                // (the player steps back 3 m from where the half lies, out of its way: at its
+                // feet it can only push against their legs)
+                if back && let Some(cid) = g.players[0].character {
+                    let feet = gt::feet(&g);
+                    if let Ok(mut ch) = g.world.character_mut(cid) {
+                        let _ = ch.set_position(v3(feet + Vec3::Z * 3.0 + Vec3::Y * 0.05));
+                    }
+                }
+            }
+            None => {
+                let (part, up) = cut;
+                let (p, _) = pose(&g.world, g.zombies[z].body.parts[part]).expect("a pose");
+                let blade = Blade {
+                    at: p + Vec3::Y * up,
+                    normal: Some(Vec3::new(0.25, 1.0, 0.15).normalize()),
+                };
+                g.slice_zombie(z, part, blade, Vec3::X, Some(1))
+                    .expect("a cut");
+            }
+        }
+        let feet = gt::feet(&g);
+        let chest = |g: &Game| {
+            g.zombies
+                .get(z)
+                .and_then(|zb| pose(&g.world, zb.body.parts[h::CHEST]))
+        };
+        let (c0, _) = chest(&g).expect("a chest");
+        let d0 = (c0 - feet).with_y(0.0).length();
+        let mut down = None;
+        for t in 0..600 {
+            g.step();
+            if std::env::var("TOPHALF_TRACE").is_ok() && t % 120 == 0 {
+                let w = g.zombies[z].brain.as_ref().map(|b| b.wish);
+                let c = chest(&g).map(|c| c.0);
+                eprintln!(
+                    "TOPHALF trace {:.1} s: wish {w:?}, chest {c:?}, the player at {feet:?}, eyes on {:?}, heard {:?}",
+                    t as f32 * DT,
+                    g.zombies[z].eyes.on.map(|s| s.at),
+                    g.zombies[z].wits.heard.is_some()
+                );
+            }
+            if down.is_none()
+                && let Some((_, q)) = chest(&g)
+                && (q * Vec3::Z).y < -0.7
+            {
+                down = Some(t as f32 * DT);
+            }
+        }
+        let (c1, _) = chest(&g).expect("a chest");
+        let alive = g.zombies[z].brain.is_some();
+        (d0, d0 - (c1 - feet).with_y(0.0).length(), down, alive)
+    }
+
+    /// The top half in the game, writhing as before and on its own crawl (D-199's addition): a
+    /// real stroke through the trunk at three heights, and a slanted cut standing 4 m off at five.
+    #[test]
+    #[ignore = "a measure: cargo test top_half_measured -- --ignored --nocapture"]
+    fn top_half_measured() {
+        let cases: Vec<(String, Option<f32>, (usize, f32))> = [0.95f32, 1.05, 1.25]
+            .iter()
+            .map(|&y| (format!("a stroke at {y} m"), Some(y), (h::CHEST, 0.0)))
+            .chain(
+                [
+                    (h::PELVIS, 0.04f32),
+                    (h::ABDOMEN, -0.03),
+                    (h::ABDOMEN, 0.04),
+                    (h::CHEST, -0.08),
+                    (h::CHEST, 0.02),
+                ]
+                .iter()
+                .map(|&(p, up)| {
+                    (
+                        format!("standing, the {} cut {up:+.2} m", h::PARTS[p].name),
+                        None,
+                        (p, up),
+                    )
+                }),
+            )
+            .collect();
+        for (name, stroke, cut) in cases {
+            for (writhe, back, knows) in [
+                (true, false, false),
+                (false, false, false),
+                (true, true, false),
+                (false, true, false),
+                (false, true, true),
+            ] {
+                if back && stroke.is_none() {
+                    continue;
+                }
+                let (d0, nearer, down, alive) = top_half(stroke, cut, writhe, back, knows);
+                eprintln!(
+                    "TOPHALF {name}{}{}, {}: started {d0:.2} m off, {nearer:+.2} m nearer the player in 10 s, face down {}{}",
+                    if back {
+                        ", the player stepped back 3 m"
+                    } else {
+                        ""
+                    },
+                    if knows {
+                        ", always knowing where they are"
+                    } else {
+                        ""
+                    },
+                    if writhe {
+                        "writhing (before)"
+                    } else {
+                        "crawling"
+                    },
+                    down.map_or("never".to_string(), |t| format!("at {t:.1} s")),
+                    if alive { "" } else { ", dead" }
+                );
+            }
         }
     }
 }

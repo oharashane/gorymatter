@@ -8,6 +8,11 @@ own frame keeping n·x <= d).
     python3 train/runs/halves/bodies.py        writes them and prints their names
     python3 train/runs/halves/bodies.py mild   the same, printing only those cut at 30 degrees
                                                or less (the two-stage run's first crawl)
+    python3 train/runs/halves/bodies.py three  night three's: each of them whole-armed and
+                                               without its left forearm, its right, or both (as
+                                               a stroke at the waist takes a hanging forearm),
+                                               and two chests cut twice; `three mild` those cut
+                                               at 30 degrees or less
 """
 
 import math
@@ -43,19 +48,42 @@ CUTS = [
 ]
 
 os.makedirs(OUT, exist_ok=True)
-names = []
-for part, share, slant, round_ in CUTS:
+mode = sys.argv[1:]
+three = mode[:1] == ["three"]
+mild = mode[-1:] == ["mild"]
+ARMS = [("", "")] + ([("-nofore-l", "forearm_l"), ("-nofore-r", "forearm_r"),
+                      ("-nofores", "forearm_l forearm_r")] if three else [])
+
+
+def plane(part, share, slant, round_):
+    """The trim of the top kept, cut at `share` of `part`'s reach, `slant` degrees from square,
+    leaning `round_` degrees round the axis."""
     a, f = math.radians(slant), math.radians(round_)
     # the top kept: n points down and out, keeping y over the plane
     n = (math.sin(a) * math.cos(f), -math.cos(a), math.sin(a) * math.sin(f))
-    y0 = share * reach[part]
-    d = n[1] * y0
-    lost = {"pelvis": "", "abdomen": "pelvis", "chest": "pelvis abdomen"}[part]
+    d = n[1] * share * reach[part]
+    return f"trim {part} {n[0]:.4f} {n[1]:.4f} {n[2]:.4f} {d:.4f}"
+
+
+LOST = {"pelvis": "", "abdomen": "pelvis", "chest": "pelvis abdomen"}
+names = []
+for part, share, slant, round_ in CUTS:
     way = "up" if share >= 0 else "down"
-    name = f"top-{part}-{way}{abs(round(share * 100))}-slant{slant}-{'side' if round_ == 0 else 'front'}.gmbd"
-    text = (f"gmbd-cut 1 base ../city-zombie.gmbd without {lost} {LEGS} "
-            f"trim {part} {n[0]:.4f} {n[1]:.4f} {n[2]:.4f} {d:.4f}\n").replace("without  ", "without ")
-    open(os.path.join(OUT, name), "w").write(text)
-    if slant <= 30 or sys.argv[1:] != ["mild"]:
-        names.append(f"bodies/halves/{name}")
+    stem = f"top-{part}-{way}{abs(round(share * 100))}-slant{slant}-{'side' if round_ == 0 else 'front'}"
+    for tag, arms in ARMS:
+        name = f"{stem}{tag}.gmbd"
+        text = " ".join(f"gmbd-cut 1 base ../city-zombie.gmbd without {LOST[part]} {LEGS} {arms} "
+                        f"{plane(part, share, slant, round_)}".split()) + "\n"
+        open(os.path.join(OUT, name), "w").write(text)
+        if slant <= 30 or not mild:
+            names.append(f"bodies/halves/{name}")
+if three:
+    # (a chest cut twice by one stroke on two planes, as the blade's line runs on)
+    for name, cuts in [("top-chest-twice-a.gmbd", [(-0.45, 0, 0), (-0.2, 40, 90)]),
+                       ("top-chest-twice-b.gmbd", [(-0.3, 30, 0), (-0.1, 30, 180)])]:
+        trims = " ".join(plane("chest", *c) for c in cuts)
+        open(os.path.join(OUT, name), "w").write(
+            f"gmbd-cut 1 base ../city-zombie.gmbd without {LOST['chest']} {LEGS} {trims}\n")
+        if not mild:
+            names.append(f"bodies/halves/{name}")
 print(",".join(names))

@@ -298,6 +298,10 @@ pub struct Env {
     start_phase: f32,
     /// The pelvis's Z when the policy took over: where the crawl's distance counts from.
     start_z: f32,
+    /// The crawl's way, world +Z unless `LAB_CRAWL_AIM` draws one per episode, and where the
+    /// pelvis was when the policy took over.
+    aim: Vec3,
+    start: Vec3,
     /// A get-up from across an edge (`edge_share`): its step's height and the height the body
     /// stood at before it fell (0 before the face, the step's on it).
     edge: Option<(f32, f32)>,
@@ -315,6 +319,22 @@ pub fn rate_weight() -> f32 {
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(1.0)
     })
+}
+
+/// The crawl's way drawn any way round each episode (`LAB_CRAWL_AIM=1`), its wish that way and
+/// its speed paid along it, instead of world +Z (D-199's addition: a top half must turn toward a
+/// target behind its head or beside it). Written into no policy.
+pub fn crawl_aim() -> bool {
+    static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *S.get_or_init(|| std::env::var("LAB_CRAWL_AIM").is_ok_and(|s| s.trim() == "1"))
+}
+
+/// What the crawl pays a tick for its trunk's line (pelvis to head, across the ground) pointing
+/// along its way (`LAB_CRAWL_TOWARD`, none when unset): turning toward it first. Written into no
+/// policy.
+pub fn crawl_toward() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| crawl_knob("LAB_CRAWL_TOWARD").unwrap_or(0.0))
 }
 
 /// Several bodies to train one skill on (`LAB_BODIES`, GMBD paths, comma-separated): each
@@ -1069,6 +1089,8 @@ impl Env {
             episode_ticks: EPISODE_TICKS,
             start_phase,
             start_z: 0.0,
+            aim: Vec3::Z,
+            start: Vec3::ZERO,
             edge,
         };
         if task == Task::Steer {
@@ -1162,6 +1184,12 @@ impl Env {
             }
         }
         env.start_z = env.pelvis().z;
+        env.start = env.pelvis();
+        // (the crawl's way drawn any way round, the last thing drawn, D-199's addition)
+        if task == Task::Crawl && crawl_aim() {
+            let a = env.next_f32() * std::f32::consts::TAU;
+            env.aim = Vec3::new(a.sin(), 0.0, a.cos());
+        }
         env
     }
 
@@ -1441,9 +1469,19 @@ impl Env {
         State::read(&self.world, &self.body).pos[h::PELVIS]
     }
 
-    /// How far the pelvis has gone toward +Z since the policy took over, metres.
+    /// How far the pelvis has gone toward +Z since the policy took over, metres (a crawl
+    /// drawn its own way, `LAB_CRAWL_AIM`: along that way).
     pub fn went(&self) -> f32 {
-        self.pelvis().z - self.start_z
+        if self.aim == Vec3::Z {
+            self.pelvis().z - self.start_z
+        } else {
+            (self.pelvis() - self.start).with_y(0.0).dot(self.aim)
+        }
+    }
+
+    /// The crawl's way this episode.
+    pub fn aim(&self) -> Vec3 {
+        self.aim
     }
 
     /// The mean squared pose error against the clip now, radians squared; 0 when no clip.
@@ -1471,7 +1509,8 @@ impl Env {
         match self.task {
             Task::Stand | Task::GetUp => Vec3::ZERO,
             Task::Climb if self.climbed => Vec3::ZERO,
-            Task::Climb | Task::Walk | Task::Crawl => Vec3::Z,
+            Task::Climb | Task::Walk => Vec3::Z,
+            Task::Crawl => self.aim,
             Task::Steer => self.command.dir * self.command.speed,
         }
     }
@@ -1687,16 +1726,31 @@ impl Env {
                     - press
                     - CRAWL_RATE * rate;
             }
-            let toward = if v.z > s {
-                (2.0 * s - v.z).max(0.0)
+            // (along its way and across it: +Z and X unless drawn, D-199's addition)
+            let (along, across) = if self.aim == Vec3::Z {
+                (v.z, v.x.abs())
             } else {
-                v.z.max(-s)
+                let a = v.with_y(0.0).dot(self.aim);
+                (a, (v.with_y(0.0) - self.aim * a).length())
             };
-            return paid * toward / s
+            let toward = if along > s {
+                (2.0 * s - along).max(0.0)
+            } else {
+                along.max(-s)
+            };
+            // (and, `LAB_CRAWL_TOWARD`, for its trunk's line, pelvis to head, laid toward its
+            // way: turning toward it first)
+            let facing = if crawl_toward() > 0.0 {
+                let line = (state.pos[h::HEAD] - state.pos[h::PELVIS]).with_y(0.0);
+                crawl_toward() * line.normalize_or_zero().dot(self.aim).max(0.0)
+            } else {
+                0.0
+            };
+            return paid * toward / s + facing
                 - face
                 - crawl_calm() * moving / joints
                 - crawl_waist() * waist * if crawl_face_down() { down } else { 1.0 }
-                - SIDEWAYS * v.x.abs()
+                - SIDEWAYS * across
                 - LOW_COST * over
                 - effort
                 - press
