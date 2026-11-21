@@ -688,7 +688,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `Game::auto`: a vehicle with nobody at its wheel is driven by those inputs as by a player's keys,
   and a player in the seat drives it instead. It reads the vehicle's wheelbase, lock, shift points
   and box from its file. It knows only the roads it is given (no highway, ramps, race track or
-  gates). **A test's game makes no trash truck** unless it sets `g.trash.on = true` before the
+  gates). On hilly roads (the whole town's) it looks ahead in 6 m stretches from over the
+  road's height as the town was built (`Game::road_level`), never from where a ray lands (D-148's
+  2026-11-21 addition, `tests/blocks.rs`). **A test's game makes no trash truck** unless it sets `g.trash.on = true` before the
   first step (`tests/trash.rs`'s `town`); a server makes the world's `trash_trucks` (2) at the
   first step after everything else, at their depot in the south-west outskirts. The scoop picks up
   only when backed in briskly (`trash::BACK`): slower, the dead are pushed along at its lip. The

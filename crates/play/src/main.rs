@@ -11754,6 +11754,7 @@ mod tests {
     mod base;
     mod bats;
     mod beamfix;
+    mod blocks;
     mod breakables;
     mod bubble;
     mod bus;

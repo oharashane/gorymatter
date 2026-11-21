@@ -90,6 +90,12 @@ const AVOID_FOR: f32 = 90.0;
 /// dealership's roof over the showroom's pad (D-148 with D-152).
 const LEVEL_OFF: f32 = 4.0;
 
+/// On hilly roads the look ahead is made in stretches this long (m), each from over the road's
+/// known height there, and a static hit nearer than this over the road's known height at its own
+/// place is the road itself (m, D-201's fix).
+const LOOK_STRETCH: f32 = 6.0;
+const ROAD_NEAR: f32 = 0.3;
+
 /// The roads a driver knows: junctions and the straight carriageways between them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Roads {
@@ -1760,29 +1766,52 @@ impl Game {
         } else {
             1.075
         };
-        if let Ok(shape) = Shape::new_box(oxijolt::Vec3::new(half, tall, len / 2.0)) {
-            let mid = from.with_y(ground + 0.45 + tall) + way * (len / 2.0);
-            let turn = Quat::from_rotation_arc(Vec3::Z, way);
+        let layers = [
+            oxijolt::ObjectLayer::NON_MOVING,
+            oxijolt::ObjectLayer::MOVING,
+        ];
+        let filter = QueryFilter::new()
+            .object_layers(&layers)
+            .exclude_bodies(&mine);
+        let turn = Quat::from_rotation_arc(Vec3::Z, way);
+        // (on hilly roads, D-201's fix: the box in stretches of `LOOK_STRETCH` m, each from
+        // 0.45 m over the road where it is, the road's height known from what the town was built
+        // from (`road_level`: its hills, the highway's banks and bridge), never from where a ray
+        // lands; a road rising ahead stays under them, and a static hit within `ROAD_NEAR` of the
+        // road's known height at its own place is that road. Before, a hit no higher than 0.4 m
+        // off the floor a ray found under it was the road: on a low block's top that floor is the
+        // top, and the whole-town driver drove into blocks and closed roads, on the level too.)
+        let stretches: Vec<(f32, f32, f32)> = if hills {
+            let n = (len / LOOK_STRETCH).ceil().max(1.0) as usize;
+            let mut level = ground;
+            (0..n)
+                .map(|k| {
+                    let s0 = k as f32 * LOOK_STRETCH;
+                    let l = (len - s0).min(LOOK_STRETCH);
+                    let at = from + way * (s0 + l / 2.0);
+                    level = self.road_level(at, level);
+                    (s0, l, level)
+                })
+                .collect()
+        } else {
+            vec![(0.0, len, ground)]
+        };
+        for (s0, l, level) in stretches {
+            let Ok(shape) = Shape::new_box(oxijolt::Vec3::new(half, tall, l / 2.0)) else {
+                continue;
+            };
+            let mid = from.with_y(level + 0.45 + tall) + way * (s0 + l / 2.0);
             let q = oxijolt::CollideShape::new(&shape, v3(mid), turn.into());
-            let layers = [
-                oxijolt::ObjectLayer::NON_MOVING,
-                oxijolt::ObjectLayer::MOVING,
-            ];
-            let filter = QueryFilter::new()
-                .object_layers(&layers)
-                .exclude_bodies(&mine);
             for hit in self.world.collide_shape(&q, &filter).unwrap_or_default() {
                 let Ok(b) = self.world.body(hit.body) else {
                     continue;
                 };
                 let solid =
                     b.motion_type() == MotionType::Static || b.mass().is_some_and(|m| m > HEAVY);
-                // (on hilly roads: a static hit no higher off the ground under it than a kerb is
-                // the road itself, rising ahead)
                 let solid = solid
                     && !(hills && b.motion_type() == MotionType::Static && {
-                        let at = Vec3::from(hit.point_on_body) - way * 0.15;
-                        at.y - self.floor_at(at.x, at.z, at.y + 0.1) < 0.4
+                        let at = Vec3::from(hit.point_on_body);
+                        at.y - self.road_level(at, level) < ROAD_NEAR
                     });
                 if solid {
                     if std::env::var_os("TRASH_TRACE_THINGS").is_some() {
@@ -1799,6 +1828,19 @@ impl Game {
             }
         }
         best
+    }
+
+    /// The road's height at `p` (x and z) by what the town was built from: its hills
+    /// (`ground_at`, D-186) and the highway's banks and bridge (`City::road_y`, D-148); of the
+    /// levels there (the street under the bridge, the deck over it) the one nearest `near` (m).
+    pub(crate) fn road_level(&self, p: Vec3, near: f32) -> f32 {
+        let ground = self.ground_at(p.x, p.z);
+        let raised = ground + self.city.road_y(p);
+        if (raised - near).abs() < (ground - near).abs() {
+            raised
+        } else {
+            ground
+        }
     }
 
     /// A way to one side to pass `a`, if its way is clear there and stays on the road: the offset
