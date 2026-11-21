@@ -21,6 +21,7 @@ pub mod motion;
 pub mod policy;
 pub mod replay;
 pub mod report;
+pub mod roadgen;
 pub mod runs;
 pub mod soft;
 pub mod spider;

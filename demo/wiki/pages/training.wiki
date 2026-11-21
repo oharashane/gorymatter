@@ -28,6 +28,7 @@ summary: Motion capture, bodies cut from models, PPO on the CPU's environments a
 - **Steps, prepared and not yet run.** "a sharp step of 0.25 m stopped 7 of 10 city zombies and 0.4 m all 10" [D-98], so both walks the town deals get a night's round on slabs "0.05 to 0.5 m high" [D-98]. "The step is part of the walk, as the kerb was" [D-98]: "The zombie uses it every time it walks" [D-98].
 - **A step up from a capture.** "A walk's clip never lifts a leg that high, so this round gives the policy a capture that does" [D-108]: a person stepping onto a platform, learned as "A skill of its own, not the walk" [D-108]. The night's runs ran, and the pick is the city zombie's step-up, "named by the city zombie's brain file as its new step" [D-108]; the game hands a walking zombie's body to it at a step ([[creatures]]).
 - **The spider** is trained the same way on its own body, with gmgof's walk as its reference and "the share being how tight" [D-48] the learned correction may pull from it.
+- **Driving, planned.** The owner: "interested in learned driving (not full city static paths, maybe some small scenarios that can be assembled, chained, that can apply to any road configuration)" [D-201]. The lab draws random road pieces for it (bends, junctions at any angle, hills, parked cars, a closed road, a dead end), "data only, its own random stream" [D-201], and the road driver as it ships was measured on them first as the baseline a learned driver must beat. The plan is "not armed" [D-201].
 
 ## The checks before a policy joins
 
