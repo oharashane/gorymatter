@@ -74,6 +74,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   Its last line is `mp: N passed, M failed, K waived`; a
   WAIVED line is a timing check the loaded machine could not measure (the server below 90% of real
   time), not a pass. Play's `tests::mp` runs two players through the sockets in the suite.
+  `node train/runs/mp/zdraw.js [PORT]` (its own server, no horde) checks a page that joined a world with
+  no zombies draws one made after it came: a mesh made after the game was made goes out with the next
+  change (`Game::meshes_told`, counted from when the game was made), and every body on a page must have
+  its mesh (`__play.meshless`); mp's horde checks the same of every zombie and every other body.
 
 ## Gotchas
 
