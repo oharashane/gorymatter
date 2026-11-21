@@ -11793,6 +11793,7 @@ mod tests {
     mod lamps;
     mod laps;
     mod layouts;
+    mod learndrive;
     mod limo;
     mod loopcars;
     mod lotbays;
