@@ -221,5 +221,26 @@ class HistoryTests(unittest.TestCase):
             self.assertEqual(fake.seen[0]["tools"][0]["name"], "search_casts")
 
 
+class NoKeyTests(unittest.TestCase):
+    def test_no_key_yet_then_a_key_comes(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "caster.env"
+            k = c.Caster(None, None, None, c.Budget(None, 10.0), key_file=p)
+            self.assertEqual(k.cast(BUNDLE), {"ok": False, "why": "no key yet"})
+            p.write_text("ANTHROPIC_API_KEY=sk-ant-later\n")
+            fake = FakeClient([reply(GOOD)])
+            orig = c.Claude.__init__
+
+            def init(self, key, client=None, history=None):
+                assert key == "sk-ant-later"
+                orig(self, key, client=fake, history=history)
+
+            c.Claude.__init__ = init
+            try:
+                self.assertTrue(k.cast(BUNDLE)["ok"])
+            finally:
+                c.Claude.__init__ = orig
+
+
 if __name__ == "__main__":
     unittest.main()

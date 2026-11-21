@@ -48,6 +48,12 @@ for p in $(seq "${PORTS%-*}" "${PORTS#*-}"); do
 done
 [ -n "$PORT" ] || { echo "deploy: no free port in $PORTS" >&2; exit 1; }
 UNIT="$PREFIX-$BUILD"
+# dark magic's caster beside dev's releases (D-203; not on stable yet): refreshed before the release
+# that asks it starts; a caster that will not come up leaves the deploy going (casts fizzle)
+if [ "$PREFIX" = gorymatter-dev ]; then
+  GORYMATTER_STATE="$STATE" GORYMATTER_PREFIX="$PREFIX" scripts/caster-start.sh \
+    || echo "deploy: the caster did not come up; dark magic fizzles until it does" >&2
+fi
 GORYMATTER_STATE="$STATE" GORYMATTER_PREFIX="$PREFIX" scripts/release-start.sh "$BUILD" "$PORT"
 echo "deploy: $BUILD starting on $PORT"
 # ready when it answers (its world built, listening): up to three minutes

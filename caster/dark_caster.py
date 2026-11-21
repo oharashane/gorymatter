@@ -20,8 +20,10 @@ magic ... local model can be backup"):
 1. Claude, through the official Anthropic Python SDK, the model the bundle names (one of
    `MODELS`), while this month's spend is under the cap (`GORYMATTER_CASTER_CAP_USD`, 10 dollars),
    counted here from each answer's usage at `PRICES`. The key is read from
-   `~/.config/gorymatter/caster.env` (`ANTHROPIC_API_KEY=...`; `GORYMATTER_CASTER_ENV` names
-   another file) into this process alone: never printed, logged, answered or written anywhere.
+   `~/.config/gorymatter/caster.env` (`ANTHROPIC_API_KEY=...`; on dev systemd loads it with
+   `EnvironmentFile=`, and `GORYMATTER_CASTER_ENV` names another file) into this process alone:
+   never printed, logged, answered or written anywhere. Without it every cast says "no key yet";
+   a key put in the file later is taken at the next cast, no restart needed.
 2. The local model, when `GORYMATTER_CASTER_LOCAL_URL` (an OpenAI-compatible server's base URL,
    e.g. a llama-server on loopback) and `GORYMATTER_CASTER_LOCAL_MODEL` are set: used only when
    Claude has no key, fails, or the month's money is spent.
@@ -501,11 +503,19 @@ class Local:
 
 
 class Caster:
-    def __init__(self, claude: Claude | None, local: Local | None, recorded: dict | None, budget: Budget):
+    def __init__(self, claude: Claude | None, local: Local | None, recorded: dict | None, budget: Budget,
+                 key_file: Path | None = None, history: Path | None = None):
         self.claude, self.local, self.recorded, self.budget = claude, local, recorded, budget
+        self.key_file, self.history = key_file, history
 
     def cast(self, bundle: dict) -> dict:
         model = bundle.get("model") if bundle.get("model") in MODELS else MODELS[0]
+        if self.claude is None and self.key_file is not None:
+            # (a key put in the file since the caster started: taken without a restart)
+            key = read_key(self.key_file)
+            if key:
+                self.claude = Claude(key, history=self.history)
+                log("claude ready: a key came")
         tried = []
         if self.claude and not self.budget.spent():
             try:
@@ -529,7 +539,9 @@ class Caster:
             return {"ok": False, "why": "no recorded answer for those words", "model": "recorded"}
         if self.claude and self.budget.spent():
             return {"ok": False, "why": SPENT, "spent": True}
-        return {"ok": False, "why": "the magic is not answering (" + "; ".join(tried or ["no model"]) + ")"}
+        if not tried:
+            return {"ok": False, "why": "no key yet"}
+        return {"ok": False, "why": "the magic is not answering (" + "; ".join(tried) + ")"}
 
 
 # ---------------------------------------------------------------- the service
@@ -585,7 +597,8 @@ def make_handler(caster: Caster):
 def from_env() -> Caster:
     env = os.environ
     key_file = Path(env.get("GORYMATTER_CASTER_ENV") or Path.home() / ".config/gorymatter/caster.env")
-    key = read_key(key_file)
+    # (systemd's EnvironmentFile= gives it in the environment; else the file is read here)
+    key = env.get("ANTHROPIC_API_KEY") or read_key(key_file)
     state = env.get("GORYMATTER_STATE")
     budget = Budget(Path(state) / "caster-spend.json" if state else None,
                     float(env.get("GORYMATTER_CASTER_CAP_USD") or 10.0))
@@ -600,7 +613,8 @@ def from_env() -> Caster:
     log(f"claude {'ready' if claude else 'no key'}; local {'set' if local else 'none'}; "
         f"recorded {'set' if recorded is not None else 'none'}; spent ${budget.usd:.2f} of ${budget.cap:.2f} "
         f"in {budget.month}")
-    return Caster(claude, local, recorded, budget)
+    return Caster(claude, local, recorded, budget, key_file=key_file,
+                  history=Path(hist) if hist else None)
 
 
 def main() -> None:
