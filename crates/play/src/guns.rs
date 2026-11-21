@@ -407,27 +407,11 @@ impl Game {
     /// at a graze, a few millimetres up or down are decimetres along); whether anything stopped
     /// it, and where.
     pub(crate) fn laser_arc(&self, k: usize, eye: Vec3, look: Vec3) -> (bool, Vec3) {
-        // (slowing in the air as the round does, D-198's addition)
-        let drag = if self.dragging() {
-            crate::flight::ballistics(Kind::Rifle).k()
-        } else {
-            0.0
-        };
-        let v0 = crate::flight::launched_drag(look, RIFLE.speed, RIFLE.zero, drag) * RIFLE.speed;
+        let v0 = crate::flight::launched(look, RIFLE.speed, RIFLE.zero) * RIFLE.speed;
         let g = Vec3::NEG_Y * crate::flight::ROUND_G;
         let dt = DT;
         let (mut at, mut vel, mut gone) = (eye, v0, 0.0f32);
         while gone < RIFLE.reach {
-            if drag > 0.0 {
-                let (to, v) = crate::flight::drag_step(at, vel, drag, dt);
-                let (hit, s) = self.laser_reach(k, at, to - at);
-                if hit {
-                    return (true, at + (to - at) * s);
-                }
-                gone += (to - at).length();
-                (at, vel) = (to, v);
-                continue;
-            }
             let mut seg = vel * dt + g * (0.5 * dt * dt);
             let left = RIFLE.reach - gone;
             if seg.length() > left {
@@ -763,11 +747,7 @@ impl Game {
             let r = |v: Vec3| vec![v.x, v.y, v.z];
             let cap = self.settings.mag(gun.kind);
             let vs: Vec<Value> = vels.iter().map(|v| Value::from(r(*v))).collect();
-            let mut news = json!({"by": id, "kind": spec.name, "s": s, "o": r(eye), "v": vs, "mag": gun.mag, "spare": gun.spare, "ready": gun.ready, "cap": cap});
-            // (with air drag, D-198's addition: its constant, for the pages' tracers to slow alike)
-            if self.dragging() {
-                news["drag"] = json!(crate::flight::ballistics(gun.kind).k());
-            }
+            let news = json!({"by": id, "kind": spec.name, "s": s, "o": r(eye), "v": vs, "mag": gun.mag, "spare": gun.spare, "ready": gun.ready, "cap": cap});
             self.event("shot", eye + look * 0.4, news);
             self.tally(Some(id), "shots", 1.0);
             // the kick: what leaves the gun, its rounds and their gases, pushes you back (the

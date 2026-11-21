@@ -37,9 +37,6 @@ for k, (i, t) in enumerate(times):
     im.save(os.path.join(cd, name))
     nxt = float(times[k + 1][1]) if k + 1 < len(times) else float(t) + 0.1
     dur = nxt - float(t) + (hold if i == most else 0.0)
-    # (a frame captioned as shown fast lasts that much less)
-    if '4x fast' in text:
-        dur /= 4.0
     lines.append("file '%s'\nduration %.3f\n" % (name, dur))
 lines.append("file 'c%04d.png'\n" % int(times[-1][0]))
 open(os.path.join(cd, 'list.txt'), 'w').write(''.join(lines))
