@@ -382,9 +382,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     env::Task::Crawl => {
                         let e = learn::episodes(&policy, smooth, task, 20);
                         println!(
-                            "crawl, 20 fresh episodes from the floor on {}: {:.2} m toward +Z in 10 s on average, paid {:.3} a decision",
+                            "crawl, 20 fresh episodes from the floor on {}: {:.2} m toward {} in 10 s on average, paid {:.3} a decision",
                             policy.body_handle()?.name,
                             e.distance,
+                            if env::crawl_aim() { "its way" } else { "+Z" },
                             e.pay
                         );
                     }

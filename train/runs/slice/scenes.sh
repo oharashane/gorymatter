@@ -1,7 +1,7 @@
 #!/bin/bash
 # The sword's plane's pictures: a server of this build on PORT with the slice demo
 # (`PLAY_SLICE_DEMO`, slicedemo.rs), filmed by film.js, made an MP4 by train/runs/carguns/mp4.sh.
-#   bash train/runs/slice/scenes.sh PORT SCENE [ENV=VALUE ...]   (SCENE: forearm, head, torso, thigh)
+#   bash train/runs/slice/scenes.sh PORT SCENE [ENV=VALUE ...]   (SCENE: forearm, head, torso, thigh, half)
 cd "$(dirname "$0")/../../.."
 OUT=train/runs/slice/$2
 BIN=target/release/play

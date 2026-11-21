@@ -9188,6 +9188,23 @@ impl Game {
                 println!("play: a zombie lost its head");
             }
             None
+        } else if (gone(h::PELVIS) || gone(h::ABDOMEN) || gone(h::CHEST))
+            && !self.writhing()
+            && self
+                .kits
+                .get(self.zombies[z].kind)
+                .is_some_and(|k| k.model == "city-zombie")
+        {
+            // (cut in two at the trunk: the top half's own crawl, trained on top halves cut at
+            // many heights and slants, turning face down first; D-199's addition; writhing, as the
+            // game has it for now, the legless crawl below, as before)
+            let skills = brain::Skills {
+                feet: None,
+                side: None,
+                crawl: Some(crawl_policy("city-zombie-top-half")?),
+            };
+            println!("play: a zombie cut in two crawls on its top half");
+            Some(brain::Brain::new(skills, None, Gait::Crawl, wish))
         } else if (left || right)
             && self
                 .kits

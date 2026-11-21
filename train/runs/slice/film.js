@@ -3,7 +3,7 @@
 // the spot the stroke goes through (`FAR`, `BACK`, `LIFT` move it), and films
 // OUTDIR/f*.png with times.txt (for train/runs/carguns/mp4.sh); STILLS=1 also keeps
 // OUTDIR/still-N.png each second. Prints the page's cut meshes each second (faces in each).
-//   node train/runs/slice/film.js PORT OUTDIR SERVERLOG forearm|head|torso|thigh
+//   node train/runs/slice/film.js PORT OUTDIR SERVERLOG forearm|head|torso|thigh|half
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
@@ -49,14 +49,24 @@ fs.mkdirSync(out, { recursive: true });
     const u = h > 0.2 ? [f[0] / h, f[2] / h] : [right[0] * side, right[2] * side];
     return [sp[0] + u[0] * near * 0.4, sp[1] + near * 1.05, sp[2] + u[1] * near * 0.4, sp[0], sp[1], sp[2], 0, 1, 0, FOV];
   };
+  // (a top half crawling at the swordsman: from its side 2.8 m off, over it, the swordsman in
+  // the frame ahead of it; the camera held still once set, so the crawl reads against the ground)
+  let halfCam = null;
+  const camHalf = (sp) => {
+    if (!halfCam) {
+      const t = [sp[0] - way[0] * 0.9, sp[1], sp[2] - way[2] * 0.9];
+      halfCam = [t[0] + right[0] * 2.8, t[1] + 1.4, t[2] + right[2] * 2.8, t[0], t[1] + 0.1, t[2], 0, 1, 0, 50];
+    }
+    return halfCam;
+  };
   let lastLine = '';
   const follow = async () => {
-    const all = [...fs.readFileSync(log, 'utf8').matchAll(/slice demo: (aim spot|piece at) \(([-\d.]+), ([-\d.]+), ([-\d.]+)\)(?: facing \(([-\d.]+), ([-\d.]+), ([-\d.]+)\))?/g)];
+    const all = [...fs.readFileSync(log, 'utf8').matchAll(/slice demo: (aim spot|piece at|half at) \(([-\d.]+), ([-\d.]+), ([-\d.]+)\)(?: facing \(([-\d.]+), ([-\d.]+), ([-\d.]+)\))?/g)];
     const a = all.length ? all[all.length - 1] : null;
     if (!a || (a[0] === lastLine && all.length === follow.n)) return;
     follow.n = all.length; lastLine = a[0];
     const sp = [Number(a[2]), Number(a[3]), Number(a[4])];
-    await P((c) => window.__play.cam(c), a[1] === 'piece at' ? camPiece(sp, [Number(a[5]), Number(a[6]), Number(a[7])]) : camAt(sp));
+    await P((c) => window.__play.cam(c), a[1] === 'half at' ? camHalf(sp) : a[1] === 'piece at' ? camPiece(sp, [Number(a[5]), Number(a[6]), Number(a[7])]) : camAt(sp));
   };
   await P((c) => window.__play.cam(c), cam);
   await sleep(Number(process.env.WAIT || 0) * 1000);

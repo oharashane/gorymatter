@@ -1,0 +1,7 @@
+# The top half of a city zombie cut in two by the sword (D-199's addition): it only crawls
+# (crates/gmat/src/brain.rs). crawl, from halves2 (2026-11-20/21, train/runs/halves/launch2.sh):
+# trained on eleven top halves (bodies/halves, cut through the pelvis, the abdomen and the chest,
+# square and at 30 and 50 degrees) to turn face down from its back, then to crawl; the pick,
+# snapshot 54,000, crawls 1.17 m toward the way it is sent in 10 s on the halves (the legless
+# crawl 0.11) and turns a half on its back face down within 3 s in 20 of 20.
+crawl = "crawl"

@@ -13,6 +13,9 @@
 //! - `head`: through its head, on a slant.
 //! - `torso`: through its chest and waist, on a slant.
 //! - `thigh`: through its right thigh, low, on a slant.
+//! - `half`: through its waist, low and level, once, the blade put out as the trunk is cut; then
+//!   the swordsman backs off 0.7 s and stands, and the top half crawls at them (`slice demo: half
+//!   at`, D-199's addition, the top-half crawl).
 //!
 //! Each prints `slice demo:` lines with where things are, for the film's camera.
 
@@ -66,6 +69,8 @@ fn aim(scene: u8, stroke: u32) -> (usize, f32, [f32; 2], [f32; 2]) {
         (1, false) => (h::HEAD, 0.2, [-0.4, 0.12], [0.4, -0.04]),
         (1, true) => (h::HEAD, 0.2, [-0.3, 0.45], [0.25, -0.2]),
         (2, false) => (h::ABDOMEN, 0.0, [-0.5, 0.15], [0.5, -0.15]),
+        // (`half`: low and level through the waist, so the top falls clear of the blade)
+        (4, _) => (h::ABDOMEN, -0.3, [-0.5, 0.05], [0.5, -0.05]),
         (2, true) => (h::ABDOMEN, 0.0, [-0.4, 0.45], [0.4, -0.45]),
         // (its right thigh on their left)
         (_, false) => (h::THIGH_R, -0.4, [0.45, 0.08], [-0.08, -0.01]),
@@ -84,6 +89,7 @@ impl Game {
                 "head" => 1,
                 "torso" => 2,
                 "thigh" => 3,
+                "half" => 4,
                 _ => return None,
             };
             let secs = it
@@ -119,7 +125,7 @@ impl Game {
         // a stroke from 2 s, and every `AGAIN` s after
         let n = ((t - FIRST) / AGAIN).floor();
         let q = t - FIRST - n * AGAIN;
-        if n >= 0.0 && n as u32 >= d.strokes && q > AGAIN - SETTLE {
+        if n >= 0.0 && n as u32 >= d.strokes && q > AGAIN - SETTLE && d.scene != 4 {
             // (a fresh zombie `SETTLE` s before the next stroke)
             self.slice_demo.strokes = n as u32 + 1;
             self.slice_demo_zombie();
@@ -155,6 +161,46 @@ impl Game {
         i.grab = n >= 0.0 && q < STROKE + 0.4;
         i.yaw = yaw0 + from[0] + (to[0] - from[0]) * s;
         i.pitch = pitch0 + from[1] + (to[1] - from[1]) * s;
+        // (`half`: one stroke, then the swordsman backs off and stands, looking at it, for
+        // the top half to crawl at; its chest said for the camera)
+        if d.scene == 4 {
+            // (the blade put out the moment the trunk is cut through, so the falling top does
+            // not drop through it; then 0.7 s backing off)
+            let cut = self.zombies.last().is_some_and(|z| {
+                [h::PELVIS, h::ABDOMEN, h::CHEST]
+                    .iter()
+                    .any(|&p| !z.body.spec.parts[p].trim.is_empty())
+            });
+            let i = &mut self.players[k].input;
+            if cut {
+                i.grab = false;
+            }
+            i.f = if n >= 0.0 && q > STROKE + 0.6 && q < STROKE + 1.3 {
+                -1.0
+            } else {
+                0.0
+            };
+            if n >= 0.0
+                && q > STROKE + 0.3
+                && self.tick.is_multiple_of(15)
+                && let Some(z) = self.zombies.last()
+                && let Some((p, _)) = pose(&self.world, z.body.parts[h::CHEST])
+            {
+                let me = self.players[k]
+                    .character
+                    .and_then(|c| self.world.character(c).ok())
+                    .map_or(Vec3::ZERO, |c| Vec3::from(c.position()));
+                println!(
+                    "slice demo: half at ({:.2}, {:.2}, {:.2}), {:.2} m from the swordsman, {}",
+                    p.x,
+                    p.y,
+                    p.z,
+                    (p - me).with_y(0.0).length(),
+                    if z.brain.is_some() { "alive" } else { "dead" }
+                );
+            }
+            return;
+        }
         // (the piece the stroke cut off, for the film's camera to hold on as it lies: where its
         // cut part is and the way its cut face looks)
         if n >= 0.0
@@ -233,7 +279,7 @@ impl Game {
             .unwrap_or(at);
         println!(
             "slice demo: {}: swordsman at ({:.2}, {:.2}, {:.2}) facing ({:.3}, {:.3}); zombie at ({:.2}, {:.2}, {:.2}); spot ({:.2}, {:.2}, {:.2})",
-            ["forearm", "head", "torso", "thigh"][self.slice_demo.scene as usize],
+            ["forearm", "head", "torso", "thigh", "half"][self.slice_demo.scene as usize],
             at.x,
             at.y,
             at.z,
