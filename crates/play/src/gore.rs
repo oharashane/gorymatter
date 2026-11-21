@@ -1304,6 +1304,252 @@ pub(crate) mod tests {
         None
     }
 
+    /// One bite fall (D-186's sixth addition): a zombie of `kind` on `walk` posed `gap` m from a
+    /// player standing still, `side` round them, as `first_bite` poses it, on `ground` ("level";
+    /// "kerb": the player on a 0.15 m kerb whose face is 0.2 m before them; "hills": the floor
+    /// tilted 2.25%, the steepest of the town's 1 m hills, up toward the player). Whether it bit
+    /// within 8 s, whether it fell within 1.5 s of the bite, the seconds from that fall to its
+    /// brain's next up (watched 20 s), and which way it lay as that get-up began.
+    fn bite_fall(
+        ground: &str,
+        kind: &str,
+        walk: &str,
+        gap: f32,
+        side: f32,
+    ) -> (bool, bool, Option<f32>, Option<gmat::brain::Lie>) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        let tilt = if ground == "hills" {
+            0.0225f32.atan()
+        } else {
+            0.0
+        };
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(40.0, 1.0, 40.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .rotation(Quat::from_rotation_x(tilt).into())
+                    .friction(0.9),
+            )
+            .unwrap();
+        if ground == "kerb" {
+            g.world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(4.0, 0.075, 2.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(1000.0, 0.075, 1.8))
+                        .friction(0.9),
+                )
+                .unwrap();
+        }
+        let you = g.floor_at(1000.0, 0.0, 3.0);
+        let cid = g.players[0].character.expect("on foot");
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(1000.0, you + 0.05, 0.0))
+            .unwrap();
+        g.players[0].vel = Vec3::ZERO;
+        g.players[0].input.yaw = 0.0;
+        let k = g
+            .kits
+            .iter()
+            .position(|kit| kit.model == kind)
+            .unwrap_or_else(|| panic!("no kind {kind}"));
+        let w = match g.kits[k].walks.iter().position(|x| x.0 == walk) {
+            Some(i) => i,
+            None => {
+                let path = repo_root().join(walk);
+                let pol = Policy::load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+                g.kits[k]
+                    .walks
+                    .push((walk.to_string(), Box::leak(Box::new(pol))));
+                g.kits[k].walks.len() - 1
+            }
+        };
+        let var = if kind == "city-zombie-strong" {
+            Variant {
+                size: STRONG_SIZE,
+                tint: STRONG_TINT,
+                ..Variant::default()
+            }
+        } else {
+            Variant::default()
+        };
+        let far = Vec3::new(1000.0, g.floor_at(1000.0, -30.0, 3.0), -30.0);
+        g.spawn_zombie_as(k, w, var, false, far, 0.0)
+            .expect("a zombie");
+        let z = g.zombies.len() - 1;
+        let (x, zz) = (1000.0 + side.sin() * gap, -side.cos() * gap);
+        let at = Vec3::new(x, g.floor_at(x, zz, 3.0), zz);
+        let yaw = (1000.0 - at.x).atan2(-at.z);
+        let posed: Vec<(Vec3, Quat)> = {
+            let b = h::spawn_with(
+                &mut g.world,
+                g.zombies[z].body.spec.clone(),
+                &h::settings_for(&g.zombies[z].body.spec, 1.0, true),
+                at,
+                yaw,
+            )
+            .expect("a body");
+            let out = b
+                .parts
+                .iter()
+                .map(|&p| pose(&g.world, p).expect("a part"))
+                .collect();
+            g.world.remove_ragdoll(b.id).expect("gone");
+            out
+        };
+        for (&part, (p, r)) in g.zombies[z].body.parts.iter().zip(&posed) {
+            if let Ok(mut b) = g.world.body_mut(part) {
+                let _ = b.set_position(v3(*p), oxijolt::Activation::Activate);
+                let _ = b.set_rotation((*r).into(), oxijolt::Activation::Activate);
+            }
+        }
+        let key = g.zombies[z].body.parts[h::PELVIS];
+        let brain = |g: &Game| {
+            g.zombies
+                .iter()
+                .find(|q| q.body.parts[h::PELVIS] == key)
+                .and_then(|q| q.brain.as_ref())
+                .map(|b| (b.falls, b.ups, b.now, b.lay))
+        };
+        let mut bit = None;
+        for t in 0..(8.0 / DT) as u64 {
+            g.events.clear();
+            g.step();
+            if g.events.iter().any(|e| e["k"] == "chomp") {
+                bit = Some(t);
+                break;
+            }
+        }
+        let Some(_) = bit else {
+            return (false, false, None, None);
+        };
+        let Some((falls0, _, _, _)) = brain(&g) else {
+            return (true, false, None, None);
+        };
+        let mut fell_at = None;
+        for t in 0..(1.5 / DT) as u64 {
+            g.step();
+            if brain(&g).is_some_and(|b| b.0 > falls0) {
+                fell_at = Some(t);
+                break;
+            }
+        }
+        let Some(_) = fell_at else {
+            return (true, false, None, None);
+        };
+        let ups0 = brain(&g).map_or(0, |b| b.1);
+        // (`BITE_FALL_AWAY=1`: the one bitten taken 10 m off as it falls, to see what they cost)
+        if std::env::var("BITE_FALL_AWAY").is_ok_and(|v| v == "1") {
+            let away = g.floor_at(1012.0, 0.0, 3.0);
+            let _ = g.world.character_mut(cid).unwrap().set_position(RVec3::new(
+                1012.0,
+                away + 0.05,
+                0.0,
+            ));
+        }
+        let (mut up, mut lay) = (None, None);
+        for t in 0..(20.0 / DT) as u64 {
+            g.step();
+            let Some(b) = brain(&g) else { break };
+            if lay.is_none() && b.2 == gmat::brain::Now::GettingUp {
+                lay = b.3;
+            }
+            if b.1 > ups0 {
+                up = Some(t as f32 * DT);
+                break;
+            }
+        }
+        (true, true, up, lay)
+    }
+
+    /// D-186's sixth addition, measured: the bite falls of every walk the town deals (the city
+    /// zombie's three, `BITE_FALL_WALKS`, and the strong zombie on its two), at the bite test's
+    /// twelve places, on the level, at a kerb and on a 1 m hill's slope (`bite_fall`): of those
+    /// that fell within 1.5 s of their bite, how many were up again within 15 s and within 20 s of
+    /// the fall, and by the way they lay.
+    #[test]
+    #[ignore = "a measure: cargo test --release bite_fall_measured -- --ignored --nocapture"]
+    fn bite_fall_measured() {
+        let walks: Vec<(String, String)> = std::env::var("BITE_FALL_WALKS")
+            .unwrap_or_else(|_| {
+                "city-zombie:walk-16_15-kerb,city-zombie:walk-104_02-r100-kerb,\
+                 city-zombie:walk-104_02-r100-slope,\
+                 city-zombie-strong:policies/city-zombie/walk-104_02-r100-kerb.gmpl,\
+                 city-zombie-strong:policies/city-zombie/walk-104_02-r100-slope.gmpl"
+                    .into()
+            })
+            .split(',')
+            .filter_map(|e| e.trim().split_once(':'))
+            .map(|(k, w)| (k.to_string(), w.to_string()))
+            .collect();
+        let grounds = ["level", "kerb", "hills"];
+        let mut jobs = Vec::new();
+        for (k, w) in &walks {
+            for ground in grounds {
+                for gap in [0.9f32, 1.5, 2.5] {
+                    for side in [0.0f32, 0.8, -0.8, 3.1] {
+                        jobs.push((k.as_str(), w.as_str(), ground, gap, side));
+                    }
+                }
+            }
+        }
+        let res = crate::tests::smart::pool(&jobs, |&(k, w, ground, gap, side)| {
+            bite_fall(ground, k, w, gap, side)
+        });
+        let line = |name: &str, rows: &[&(bool, bool, Option<f32>, Option<gmat::brain::Lie>)]| {
+            let fell: Vec<_> = rows.iter().filter(|r| r.1).collect();
+            let up15 = fell
+                .iter()
+                .filter(|r| r.2.is_some_and(|t| t < 15.0))
+                .count();
+            let up20 = fell.iter().filter(|r| r.2.is_some()).count();
+            let by = |l: gmat::brain::Lie| {
+                let f: Vec<_> = fell.iter().filter(|r| r.3 == Some(l)).collect();
+                format!(
+                    "{} {} (up within 15 s {}, 20 s {})",
+                    l.word(),
+                    f.len(),
+                    f.iter().filter(|r| r.2.is_some_and(|t| t < 15.0)).count(),
+                    f.iter().filter(|r| r.2.is_some()).count()
+                )
+            };
+            eprintln!(
+                "BITEFALL {name}: {} bit of {}, fell {}, up within 15 s {up15}, within 20 s {up20}; {}, {}, {}, no get-up begun {}",
+                rows.iter().filter(|r| r.0).count(),
+                rows.len(),
+                fell.len(),
+                by(gmat::brain::Lie::Back),
+                by(gmat::brain::Lie::Front),
+                by(gmat::brain::Lie::Side),
+                fell.iter().filter(|r| r.3.is_none()).count(),
+            );
+        };
+        for (k, w) in &walks {
+            for ground in grounds {
+                let rows: Vec<_> = jobs
+                    .iter()
+                    .zip(&res)
+                    .filter(|(j, _)| j.0 == k.as_str() && j.1 == w.as_str() && j.2 == ground)
+                    .map(|(_, r)| r)
+                    .collect();
+                line(&format!("{k}:{w} {ground}"), &rows);
+            }
+            let rows: Vec<_> = jobs
+                .iter()
+                .zip(&res)
+                .filter(|(j, _)| j.0 == k.as_str() && j.1 == w.as_str())
+                .map(|(_, r)| r)
+                .collect();
+            line(&format!("{k}:{w} all"), &rows);
+        }
+    }
+
     /// D-88: the bite's lean against none, from twelve places round a player standing still.
     #[test]
     #[ignore = "a measure: cargo test bite_lean_measured -- --ignored --nocapture"]
