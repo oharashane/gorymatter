@@ -133,6 +133,13 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .spells .what span.on { color: var(--sodium); }
 .spells .note { margin-top: 4px; color: var(--dim); font-size: 16px; }
 .spells .why { margin-top: 3px; color: #ffd36a; font-size: 16px; }
+/* dark magic (D-203): its casts under it in the list, and the box its words are typed in */
+.spells .casts { margin: 3px 0 0 1.1em; color: var(--dim); font-size: 15px; }
+.spells .casts span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spells .casts span.live { color: #c9b6ff; }
+.darkbox { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 22%); transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); box-sizing: border-box; padding: 8px 10px; background: rgba(9, 8, 15, 0.9); border: 1px solid #6b4bd6; box-shadow: 0 0 18px rgba(107, 75, 214, 0.45); }
+.darkbox label { display: block; color: #c9b6ff; font-size: 16px; margin-bottom: 4px; letter-spacing: 0.05em; }
+.darkbox input { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; color: #fff; background: #11101c; border: 1px solid #3a2f66; padding: 6px 8px; outline: none; }
 .help-car { width: min(1180px, calc(100vw - 80px)); margin: 6px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .help-car .help { width: auto; margin: 0; }
 /* the help (D-103): four columns of keys and what they do */
@@ -173,6 +180,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="speed dev" id="speed" hidden></div>
 <div class="car-keys" id="car-keys" hidden></div>
 <div class="spells" id="spells" hidden></div>
+<div class="darkbox" id="darkbox" hidden><label id="darkbox-label">DARK MAGIC · Enter casts · Esc puts it away</label><input id="darkbox-in" maxlength="300" autocomplete="off" spellcheck="false" placeholder="make this car twice as heavy"></div>
 <div class="burning" id="burning"></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
@@ -302,7 +310,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["wheel", "reel"],
    ["G", "cut"]]},
   {"title": "6 · Spells", "rows": [
-   ["6 again", "the next spell: spawn, despawn, fire (dark magic later)"],
+   ["6 again", "the next spell: spawn, despawn, dark magic, fire"],
+   ["dark magic, left", "point at something (or at nothing, for every one of a kind), click, type what it does, Enter; /undo, /repeat N, /restore N"],
    ["fire, left", "sets alight the first thing you look at within 30 m, if it burns: wood, cloth, paper, tyres, a car's inside, petrol, zombies, spiders, bats, the dead, players. Metal heats; stone, glass and walls do not burn"],
    ["Q held, still", "on fire, stop, drop and roll: still a second puts it out; burning, you die in a few seconds; going faster than a run through the air (downhill, flung, on a bike or in an open car) for two seconds blows it out"],
    ["wheel", "what to spawn: the props and the vehicles"],
@@ -7249,6 +7258,19 @@ function connect() {
       const keep = keptGet('gm-spawn') || 'crate', i = spawnList.findIndex((x) => x.file === keep);
       spawnPick = i >= 0 ? i : 0;
       if (!spellList[spellPick - 1] || !spellList[spellPick - 1].ready) { spellPick = 1; }
+    } else if (m.t === 'dark_model') {
+      // the model dark magic asks (D-203), shown beside it in the list
+      darkModel = typeof m.label === 'string' ? m.label : '';
+      spellsKey = '';
+    } else if (m.t === 'dark_said') {
+      // what dark magic said back to you (D-203): a cast's line, or why it did nothing
+      spellMine.why = typeof m.said === 'string' ? m.said : '';
+      spellsShown = performance.now();
+    } else if (m.t === 'casts') {
+      // the live casts, and the history's latest (D-203)
+      darkCasts = Array.isArray(m.casts) ? m.casts : [];
+      darkHistory = Array.isArray(m.history) ? m.history : [];
+      spellsKey = '';
     } else if (m.t === 'spells_mine') {
       // how many of yours are out and gone, and why a cast did nothing (D-177)
       spellMine = { spawned: m.spawned | 0, taken: m.taken | 0, why: typeof m.why === 'string' ? m.why : '' };
@@ -8491,7 +8513,32 @@ let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare
 // and why the last cast did nothing. 6 again goes to the next spell that is ready; the wheel picks
 // what to spawn; the pick goes with every input, so a click casts it.
 let spellCaps = { spawn: 0, despawn: 0 }, spellList = [], spawnList = [], spellPick = 1, spawnPick = 0, spellMine = { spawned: 0, taken: 0, why: '' }, spellsShown = 0, spellsKey = '';
-const SPELL_SPAWN = 1, SPELLS_MS = 5000;
+const SPELL_SPAWN = 1, SPELL_DARK = 3, SPELLS_MS = 5000;
+// Dark magic (D-203): the model it asks, the live casts and the history's latest, and its text box.
+let darkModel = '', darkCasts = [], darkHistory = [], darkOpen = false, darkBump = 0;
+function darkLine(c) {
+  const ch = (c.changes || []).map((x) => Array.isArray(x) ? `${x[0]} ${+(+x[2]).toFixed(3)}` : `${x.key} ${+(+x.value).toFixed(3)}`).join(', ');
+  return `#${c.id} ${c.by}: ${c.what || c.kind || ''}${ch ? ' · ' + ch : ''}`;
+}
+function openDark() {
+  if (darkOpen) return;
+  darkOpen = true;
+  keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
+  $('darkbox-label').textContent = 'DARK MAGIC' + (darkModel ? ' · ' + darkModel : '') + ' · Enter casts · Esc puts it away';
+  $('darkbox').hidden = false;
+  if (document.exitPointerLock) document.exitPointerLock();
+  const inp = $('darkbox-in'); inp.value = ''; setTimeout(() => inp.focus(), 0);
+}
+function closeDark(cast) {
+  if (!darkOpen) return;
+  const words = $('darkbox-in').value.trim();
+  darkOpen = false; $('darkbox').hidden = true; keys.clear();
+  if (cast && words && ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ dark: { words: words.slice(0, 300) } }));
+    spellMine.why = 'casting…'; spellsShown = performance.now();
+  }
+  try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* (back to the game by a click) */ }
+}
 function spellNext() {
   if (!spellList.length) return;
   for (let i = 1; i <= spellList.length; i++) {
@@ -8510,6 +8557,8 @@ function spawnStep(d) {
 // your hand shows which you picked)
 function pick(n) { slot = n; firstEnd = null; if (n === 6) spellsShown = performance.now(); }
 addEventListener('keydown', (e) => {
+  // (dark magic's box, D-203: Enter casts, Esc puts it away; every other key is the words')
+  if (darkOpen) { if (e.code === 'Enter' || e.code === 'NumpadEnter') closeDark(true); else if (e.code === 'Escape') closeDark(false); return; }
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyN' && newerBuild) { location.reload(); return; }
@@ -8686,8 +8735,16 @@ function spellsFill() {
   spellList.forEach((sp, i) => {
     const li = el('li', undefined, i + 1 === spellPick ? 'on' : sp.ready ? '' : 'later');
     li.appendChild(el('b', i + 1 === spellPick ? '▸' : ''));
-    li.appendChild(document.createTextNode(sp.ready ? sp.name : sp.name + ' · later'));
+    li.appendChild(document.createTextNode(sp.ready ? sp.name + (i + 1 === SPELL_DARK && darkModel ? ' · ' + darkModel : '') : sp.name + ' · later'));
     ol.appendChild(li);
+    if (i + 1 === spellPick && i + 1 === SPELL_DARK) {
+      // (its live casts, then what the history last kept that is not live; text only)
+      const box = el('div', undefined, 'casts');
+      for (const c of darkCasts.filter((c) => c.live).slice(0, 3)) box.appendChild(el('span', darkLine(c), 'live'));
+      for (const c of darkHistory.filter((h) => h.outcome !== 'applied').slice(0, 2)) box.appendChild(el('span', darkLine(c) + ' · ' + c.outcome));
+      box.appendChild(el('span', 'click to type · /undo · /repeat N · /restore N'));
+      ol.appendChild(box);
+    }
     if (i + 1 === spellPick && i + 1 === SPELL_SPAWN && spawnList.length) {
       const what = el('div', undefined, 'what');
       for (let d = -2; d <= 2; d++) {
@@ -8703,7 +8760,8 @@ function spellsFill() {
 }
 function spellsTick(me, now) {
   const on = !!me && armed(me) && me.tool === 6 && spellList.length > 0;
-  const key = on ? [spellPick, spawnPick, spellMine.spawned, spellMine.taken, spellMine.why].join(':') : '';
+  if (spellsKey === '') darkBump++;
+  const key = on ? [spellPick, spawnPick, spellMine.spawned, spellMine.taken, spellMine.why, darkModel, darkBump].join(':') : '';
   if (key !== spellsKey) { spellsKey = key; if (on) spellsFill(); }
   const show = on && now < spellsShown + SPELLS_MS + CAR_KEYS_FADE_MS;
   if (spellsEl.hidden === !!show) spellsEl.hidden = !show;
@@ -8742,7 +8800,7 @@ lockEl.addEventListener('click', () => {
   canvas.requestPointerLock && canvas.requestPointerLock(); startAudio();
 });
 document.addEventListener('pointerlockchange', () => {
-  lockEl.hidden = document.pointerLockElement === canvas || invOpen || shopOpen || kitsOpen || courtOpen;
+  lockEl.hidden = document.pointerLockElement === canvas || invOpen || shopOpen || kitsOpen || courtOpen || darkOpen;
   if (!lockEl.hidden) grabbing = false;
   // (playing, the help is put away; paused by H, it comes up with the pause screen)
   showHelp(!lockEl.hidden && helpOnPause);
@@ -8756,7 +8814,7 @@ document.addEventListener('pointerlockchange', () => {
 // silence the audio")
 function hush() {
   if (!ac) return;
-  const paused = (!lockEl.hidden && !shopOpen && !courtOpen && !kitsOpen) || document.hidden;
+  const paused = (!lockEl.hidden && !shopOpen && !courtOpen && !kitsOpen && !darkOpen) || document.hidden;
   if (paused && ac.state === 'running') ac.suspend();
   else if (!paused && ac.state === 'suspended') ac.resume();
 }
@@ -8770,6 +8828,8 @@ document.addEventListener('mousedown', (e) => {
   if (meMode === 1) { if (e.button === 0) ups++; if (e.button === 2) downs++; return; } // driving: the paddles
   if (e.button === 1) { stows++; e.preventDefault(); return; }
   // (the gravity wand, D-95: the left tapped pulses, held grabs; the server tells them apart)
+  // (dark magic, D-203: the left button opens the box its words are typed in)
+  if (e.button === 0 && myTool === 6 && spellPick === SPELL_DARK) { openDark(); return; }
   if (e.button === 0) { grabbing = true; clicks++; if (myTool === 1) grabFrom = performance.now(); if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } }
   // the gravity wand's right button: a click while the grab holds flings what it holds, charged
   // by how long it has held it (D-79); else held, the eraser charging (D-95); the sword's
@@ -13007,6 +13067,10 @@ window.__play.respawn = () => { respawns++; };
 // name, and what the list says)
 window.__play.spell = (n) => { spellPick = n; spellsShown = performance.now(); };
 window.__play.spawnPick = (file) => { const i = spawnList.findIndex((x) => x.file === file); if (i >= 0) { spawnPick = i; spellsShown = performance.now(); } return i; };
+window.__play.dark = (words) => { if (words === undefined) return { open: darkOpen, model: darkModel, casts: darkCasts, history: darkHistory, said: spellMine.why }; if (ws && ws.readyState === 1) ws.send(JSON.stringify({ dark: { words } })); };
+window.__play.darkOpen = () => openDark();
+window.__play.darkType = (t) => { $('darkbox-in').value = t; };
+window.__play.darkEnter = () => closeDark(true);
 window.__play.spells = () => ({ spell: spellPick, what: spawnList[spawnPick] ? spawnList[spawnPick].file : null, list: spellList.length, spawn: spawnList.length, mine: spellMine, shown: !spellsEl.hidden });
 window.__play.click = () => { clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } };
 window.__play.hold = (on) => { grabbing = !!on; };

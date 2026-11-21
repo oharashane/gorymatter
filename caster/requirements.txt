@@ -1,0 +1,5 @@
+# The caster's one dependency (D-203): the official Anthropic Python SDK, which the proposal's design
+# (docs/technology-2026-11.md section 7) names for Claude, so the API is never hand-rolled. Only the
+# caster loads it, only when a key is there; the game needs nothing new.
+#   python3 -m venv caster/.venv \&\& caster/.venv/bin/pip install -r caster/requirements.txt
+anthropic==2.12.0

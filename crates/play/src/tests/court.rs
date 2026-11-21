@@ -120,11 +120,12 @@ fn e_at_each_kiosk_shows_its_part_of_the_rules() {
     let (mut g, rx) = game();
     let court = g.city.court.clone().expect("the court house");
     assert_eq!(court.kiosks.len(), city::KIOSKS.len());
-    // (but the owner's switch for the kiosks themselves, which no kiosk shows, D-146's addition)
+    // (but the owner's switch for the kiosks themselves, which no kiosk shows, D-146's addition, and
+    // the model dark magic asks, which costs money, D-203)
     let mut groups: Vec<&str> = SPECS
         .iter()
         .map(|s| s.group)
-        .filter(|g| *g != "Court house")
+        .filter(|g| *g != "Court house" && *g != "Dark magic")
         .collect();
     groups.dedup();
     groups.sort();

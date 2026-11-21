@@ -295,6 +295,9 @@ impl Game {
         let (layout, seed) = (plan.layout.next(), city::daily::regen_seed(plan.town, now));
         let root = self.root.clone();
         let path = self.town.path.clone();
+        // (dark magic's casts go with the old town, D-203: set aside before the new one reads them)
+        let casts = self.dark.path.clone();
+        crate::darkmagic::wipe(casts.as_deref());
         let (stats, records, settings, lab) = {
             let Game {
                 stats,
@@ -307,6 +310,7 @@ impl Game {
         };
         let mut g = Game::new_layout(seed, layout, &root)?;
         g.town.path = path;
+        g.dark.open(casts);
         let before = g.settings.v;
         g.settings = settings;
         g.settings_applied(before);
@@ -369,6 +373,10 @@ impl Game {
             if self.plot_driven(slot).is_some() {
                 return Some("a vehicle driven");
             }
+            // (cast at by dark magic, D-203: it waits as a pinned thing does)
+            if self.cast_holds(slot) {
+                return Some("a vehicle cast at");
+            }
         }
         for &o in &self.town.pinned {
             if let Some(b) = self.objs.get(o).filter(|o| o.alive).and_then(|o| o.body)
@@ -396,8 +404,7 @@ impl Game {
             .join(", ")
     }
 
-    /// Pins a thing (an object) against the daily change, or lets it go (dark magic's curse, later).
-    #[allow(dead_code)]
+    /// Pins a thing (an object) against the daily change, or lets it go (dark magic's casts, D-203).
     pub(crate) fn pin_thing(&mut self, obj: usize, on: bool) {
         if on {
             self.town.pinned.insert(obj);

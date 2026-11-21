@@ -5,6 +5,7 @@ pub mod anim;
 pub mod beam;
 pub mod beamtools;
 pub mod brain;
+pub mod cast;
 pub mod expr;
 pub mod heli;
 pub mod kit;

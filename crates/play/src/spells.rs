@@ -35,7 +35,7 @@ use std::collections::VecDeque;
 pub(crate) const SPELLS: [(&str, bool); 4] = [
     ("spawn", true),
     ("despawn", true),
-    ("dark magic", false),
+    ("dark magic", true),
     ("fire", true),
 ];
 /// The spells' numbers as the page sends them (`Input::spell`, 1 the first of `SPELLS`).
@@ -326,6 +326,8 @@ impl Game {
             SPAWN => self.cast_spawn(k, eye, look, input.what as usize),
             DESPAWN => self.cast_despawn(k, eye, look),
             FIRE => self.cast_fire(k, eye, look),
+            // (dark magic, D-203: the click opens the page's text box; its words come by themselves)
+            darkmagic::DARK => return,
             n if (n as usize) <= SPELLS.len() && n > 0 => Err("not yet: later"),
             _ => Err("pick a spell"),
         };
@@ -666,7 +668,7 @@ impl Game {
 
     /// Model `model` made at `at` facing `heading`, parked and off: its slots (the limo's halves,
     /// the rig's tractor and trailer).
-    fn spawn_group(
+    pub(crate) fn spawn_group(
         &mut self,
         model: &'static str,
         at: Vec3,

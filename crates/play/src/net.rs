@@ -79,6 +79,8 @@ const NAME_BUCKET: (f64, f64) = (4.0, 1.0);
 const ORDER_BUCKET: (f64, f64) = (2.0, 0.5);
 const REPORT_BUCKET: (f64, f64) = (3.0, 0.1);
 const OTHER_BUCKET: (f64, f64) = (5.0, 1.0);
+/// Dark magic's words (D-203): two, then one every 5 s (the game's own gap is `DARK_GAP`).
+const DARK_BUCKET: (f64, f64) = (2.0, 0.2);
 /// A court house change: one every `court::MESSAGE_GAP_MS` (D-146's addition's own gap, kept as
 /// the court house set it, as a bucket of one).
 const COURT_BUCKET: (f64, f64) = (1.0, 1000.0 / crate::court::MESSAGE_GAP_MS as f64);
@@ -534,6 +536,8 @@ pub(crate) enum Kind {
     Court,
     /// Anything else (a cab's pick).
     Other,
+    /// Dark magic's words (D-203).
+    Dark,
 }
 
 /// What the connections share: the game's commands, who is in, the lab's answers made once a
@@ -574,7 +578,7 @@ pub(crate) struct Session {
     heard: Instant,
     idle: Duration,
     all: Bucket,
-    buckets: [Bucket; 5],
+    buckets: [Bucket; 6],
 }
 
 /// The `name` in a query string (`name=Ann&x=1`), its `%XX` and `+` undone; at most
@@ -726,6 +730,7 @@ impl Session {
                 b(REPORT_BUCKET),
                 b(COURT_BUCKET),
                 b(OTHER_BUCKET),
+                b(DARK_BUCKET),
             ],
         })
     }
@@ -800,6 +805,7 @@ impl Session {
             Kind::Report => 2,
             Kind::Court => 3,
             Kind::Other => 4,
+            Kind::Dark => 5,
         };
         self.buckets[i].take(Instant::now())
     }

@@ -137,6 +137,51 @@ pub struct BrainFile {
     /// the body to it from the walk (`Brain::step_up`).
     #[serde(default)]
     pub step: Option<String>,
+    /// Its numbers a spell may change (D-203, `crate::cast::BRAIN`): none in the file, all 1.
+    #[serde(default)]
+    pub tune: Tune,
+}
+
+/// A creature's tunable numbers (D-203): how fast its walk's and its run's clips run against the
+/// motion it learned, multiplying each zombie's own build (D-87, `Brain::with_rates`).
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Tune {
+    #[serde(default = "one")]
+    pub walk_rate: f32,
+    #[serde(default = "one")]
+    pub run_rate: f32,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+impl Default for Tune {
+    fn default() -> Self {
+        Tune {
+            walk_rate: 1.0,
+            run_rate: 1.0,
+        }
+    }
+}
+
+/// A brain file's text, parsed, its skills named rightly and its tune inside its ranges (D-203);
+/// the policies it names are not looked for (`load` does).
+pub fn parse(text: &str) -> Result<BrainFile, String> {
+    let file: BrainFile = toml::from_str(text).map_err(|e| e.to_string())?;
+    file.skills()?;
+    let problems = crate::cast::range_problems(
+        crate::cast::Format::Brain,
+        &[
+            ("tune.walk_rate", file.tune.walk_rate),
+            ("tune.run_rate", file.tune.run_rate),
+        ],
+    );
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    Ok(file)
 }
 
 /// A brain's skills: on its feet (idle, walk, run, get-up, get-up from the front), the
@@ -214,7 +259,7 @@ pub fn brain_path(model: &str) -> String {
 pub fn load(root: &Path, model: &str) -> Result<(BrainFile, Skills<PathBuf>), String> {
     let path = brain_path(model);
     let text = std::fs::read_to_string(root.join(&path)).map_err(|e| format!("{path}: {e}"))?;
-    let file: BrainFile = toml::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
+    let file: BrainFile = parse(&text).map_err(|e| format!("{path}: {e}"))?;
     let paths = file
         .skills()
         .map_err(|e| format!("{path}: {e}"))?
@@ -451,6 +496,17 @@ impl<'a> Brain<'a> {
         self.rates = [walk, run];
         self.set_rate();
         self
+    }
+
+    /// Its walk's and run's clip rates set again (D-203: a spell on a zombie already walking).
+    pub fn set_rates(&mut self, walk: f32, run: f32) {
+        self.rates = [walk, run];
+        self.set_rate();
+    }
+
+    /// Its walk's and run's clip rates.
+    pub fn rates(&self) -> [f32; 2] {
+        self.rates
     }
 
     /// The pilot's clip at the rate of the gait it drives.

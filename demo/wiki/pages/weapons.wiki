@@ -73,8 +73,16 @@ The wand does what hands cannot: "the wand does everything else: a gravity beam 
 
 ## Still to come
 
-- **Dark magic**: "an LLM/MCP interface: point at something (a zombie), tell the agent what to do with it, and the spell comes out of the wand and makes it happen" [D-23]. "Dark magic: everyone has it, as a spell." [D-19]
 - **World editing**: "something like a Doom level editor, panel based perhaps" [D-23].
 - The game's help still has "6 and 7 to come" [file:crates/play/web/index.html].
 
 {{decisions D-18 D-19 D-20 D-21 D-22 D-23 D-24 D-26 D-28 D-29 D-30 D-31 D-35 D-43 D-50 D-56 D-58 D-59 D-62 D-65 D-66 D-70 D-77 D-78 D-79 D-83 D-84 D-88 D-90 D-91 D-95 D-97 D-100 D-104 D-106 D-169 D-198}}
+
+## Dark magic
+
+The idea from the start: "an LLM/MCP interface: point at something (a zombie), tell the agent what to do with it, and the spell comes out of the wand and makes it happen" [D-23]. "Dark magic: everyone has it, as a spell." [D-19] It is one of the spells on the spell wand. The owner: "if the spell cast has a target on screen then it only applies to what you are pointing at / but some spells you can apply from anywhere and therefore apply to all instances, to the definitions themselves" [D-203], and "no speech to text, text box is great" [D-203]. So "the left button opens a text box on the page, Enter sends the words" [D-203]; pointed at a vehicle, a loose thing or a zombie the spell changes that one, and "With nothing pointed at, the cast is at a kind: every one of it in the world and every one made after" [D-203].
+
+A spell changes numbers, never code: "dark magic (an LLM pointed at a thing) edits files, not code" [D-203]. The numbers are a vehicle's mass, bounce, tyres' grip, springs, brakes and engine, a thing's mass, friction and bounce, and a zombie's walk and run, each with a range in its file's format: "A spell moves a value at most four times or a quarter of what its file says" [D-203]. "The model only proposes." [D-203] Whatever it says is held to the target's own fields and ranges by the game, and "An answer later than 20 s fizzles" [D-203].
+
+Casts last "until the world resets" [D-203]: a restart puts them back, the daily change keeps them, and the town's full regeneration wipes them. Every cast is kept in a history: "casts should be stored in a history table, for undoing, but also for digging back out of history after a restart, there might be some that should get repeated or restored or tweaked / so there should be spells that get past spells from history" [D-203]. So `/undo`, `/repeat N` and `/restore N` work in the box, and a worded spell can find an old one and repeat, restore or tweak it. Anyone casts; "anyone can cast dark magic, not everyone can publish and make things permanent (only me)" [D-203]: the owner publishes chosen casts from the settings page ([[settings]]) onto a branch of the repo, never master. The model is a setting: "we can try sonnet model, but let's be clear what model it's used because i might want to switch to a higher one. sonnet fine for tests/evals though" [D-203]; the caster stops at "$10/mo initial monthly cap" [D-203].
+

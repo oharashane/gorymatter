@@ -33,6 +33,7 @@ mod crash;
 mod cyber;
 mod daily;
 mod dark;
+mod darkmagic;
 mod dealer;
 mod doors;
 mod dump;
@@ -726,6 +727,13 @@ enum Cmd {
         id: u32,
     },
     Settings(settings::Ask),
+    /// Dark magic's words from a page (D-203).
+    Dark {
+        id: u32,
+        /// Who the socket is (the court house's identity, `court::client_of`): whose a cast is.
+        client: Option<u64>,
+        words: String,
+    },
 }
 
 /// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
@@ -744,6 +752,17 @@ fn hills_high() -> f32 {
 const REGEN_GRACE_MS: u64 = 60_000;
 /// A release no longer current, with nobody on it this many ticks, stops (D-33).
 const RETIRE_EMPTY: u64 = 3600;
+
+/// Dark magic's words as a page sends them (`{"dark": {"words": "..."}}`, D-203).
+#[derive(Deserialize)]
+struct DarkSaid {
+    dark: DarkWords,
+}
+
+#[derive(Deserialize)]
+struct DarkWords {
+    words: String,
+}
 
 /// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads"), and
 /// the colour they picked beside it (D-78).
@@ -932,6 +951,8 @@ struct Obj {
 
 struct Veh {
     model: &'static str,
+    /// Which one it is in its slot, for a cast at it (D-203: a fresh one in the slot is another).
+    serial: u64,
     file: VehicleFile,
     group: u32,
     built: Built,
@@ -1525,6 +1546,8 @@ struct Game {
     loose: Vec<wands::Loose>,
     /// The spells on 6 (D-177): the spawn list, each caster's spawned and despawned things.
     spells: spells::Spells,
+    /// Dark magic's casts, the caster, the kinds' numbers (D-203).
+    dark: darkmagic::Dark,
     machine: Option<wands::Machine>,
     /// The arms left as the walk has them (D-104's measures, the arms against none).
     no_arms: bool,
@@ -1743,6 +1766,8 @@ impl ZombieKit {
 }
 
 struct Zombie {
+    /// Which one it is, for a cast at it (D-203).
+    serial: u64,
     body: h::Body,
     /// None once its head is off: it lies where it fell.
     brain: Option<brain::Brain<'static>>,
@@ -2429,6 +2454,7 @@ impl Game {
             thrown: Vec::new(),
             loose: Vec::new(),
             spells: spells::Spells::made(root),
+            dark: darkmagic::Dark::made(root),
             machine: None,
             no_arms: false,
             pulses: Vec::new(),
@@ -3393,10 +3419,14 @@ impl Game {
         let mut stand = Target::standing(feet);
         stand.kp = 3.0;
         stand.kd = 1.2;
+        // (its kind's tune, and its kind's live casts on it, D-203)
+        let (mw, mr) = self.zombie_rates(&self.kits[kind].model.clone());
         let brain = brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)
-            .with_rates(var.walk_rate, var.run_rate)
+            .with_rates(var.walk_rate * mw, var.run_rate * mr)
             .with_step(step);
+        let serial = self.dark.next_serial();
         self.zombies.push(Zombie {
+            serial,
             body,
             brain: Some(brain),
             settle: 45,
@@ -5373,11 +5403,19 @@ impl Game {
         let file = things().get(name)?;
         let built = file.build(dims)?;
         let shape = thing::compound(&built, 0.0)?;
+        // (its kind's live casts on its numbers, D-203)
+        let (mass, friction, restitution) = self.thing_numbers(
+            name,
+            file.mass_of(&built),
+            file.friction,
+            file.restitution.unwrap_or(0.0),
+        );
         let mut settings = BodySettings::new_dynamic()
             .position(v3(at))
             .rotation(rot.into())
-            .mass(file.mass_of(&built))
-            .friction(file.friction)
+            .mass(mass)
+            .friction(friction)
+            .restitution(restitution)
             .motion_quality(MotionQuality::LinearCast);
         if !awake {
             settings = settings.activation(oxijolt::Activation::DontActivate);
@@ -5400,6 +5438,7 @@ impl Game {
         let id = self.add_obj(Some(body), None, vis);
         self.objs[id].mat = file.material();
         self.objs[id].burns = fire::Burnable::of(file.fuel(), file.material());
+        self.note_thing(id, name);
         Ok(id)
     }
 
@@ -5446,6 +5485,9 @@ impl Game {
         // have been since D-41, until someone drives it or it is moved, D-168)
         let by_rule = !file.chassis.sleeps;
         file.chassis.sleeps = true;
+        // (its kind's live casts on its file, D-203)
+        let serial = self.dark.next_serial();
+        self.kind_file(model, &mut file, serial, (group - 1) as usize);
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let mut built =
             vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
@@ -5768,6 +5810,7 @@ impl Game {
         let axles = axle::Axles::new(file.wheel_count());
         let veh = Veh {
             model,
+            serial,
             file,
             group,
             built,
@@ -6401,6 +6444,16 @@ impl Game {
         let _ = tx.send(Out::Text(self.sky_message()));
         // (the spells on 6 and what may be spawned, D-177)
         let _ = tx.send(Out::Text(self.spells.json()));
+        // (and dark magic's model and live casts, D-203)
+        let _ = tx.send(Out::Text(
+            json!({"t": "dark_model", "label": self.dark_model().1, "model": self.dark_model().0})
+                .to_string(),
+        ));
+        if !self.dark.casts.is_empty() {
+            let _ = tx.send(Out::Text(
+                json!({"t": "casts", "casts": self.dark.view(10)}).to_string(),
+            ));
+        }
         // (beside the fountain before the hospital, D-140)
         let s = self.city.start;
         let at = self.test_start().unwrap_or(Vec3::new(
@@ -6888,6 +6941,8 @@ impl Game {
         self.comebacks();
         // (what spells took and made, D-177: homes' fresh ones, places cleared)
         self.spells_tick();
+        // (dark magic's answers and what is due, D-203: nothing while none waits)
+        self.dark_tick();
         // (an e-bike's rack lets it go to a hard knock, D-119)
         self.racks_tick();
         self.tick += 1;
@@ -9256,8 +9311,9 @@ impl Game {
             let kit = self.kits.get(self.zombies[z].kind).ok_or("no zombie kit")?;
             let skills = kit.skills_walking(self.zombies[z].walk);
             let var = self.zombies[z].var;
+            let (mw, mr) = self.zombie_rates(&kit.model);
             let mut b = brain::Brain::new(skills, kit.side, Gait::Idle, wish)
-                .with_rates(var.walk_rate, var.run_rate);
+                .with_rates(var.walk_rate * mw, var.run_rate * mr);
             b.down();
             println!("play: a zombie lost an arm");
             Some(b)
@@ -10894,6 +10950,15 @@ fn session(
                     },
                 });
             }
+        } else if let Ok(said) = serde_json::from_str::<DarkSaid>(&t) {
+            // dark magic's words (D-203): their own bucket, one every few seconds
+            if s.allow(net::Kind::Dark) {
+                s.send(Cmd::Dark {
+                    id,
+                    client,
+                    words: said.dark.words,
+                });
+            }
         } else if let Ok(pick) = serde_json::from_str::<cab::Pick>(&t) {
             // (a rider's pick on a cab's screen: the bucket for the rest, D-159)
             if s.allow(net::Kind::Other) {
@@ -11262,6 +11327,7 @@ impl Game {
                 }
                 Ok(Cmd::FactoryOrder { id, order }) => self.order_factory(id, order),
                 Ok(Cmd::Leave { id }) => self.leave(id),
+                Ok(Cmd::Dark { id, client, words }) => self.dark_words(id, client, &words),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(self.lab_cmd(ask.req));
                 }
@@ -11700,6 +11766,7 @@ mod tests {
     mod court;
     mod crash;
     mod daily;
+    mod darkmagic;
     mod dealer;
     mod driving;
     mod dually;

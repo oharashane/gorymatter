@@ -24,6 +24,8 @@ struct Seen {
     courts: usize,
     picks: usize,
     factory: usize,
+    /// Dark magic's words (D-203).
+    darks: usize,
     outs: Vec<net::Outbox>,
     /// The names the joins came under (D-157's second addition).
     join_names: Vec<String>,
@@ -56,6 +58,7 @@ fn server(lines: impl FnOnce(SyncSender<Cmd>) -> Lines) -> (SocketAddr, Lines, A
                     Cmd::Court { .. } => s.courts += 1,
                     Cmd::Pick { .. } => s.picks += 1,
                     Cmd::FactoryOrder { .. } => s.factory += 1,
+                    Cmd::Dark { .. } => s.darks += 1,
                     Cmd::Settings(ask) => {
                         s.reports += 1;
                         let _ = ask.reply.send(json!({"ok": true}));
@@ -185,6 +188,32 @@ fn every_kind_of_message_has_its_bucket() {
         (0, 0),
         "120 messages are within a page's own"
     );
+}
+
+/// Dark magic's words (D-203) through their own bucket: two at once, then one every 5 s.
+#[test]
+fn dark_magic_words_have_their_bucket() {
+    let (at, _, seen) = server(Lines::new);
+    let mut ws = page(at, None);
+    let _ = text(&mut ws);
+    let t0 = Instant::now();
+    for i in 0..20 {
+        let m = format!(r#"{{"dark": {{"words": "make it heavier {i}"}}}}"#);
+        ws.send(Message::Text(m.into())).unwrap();
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    std::thread::sleep(Duration::from_millis(300));
+    let s = seen.lock().unwrap();
+    println!(
+        "DARK: 20 sent in {secs:.3} s: {} handed to the game",
+        s.darks
+    );
+    assert!(
+        s.darks >= 1 && s.darks <= 2 + (secs * 0.2).ceil() as usize,
+        "{}",
+        s.darks
+    );
+    assert_eq!(s.leaves, 0);
 }
 
 /// A page whose socket reads nothing: its queue never holds more than `QUEUE_MOST`, snapshots
