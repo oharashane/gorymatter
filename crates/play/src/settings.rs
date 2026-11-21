@@ -172,10 +172,8 @@ pub(crate) enum K {
     CrashFire,
     // (D-198: rounds that fly)
     FlyingRounds,
-    // (D-198's addition: air drag on rounds, an experiment)
-    RoundDrag,
 }
-pub(crate) const COUNT: usize = 89;
+pub(crate) const COUNT: usize = 88;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -496,11 +494,6 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     // pulls the bullets eventually? maybe they can ricochet?")
     row(K::FlyingRounds, "flying_rounds", "Rules", "rounds fly", "", Bool, (1.0, 0.0, 1.0, 1.0),
         "On, every round flies at its gun's real speed (the pistol's 805 mph, the rifle's 1,900, a pellet's 895), falling as it goes, its sights zeroed at one distance (the pistol's and the shotgun's 25 m, the rifle's 100 m), and glances off steel, a car's metal, concrete and asphalt when it meets them shallow enough; the recoil comes from what leaves the gun. Off, a round is the instant straight line it was (D-65). Applies to the next shot.",
-        "D-198", Now),
-    // (D-198's addition, the owner 2026-11-20: "let's experiment with rounds slowing but i'm not
-    // committing to it yet")
-    row(K::RoundDrag, "round_drag", "Rules", "rounds slow in the air", "", Bool, (0.0, 0.0, 1.0, 1.0),
-        "An experiment. On, a flying round slows in the air as a real one does (air drag by its speed squared, its mass, width and drag from the published ballistics of the round its gun is modelled on), its sights zeroed for it, and one shot into the sky comes back down: it flies until it hits something or the ground, a minute at most. Off, rounds keep their speed and end at their reach. Applies to the next shot.",
         "D-198", Now),
 ];
 
