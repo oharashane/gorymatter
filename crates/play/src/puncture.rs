@@ -40,6 +40,11 @@ pub(crate) const SHARP_FROM: f32 = 2.0;
 /// them where it cleared 32 without (D-165): torn metal punctures nothing unless the owner asks
 /// for it back.
 pub(crate) const GLASS_CHANCE: f32 = 0.1;
+/// A tyre off glassy ground less than this (s) and on it again is still on the same crossing, and
+/// rolls no new chance (D-202's addition): four windows broken in one spot leave patches that only
+/// just touch, and a tyre along their edge, its contact wandering across its width, left and came
+/// back a tick or two later and rolled twice in a pass.
+pub(crate) const GLASS_CLEAR: f32 = 1.0;
 pub(crate) const METAL_CHANCE: f32 = 0.0;
 /// A car's broken window leaves its glass in a patch this wide on the ground (m, its radius), for
 /// this long (s); at most this many patches at once (the oldest goes).
@@ -83,6 +88,9 @@ pub(crate) struct Punctures {
     next: u32,
     /// What each tyre is on now (car, wheel, what): a pass is rolled once, as it comes onto it.
     on: Vec<(usize, usize, u64)>,
+    /// Each tyre's last tick on glassy ground (car, wheel, tick): within `GLASS_CLEAR` of it, the
+    /// same crossing.
+    glassy: Vec<(usize, usize, u64)>,
     /// The hands on flats.
     pub(crate) fixes: Vec<Fix>,
     /// Robot-driven cars with a flat: the tick each stood still to be fixed (none: pulling over).
@@ -522,6 +530,10 @@ impl Game {
             return;
         }
         let tick = self.tick;
+        let clear = (GLASS_CLEAR / DT).round() as u64;
+        self.punctures
+            .glassy
+            .retain(|&(_, _, t)| tick.saturating_sub(t) <= clear);
         let mut now: Vec<(usize, usize, u64)> = Vec::new();
         let mut flats: Vec<(usize, usize, &'static str, Vec3)> = Vec::new();
         for &(slot, i, c) in &contacts {
@@ -549,6 +561,21 @@ impl Game {
             }
             for (key, kind) in under {
                 now.push((slot, i, key));
+                // (glass: one crossing of glassy ground, however its patches lie, one roll)
+                if kind == "glass" {
+                    let last = self
+                        .punctures
+                        .glassy
+                        .iter_mut()
+                        .find(|g| g.0 == slot && g.1 == i);
+                    match last {
+                        Some(g) => {
+                            g.2 = tick;
+                            continue;
+                        }
+                        None => self.punctures.glassy.push((slot, i, tick)),
+                    }
+                }
                 if self
                     .punctures
                     .on
