@@ -3177,6 +3177,11 @@ impl Game {
                 })
             })
             .collect();
+        // (the meshes every page is told of from here on: those made after this go out with the
+        // objects drawn with them, whenever they are made; counted from the first change sent, a
+        // zombie made into a world that had none was made in the tick that change went out, and its
+        // meshes were taken as told, never sent, and never drawn: mp's empty calm world)
+        game.meshes_told = Some(game.zrec.mesh_count());
         Ok(game)
     }
 
@@ -10546,7 +10551,7 @@ impl Game {
         // (meshes made since the pages already here were welcomed, before the objects drawn with
         // them: a body loaded while they played, the black robots' first, D-183)
         let count = self.zrec.mesh_count();
-        let told = *self.meshes_told.get_or_insert(count);
+        let told = *self.meshes_told.get_or_insert(0);
         if count > told {
             msg["meshes"] = json!(self.meshes_json(told));
             msg["mfrom"] = json!(told);
@@ -11604,6 +11609,51 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// zdraw: a zombie made into a world that had none, in the tick the first change goes out to the
+    /// pages, has its meshes sent with it (they were taken as told and never sent: the page drew it
+    /// empty).
+    #[test]
+    fn a_zombie_made_before_the_first_change_has_its_meshes_sent() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        let before = g.zrec.mesh_count();
+        // (a body whose meshes nothing has made yet: what a kit loaded after the pages came makes)
+        let mut after = before;
+        for name in [
+            "quake-zombie",
+            "city-zombie-strong",
+            "evil-cyborg",
+            "trooper-manny",
+            "lq-zombie",
+        ] {
+            let spec = h::Spec::from_name(&format!("bodies/{name}.gmbd")).expect("a body");
+            for i in 0..h::PART_COUNT {
+                g.zrec.mesh_index(&spec, i);
+            }
+            after = g.zrec.mesh_count();
+            if after > before {
+                break;
+            }
+        }
+        // (and something to send with them: a zombie)
+        let spawn = Vec3::from(g.city.spawn);
+        g.spawn_zombie(spawn + Vec3::new(6.0, 0.0, 0.0), 0.0)
+            .expect("a zombie");
+        let msg: Value = serde_json::from_str(&g.changes().expect("a change")).expect("json");
+        let from = msg["mfrom"].as_u64().map(|x| x as usize);
+        let sent = msg["meshes"].as_array().map_or(0, |m| m.len());
+        eprintln!(
+            "ZDRAW meshes {before} before the zombie, {after} after; sent from {from:?}: {sent}"
+        );
+        assert!(after > before, "the zombie's kit made meshes");
+        assert!(
+            from.is_some_and(|f| f <= before) && from.unwrap_or(0) + sent >= after,
+            "its meshes sent"
+        );
+    }
 
     /// A bar the owner has let a test fail without failing the suite (D-145's addition; the owner,
     /// 2026-11-12: "you can make the tests as known flaky (because i want to try the roadster), but

@@ -1280,6 +1280,11 @@ async function phase(pages, track, who) {
       const ids = zombieParts();
       note(`the horde: ${calm} zombie parts before; ${ids.length} (${Math.floor(ids.length / 14)} zombies) after ${f2(serverNow() - t0)} s of the server's`);
       if (up) {
+        // (every zombie drawn with its body: the world had none when the pages joined, and a mesh
+        // made after that was taken as told and never sent, so a zombie made then was drawn empty,
+        // zdraw; and every body on the pages, the robots' and the players' as well, the same)
+        const bare = await Promise.all([A, C].map((p) => p.ev((ids) => ({ z: window.__play.meshless(ids), all: window.__play.meshless(null) }), ids)));
+        check('horde: A and C draw every zombie with its body, and every other body too', bare.every((b) => b.z === 0 && b.all === 0), `${ids.length} zombie parts; drawn empty on A ${bare[0].z} (of every body ${bare[0].all}), on C ${bare[1].z} (${bare[1].all})`);
         const ph = await phase([A, C], ids, []);
         await waitServer(4);
         const { pages: [a, c], ref, speed } = await ph.stop();
