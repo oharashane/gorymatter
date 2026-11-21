@@ -37,6 +37,14 @@ getup = "getup-140_08"
 # 14 (2), shoved any way 5 (3). In play, shoved from 12 ways (getup_lie_measured,
 # ZOMBIE_KIND=city-zombie-strong), its face-down get-ups up within 15 s on 104_02-slope 10 of 11
 # (3), on -kerb 3 of 3 (1). getup-140_02's file stays.
-getup_front = "getup-140_02-front"
+# (2026-11-21, D-186's fifth addition) getup_front: getup-140_02-front trained on with someone
+# standing over the fallen by its head in half its episodes (train/runs/over, over-strong, snapshot
+# 70,000; 0.6 from a fall, shoved from behind onto its front, 0.3 of those drops onto it). The lab,
+# 20 each: laid 20 (20), with someone over it 20 (19); shoved onto its front 13 (14), with someone
+# over it 10 (7). In play: after a bite (bite_fall_measured, the one bitten in place) up within 15 s
+# on -kerb 13 of 24 (12), on -slope 11 of 17 (6); shoved from 12 ways (getup_lie_measured,
+# ZOMBIE_KIND=city-zombie-strong) face down on -slope 9 of 11 (10), on -kerb 3 of 3 (3).
+# getup-140_02-front's file stays.
+getup_front = "getup-140_02-front-over"
 # (2026-11-06, D-108) step: the city zombie's step-up, as its walk is the city zombie's 104_02.
 step = "policies/city-zombie/stepup-88_02.gmpl"
