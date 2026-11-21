@@ -6,10 +6,13 @@ and the legs cut away, as the sword leaves one. Each is `bodies/halves/top-*.gmb
 own frame keeping n·x <= d).
 
     python3 train/runs/halves/bodies.py        writes them and prints their names
+    python3 train/runs/halves/bodies.py mild   the same, printing only those cut at 30 degrees
+                                               or less (the two-stage run's first crawl)
 """
 
 import math
 import os
+import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 BASE = os.path.join(ROOT, "bodies/city-zombie.gmbd")
@@ -53,5 +56,6 @@ for part, share, slant, round_ in CUTS:
     text = (f"gmbd-cut 1 base ../city-zombie.gmbd without {lost} {LEGS} "
             f"trim {part} {n[0]:.4f} {n[1]:.4f} {n[2]:.4f} {d:.4f}\n").replace("without  ", "without ")
     open(os.path.join(OUT, name), "w").write(text)
-    names.append(f"bodies/halves/{name}")
+    if slant <= 30 or sys.argv[1:] != ["mild"]:
+        names.append(f"bodies/halves/{name}")
 print(",".join(names))
