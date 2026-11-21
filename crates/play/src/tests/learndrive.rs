@@ -159,6 +159,15 @@ fn lay(g: &mut Game, p: &Piece, at: Vec3) -> Laid {
             }
         }
     }
+    // (the road driver told the piece's ground, as it knows the town's: D-148's 2026-11-21
+    // addition reads the road's height from what it was built from)
+    g.laid_grounds.push(crate::autodrive::LaidGround {
+        origin: Vec2::new(o.x + at.x, o.y + at.z),
+        cell: roadgen::CELL,
+        n: p.ground.n,
+        heights: p.ground.heights.clone(),
+        y: at.y,
+    });
     Laid {
         at,
         bodies,
@@ -174,6 +183,7 @@ fn unlay(g: &mut Game, l: Laid) {
     for b in l.bodies {
         let _ = g.world.remove_body(b);
     }
+    g.laid_grounds.clear();
 }
 
 /// The piece's roads for the driver, moved by `at`.

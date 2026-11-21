@@ -1642,6 +1642,9 @@ struct Game {
     crane: Option<crane::Crane>,
     /// Parked vehicles asleep, and what wakes them (D-168).
     sleep: sleep::Sleep,
+    /// Ground laid outside the town that the road driver should know the height of (a measure's
+    /// or a training environment's road pieces, D-201): `Game::road_level` reads it where it lies.
+    laid_grounds: Vec<autodrive::LaidGround>,
     /// What the zombies' sleep has done (D-168's additions).
     naps: wander::Naps,
     /// The severed pieces made one solid piece (D-168's additions).
@@ -2526,6 +2529,7 @@ impl Game {
             },
             crane: None,
             sleep: sleep::Sleep::made(),
+            laid_grounds: Vec::new(),
             naps: wander::Naps::default(),
             solids: solid::Solids::default(),
             collide: collide::Collide::made(),
