@@ -96,6 +96,39 @@ const LEVEL_OFF: f32 = 4.0;
 const LOOK_STRETCH: f32 = 6.0;
 const ROAD_NEAR: f32 = 0.3;
 
+/// A height field laid outside the town (a road piece's ground, D-201) whose height the road
+/// driver should know: `n` × `n` heights `cell` m apart from `origin` (x, z), row by row along +Z,
+/// lifted by `y`.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct LaidGround {
+    pub(crate) origin: glam::Vec2,
+    pub(crate) cell: f32,
+    pub(crate) n: usize,
+    pub(crate) heights: Vec<f32>,
+    pub(crate) y: f32,
+}
+
+impl LaidGround {
+    /// Its height at `(x, z)`, between its samples; none off it.
+    pub(crate) fn height(&self, x: f32, z: f32) -> Option<f32> {
+        let fx = (x - self.origin.x) / self.cell;
+        let fz = (z - self.origin.y) / self.cell;
+        if fx < 0.0 || fz < 0.0 {
+            return None;
+        }
+        let (ix, iz) = (fx.floor() as usize, fz.floor() as usize);
+        if ix + 1 >= self.n || iz + 1 >= self.n {
+            return None;
+        }
+        let (tx, tz) = (fx - ix as f32, fz - iz as f32);
+        let h = |i: usize, k: usize| self.heights[k * self.n + i];
+        let a = h(ix, iz) + (h(ix + 1, iz) - h(ix, iz)) * tx;
+        let b = h(ix, iz + 1) + (h(ix + 1, iz + 1) - h(ix, iz + 1)) * tx;
+        Some(self.y + a + (b - a) * tz)
+    }
+}
+
 /// The roads a driver knows: junctions and the straight carriageways between them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Roads {
@@ -1834,6 +1867,10 @@ impl Game {
     /// (`ground_at`, D-186) and the highway's banks and bridge (`City::road_y`, D-148); of the
     /// levels there (the street under the bridge, the deck over it) the one nearest `near` (m).
     pub(crate) fn road_level(&self, p: Vec3, near: f32) -> f32 {
+        // (ground laid outside the town, a road piece's, D-201: its own height where it lies)
+        if let Some(h) = self.laid_grounds.iter().find_map(|l| l.height(p.x, p.z)) {
+            return h;
+        }
         let ground = self.ground_at(p.x, p.z);
         let raised = ground + self.city.road_y(p);
         if (raised - near).abs() < (ground - near).abs() {
