@@ -70,6 +70,7 @@ grip = 0.95                      # (narrow whitewalls)
 shared_tyre = { peak_along = 0.12 }  # (every car sharing its grip, D-110: a narrow radial on a tall sidewall)
 
 # A big-block V8 that pulls from idle and runs out of breath early.
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 [engine]
 torque = 500
 rpm = [550, 4600]

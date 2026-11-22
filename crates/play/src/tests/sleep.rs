@@ -883,6 +883,11 @@ const NUDGES: [f32; 4] = [-1.0, 1.0, 2.0, 3.0];
 const CRASH_MARGIN: f32 = 2.0;
 const CRASH_FLOOR: f32 = 0.05;
 const CRASH_SPEED: f32 = 0.05;
+/// How many panels the asleep run may keep outside the awake runs' fewest to most, striker and
+/// struck each (D-204, the owner, 2026-11-21: "yes the tests can have a threshold"): the count
+/// flips with a millimetre's change, and the awake car no longer twitches, so what is left is
+/// asleep against awake in Jolt itself.
+const CRASH_PANELS: usize = 1;
 
 /// What a crash into a parked sedan came to: for the striker and the struck, where each ended
 /// (x, z), its heading (rad), how many panels it kept; the tick they first met and the striker's
@@ -1063,11 +1068,12 @@ fn the_same_crash_into_a_car_asleep_or_kept_awake() {
                 s.after[1], a.after[1]
             ));
         }
-        if !(kept[0].0..=kept[0].1).contains(&s.striker.2)
-            || !(kept[1].0..=kept[1].1).contains(&s.struck.2)
-        {
+        let within = |n: usize, (lo, hi): (usize, usize)| {
+            (lo.saturating_sub(CRASH_PANELS)..=hi + CRASH_PANELS).contains(&n)
+        };
+        if !within(s.striker.2, kept[0]) || !within(s.struck.2, kept[1]) {
             differ.push(format!(
-                "{name}: panels kept {}/{} outside the awake runs' {} to {} and {} to {}",
+                "{name}: panels kept {}/{} more than {CRASH_PANELS} outside the awake runs' {} to {} and {} to {}",
                 s.striker.2, s.struck.2, kept[0].0, kept[0].1, kept[1].0, kept[1].1
             ));
         }
@@ -2156,6 +2162,10 @@ fn the_tow_truck_waits_asleep_and_goes_for_a_wreck_and_comes_home() {
     let car = car_at(&mut g, "sedan", Vec3::new(80.0, 0.0, 127.0), 90.0);
     wreck(&mut g, car);
     let t0 = g.tick;
+    // (dropped is the truck letting it down at the yard: the drop's list may lose it in the same
+    // tick, when the yard's crane stands idle and takes it at once, so the truck's own count of
+    // the cars it brought in says so too)
+    let towed0 = g.tow.trucks[0].towed;
     let (mut left, mut hooked, mut dropped, mut parked) = (None, None, None, None);
     for _ in 0..(700.0 / DT) as usize {
         g.step();
@@ -2167,7 +2177,7 @@ fn the_tow_truck_waits_asleep_and_goes_for_a_wreck_and_comes_home() {
         if hooked.is_none() && g.tow_hooked(car) {
             hooked = Some(secs);
         }
-        if dropped.is_none() && g.junk.dropped.contains(&car) {
+        if dropped.is_none() && (g.junk.dropped.contains(&car) || g.tow.trucks[0].towed > towed0) {
             dropped = Some(secs);
         }
         if dropped.is_some() && parked.is_none() && t.job == Job::Wait {
@@ -3531,4 +3541,208 @@ fn solid_roll_probe() {
             );
         }
     }
+}
+
+/// A probe (D-168's parkrest addition): a lone parked sedan (`PARK`, any model) on the far floor,
+/// kept awake as the asleep crash's awake car is, logged tick by tick for `PARK_TICKS` (600) after
+/// `PARK_SETTLE` s (2): each tick its chassis's turn in its own frame (pitch, yaw, roll, rad/s)
+/// when any passes `PARK_KICK` (0.003), and each wheel's contact across and along the chassis and
+/// its spring's length then; at the end its springs, the wheel-ticks on its stops, its height and
+/// its lean. Knobs (after the game's tune) turn one thing off or change it: `PARK_MIDDLE=1` (tyres
+/// push at their treads' middles), `PARK_LAT`/`PARK_LONG` (scale the tyres' grip across/along),
+/// `PARK_HAND=0` (no hand brake), `PARK_BARE=1` (no panels), `PARK_NOCRUSH=1` (crush mounts welded
+/// for good), `PARK_ANTIROLL`, `PARK_DAMP`, `PARK_FREQ` (both axles' springs, Hz), `PARK_FFREQ`
+/// (the front's), `PARK_ATTACH`, `PARK_WIDTH` (the tyres' width). `PARK_LET=1` lets it sleep as a
+/// parked car does (the rule on, nothing kept awake), `PARK_LET=2` as a car its driver left (kept
+/// awake through the settle, then let be): the tick Jolt first has it asleep, and whether the rule
+/// put it to sleep. `PARK_FLAT=i` punctures wheel i once it has settled.
+#[test]
+#[ignore = "a probe: cargo test -p play --release park_kick_probe -- --ignored --nocapture --test-threads=1"]
+fn park_kick_probe() {
+    use crate::spider::tests::AT;
+    let knob = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
+    let model = std::env::var("PARK").unwrap_or_else(|_| "sedan".into());
+    let name: &'static str = Box::leak(model.clone().into_boxed_str());
+    let ticks = knob("PARK_TICKS").unwrap_or(600.0) as usize;
+    let settle = knob("PARK_SETTLE").unwrap_or(2.0);
+    let kick = knob("PARK_KICK").unwrap_or(0.003);
+    let mut g = crate::tests::smart::quiet();
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(name))).unwrap();
+    tune(&mut file);
+    if let Some(x) = knob("PARK_MIDDLE") {
+        file.wheels.tread_middle = x > 0.0;
+    }
+    if let Some(x) = knob("PARK_LAT") {
+        file.wheels.grip *= x;
+    }
+    if let Some(x) = knob("PARK_LONG") {
+        file.wheels.grip_along *= x;
+    }
+    if let Some(x) = knob("PARK_HAND") {
+        file.wheels.hand_brake = x;
+    }
+    if let Some(x) = knob("PARK_ANTIROLL") {
+        file.wheels.anti_roll = x;
+    }
+    if let Some(x) = knob("PARK_DAMP") {
+        file.wheels.damping = x;
+    }
+    if let Some(x) = knob("PARK_FREQ") {
+        file.wheels.frequency = x;
+        file.wheels.front_frequency = Some(x);
+    }
+    if let Some(x) = knob("PARK_FFREQ") {
+        file.wheels.front_frequency = Some(x);
+    }
+    if let Some(x) = knob("PARK_ATTACH") {
+        file.wheels.attach = x;
+    }
+    if let Some(x) = knob("PARK_WIDTH") {
+        file.wheels.width = x;
+    }
+    if knob("PARK_BARE").is_some() {
+        file.panels.clear();
+        file.sheets.clear();
+    }
+    if knob("PARK_NOCRUSH").is_some() {
+        for p in file.panels.iter_mut() {
+            p.crush = None;
+        }
+    }
+    let let_sleep = knob("PARK_LET").is_some();
+    let group = g.vehs.len() as u32 + 1;
+    let at = AT + Vec3::new(0.0, 0.0, 30.0);
+    let slot = g
+        .spawn_vehicle(name, file, group, at.with_y(1.0), 0.0, false, None)
+        .unwrap();
+    g.park_gearbox(slot);
+    // (`PARK_LET=2`: kept awake through the settle, then let be, as a car its driver left)
+    let left = knob("PARK_LET").is_some_and(|x| x >= 2.0);
+    if !let_sleep || left {
+        g.sleep.keep_awake = vec![slot];
+    }
+    for _ in 0..(settle / DT) as usize {
+        g.step();
+    }
+    if left {
+        g.sleep.keep_awake.clear();
+    }
+    // (`PARK_FLAT=i`: wheel i punctured now, as the sleep tests' puncture does)
+    if let Some(i) = knob("PARK_FLAT") {
+        let (c, ..) = g.wheel_now(slot, i as usize).expect("its wheel");
+        let flat = g.puncture(slot, i as usize, "test", c, None);
+        println!("PARK punctured wheel {i}: {flat}");
+    }
+    let chassis = g.vehs[slot].built.chassis;
+    let start = g
+        .world
+        .body(chassis)
+        .map(|b| Vec3::from(b.position()))
+        .unwrap();
+    let mut kicks = 0u32;
+    let mut first_kick: Option<usize> = None;
+    let mut last_kick: Option<usize> = None;
+    let mut most = [0.0f32; 3];
+    let mut most_late = [0.0f32; 3];
+    let mut asleep_at: Option<usize> = None;
+    // (wheel-ticks on the bump stop, and each wheel's spring length at the end)
+    let mut stops = 0u32;
+    let mut lengths = Vec::new();
+    for t in 1..=ticks {
+        if let Ride::Car(id) = g.vehs[slot].built.vehicle {
+            let c = g.world.vehicle(id).unwrap();
+            lengths = (0..c.wheel_count())
+                .filter_map(|i| c.wheel(i))
+                .map(|s| {
+                    stops += s.hit_hard_point as u32;
+                    s.suspension_length
+                })
+                .collect();
+        }
+        g.step();
+        let Ok(b) = g.world.body(chassis) else { break };
+        if b.is_sleeping() {
+            asleep_at.get_or_insert(t);
+            continue;
+        }
+        if asleep_at.is_some() {
+            println!("PARK t {t} awake again");
+            asleep_at = None;
+        }
+        let p = Vec3::from(b.position());
+        let r = Quat::from(b.rotation());
+        let w = r.inverse() * Vec3::from(b.angular_velocity());
+        let ws = [w.x, w.y, w.z];
+        for k in 0..3 {
+            most[k] = most[k].max(ws[k].abs());
+            if t > ticks / 2 {
+                most_late[k] = most_late[k].max(ws[k].abs());
+            }
+        }
+        if ws.iter().any(|x| x.abs() > kick) {
+            kicks += 1;
+            first_kick.get_or_insert(t);
+            last_kick = Some(t);
+            let mut wheels = Vec::new();
+            if let Ride::Car(id) = g.vehs[slot].built.vehicle {
+                let c = g.world.vehicle(id).unwrap();
+                for i in 0..c.wheel_count() {
+                    if let Some(s) = c.wheel(i) {
+                        let at = s.contact.map_or(Vec3::NAN, |c| {
+                            r.inverse()
+                                * (Vec3::new(
+                                    c.position.x as f32,
+                                    c.position.y as f32,
+                                    c.position.z as f32,
+                                ) - p)
+                        });
+                        wheels.push(format!(
+                            "w{i} x {:+.3} z {:+.3} len {:.5} lat {:+.3} long {:+.3}",
+                            at.x,
+                            at.z,
+                            s.suspension_length,
+                            s.lateral_lambda,
+                            s.longitudinal_lambda
+                        ));
+                    }
+                }
+            }
+            println!(
+                "PARK t {t} pitch {:+.4} yaw {:+.4} roll {:+.4} y {:.5} | {}",
+                w.x,
+                w.y,
+                w.z,
+                p.y,
+                wheels.join(" | ")
+            );
+        }
+    }
+    let end = g
+        .world
+        .body(chassis)
+        .map(|b| Vec3::from(b.position()))
+        .unwrap();
+    let r = Quat::from(g.world.body(chassis).unwrap().rotation());
+    println!(
+        "PARK {model}: standing, its nose {:.3}° up and its left {:.3}° up; put to sleep by the rule at tick {} (0: never)",
+        (r * Vec3::Z).y.clamp(-1.0, 1.0).asin().to_degrees(),
+        (r * Vec3::X).y.clamp(-1.0, 1.0).asin().to_degrees(),
+        g.vehs[slot].rest.put
+    );
+    println!(
+        "PARK {model}: {kicks} ticks past {kick} rad/s in {ticks} (first {first_kick:?}, last {last_kick:?}); the most pitch/yaw/roll {:.4}/{:.4}/{:.4}, in the second half {:.4}/{:.4}/{:.4}; asleep in Jolt from tick {asleep_at:?}; the rule's {}; ride height {:.5} m; moved {:.2} mm; {stops} wheel-ticks on the stops; springs at the end {lengths:.4?} m",
+        most[0],
+        most[1],
+        most[2],
+        most_late[0],
+        most_late[1],
+        most_late[2],
+        if let_sleep {
+            "on, nothing kept awake"
+        } else {
+            "keeping it awake"
+        },
+        end.y,
+        (end - start).length() * 1000.0
+    );
 }

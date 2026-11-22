@@ -70,6 +70,7 @@ shared_tyre = { peak_along = 0.09 }  # (every car sharing its grip, D-110: a low
 # Two motors, one at each rear wheel, as one here: their torque together from a standstill up to
 # where it meets their power, that power held above, nothing past their top revs. Split between the
 # wheels by the game (`roadster.rs`), as each motor's controller splits it.
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 [engine]
 electric = true
 torque = 700                     # N·m at the motors together, through 7.6 to 1 at the wheels

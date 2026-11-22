@@ -42,6 +42,7 @@ brake = 1600
 hand_brake = 2600
 anti_roll = 600
 shared_tyre = { peak_along = 0.1 }  # (a modern low-rolling-resistance radial)
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 
 [engine]
 electric = true

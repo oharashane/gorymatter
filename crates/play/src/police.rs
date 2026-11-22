@@ -100,6 +100,8 @@ const STUCK_BACK: f32 = 4.0;
 const BACK_BY: f32 = 6.0;
 /// A bike stuck is walked back this far (m) and turned to its way.
 const BIKE_BACK: f32 = 1.5;
+/// A bike that has come no metre nearer its goal in this long (s), nothing ahead of it, is stuck.
+const BIKE_NO_NEARER: f32 = 6.0;
 /// How far right of a street's middle it keeps (m), as the cabs.
 const KEEP: f32 = 3.0;
 /// A place it drives to is at least this far (m) from where it sets out.
@@ -280,6 +282,8 @@ pub(crate) struct Unit {
     pub(crate) shown: Vec<usize>,
     /// Straight at its target and held still with the gas on since the tick.
     pushing_since: Option<u64>,
+    /// A bike's nearest to its goal yet (m of its path left) and the tick it got there (D-204).
+    nearest: (f32, u64),
 }
 
 /// What the robots' traffic keeps.
@@ -471,6 +475,7 @@ impl Game {
                 bike_backs: 0,
                 shown: Vec::new(),
                 pushing_since: None,
+                nearest: (f32::MAX, 0),
             });
             let (at, heading) = self.police_start(n, false);
             self.make_unit(n, at, heading)?;
@@ -1219,9 +1224,36 @@ impl Game {
         else {
             return Command::default();
         };
+        // (a bike pressed against a wall wobbles past the driver's stuck speed now and then, and
+        // its stuck time never filled: one that has not come a metre nearer its goal in
+        // `BIKE_NO_NEARER` s, nothing ahead of it, is stuck too, D-204's addition: a corner cut onto
+        // the pavement against a block's wall, ridden along it 8 s, climbed it and fell)
+        let bike_stuck = {
+            let un = &mut self.police.units[u];
+            let left = un.driver.left;
+            // (nearer by a metre, or a new goal or way, or held up: counted afresh)
+            if left < un.nearest.0 - 1.0
+                || left > un.nearest.0 + 10.0
+                || un.driver.backing()
+                || un.driver.ahead.is_some()
+                || un.driver.blocked() > 0.0
+            {
+                un.nearest = (left, tick);
+            }
+            un.kind == Kind::Bike
+                && un.job == Job::Business
+                && !un.driver.arrived
+                && left.is_finite()
+                && left > 2.0
+                && (tick - un.nearest.1) as f32 * DT > BIKE_NO_NEARER
+        };
+        if bike_stuck {
+            self.police.units[u].nearest = (f32::MAX, tick);
+        }
         // stopped against something with the gas on: backed off a little, then on (a corner cut
         // into a post, a car's nose against a wall)
-        if self.police.units[u].driver.stuck > STUCK_BACK && !self.police.units[u].driver.backing()
+        if (self.police.units[u].driver.stuck > STUCK_BACK || bike_stuck)
+            && !self.police.units[u].driver.backing()
         {
             self.police_back_off(u, slot);
             self.police.units[u].driver.stuck = 0.0;

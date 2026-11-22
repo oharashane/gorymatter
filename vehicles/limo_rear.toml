@@ -47,6 +47,7 @@ inertia = 1.6
 shared_tyre = { peak_along = 0.13 }
 
 # no engine: Jolt's wheeled vehicle needs one, which drives nothing here
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 [engine]
 torque = 1
 rpm = [600, 2000]

@@ -231,6 +231,22 @@ impl BodyMut<'_> {
         self.activate();
     }
 
+    /// Moves the body to object layer `layer` (Jolt `BodyInterface::SetObjectLayer`): from the
+    /// next step it collides, and scene queries and vehicle wheel casts meet it, as that layer's
+    /// bodies are. Refused for a layer this world's collision layers do not have.
+    ///
+    /// gorymatter (D-204): a loose wheel being fitted to a hub is put on the panel layer, which
+    /// the wheels' casts never meet, so its own car's bare hub does not stand on it.
+    pub fn set_object_layer(&mut self, layer: crate::ObjectLayer) -> Result<(), BodyError> {
+        if layer.get() >= self.world.object_layer_count {
+            return Err(BodyError::UnknownObjectLayer(layer));
+        }
+        // SAFETY: the world is borrowed mutably through this view and holds the body; this
+        // thread holds no body lock; the layer is below the world's layer count.
+        unsafe { JPH_BodyInterface_SetObjectLayer(self.interface(), self.id.raw, layer.get()) };
+        Ok(())
+    }
+
     /// Puts the body to sleep now (Jolt `BodyInterface::DeactivateBody`) and zeroes its linear
     /// and angular velocity, also when it was asleep already.
     ///
