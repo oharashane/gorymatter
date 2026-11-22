@@ -11,7 +11,8 @@
 #
 # The run: LD_ENVS environments (16), repeat 6 (10 decisions a second), 256 decisions an
 # environment an iteration, a snapshot every 100 iterations, from nothing (or LD_RESUME's
-# checkpoint), nice 19, taskset LD_CPUS (8,9), the trainer on the CPU as every night is.
+# checkpoint), LD_MODE (residual) at LD_LOGSTD (-1.0), nice 19, taskset LD_CPUS (8,9), the trainer
+# on the CPU as every night is. The summary also measures the few lines alone (`pursuit`).
 # The summary: the last 8 snapshots, the end and the best on the baseline's 35 pieces (seeds 1 to 5 of each kind,
 # never trained on: the gym deals seeds from 1000 on) in the sedan, ranked by pieces finished, then
 # the pick in the cab too; summary.txt (its first line the summary), checks.tsv, pick.txt.
@@ -32,6 +33,11 @@ mkdir -p "$OUT"
 CPUS=${LD_CPUS:-8,9}
 MIN=${LD_MIN:-390}
 ENVS=${LD_ENVS:-16}
+# (residual: the policy's wheel and pedal added to a few lines steering by its observation alone,
+# `gym::base_action`, which already finish bends, turns, stops and slides; its exploration narrow,
+# std 0.37, so the night starts from that driver, not from noise)
+MODE=${LD_MODE:-residual}
+LOGSTD=${LD_LOGSTD:--1.0}
 log() { echo "$(date '+%F %T') $*" >> "$OUT/launch.log"; }
 
 # pieces finished by policy $1 in model $2 (the measure's own count)
@@ -58,10 +64,11 @@ summary() {
   pick=$(sort -t$'\t' -k2 -gr "$OUT/checks.tsv" | head -1)
   local p=${pick%%	*} rest=${pick#*	}
   local n=${rest%%	*}
-  local cab
+  local cab base
   cab=$(measure "$p" cab)
+  base=$(measure pursuit sedan)
   {
-    echo "learndrive1: the pick $p finished $n of 35 baseline pieces in the sedan (the road driver: 24 of 35), ${cab%% *} of 35 in the cab; tables in ${rest#*	}/summary.txt and ${cab#* }/summary.txt"
+    echo "learndrive1: the pick $p finished $n of 35 baseline pieces in the sedan (the road driver: 24 of 35; the few lines alone: ${base%% *}), ${cab%% *} of 35 in the cab; tables in ${rest#*	}/summary.txt and ${cab#* }/summary.txt"
     cat "$OUT/checks.tsv"
   } > "$OUT/summary.txt"
   echo "$p" > "$OUT/pick.txt"
@@ -85,8 +92,9 @@ case "${1:-run}" in
     log "the run: $ENVS envs, $MIN min, cpus $CPUS"
     resume=()
     [ -n "${LD_RESUME:-}" ] && resume=(--resume "$LD_RESUME")
-    taskset -c "$CPUS" nice -n 19 "$PY" train/ppo.py --task drive --envs "$ENVS" --repeat 6 --steps 256 \
-      --minutes "$MIN" --snapshot-every 100 --run "$OUT/run" --seed 1 "${resume[@]}" > "$OUT/run.log" 2>&1
+    taskset -c "$CPUS" nice -n 19 "$PY" train/ppo.py --task drive --mode "$MODE" --log-std "$LOGSTD" \
+      --envs "$ENVS" --repeat 6 --steps 256 --minutes "$MIN" --snapshot-every 100 --run "$OUT/run" --seed 1 \
+      "${resume[@]}" > "$OUT/run.log" 2>&1
     log "the run ended ($?): $(tail -1 "$OUT/run.log")"
     summary
     ;;

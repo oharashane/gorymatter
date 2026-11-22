@@ -649,7 +649,24 @@ fn baseline_for(model: &str) {
 /// lane's own middle (the piece's keep), where the baseline's was from the road driver's line.
 fn learned_for(model: &'static str) {
     let path = std::env::var("LEARNDRIVE_POLICY").expect("LEARNDRIVE_POLICY=file.gmpl");
-    let policy = lab::policy::Policy::load(std::path::Path::new(&path)).expect("the policy");
+    // (`pursuit`: no policy, the few lines a residual policy corrects, `gym::base_action`, alone)
+    let policy = if path == "pursuit" {
+        lab::policy::Policy {
+            obs_len: crate::gym::OBS_LEN,
+            act_len: crate::gym::ACT_LEN,
+            repeat: 6,
+            mode: lab::policy::Mode::Residual,
+            layers: vec![lab::policy::Layer {
+                rows: crate::gym::ACT_LEN,
+                cols: crate::gym::OBS_LEN,
+                w: vec![0.0; crate::gym::ACT_LEN * crate::gym::OBS_LEN],
+                b: vec![0.0; crate::gym::ACT_LEN],
+            }],
+            ..Default::default()
+        }
+    } else {
+        lab::policy::Policy::load(std::path::Path::new(&path)).expect("the policy")
+    };
     let files = crate::gym::Files::read();
     let pieces = pieces();
     let only = std::env::var("LEARNDRIVE_PIECES").unwrap_or_default();

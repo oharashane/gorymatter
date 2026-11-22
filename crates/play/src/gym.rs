@@ -161,77 +161,25 @@ impl Slots {
 }
 
 pub(crate) fn lay(g: &mut Game, p: &Piece, at: Vec3, files: &Files) -> Laid {
-    lay_in(g, p, at, files, &mut Slots::default())
+    lay_in(g, p, at, files, &mut Slots::default(), true)
 }
 
-/// `lay`, its cars spawned into `slots`' (the rest moved to the car park).
-pub(crate) fn lay_in(g: &mut Game, p: &Piece, at: Vec3, files: &Files, slots: &mut Slots) -> Laid {
+/// `lay`, its cars spawned into `slots`' (the rest moved to the car park); its ground and kerbs
+/// only `with_ground` (the film's game has them as its city's parts, `demo_city`).
+pub(crate) fn lay_in(
+    g: &mut Game,
+    p: &Piece,
+    at: Vec3,
+    files: &Files,
+    slots: &mut Slots,
+    with_ground: bool,
+) -> Laid {
     let (lo, _) = p.ground.range();
     let at = at - Vec3::Y * lo.min(0.0);
     let mut bodies = Vec::new();
     let o = p.ground.origin;
-    let hf = Shape::new_height_field(
-        p.ground.n as u32,
-        &p.ground.heights,
-        &oxijolt::HeightFieldSettings::default()
-            .offset(oxijolt::Vec3::new(o.x, 0.0, o.y))
-            .scale(oxijolt::Vec3::new(roadgen::CELL, 1.0, roadgen::CELL))
-            .bits_per_sample(12),
-    )
-    .expect("the ground");
-    bodies.push(
-        g.world
-            .create_body(
-                &hf,
-                &BodySettings::new_static()
-                    .position(RVec3::new(at.x, at.y, at.z))
-                    .friction(0.9),
-            )
-            .expect("the ground's body"),
-    );
-    let mut shapes = Vec::new();
-    let mut poses = Vec::new();
-    for k in &p.kerbs {
-        for w in k.windows(2) {
-            let d = w[1] - w[0];
-            let len = d.length();
-            if len < 0.05 {
-                continue;
-            }
-            let half = Vec3::new(
-                roadgen::KERB_WIDE / 2.0,
-                roadgen::KERB_HIGH / 2.0 + 0.03,
-                len / 2.0 + 0.05,
-            );
-            shapes.push(Shape::new_box(half.into()).expect("a kerb"));
-            let rot = Quat::from_rotation_arc(Vec3::Z, d / len);
-            poses.push((
-                (w[0] + w[1]) / 2.0 + Vec3::Y * (roadgen::KERB_HIGH / 2.0),
-                rot,
-            ));
-        }
-    }
-    if !shapes.is_empty() {
-        let children: Vec<oxijolt::CompoundChild> = shapes
-            .iter()
-            .zip(&poses)
-            .map(|(s, (pos, rot))| oxijolt::CompoundChild {
-                shape: s,
-                position: (*pos).into(),
-                rotation: (*rot).into(),
-                user_data: 0,
-            })
-            .collect();
-        bodies.push(
-            g.world
-                .create_body(
-                    &Shape::new_compound(&children).expect("the kerbs"),
-                    &BodySettings::new_static()
-                        .position(RVec3::new(at.x, at.y, at.z))
-                        .friction(0.9),
-                )
-                .expect("the kerbs' body"),
-        );
+    if with_ground {
+        lay_ground(g, p, at, &mut bodies);
     }
     let mut cars = Vec::new();
     let mut solids = Vec::new();
@@ -317,6 +265,74 @@ pub(crate) fn unlay(g: &mut Game, l: Laid) {
         let _ = g.world.remove_body(b);
     }
     g.laid_grounds.clear();
+}
+
+/// A piece's ground (a height field) and kerbs (15 cm boxes astride their lines), static, at `at`.
+fn lay_ground(g: &mut Game, p: &Piece, at: Vec3, bodies: &mut Vec<BodyId>) {
+    let o = p.ground.origin;
+    let hf = Shape::new_height_field(
+        p.ground.n as u32,
+        &p.ground.heights,
+        &oxijolt::HeightFieldSettings::default()
+            .offset(oxijolt::Vec3::new(o.x, 0.0, o.y))
+            .scale(oxijolt::Vec3::new(roadgen::CELL, 1.0, roadgen::CELL))
+            .bits_per_sample(12),
+    )
+    .expect("the ground");
+    bodies.push(
+        g.world
+            .create_body(
+                &hf,
+                &BodySettings::new_static()
+                    .position(RVec3::new(at.x, at.y, at.z))
+                    .friction(0.9),
+            )
+            .expect("the ground's body"),
+    );
+    let mut shapes = Vec::new();
+    let mut poses = Vec::new();
+    for k in &p.kerbs {
+        for w in k.windows(2) {
+            let d = w[1] - w[0];
+            let len = d.length();
+            if len < 0.05 {
+                continue;
+            }
+            let half = Vec3::new(
+                roadgen::KERB_WIDE / 2.0,
+                roadgen::KERB_HIGH / 2.0 + 0.03,
+                len / 2.0 + 0.05,
+            );
+            shapes.push(Shape::new_box(half.into()).expect("a kerb"));
+            let rot = Quat::from_rotation_arc(Vec3::Z, d / len);
+            poses.push((
+                (w[0] + w[1]) / 2.0 + Vec3::Y * (roadgen::KERB_HIGH / 2.0),
+                rot,
+            ));
+        }
+    }
+    if !shapes.is_empty() {
+        let children: Vec<oxijolt::CompoundChild> = shapes
+            .iter()
+            .zip(&poses)
+            .map(|(s, (pos, rot))| oxijolt::CompoundChild {
+                shape: s,
+                position: (*pos).into(),
+                rotation: (*rot).into(),
+                user_data: 0,
+            })
+            .collect();
+        bodies.push(
+            g.world
+                .create_body(
+                    &Shape::new_compound(&children).expect("the kerbs"),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(at.x, at.y, at.z))
+                        .friction(0.9),
+                )
+                .expect("the kerbs' body"),
+        );
+    }
 }
 
 /// Every body of vehicle `slot` set going at `v`.
@@ -422,14 +438,14 @@ pub(crate) struct Episode {
     /// The target line, a point a metre (world), and the distance along it at each.
     line: Vec<Vec3>,
     cum: Vec<f32>,
-    s: f32,
+    pub(crate) s: f32,
     finish_s: f32,
     kerbs: Vec<(Vec2, Vec2)>,
     car_start: Vec<Vec3>,
     /// A kerb stop's spot and way; a stop's block's distance along the line.
     spot: Option<(Vec3, Vec3)>,
     block_s: Option<f32>,
-    t: f32,
+    pub(crate) t: f32,
     limit: f32,
     still: f32,
     turned: f32,
@@ -439,7 +455,7 @@ pub(crate) struct Episode {
     pub(crate) end: Option<End>,
     pub(crate) tally: Tally,
     last_pos: Vec3,
-    repeat: u32,
+    pub(crate) repeat: u32,
 }
 
 /// Where the models' files are (each spawn reads its file again: a vehicle file is not `Clone`).
@@ -483,7 +499,16 @@ impl Episode {
         repeat: u32,
     ) -> Episode {
         let g = Game::bare(p.seed as u32, 1);
-        Self::in_game(g, &mut Slots::default(), p, model, files, speed, repeat)
+        Self::in_game(
+            g,
+            &mut Slots::default(),
+            p,
+            model,
+            files,
+            speed,
+            repeat,
+            true,
+        )
     }
 
     /// `new`, in game `g` (an episode's before, its piece taken away) reusing `slots`.
@@ -495,8 +520,9 @@ impl Episode {
         files: &Files,
         speed: f32,
         repeat: u32,
+        with_ground: bool,
     ) -> Episode {
-        let laid = lay_in(&mut g, &p, Vec3::ZERO, files, slots);
+        let laid = lay_in(&mut g, &p, Vec3::ZERO, files, slots, with_ground);
         let at = laid.at;
         let slot = Slots::take(&mut g, slots.vehicle);
         slots.vehicle = Some(slot);
@@ -838,7 +864,7 @@ impl Episode {
     }
 
     /// The command for actions `a` (the wheel, the pedal, forward or reverse asked).
-    fn command(&self, a: &[f32]) -> crate::autodrive::Command {
+    pub(crate) fn command(&self, a: &[f32]) -> crate::autodrive::Command {
         let v = &self.g.vehs[self.slot];
         let (vel, _) = self.vel();
         let (_, rot) = self.pose();
@@ -892,6 +918,12 @@ impl Episode {
                 break;
             }
         }
+        self.after(a, s0)
+    }
+
+    /// After a decision's ticks on actions `a` (from `s0` along its line): its reward, and whether
+    /// it ended.
+    pub(crate) fn after(&mut self, a: &[f32], s0: f32) -> (f32, bool) {
         let dt = DT * self.repeat as f32;
         self.s = self.progress(false);
         let (lat, _) = self.off_line();
@@ -985,7 +1017,7 @@ impl Episode {
     }
 
     /// Each tick: the tally, kerbs, what it hit, a roll.
-    fn watch(&mut self) {
+    pub(crate) fn watch(&mut self) {
         let (pos, rot) = self.pose();
         let (vel, _) = self.vel();
         let speed = vel.with_y(0.0).length();
@@ -1197,6 +1229,7 @@ impl DriveEnv {
             &self.files,
             speed,
             self.repeat,
+            true,
         ));
     }
 
@@ -1619,4 +1652,254 @@ pub(crate) fn bench() -> Result<(), Box<dyn std::error::Error>> {
         let _ = w.to.send(Cmd::Quit);
     }
     Ok(())
+}
+
+/// The film's town (`PLAY_DRIVE_DEMO`): no town, only piece `p` at `at` as city parts the page
+/// draws and the game makes solid: its ground a surface of dirt every 2 m, each road's carriageway
+/// asphalt a hair over it (and a disc at each node), its kerbs concrete boxes.
+pub(crate) fn demo_city(p: &Piece, at: Vec3) -> city::City {
+    let mut parts = Vec::new();
+    let y = |x: f32, z: f32| p.ground.at(x, z);
+    // the ground: every 2 m over the piece's field
+    let step = 2.0;
+    let n = ((p.ground.n as f32 - 1.0) * roadgen::CELL / step).floor() as usize + 1;
+    let o = p.ground.origin;
+    let mut v = Vec::with_capacity(n * n);
+    for k in 0..n {
+        for i in 0..n {
+            let (x, z) = (o.x + i as f32 * step, o.y + k as f32 * step);
+            v.push([x + at.x, y(x, z) + at.y, z + at.z]);
+        }
+    }
+    let mut t = Vec::new();
+    for k in 0..n - 1 {
+        for i in 0..n - 1 {
+            let a = (k * n + i) as u32;
+            let (b, c, d) = (a + 1, a + n as u32, a + n as u32 + 1);
+            t.push([a, c, b]);
+            t.push([b, c, d]);
+        }
+    }
+    parts.push(city::Part::Surface {
+        v,
+        t,
+        lift: 0.0,
+        s: "dirt".into(),
+    });
+    // the carriageways, 2 m at a time along each edge, on the ground
+    for (e, &half) in p.edges.iter().zip(&p.half) {
+        let (a, b) = (p.nodes[e[0]], p.nodes[e[1]]);
+        let d = (b - a).with_y(0.0);
+        let len = d.length().max(0.01);
+        let u = d / len;
+        let r = roadgen::right_of(u);
+        let segs = (len / 2.0).ceil().max(1.0) as usize;
+        let mut v = Vec::new();
+        let mut t = Vec::new();
+        for k in 0..=segs {
+            let c = a + u * (len * k as f32 / segs as f32);
+            for side in [-1.0f32, 1.0] {
+                let q = c + r * (half * side);
+                v.push([q.x + at.x, y(q.x, q.z) + at.y + 0.03, q.z + at.z]);
+            }
+            if k > 0 {
+                let i = (2 * k) as u32;
+                t.push([i - 2, i - 1, i]);
+                t.push([i - 1, i + 1, i]);
+            }
+        }
+        parts.push(city::Part::Surface {
+            v,
+            t,
+            lift: 0.0,
+            s: "asphalt".into(),
+        });
+    }
+    for (k, node) in p.nodes.iter().enumerate() {
+        let half = p
+            .edges
+            .iter()
+            .zip(&p.half)
+            .filter(|(e, _)| e[0] == k || e[1] == k)
+            .map(|(_, h)| *h)
+            .fold(0.0, f32::max);
+        let sides = 20;
+        let mut v = vec![[
+            node.x + at.x,
+            y(node.x, node.z) + at.y + 0.03,
+            node.z + at.z,
+        ]];
+        let mut t = Vec::new();
+        for i in 0..sides {
+            let ang = i as f32 / sides as f32 * std::f32::consts::TAU;
+            let q = *node + Vec3::new(ang.cos(), 0.0, ang.sin()) * half;
+            v.push([q.x + at.x, y(q.x, q.z) + at.y + 0.03, q.z + at.z]);
+            let (a, b) = (1 + i as u32, 1 + ((i + 1) % sides) as u32);
+            t.push([0, b, a]);
+        }
+        parts.push(city::Part::Surface {
+            v,
+            t,
+            lift: 0.0,
+            s: "asphalt".into(),
+        });
+    }
+    for k in &p.kerbs {
+        for w in k.windows(2) {
+            let d = w[1] - w[0];
+            let len = d.length();
+            if len < 0.05 {
+                continue;
+            }
+            let q = Quat::from_rotation_arc(Vec3::Z, d / len);
+            let c = (w[0] + w[1]) / 2.0 + Vec3::Y * (roadgen::KERB_HIGH / 2.0) + at;
+            parts.push(city::Part::Rbox {
+                c: c.to_array(),
+                h: [
+                    roadgen::KERB_WIDE / 2.0,
+                    roadgen::KERB_HIGH / 2.0 + 0.03,
+                    len / 2.0 + 0.05,
+                ],
+                q: q.to_array(),
+                s: "concrete".into(),
+                skin: [0.0; 3],
+            });
+        }
+    }
+    city::City {
+        streets: vec![-123.0, -41.0, 41.0, 123.0],
+        parts,
+        ..Default::default()
+    }
+}
+
+/// The film's driver (`PLAY_DRIVE_DEMO=PIECE,MODEL,POLICY`, e.g. `turn-3,sedan,/path/best.gmpl`):
+/// the piece laid at the town's middle in a town of its own (`demo_city`), its cars set down and
+/// the vehicle at its start, driven by the policy each tick of the server's own game. The episode
+/// keeps a stand-in game while the server's is out (`tick` swaps them for the decision).
+pub(crate) struct Demo {
+    ep: Episode,
+    policy: lab::policy::Policy,
+    residual: bool,
+    command: crate::autodrive::Command,
+    last: Option<([f32; 3], f32)>,
+    ticks: u64,
+    wait: u64,
+    told: bool,
+}
+
+/// `PLAY_DRIVE_DEMO`'s piece, model and policy, if set.
+pub(crate) fn demo_spec() -> Option<(Piece, &'static str, lab::policy::Policy)> {
+    let v = std::env::var("PLAY_DRIVE_DEMO").ok()?;
+    let mut it = v.split(',');
+    let name = it.next()?;
+    let (kind, seed) = name.rsplit_once('-')?;
+    let piece = Piece::random(Kind::parse(kind)?, seed.parse().ok()?);
+    let model = model_name(it.next().unwrap_or("sedan"));
+    let policy = lab::policy::Policy::load(std::path::Path::new(it.next()?)).ok()?;
+    Some((piece, model, policy))
+}
+
+impl Demo {
+    /// The film's game and its driver.
+    pub(crate) fn game(
+        seed: u32,
+        piece: Piece,
+        model: &'static str,
+        policy: lab::policy::Policy,
+    ) -> Result<(Game, Demo), Box<dyn std::error::Error>> {
+        let (lo, _) = piece.ground.range();
+        let at = Vec3::new(0.0, -lo.min(0.0), 0.0);
+        let g = Game::with_city(seed, &repo_root(), demo_city(&piece, at))?;
+        let files = Files::read();
+        let repeat = policy.repeat.max(1);
+        let mut ep = Episode::in_game(
+            g,
+            &mut Slots::default(),
+            piece,
+            model,
+            &files,
+            0.0,
+            repeat,
+            false,
+        );
+        println!(
+            "play: drive demo: {} in the {model}, slot {}, policy of {} inputs",
+            ep.piece.name(),
+            ep.slot,
+            policy.obs_len
+        );
+        let stand_in = Game::bare(1, 1);
+        let game = std::mem::replace(&mut ep.g, stand_in);
+        let residual = policy.mode == lab::policy::Mode::Residual;
+        Ok((
+            game,
+            Demo {
+                ep,
+                policy,
+                residual,
+                command: Default::default(),
+                last: None,
+                ticks: 0,
+                wait: 0,
+                told: false,
+            },
+        ))
+    }
+
+    /// One tick of the server's game `g`, before its step: a decision every `repeat` ticks, the
+    /// vehicle given it; once the episode has ended, braked where it stands.
+    pub(crate) fn tick(&mut self, g: &mut Game) {
+        // (it waits, braked, until someone has been on 3 s: the film's page joins late)
+        if self.ticks == 0 {
+            self.wait = if g.players.is_empty() {
+                0
+            } else {
+                self.wait + 1
+            };
+            if self.wait < 180 {
+                let hold = crate::autodrive::Command {
+                    f: -1.0,
+                    ..Default::default()
+                };
+                g.auto_command(self.ep.slot, hold);
+                return;
+            }
+            println!("play: drive demo: {} sets off", self.ep.piece.name());
+        }
+        std::mem::swap(g, &mut self.ep.g);
+        if self.ticks > 0 {
+            self.ep.watch();
+        }
+        if self.ticks % self.ep.repeat as u64 == 0 {
+            if let Some((a, s0)) = self.last
+                && self.ep.end.is_none()
+            {
+                let _ = self.ep.after(&a, s0);
+            }
+            let a = if self.ep.end.is_some() {
+                [0.0, -1.0, 0.0]
+            } else {
+                let o = self.ep.observe();
+                actions(&o, &self.policy.act(&o), self.residual)
+            };
+            self.last = Some((a, self.ep.s));
+            self.command = self.ep.command(&a);
+        }
+        if let Some(e) = self.ep.end
+            && !self.told
+        {
+            self.told = true;
+            println!(
+                "play: drive demo: {} ended {} at {:.1} s",
+                self.ep.piece.name(),
+                e.name(self.ep.piece.kind),
+                self.ep.t
+            );
+        }
+        self.ep.g.auto_command(self.ep.slot, self.command);
+        self.ep.t += DT;
+        self.ticks += 1;
+        std::mem::swap(g, &mut self.ep.g);
+    }
 }
