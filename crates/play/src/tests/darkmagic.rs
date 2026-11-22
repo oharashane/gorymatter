@@ -1193,3 +1193,142 @@ fn real_casts() {
         steps(&mut g, DARK_GAP);
     }
 }
+
+/// The objects a page would send for vehicles `slots` (each one's chassis).
+fn picks_of(g: &Game, slots: &[usize]) -> Vec<u64> {
+    slots
+        .iter()
+        .map(|&s| g.vehs[s].by_body[&g.vehs[s].built.chassis] as u64)
+        .collect()
+}
+
+/// Player `k` casts `words` in the box's `mode` with `picks` selected; what they were told.
+fn say_mode(g: &mut Game, k: usize, words: &str, mode: &str, picks: &[u64]) -> String {
+    g.events.clear();
+    let id = g.players[k].id;
+    g.dark_cast_words(id, Some(7000 + id as u64), words, Some(mode), picks);
+    steps(g, 3);
+    last_said(g, k)
+}
+
+/// D-203's addition, the owner: "the dark magic cast should have a toggle (and allow shift and
+/// ctrl for multi select) for selection or universal". Three cars selected get the cast, the fourth
+/// does not; the history row lists the three; undone, all three are as they were; restored, all
+/// three again.
+#[test]
+fn a_selection_of_three_cars_gets_the_cast() {
+    let mut g = floor(1);
+    ready(&mut g, 0, AT);
+    let cars: Vec<usize> = (0..4)
+        .map(|i| sedan(&mut g, AT + Vec3::new(-9.0 + 6.0 * i as f32, 0.0, -10.0)))
+        .collect();
+    steps(&mut g, 30);
+    answers(
+        &mut g,
+        &[(
+            "heavy",
+            r#"{"changes": [{"key": "chassis.mass", "value": 1200}], "model": "recorded"}"#,
+        )],
+    );
+    let picks = picks_of(&g, &cars[..3]);
+    // (looking at the fourth: the selection, not the aim, decides)
+    let ch3 = g.vehs[cars[3]].built.chassis;
+    aim_body(&mut g, 0, ch3);
+    let line = say_mode(&mut g, 0, "heavy", "selection", &picks);
+    println!("said: {line}");
+    let masses = |g: &Game| -> Vec<f32> {
+        cars.iter()
+            .map(|&s| mass(g, g.vehs[s].built.chassis))
+            .collect()
+    };
+    let m = masses(&g);
+    println!("measured: the four sedans' chassis {m:?}");
+    for x in &m[..3] {
+        assert!((x - 1200.0).abs() < 0.5, "{m:?}");
+    }
+    assert!((m[3] - 760.0).abs() < 0.5, "{m:?}");
+    assert!(line.contains("cast on the sedan and 2 more"), "{line}");
+    let row = g.dark.row(1).unwrap().view();
+    println!("row: {row}");
+    let targets = row["targets"].as_array().expect("the targets listed");
+    assert_eq!(targets.len(), 3);
+    let slots: Vec<u64> = targets
+        .iter()
+        .map(|t| t["vehicle"].as_u64().unwrap())
+        .collect();
+    assert_eq!(
+        slots,
+        cars[..3].iter().map(|&s| s as u64).collect::<Vec<_>>()
+    );
+    assert!(targets.iter().all(|t| t["kind"] == "sedan"));
+    // undone: all three back
+    steps(&mut g, DARK_GAP);
+    say(&mut g, 0, "/undo");
+    assert!(
+        masses(&g).iter().all(|x| (x - 760.0).abs() < 0.5),
+        "{:?}",
+        masses(&g)
+    );
+    // restored at the three still selected: all three again, the fourth not
+    steps(&mut g, DARK_GAP);
+    g.players[0].input.pitch = 1.4;
+    let line = say_mode(&mut g, 0, "/restore 1", "selection", &picks);
+    println!("said: {line}");
+    let m = masses(&g);
+    assert!(
+        m[..3].iter().all(|x| (x - 1200.0).abs() < 0.5) && (m[3] - 760.0).abs() < 0.5,
+        "{m:?}"
+    );
+    let last = g.dark.history.last().unwrap();
+    assert_eq!(last.v["targets"].as_array().map(|t| t.len()), Some(3));
+    assert_eq!(last.v["from"]["how"], "restore");
+    // a selection of a car and a zombie is refused; a pick out of reach is let go
+    g.spawn_zombie(AT + Vec3::new(4.0, 0.0, -4.0), 0.0).unwrap();
+    steps(&mut g, 10);
+    let zobj = g
+        .objs
+        .iter()
+        .position(|o| o.alive && o.body == Some(g.zombies[0].body.parts[h::CHEST]))
+        .unwrap() as u64;
+    steps(&mut g, DARK_GAP);
+    let said = say_mode(&mut g, 0, "heavy", "selection", &[picks[0], zobj]);
+    assert!(said.contains("select things of one sort"), "{said}");
+    let far = sedan(&mut g, AT + Vec3::new(0.0, 0.0, -200.0));
+    steps(&mut g, DARK_GAP);
+    let pf = picks_of(&g, &[far]);
+    let said = say_mode(&mut g, 0, "heavy", "selection", &pf);
+    println!("a car 200 m off, alone: {said}");
+    assert!((mass(&g, g.vehs[far].built.chassis) - 760.0).abs() < 0.5);
+}
+
+/// A universal cast changes the definition whatever the wand points at: every sedan in the world
+/// and the next one made.
+#[test]
+fn a_universal_cast_changes_the_definition() {
+    let mut g = floor(1);
+    ready(&mut g, 0, AT);
+    let a = sedan(&mut g, AT + Vec3::new(0.0, 0.0, -8.0));
+    let b = sedan(&mut g, AT + Vec3::new(8.0, 0.0, -14.0));
+    steps(&mut g, 30);
+    answers(
+        &mut g,
+        &[(
+            "every sedan is bouncy",
+            r#"{"format": "vehicle", "kind": "sedan", "changes": [{"key": "chassis.restitution", "value": 0.5}]}"#,
+        )],
+    );
+    let ch = g.vehs[a].built.chassis;
+    aim_body(&mut g, 0, ch);
+    let pa = picks_of(&g, &[a]);
+    let line = say_mode(&mut g, 0, "every sedan is bouncy", "universal", &pa);
+    println!("said: {line}");
+    let c = sedan(&mut g, AT + Vec3::new(-8.0, 0.0, -14.0));
+    let rs: Vec<f32> = [a, b, c]
+        .iter()
+        .map(|&s| restitution(&g, g.vehs[s].built.chassis))
+        .collect();
+    println!("measured: the sedans' restitution {rs:?}");
+    assert_eq!(rs, vec![0.5, 0.5, 0.5]);
+    assert!(line.contains("cast on every sedan"), "{line}");
+    assert!(matches!(g.dark.casts[0].scope, Scope::Kind(..)));
+}

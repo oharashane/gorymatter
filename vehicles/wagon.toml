@@ -41,6 +41,7 @@ hand_brake = 2500
 # wagon all but level in a turn.
 anti_roll = 0
 shared_tyre = { peak_along = 0.11 }  # (every car sharing its grip, D-110: the sedan's late-80s touring radial, gripping most slipping 11%)
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 
 [engine]
 torque = 220

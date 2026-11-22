@@ -604,6 +604,7 @@ impl Game {
                 self.wheels.loose[n].clear_of = None;
                 if let Ok(mut b) = self.world.body_mut(body) {
                     let _ = b.clear_collision_group();
+                    let _ = b.set_object_layer(oxijolt::ObjectLayer::MOVING);
                 }
             }
         }
@@ -733,6 +734,10 @@ impl Game {
                 let group = self.vehs[f.slot].built.collision.clone();
                 if let Ok(mut b) = self.world.body_mut(f.body) {
                     let _ = b.set_collision_group(&group);
+                    // (and on the panels' layer, which the wheels' casts never meet: the car's bare
+                    // hub, its suspension at full stretch, stood its corner on the wheel being
+                    // drawn in under it and threw it out past the hub's reach, D-204)
+                    let _ = b.set_object_layer(gmat::vehicle::PANEL);
                 }
             }
         }

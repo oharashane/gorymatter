@@ -250,9 +250,12 @@ fn six_needs_the_wand() {
     g.step();
     let p = &g.players[0];
     let seen_lost = arms::held_code(p.slot, p.gun, p.wand_in_hand());
-    let n = alive(&g);
+    // (what the cast made: the caster's own spawns; the town's live objects count everything
+    // the town makes meanwhile, a bus's or jeep2's sheets of metal among them, made once it has
+    // stood still or is 10 s old, D-204's addition)
+    let n = caster(&g, 0).spawned.len();
     let why_lost = cast(&mut g, 0, AT + Vec3::new(3.0, 0.0, -5.0));
-    let made_lost = alive(&g) - n;
+    let made_lost = caster(&g, 0).spawned.len().saturating_sub(n);
     println!(
         "SPELLS with the wand: seen {seen_with}, fizzled {why:?}, spawned {made}; lost: seen {seen_lost}, made {made_lost}, fizzled {why_lost:?}"
     );

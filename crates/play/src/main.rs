@@ -734,6 +734,8 @@ enum Cmd {
         /// Who the socket is (the court house's identity, `court::client_of`): whose a cast is.
         client: Option<u64>,
         words: String,
+        mode: Option<String>,
+        picks: Vec<u64>,
     },
 }
 
@@ -763,6 +765,12 @@ struct DarkSaid {
 #[derive(Deserialize)]
 struct DarkWords {
     words: String,
+    /// The box's mode, "selection" or "universal" (D-203's addition), and what the page selected
+    /// (objects; at most `darkmagic::PICKS_MOST` are taken).
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    picks: Vec<u64>,
 }
 
 /// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads"), and
@@ -3392,6 +3400,7 @@ impl Game {
         // (never under the town's ground where it has hills, D-186)
         let feet = self.not_under_hills(feet);
         let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
+        let serial = self.dark.next_serial();
         let before = self.zrec.tracked().len();
         let jacket = colour::JACKETS + (self.zombies.len() as u8 % colour::JACKET_VARIANTS);
         self.zrec.humanoid(&body, jacket);
@@ -3414,6 +3423,9 @@ impl Game {
             if let Some(i) = body.parts.iter().position(|&b| Some(b) == t.body) {
                 colour["part"] = json!(h::PARTS[i].name);
             }
+            // (which zombie, so the page outlines it whole when dark magic selects it, D-203's
+            // addition)
+            colour["zg"] = json!(serial);
             let id = self.add_obj(
                 t.body,
                 None,
@@ -3435,7 +3447,6 @@ impl Game {
         let brain = brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)
             .with_rates(var.walk_rate * mw, var.run_rate * mr)
             .with_step(step);
-        let serial = self.dark.next_serial();
         self.zombies.push(Zombie {
             serial,
             body,
@@ -10968,10 +10979,14 @@ fn session(
         } else if let Ok(said) = serde_json::from_str::<DarkSaid>(&t) {
             // dark magic's words (D-203): their own bucket, one every few seconds
             if s.allow(net::Kind::Dark) {
+                let mut picks = said.dark.picks;
+                picks.truncate(darkmagic::PICKS_MOST * 4);
                 s.send(Cmd::Dark {
                     id,
                     client,
                     words: said.dark.words,
+                    mode: said.dark.mode,
+                    picks,
                 });
             }
         } else if let Ok(pick) = serde_json::from_str::<cab::Pick>(&t) {
@@ -11342,7 +11357,13 @@ impl Game {
                 }
                 Ok(Cmd::FactoryOrder { id, order }) => self.order_factory(id, order),
                 Ok(Cmd::Leave { id }) => self.leave(id),
-                Ok(Cmd::Dark { id, client, words }) => self.dark_words(id, client, &words),
+                Ok(Cmd::Dark {
+                    id,
+                    client,
+                    words,
+                    mode,
+                    picks,
+                }) => self.dark_cast_words(id, client, &words, mode.as_deref(), &picks),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(self.lab_cmd(ask.req));
                 }
@@ -13391,7 +13412,12 @@ mod tests {
         let start = Vec3::new(0.0, 0.0, -reach - (kmh / 3.6) * 0.15);
         let mut built =
             vehicle::spawn(&mut world, &mut rec, &file, 1, start, heading, false).unwrap();
-        for _ in 0..30 {
+        // (`WALL_SETTLE=N`: ticks it stands before it is sent, 30 if not given)
+        let settle = std::env::var("WALL_SETTLE")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(30);
+        for _ in 0..settle {
             built.ride(&mut world);
             // (as the game does each tick: a sprung bumper's motor holds it, D-202)
             built.tend_motors(&mut world);
@@ -13513,16 +13539,28 @@ mod tests {
                     }
                 }
             }
-            if std::env::var("FRAME_TRACE").is_ok() && t % 10 == 0 {
+            // (`FRAME_TRACE=N`: every N ticks, 10 if not a number; with the chassis's nose and
+            // height, and each frame end's bend now)
+            let every = std::env::var("FRAME_TRACE")
+                .ok()
+                .map(|v| v.parse::<u32>().unwrap_or(10).max(1));
+            if every.is_some_and(|n| t % n == 0) {
+                let (cp, cr) = pose(&world, built.chassis).unwrap();
+                eprintln!(
+                    "  t {t} chassis: nose {:.2}° up, {:.3} m up",
+                    (cr * Vec3::Z).y.clamp(-1.0, 1.0).asin().to_degrees(),
+                    cp.y
+                );
                 for p in built.panels.iter().filter(|p| p.id.starts_with("frame")) {
                     let q = p.bent(&world).unwrap_or(Quat::IDENTITY);
                     let (y, x, z) = q.to_euler(glam::EulerRot::YXZ);
                     eprintln!(
-                        "  t {t} {}: yaw {:.1} pitch {:.1} roll {:.1}",
+                        "  t {t} {}: yaw {:.1} pitch {:.1} roll {:.1}, bent {:.1}°",
                         p.id,
                         y.to_degrees(),
                         x.to_degrees(),
-                        z.to_degrees()
+                        z.to_degrees(),
+                        q.angle_between(Quat::IDENTITY).to_degrees()
                     );
                 }
             }
@@ -14644,8 +14682,10 @@ mod tests {
         // (at 30: since D-42's clutch, 20 km/h and less leaves its bonnet flat)
         let r = hood_in_the_wind("jeep2", 30.0, 20.0);
         eprintln!("{}", r.line("jeep2", 30.0));
+        // (0.24 m since D-204's addition, the owner, 2026-11-22: "jeep bonnet 24cm fine": on its
+        // springs the nose dives into the wall and the knock is softer; 0.25 before)
         assert!(
-            r.fold > 0.25,
+            r.fold > 0.24,
             "not folded enough to be sprung ({:.3} m)",
             r.fold
         );

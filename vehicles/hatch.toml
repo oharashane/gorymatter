@@ -20,9 +20,10 @@ radius = 0.28
 width = 0.18
 track = 1.38
 wheelbase = 2.3
-attach = 0.0
+# (the owner, 2026-11-21: "yes the springs sound good". Jolt springs each wheel for the chassis's own mass, 520 of the car's 886.4 kg, so at 1.7 Hz it stood on its bump stops; these carry its whole weight as its 1.7 Hz would (the game takes 0.85 of a file's), its springs off their stops, the attachment raised from 0 so it stands as high as before)
+attach = 0.049
 suspension = [0.08, 0.2]
-frequency = 1.7
+frequency = 2.17
 damping = 0.5
 steer = 36
 drive = "front"
@@ -32,6 +33,8 @@ anti_roll = 800
 shared_tyre = { peak_along = 0.12 }  # (every car sharing its grip, D-110: an early-80s narrow radial on a tall sidewall, gripping most slipping 12%)
 
 # A small four across the front: little torque, but it revs, its best near the top.
+front_frequency = 2.51
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 [engine]
 torque = 90
 rpm = [900, 6800]

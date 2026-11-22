@@ -284,17 +284,29 @@ void VehicleConstraint::OnStep(const PhysicsStepListenerContext &inContext)
 		Wheel *lw = mWheels[r.mLeftWheel];
 		Wheel *rw = mWheels[r.mRightWheel];
 
-		if (lw->mContactBody != nullptr && rw->mContactBody != nullptr)
+		// gorymatter (D-168): a wheel off the ground hangs at its longest (its length is set so with no
+		// contact), and the bar twisted by it still pushes on the wheel that stands on its tread;
+		// only the wheel in the air has nothing to push on. Upstream dropped both impulses as soon as
+		// either wheel left the ground and gave them back whole as it landed: a car teetering on a
+		// diagonal (a flat tyre, its springs carrying it) had its bar switched off and on each time a
+		// wheel lifted, and rocked for good. Only while the wheel that stands is within 5 degrees of
+		// the vehicle's up (D-204's addition: at 30 degrees it kept acting through the last of a
+		// righting and through the start of a roll, and the grab no longer righted the dually); a
+		// vehicle tipping, on its side or being righted gets nothing, as before.
+		Vec3 vehicle_up = body_transform.Multiply3x3(mUp);
+		auto on_tread = [&vehicle_up](const Wheel *inWheel) { return inWheel->mContactBody != nullptr && inWheel->mContactNormal.Dot(vehicle_up) > 0.996f; };
+		bool l_down = lw->mContactBody != nullptr, r_down = rw->mContactBody != nullptr;
+		if ((l_down && r_down) || (l_down && on_tread(lw)) || (r_down && on_tread(rw)))
 		{
 			// Calculate the impulse to apply based on the difference in suspension length
 			float difference = rw->mSuspensionLength - lw->mSuspensionLength;
 			float impulse = difference * r.mStiffness * inContext.mDeltaTime;
-			lw->mAntiRollBarImpulse = -impulse;
-			rw->mAntiRollBarImpulse = impulse;
+			lw->mAntiRollBarImpulse = l_down? -impulse : 0.0f;
+			rw->mAntiRollBarImpulse = r_down? impulse : 0.0f;
 		}
 		else
 		{
-			// When one of the wheels is not on the ground we don't apply any impulses
+			// When neither wheel stands on the ground we don't apply any impulses
 			lw->mAntiRollBarImpulse = rw->mAntiRollBarImpulse = 0.0f;
 		}
 	}

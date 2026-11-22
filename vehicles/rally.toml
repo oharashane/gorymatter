@@ -38,6 +38,7 @@ grip = 1.15
 shared_tyre = { peak_along = 0.16 }  # (every car sharing its grip, D-110: a gravel tyre, soft blocks, gripping most slipping 16%)
 
 # A turbocharged four: little below its boost, all of it from half its revs to near the top.
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 [engine]
 torque = 290
 rpm = [950, 7000]

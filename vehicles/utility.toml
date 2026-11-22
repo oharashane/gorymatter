@@ -31,6 +31,7 @@ drive = "none"
 brake = 300
 hand_brake = 1500
 anti_roll = 500
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 
 [engine]
 torque = 1

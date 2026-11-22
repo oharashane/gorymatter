@@ -49,6 +49,7 @@ shared_tyre = { peak_along = 0.09 }  # (every car sharing its grip, D-110: a mod
 # A smaller engine for the smaller car (175 before): lighter and on smaller wheels, on 175 it ran
 # on to 184.8 km/h, and geared down to hold its old pace it left the slalom's line at 60; on 145 it
 # keeps the pace it had (D-109's addition of 2026-11-06).
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 [engine]
 torque = 145
 rpm = [850, 6500]

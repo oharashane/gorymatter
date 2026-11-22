@@ -37,6 +37,7 @@ grip = 1.15                      # (a performance radial, wider than the sedan's
 shared_tyre = { peak_along = 0.11 }  # (every car sharing its grip, D-110: a late-80s performance radial, gripping most slipping 11%)
 
 # A high-revving four: its pull rising to the top of its revs, a light flywheel.
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 [engine]
 torque = 230
 rpm = [900, 7200]

@@ -566,11 +566,13 @@ fn a_rolled_car_with_jammed_doors_is_stuck() {
 }
 
 /// D-196: a roll that keeps its roof and jams both doors (found by `pryout_sweep`): the hatch sliding
-/// sideways at 8 m/s, launched up at 4.5 m/s turning 4.2 rad/s, lands back on its wheels with its roof
-/// on and both latches jammed; its driver is stuck.
+/// sideways at 4 m/s, launched up at 6.5 m/s turning 4.8 rad/s, lands back on its wheels with its roof
+/// on and both latches jammed; its driver is stuck. (Swept again for D-204's addition, the hatch on
+/// springs that carry it: the launch D-196 found, 8 m/s sideways, 4.5 m/s up, 4.2 rad/s, left its roof
+/// off.)
 #[test]
 fn a_roll_that_jams_both_doors_keeps_its_roof() {
-    let (mut g, slot) = rolled("hatch", 4.5, 4.2, 8.0);
+    let (mut g, slot) = rolled("hatch", 6.5, 4.8, 4.0);
     let roof = g.vehs[slot]
         .built
         .panels

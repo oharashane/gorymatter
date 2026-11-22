@@ -80,6 +80,7 @@ inertia = 1.6
 shared_tyre = { peak_along = 0.13 }  # (every car sharing its grip, D-110: a light-truck radial)
 
 # A big petrol V8 with its pull low down.
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 [engine]
 torque = 560                     # 1,008 N·m as the game drives it (every car pulls 1.8 times its file)
 rpm = [600, 5000]

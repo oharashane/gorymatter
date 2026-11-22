@@ -144,11 +144,16 @@ fn car_numbers() {
 /// 38.83416, 2.9] and the police car [7.8666673, 188.27965, 39.29054, 2.9]; the police car had
 /// read 7.82 or 8.57 s and 187.5 or 180.9 km/h by whether its tyres caught their grip a tick
 /// before the end of first and whether its speed in fourth crept past the change-up line.
+///
+/// Taken again for D-168's parkrest addition (the owner, 2026-11-21: "yes the springs sound
+/// good"): both cars stand on springs that carry their whole weight, off their bump stops, and
+/// push at their treads' middles. They were the sedan [8.633334, 151.61473, 39.074085,
+/// 3.0500002] and the police car [7.4500003, 187.36223, 37.914276, 2.766667].
 #[test]
 fn the_cars_drive_as_they_did() {
     for (model, was) in [
-        ("sedan", [8.633334f32, 151.61473, 39.074085, 3.0500002]),
-        ("police", [7.4500003, 187.36223, 37.914276, 2.766667]),
+        ("sedan", [8.05f32, 154.01634, 38.99056, 3.0333335]),
+        ("police", [7.3500004, 187.43689, 37.87714, 2.766667]),
     ] {
         let n = numbers(model);
         println!("NUMBERS {model}: {n:?}, was {was:?}");

@@ -139,6 +139,10 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .spells .casts span.live { color: #c9b6ff; }
 .darkbox { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 22%); transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); box-sizing: border-box; padding: 8px 10px; background: rgba(9, 8, 15, 0.9); border: 1px solid #6b4bd6; box-shadow: 0 0 18px rgba(107, 75, 214, 0.45); }
 .darkbox label { display: block; color: #c9b6ff; font-size: 16px; margin-bottom: 4px; letter-spacing: 0.05em; }
+.darkbox .darkmode { display: flex; gap: 6px; align-items: center; margin-bottom: 5px; font-size: 15px; color: var(--dim); }
+.darkbox .darkmode button { font: inherit; font-size: 15px; color: #c9b6ff; background: #15122a; border: 1px solid #3a2f66; padding: 2px 9px; cursor: pointer; }
+.darkbox .darkmode button.on { color: #fff; background: #4b2fb0; border-color: #a58bff; }
+.darkbox .darkmode span { margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .darkbox input { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; color: #fff; background: #11101c; border: 1px solid #3a2f66; padding: 6px 8px; outline: none; }
 .help-car { width: min(1180px, calc(100vw - 80px)); margin: 6px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .help-car .help { width: auto; margin: 0; }
@@ -180,7 +184,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="speed dev" id="speed" hidden></div>
 <div class="car-keys" id="car-keys" hidden></div>
 <div class="spells" id="spells" hidden></div>
-<div class="darkbox" id="darkbox" hidden><label id="darkbox-label">DARK MAGIC · Enter casts · Esc puts it away</label><input id="darkbox-in" maxlength="300" autocomplete="off" spellcheck="false" placeholder="make this car twice as heavy"></div>
+<div class="darkbox" id="darkbox" hidden><label id="darkbox-label">DARK MAGIC · Enter casts · Esc puts it away</label><div class="darkmode"><button type="button" data-m="selection">Selection</button><button type="button" data-m="universal">Universal</button><span id="darkbox-sel"></span></div><input id="darkbox-in" maxlength="300" autocomplete="off" spellcheck="false" placeholder="make this car twice as heavy"></div>
 <div class="burning" id="burning"></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
@@ -311,7 +315,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["G", "cut"]]},
   {"title": "6 · Spells", "rows": [
    ["6 again", "the next spell: spawn, despawn, dark magic, fire"],
-   ["dark magic, left", "point at something (or at nothing, for every one of a kind), click, type what it does, Enter; /undo, /repeat N, /restore N"],
+   ["dark magic, left", "selection: click selects what you aim at (shift adds, ctrl takes in or out), outlined; universal: every one of a kind; Tab in the box flips; type what it does, Enter; /undo, /repeat N, /restore N"],
    ["fire, left", "sets alight the first thing you look at within 30 m, if it burns: wood, cloth, paper, tyres, a car's inside, petrol, zombies, spiders, bats, the dead, players. Metal heats; stone, glass and walls do not burn"],
    ["Q held, still", "on fire, stop, drop and roll: still a second puts it out; burning, you die in a few seconds; going faster than a run through the air (downhill, flung, on a bike or in an open car) for two seconds blows it out"],
    ["wheel", "what to spawn: the props and the vehicles"],
@@ -8516,6 +8520,144 @@ let spellCaps = { spawn: 0, despawn: 0 }, spellList = [], spawnList = [], spellP
 const SPELL_SPAWN = 1, SPELL_DARK = 3, SPELLS_MS = 5000;
 // Dark magic (D-203): the model it asks, the live casts and the history's latest, and its text box.
 let darkModel = '', darkCasts = [], darkHistory = [], darkOpen = false, darkBump = 0;
+// The box's mode (D-203's addition: the owner, "the dark magic cast should have a toggle (and allow
+// shift and ctrl for multi select) for selection or universal. in selection mode, it should
+// highlight what is targeted on screen"): selection casts at what is selected (a click selects
+// what it is on, shift-click adds, ctrl-click takes in or out), universal at a kind from anywhere.
+// Tab in the box or its buttons flip it; kept by the page. What is selected is outlined in magenta,
+// what a click would pick next in faint white; the page draws them, the server is sent the list.
+let darkMode = keptGet('gm-dark-mode') === 'universal' ? 'universal' : 'selection';
+let darkSel = [], darkHover = null, darkMouse = null, darkHoverAt = 0;
+const DARK_REACH = 120, DARK_SEL_MOST = 12, darkHelpers = [];
+function darkSetMode(m) {
+  darkMode = m === 'universal' ? 'universal' : 'selection';
+  keptSet('gm-dark-mode', darkMode);
+  darkBoxDraw(); spellsKey = '';
+}
+function darkBoxDraw() {
+  for (const b of document.querySelectorAll('#darkbox .darkmode button')) b.classList.toggle('on', b.dataset.m === darkMode);
+  $('darkbox-sel').textContent = darkMode === 'universal' ? 'every one of a kind · Tab flips'
+    : (darkSel.length ? `${darkSel.length} selected` : 'nothing selected: aim') + ' · shift adds · ctrl toggles · Tab flips';
+}
+for (const b of document.querySelectorAll('#darkbox .darkmode button')) b.addEventListener('mousedown', (e) => { e.preventDefault(); darkSetMode(b.dataset.m); setTimeout(() => $('darkbox-in').focus(), 0); });
+// what can be selected, each as the page groups it: a vehicle (all its parts), a zombie (all its
+// parts, by the server's group on them), any other object by itself (players never); each with the
+// box round its parts, made again every half second. (A thing at rest may be drawn merged with the
+// rest, so the pick is by these boxes, not by the meshes a ray meets.)
+let darkCands = [], darkCandsAt = 0;
+function darkCandidates(now) {
+  if (now < darkCandsAt) return darkCands;
+  darkCandsAt = now + 500;
+  const out = [], seen = new Set(), zgs = new Map();
+  vehicles.forEach((v, slot) => {
+    if (!v || !v.objs || !v.objs.length) return;
+    const c = objs.get(v.chassis != null ? v.chassis : v.objs[0]);
+    if (!c || c.group.position.distanceToSquared(camera.position) > (DARK_REACH + 20) * (DARK_REACH + 20)) return;
+    out.push({ key: 'v' + slot, id: v.chassis != null ? v.chassis : v.objs[0], members: v.objs });
+    for (const i of v.objs) seen.add(i);
+  });
+  const eye = camera.position, far2 = (DARK_REACH + 20) * (DARK_REACH + 20);
+  for (const [id, o] of objs) {
+    if (seen.has(id) || o.puppet) continue;
+    // (only what is within reach: the town's thousands of things are not boxed each time)
+    if (o.group.position.distanceToSquared(eye) > far2) continue;
+    const zm = o.mats.find((m) => m.c && m.c.zg != null);
+    if (zm) { if (!zgs.has(zm.c.zg)) zgs.set(zm.c.zg, []); zgs.get(zm.c.zg).push(id); continue; }
+    out.push({ key: 'o' + id, id, members: [id] });
+  }
+  for (const [zg, ids] of zgs) out.push({ key: 'z' + zg, id: ids[0], members: ids });
+  for (const e of out) e.box = darkBox(e, new T.Box3());
+  darkCands = out.filter((e) => !e.box.isEmpty());
+  return darkCands;
+}
+// the box round a thing's parts: those within 8 m of its first (a part left behind or never placed,
+// a torn-off door far down the road, is not boxed with it)
+const darkAnchor = new T.Vector3();
+function darkBox(e, box) {
+  box.makeEmpty();
+  const a = objs.get(e.id);
+  if (!a) return box;
+  darkAnchor.copy(a.group.position);
+  for (const m of e.members) {
+    const o = objs.get(m);
+    if (o && o.group.position.distanceToSquared(darkAnchor) <= 64) box.expandByObject(o.group);
+  }
+  return box;
+}
+function darkEntryOf(id) {
+  return darkCandidates(performance.now()).find((e) => e.members.includes(id)) || null;
+}
+// what is under a point of the screen (x, y from -1 to 1): the nearest box the ray enters within
+// reach and not behind the first thing the ray meets (a wall, the ground)
+function darkObjAt(x, y) {
+  camera.updateMatrixWorld();
+  const r = new T.Raycaster();
+  r.setFromCamera(new T.Vector2(x, y), camera);
+  // (from past your own arms and wand in view)
+  r.near = 1.2; r.far = DARK_REACH; r.camera = camera;
+  const first = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh);
+  const wall = first ? first.distance + 1.0 : DARK_REACH;
+  const p = new T.Vector3();
+  let best = null, bestD = Infinity;
+  for (const e of darkCandidates(performance.now())) {
+    if (e.box.containsPoint(r.ray.origin)) continue;
+    if (!r.ray.intersectBox(e.box, p)) continue;
+    const d = p.distanceTo(r.ray.origin);
+    if (d < 1.2 || d > wall || d > DARK_REACH || d >= bestD) continue;
+    best = e; bestD = d;
+  }
+  return best;
+}
+// a click's selection: plain sets it to what the point is on, shift adds, ctrl takes in or out
+function darkPickAt(x, y, op) { darkPickEntry(darkObjAt(x, y), op); }
+function darkPickEntry(e, op) {
+  if (!e) { if (op === 'set') darkSel = []; darkBoxDraw(); spellsKey = ''; return; }
+  const has = darkSel.findIndex((q) => q.key === e.key);
+  if (op === 'set') darkSel = [e];
+  else if (op === 'add') { if (has < 0 && darkSel.length < DARK_SEL_MOST) darkSel.push(e); }
+  else if (has >= 0) darkSel.splice(has, 1); else if (darkSel.length < DARK_SEL_MOST) darkSel.push(e);
+  darkBoxDraw(); spellsKey = '';
+}
+function darkOp(e) { return e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'add' : 'set'; }
+// the outlines, each frame: magenta round what is selected, faint white round what a click would pick
+function darkHelper(i, colour, opacity) {
+  let h = darkHelpers[i];
+  if (!h) {
+    h = new T.Box3Helper(new T.Box3(), new T.Color(colour));
+    h.material.depthTest = false; h.material.transparent = true; h.renderOrder = 999; h.frustumCulled = false;
+    scene.add(h); darkHelpers[i] = h;
+  }
+  h.material.color.set(colour); h.material.opacity = opacity;
+  return h;
+}
+function darkTick(me, now) {
+  const on = !!me && armed(me) && me.tool === 6 && spellPick === SPELL_DARK && darkMode === 'selection';
+  darkSel = darkSel.filter((q) => objs.has(q.id));
+  // (a vehicle's parts as they are now: one torn off is no longer outlined with it)
+  for (const q of darkSel) if (q.key[0] === 'v') { const v = vehicles[+q.key.slice(1)]; if (v && v.objs) q.members = v.objs; }
+  if (on && now > darkHoverAt) {
+    darkHoverAt = now + 100;
+    const at = darkOpen ? darkMouse : [0, 0];
+    darkHover = at ? darkObjAt(at[0], at[1]) : null;
+  }
+  const show = on ? darkSel.slice() : [];
+  if (on && darkHover && !darkSel.some((q) => q.key === darkHover.key)) show.push(Object.assign({ hover: true }, darkHover));
+  show.forEach((q, i) => {
+    const h = darkHelper(i, q.hover ? '#ffffff' : '#ff4fd8', q.hover ? 0.45 : 1);
+    darkBox(q, h.box);
+    h.box.expandByScalar(0.08);
+    h.visible = !h.box.isEmpty();
+  });
+  for (let i = show.length; i < darkHelpers.length; i++) darkHelpers[i].visible = false;
+}
+canvas.addEventListener('mousemove', (e) => { if (!darkOpen) return; const r = canvas.getBoundingClientRect(); darkMouse = [((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1]; });
+// (the box up, the mouse free: a click on the scene selects what it is on)
+canvas.addEventListener('mousedown', (e) => {
+  if (!darkOpen || darkMode !== 'selection' || e.button !== 0) return;
+  const r = canvas.getBoundingClientRect();
+  darkPickAt(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, darkOp(e));
+  e.preventDefault(); setTimeout(() => $('darkbox-in').focus(), 0);
+});
 function darkLine(c) {
   const ch = (c.changes || []).map((x) => Array.isArray(x) ? `${x[0]} ${+(+x[2]).toFixed(3)}` : `${x.key} ${+(+x.value).toFixed(3)}`).join(', ');
   return `#${c.id} ${c.by}: ${c.what || c.kind || ''}${ch ? ' · ' + ch : ''}`;
@@ -8525,6 +8667,7 @@ function openDark() {
   darkOpen = true;
   keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
   $('darkbox-label').textContent = 'DARK MAGIC' + (darkModel ? ' · ' + darkModel : '') + ' · Enter casts · Esc puts it away';
+  darkBoxDraw();
   $('darkbox').hidden = false;
   if (document.exitPointerLock) document.exitPointerLock();
   const inp = $('darkbox-in'); inp.value = ''; setTimeout(() => inp.focus(), 0);
@@ -8534,7 +8677,7 @@ function closeDark(cast) {
   const words = $('darkbox-in').value.trim();
   darkOpen = false; $('darkbox').hidden = true; keys.clear();
   if (cast && words && ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ dark: { words: words.slice(0, 300) } }));
+    ws.send(JSON.stringify({ dark: { words: words.slice(0, 300), mode: darkMode, picks: darkMode === 'selection' ? darkSel.map((q) => q.id) : [] } }));
     spellMine.why = 'casting…'; spellsShown = performance.now();
   }
   try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* (back to the game by a click) */ }
@@ -8558,7 +8701,7 @@ function spawnStep(d) {
 function pick(n) { slot = n; firstEnd = null; if (n === 6) spellsShown = performance.now(); }
 addEventListener('keydown', (e) => {
   // (dark magic's box, D-203: Enter casts, Esc puts it away; every other key is the words')
-  if (darkOpen) { if (e.code === 'Enter' || e.code === 'NumpadEnter') closeDark(true); else if (e.code === 'Escape') closeDark(false); return; }
+  if (darkOpen) { if (e.code === 'Enter' || e.code === 'NumpadEnter') closeDark(true); else if (e.code === 'Escape') closeDark(false); else if (e.code === 'Tab') { e.preventDefault(); darkSetMode(darkMode === 'selection' ? 'universal' : 'selection'); } return; }
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyN' && newerBuild) { location.reload(); return; }
@@ -8742,6 +8885,7 @@ function spellsFill() {
       const box = el('div', undefined, 'casts');
       for (const c of darkCasts.filter((c) => c.live).slice(0, 3)) box.appendChild(el('span', darkLine(c), 'live'));
       for (const c of darkHistory.filter((h) => h.outcome !== 'applied').slice(0, 2)) box.appendChild(el('span', darkLine(c) + ' · ' + c.outcome));
+      box.appendChild(el('span', darkMode === 'universal' ? 'universal: every one of a kind · Tab in the box flips' : `selection: ${darkSel.length} · click selects, shift adds, ctrl toggles`));
       box.appendChild(el('span', 'click to type · /undo · /repeat N · /restore N'));
       ol.appendChild(box);
     }
@@ -8829,7 +8973,7 @@ document.addEventListener('mousedown', (e) => {
   if (e.button === 1) { stows++; e.preventDefault(); return; }
   // (the gravity wand, D-95: the left tapped pulses, held grabs; the server tells them apart)
   // (dark magic, D-203: the left button opens the box its words are typed in)
-  if (e.button === 0 && myTool === 6 && spellPick === SPELL_DARK) { openDark(); return; }
+  if (e.button === 0 && myTool === 6 && spellPick === SPELL_DARK) { if (darkMode === 'selection') darkPickAt(0, 0, darkOp(e)); openDark(); return; }
   if (e.button === 0) { grabbing = true; clicks++; if (myTool === 1) grabFrom = performance.now(); if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } }
   // the gravity wand's right button: a click while the grab holds flings what it holds, charged
   // by how long it has held it (D-79); else held, the eraser charging (D-95); the sword's
@@ -12674,6 +12818,7 @@ function render(dt) {
   // you get in, D-158's kit line folded in)
   carKeysTick(me, performance.now());
   spellsTick(me, performance.now());
+  darkTick(me, performance.now());
   // your eyes
   if (me) {
     if (me.mode !== meMode) {
@@ -13069,6 +13214,10 @@ window.__play.spell = (n) => { spellPick = n; spellsShown = performance.now(); }
 window.__play.spawnPick = (file) => { const i = spawnList.findIndex((x) => x.file === file); if (i >= 0) { spawnPick = i; spellsShown = performance.now(); } return i; };
 window.__play.dark = (words) => { if (words === undefined) return { open: darkOpen, model: darkModel, casts: darkCasts, history: darkHistory, said: spellMine.why }; if (ws && ws.readyState === 1) ws.send(JSON.stringify({ dark: { words } })); };
 window.__play.darkOpen = () => openDark();
+window.__play.darkMode = (m) => { if (m) darkSetMode(m); return darkMode; };
+window.__play.darkPick = (x, y, op) => { darkPickAt(x, y, op || 'set'); return darkSel.map((q) => q.key); };
+window.__play.darkPickObj = (id, op) => { darkCandsAt = 0; darkPickEntry(darkEntryOf(id), op || 'set'); return darkSel.map((q) => q.key); };
+window.__play.darkSel = () => ({ sel: darkSel.map((q) => ({ key: q.key, id: q.id })), hover: darkHover && darkHover.key, outlines: darkHelpers.filter((h) => h.visible).length });
 window.__play.darkType = (t) => { $('darkbox-in').value = t; };
 window.__play.darkEnter = () => closeDark(true);
 window.__play.spells = () => ({ spell: spellPick, what: spawnList[spawnPick] ? spawnList[spawnPick].file : null, list: spellList.length, spawn: spawnList.length, mine: spellMine, shown: !spellsEl.hidden });

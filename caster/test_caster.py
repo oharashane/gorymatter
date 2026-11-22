@@ -168,6 +168,22 @@ class CasterTests(unittest.TestCase):
         self.assertNotIn("sk-ant", out.getvalue())
 
 
+class ManyTests(unittest.TestCase):
+    def test_a_proposal_for_several_is_held_to_every_target(self):
+        b = {"scope": "many", "rules": {"changes_most": 4}, "targets": [
+            {"what": "the sedan", "format": "vehicle", "kind": "sedan",
+             "fields": [{"key": "chassis.mass", "min": 190, "max": 3040}]},
+            {"what": "the police car", "format": "vehicle", "kind": "police",
+             "fields": [{"key": "chassis.mass", "min": 190, "max": 3040}]},
+            {"what": "the mini", "format": "vehicle", "kind": "mini",
+             "fields": [{"key": "chassis.mass", "min": 105, "max": 1680}]}]}
+        ok = {"ok": True, "changes": [{"key": "chassis.mass", "value": 1500}]}
+        self.assertEqual(c.problems(b, ok), [])
+        big = {"ok": True, "changes": [{"key": "chassis.mass", "value": 2000}]}
+        self.assertIn("for the mini", c.problems(b, big)[0])
+        self.assertEqual(c.finish(dict(ok), b)["kind"], "sedan")
+
+
 class HistoryTests(unittest.TestCase):
     ROWS = [
         {"e": "cast", "id": 3, "t": 1_763_000_000, "by": "kid", "words": "all police cars are bouncier",

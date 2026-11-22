@@ -5160,12 +5160,16 @@ mod tests {
             // 2.3032978, 0.4201057, -313.94412], [32.4868, 1.0568004, 0.57455134, -324.1425],
             // [34.12755, 7.0535297, 0.55997187, -321.76468] and [74.309814, 36.712856,
             // 0.5123943, -284.42047])
-            // (taken again for D-202: its 20 cm sprung bumpers, their sliders solved at 40 steps
-            // always, as the game tends them; it was [35.70166, 0.0011166926, 0.39996797, -324.65778])
-            ("sedan", [35.924107, 3.7742743e-6, 0.3999902, -324.59454]),
-            // (taken again for D-202: its 20 cm sprung bumpers, their sliders solved at 40 steps
-            // always, as the game tends them; it was [46.950443, 2.230425, 0.41983804, -314.0381])
-            ("police", [47.407677, 2.309391, 0.42053354, -313.81332]),
+            // (the sedan, the police car and jeep2 taken again for D-204: springs that carry their
+            // whole weight (on the files' own numbers here, not the game's tune: the sedan stands
+            // at 0.372 m on them) and their tyres pushing at their treads' middles; they were
+            // [35.70166, 0.0011166926, 0.39996797, -324.65778], [46.950443, 2.230425, 0.41983804,
+            // -314.0381] and [34.039257, 6.9151525, 0.5599149, -322.0032])
+            // (the sedan taken again on D-204's springs with D-202's 20 cm sprung bumpers, the two
+            // merged; it was [35.43241, 0.05799357, 0.3718185, -324.74573] on the springs alone)
+            ("sedan", [35.725716, 0.05853788, 0.37183347, -324.84003]),
+            // (the police car the same; it was [48.235363, 3.0736961, 0.38398746, -312.31366])
+            ("police", [47.893875, 2.8338218, 0.38394558, -312.62805]),
             // (the jeep measured again for D-153, its targa roof taken off and its 8 kg put back on
             // its chassis, balanced where it was; it was [32.4868, 1.0568004, 0.57455134, -324.1425])
             // (and both jeeps taken again for D-160 on this build, after D-153's; they were
@@ -5174,7 +5178,7 @@ mod tests {
             ("jeep", [32.427776, 1.0570263, 0.5697343, -324.54617]),
             // (the v2 measured again for D-153, its targa roof taken off; it was [34.12755,
             // 7.0535297, 0.55997187, -321.76468])
-            ("jeep2", [34.039257, 6.9151525, 0.5599149, -322.0032]),
+            ("jeep2", [34.18688, 6.1069636, 0.5086538, -322.00598]),
             // (D-85: its rider's feet hold it up below 2 m/s, and its hands steer as asked
             // there; it was [74.72274, 36.61647, 0.5129311, -284.28226])
             ("motorbike", [74.60145, 36.772507, 0.51246387, -284.39218]),
@@ -5475,14 +5479,17 @@ mod tests {
                 // 15.504793, 72.8089, -0.00018351796, 17.457153, 3059.1052])
                 // (taken again for D-160 on this build; it was [9.50643, 15.510188, 72.79065,
                 // -0.00021224751, 17.597778, 3048.9324])
+                // (taken again for D-204, its springs carrying its whole weight and its tyres
+                // pushing at their treads' middles; it was [9.47527, 15.510704, 72.773254,
+                // -0.00031097664, 17.484497, 3049.45])
                 "vehicles/jeep2.toml",
                 [
-                    9.47527,
-                    15.510704,
-                    72.773254,
-                    -0.00031097664,
-                    17.484497,
-                    3049.45,
+                    9.478294,
+                    15.542954,
+                    73.095825,
+                    -0.0036226334,
+                    17.553223,
+                    3049.0063,
                 ],
             ),
             (
@@ -5490,27 +5497,35 @@ mod tests {
                 // files had changed since, D-101's glass; they were [10.05491, 18.064835,
                 // 77.298645, -2.5613002e-7, 17.977966, 4532.347] and [13.207279, 22.338829,
                 // 101.89575, 0.0033662685, 26.431824, 3765.4585])
+                // (taken again for D-204; it was [9.7919655, 17.880861, 75.31848, -5.0251003e-09,
+                // 17.688293, 4367.5146])
                 "vehicles/sedan.toml",
                 // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [9.7919655, 17.880861, 75.31848, -5.0251003e-9, 17.688293, 4367.5146])
+                // (and on D-204's springs with D-202's bumpers, merged; it was [9.856671, 17.971817,
+                // 76.3103, -0.0009275208, 17.60608, 4433.5605] on the springs alone)
                 [
-                    9.806086,
-                    17.658772,
-                    75.495544,
-                    3.0810214e-5,
-                    17.150146,
-                    4609.1455,
+                    9.950659,
+                    17.646519,
+                    75.82904,
+                    -0.00082133635,
+                    17.298584,
+                    4545.4053,
                 ],
             ),
             (
+                // (taken again for D-204; it was [13.23177, 23.630907, 103.92023, 0.0043956023,
+                // 29.437988, 5461.156])
                 "vehicles/police.toml",
                 // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [13.23177, 23.630907, 103.92023, 0.0043956023, 29.437988, 5461.156])
+                // (and on D-204's springs with D-202's bumpers, merged; it was [13.398149, 23.734255,
+                // 104.798645, 0.006067879, 29.6875, 5500.0] on the springs alone)
                 [
-                    13.326105,
-                    23.736212,
-                    104.41748,
-                    0.0038768156,
-                    29.614685,
-                    5500.0,
+                    13.335024,
+                    22.496918,
+                    104.210205,
+                    0.000551091,
+                    26.107788,
+                    4672.541,
                 ],
             ),
             (
