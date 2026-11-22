@@ -14652,8 +14652,10 @@ mod tests {
         // (at 30: since D-42's clutch, 20 km/h and less leaves its bonnet flat)
         let r = hood_in_the_wind("jeep2", 30.0, 20.0);
         eprintln!("{}", r.line("jeep2", 30.0));
+        // (0.24 m since D-204's addition, the owner, 2026-11-22: "jeep bonnet 24cm fine": on its
+        // springs the nose dives into the wall and the knock is softer; 0.25 before)
         assert!(
-            r.fold > 0.25,
+            r.fold > 0.24,
             "not folded enough to be sprung ({:.3} m)",
             r.fold
         );
