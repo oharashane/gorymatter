@@ -733,6 +733,8 @@ enum Cmd {
         /// Who the socket is (the court house's identity, `court::client_of`): whose a cast is.
         client: Option<u64>,
         words: String,
+        mode: Option<String>,
+        picks: Vec<u64>,
     },
 }
 
@@ -762,6 +764,12 @@ struct DarkSaid {
 #[derive(Deserialize)]
 struct DarkWords {
     words: String,
+    /// The box's mode, "selection" or "universal" (D-203's addition), and what the page selected
+    /// (objects; at most `darkmagic::PICKS_MOST` are taken).
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    picks: Vec<u64>,
 }
 
 /// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads"), and
@@ -3385,6 +3393,7 @@ impl Game {
         // (never under the town's ground where it has hills, D-186)
         let feet = self.not_under_hills(feet);
         let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
+        let serial = self.dark.next_serial();
         let before = self.zrec.tracked().len();
         let jacket = colour::JACKETS + (self.zombies.len() as u8 % colour::JACKET_VARIANTS);
         self.zrec.humanoid(&body, jacket);
@@ -3407,6 +3416,9 @@ impl Game {
             if let Some(i) = body.parts.iter().position(|&b| Some(b) == t.body) {
                 colour["part"] = json!(h::PARTS[i].name);
             }
+            // (which zombie, so the page outlines it whole when dark magic selects it, D-203's
+            // addition)
+            colour["zg"] = json!(serial);
             let id = self.add_obj(
                 t.body,
                 None,
@@ -3428,7 +3440,6 @@ impl Game {
         let brain = brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)
             .with_rates(var.walk_rate * mw, var.run_rate * mr)
             .with_step(step);
-        let serial = self.dark.next_serial();
         self.zombies.push(Zombie {
             serial,
             body,
@@ -10957,10 +10968,14 @@ fn session(
         } else if let Ok(said) = serde_json::from_str::<DarkSaid>(&t) {
             // dark magic's words (D-203): their own bucket, one every few seconds
             if s.allow(net::Kind::Dark) {
+                let mut picks = said.dark.picks;
+                picks.truncate(darkmagic::PICKS_MOST * 4);
                 s.send(Cmd::Dark {
                     id,
                     client,
                     words: said.dark.words,
+                    mode: said.dark.mode,
+                    picks,
                 });
             }
         } else if let Ok(pick) = serde_json::from_str::<cab::Pick>(&t) {
@@ -11331,7 +11346,13 @@ impl Game {
                 }
                 Ok(Cmd::FactoryOrder { id, order }) => self.order_factory(id, order),
                 Ok(Cmd::Leave { id }) => self.leave(id),
-                Ok(Cmd::Dark { id, client, words }) => self.dark_words(id, client, &words),
+                Ok(Cmd::Dark {
+                    id,
+                    client,
+                    words,
+                    mode,
+                    picks,
+                }) => self.dark_cast_words(id, client, &words, mode.as_deref(), &picks),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(self.lab_cmd(ask.req));
                 }

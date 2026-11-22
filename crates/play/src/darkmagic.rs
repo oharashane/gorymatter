@@ -61,6 +61,9 @@ const KEPT_MOST: usize = 200;
 pub(crate) const ANSWER_MOST: usize = 16 * 1024;
 /// The most of a file's text put in a bundle (bytes).
 const TEXT_MOST: usize = 24 * 1024;
+/// A selection: at most this many things, each within this far of the caster's eye (m).
+pub(crate) const PICKS_MOST: usize = 12;
+pub(crate) const PICK_REACH: f32 = 120.0;
 /// What the page shows of a caster's line (characters).
 const SAY_MOST: usize = 160;
 
@@ -74,18 +77,58 @@ pub(crate) enum Inst {
     Zombie { serial: u64 },
 }
 
-/// What a cast reaches: one thing (of its format and kind), or a kind and every one of it.
+/// What a cast reaches: one thing (of its format and kind), several things selected (of one format,
+/// each with its kind; D-203's addition), or a kind and every one of it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Scope {
     One(Inst, Format, String),
+    Many(Vec<(Inst, String)>, Format),
     Kind(Format, String),
 }
 
 impl Scope {
+    /// Its format and kind (of several, the first's).
     pub(crate) fn kind(&self) -> (Format, &str) {
         match self {
             Scope::One(_, f, k) | Scope::Kind(f, k) => (*f, k.as_str()),
+            Scope::Many(v, f) => (*f, v.first().map_or("", |x| x.1.as_str())),
         }
+    }
+
+    /// The things it is at, each with its kind (a kind's cast: none).
+    pub(crate) fn things(&self) -> Vec<(Inst, String)> {
+        match self {
+            Scope::One(i, _, k) => vec![(*i, k.clone())],
+            Scope::Many(v, _) => v.clone(),
+            Scope::Kind(..) => Vec::new(),
+        }
+    }
+
+    /// Whether it is at thing `inst`.
+    pub(crate) fn holds(&self, inst: Inst) -> bool {
+        match self {
+            Scope::One(i, ..) => *i == inst,
+            Scope::Many(v, _) => v.iter().any(|(i, _)| *i == inst),
+            Scope::Kind(..) => false,
+        }
+    }
+
+    /// What its history row and the lists call it: "one", "many" or "kind".
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            Scope::One(..) => "one",
+            Scope::Many(..) => "many",
+            Scope::Kind(..) => "kind",
+        }
+    }
+}
+
+/// Where one thing is, as a history row keeps it.
+fn where_of(inst: Inst) -> Value {
+    match inst {
+        Inst::Vehicle { slot, .. } => json!({"vehicle": slot}),
+        Inst::Thing { obj } => json!({"thing": obj}),
+        Inst::Zombie { serial } => json!({"zombie": serial}),
     }
 }
 
@@ -189,7 +232,8 @@ struct Pending {
     key: String,
     words: String,
     asked: u64,
-    target: Option<(Inst, Format, String)>,
+    /// What it is at: nothing (a kind), one thing, or several selected (D-203's addition).
+    targets: Vec<(Inst, Format, String)>,
     what: String,
 }
 
@@ -283,13 +327,28 @@ pub(crate) fn fold_event(rows: &mut Vec<Row>, v: &Value) {
     }
 }
 
-/// Where a cast's target is, as its history row keeps it (none: a kind).
+/// Where a cast's target is, as its history row keeps it (none: a kind, or several, which
+/// `targets_of` lists).
 fn one_of(scope: &Scope) -> Value {
     match scope {
-        Scope::Kind(..) => Value::Null,
-        Scope::One(Inst::Vehicle { slot, .. }, ..) => json!({"vehicle": slot}),
-        Scope::One(Inst::Thing { obj }, ..) => json!({"thing": obj}),
-        Scope::One(Inst::Zombie { serial }, ..) => json!({"zombie": serial}),
+        Scope::One(i, ..) => where_of(*i),
+        Scope::Many(..) | Scope::Kind(..) => Value::Null,
+    }
+}
+
+/// The things a cast at several is at, as its history row keeps them: where each is and its kind.
+fn targets_of(scope: &Scope) -> Value {
+    match scope {
+        Scope::Many(v, _) => Value::Array(
+            v.iter()
+                .map(|(i, k)| {
+                    let mut w = where_of(*i);
+                    w["kind"] = json!(k);
+                    w
+                })
+                .collect(),
+        ),
+        _ => Value::Null,
     }
 }
 
@@ -304,6 +363,9 @@ fn cast_row(c: &Cast, outcome: &str, why: Option<&str>) -> Value {
         "changes": c.changes.iter().map(|x| json!([x.key, x.was, x.value])).collect::<Vec<_>>(),
         "outcome": outcome,
     });
+    if matches!(c.scope, Scope::Many(..)) {
+        v["targets"] = targets_of(&c.scope);
+    }
     if let Some((id, how)) = &c.from {
         v["from"] = json!({"id": id, "how": how});
     }
@@ -564,8 +626,8 @@ impl Dark {
             .filter(|c| c.live)
             .find_map(|c| {
                 let reaches = match &c.scope {
-                    Scope::One(i, _, _) => *i == inst,
                     Scope::Kind(cf, ck) => *cf == f && ck == kind,
+                    s => s.holds(inst),
                 };
                 reaches
                     .then(|| c.changes.iter().find(|x| x.key == key).map(|x| x.value))
@@ -601,7 +663,7 @@ impl Dark {
                     let (f, k) = c.scope.kind();
                     json!({
                         "id": c.id, "by": c.by, "words": c.words, "say": c.say, "model": c.model, "cost": c.cost,
-                        "what": c.what, "scope": if matches!(c.scope, Scope::One(..)) { "one" } else { "kind" },
+                        "what": c.what, "scope": c.scope.name(), "targets": c.scope.things().len(),
                         "format": f.name(), "kind": k, "file": f.path(k),
                         "changes": c.changes.iter().map(|x| json!({"key": x.key, "was": x.was, "value": x.value})).collect::<Vec<_>>(),
                         "live": c.live, "lifted": c.lifted, "published": c.published, "tick": c.tick,
@@ -756,6 +818,12 @@ impl Game {
         if self.player_in_the_way(k, eye, look, far) {
             return None;
         }
+        self.inst_of_body(body)
+    }
+
+    /// The thing a cast may reach that body `body` is part of: a vehicle (its chassis, a panel on
+    /// its weld, its seat), a zombie, a loose thing made from a file; none.
+    pub(crate) fn inst_of_body(&self, body: BodyId) -> Option<Inst> {
         if let Some(slot) = self.vehs.iter().position(|v| {
             v.built.chassis == body
                 || v.built
@@ -830,6 +898,24 @@ impl Game {
     /// `/undo N` cast N if theirs; anything else is a cast, at what the wand points at, or with
     /// nothing pointed at, at a kind.
     pub(crate) fn dark_words(&mut self, id: u32, client: Option<u64>, words: &str) {
+        self.dark_cast_words(id, client, words, None, &[]);
+    }
+
+    /// Player `k`'s words with the box's mode (D-203's addition: the owner, "the dark magic cast
+    /// should have a toggle (and allow shift and ctrl for multi select) for selection or
+    /// universal. in selection mode, it should highlight what is targeted on screen"):
+    /// "universal" casts at a kind whatever the wand points at; "selection" at the things the page
+    /// selected (`picks`, their objects: each held to what a cast may reach, within `PICK_REACH`,
+    /// at most `PICKS_MOST`), else at what the wand points at; none (an older page): what the wand
+    /// points at, else a kind.
+    pub(crate) fn dark_cast_words(
+        &mut self,
+        id: u32,
+        client: Option<u64>,
+        words: &str,
+        mode: Option<&str>,
+        picks: &[u64],
+    ) {
         let key = caster_key(client, id);
         let Some(k) = self.players.iter().position(|p| p.id == id) else {
             return;
@@ -903,7 +989,36 @@ impl Game {
         self.dark.last.insert(key.clone(), tick);
         let id_cast = self.dark.next;
         self.dark.next += 1;
-        let aim = self.dark_aim(k);
+        // what it is at: the selection, what the wand points at, or a kind
+        let mut targets: Vec<Inst> = Vec::new();
+        match mode {
+            Some("universal") => {}
+            Some("selection") => {
+                targets = self.dark_picks(k, picks);
+                if targets.is_empty() {
+                    targets.extend(self.dark_aim(k));
+                }
+                if targets.is_empty() {
+                    self.dark.next -= 1;
+                    self.dark.last.remove(&key);
+                    return self.dark_fizzle(k, "select something first: click it");
+                }
+            }
+            _ => targets.extend(self.dark_aim(k)),
+        }
+        let sorts: Vec<(Inst, Format, String)> = targets
+            .iter()
+            .filter_map(|&i| self.inst_kind(i).map(|(f, kd)| (i, f, kd)))
+            .collect();
+        if sorts.windows(2).any(|w| w[0].1 != w[1].1) {
+            self.dark.next -= 1;
+            self.dark.last.remove(&key);
+            return self.dark_fizzle(k, "select things of one sort: vehicles, things or zombies");
+        }
+        if sorts.len() > 1 {
+            return self.dark_cast_many(k, id_cast, &name, &key, &words, sorts, direct, tick);
+        }
+        let aim = sorts.first().map(|t| t.0);
         let (bundle, target, what) = match aim.and_then(|i| self.inst_fields(i).map(|r| (i, r))) {
             Some((inst, (f, kind, rows))) => {
                 let path = f.path(&kind);
@@ -969,7 +1084,7 @@ impl Game {
             key: key.clone(),
             words: words.clone(),
             asked: tick,
-            target: target.clone(),
+            targets: target.clone().into_iter().collect(),
             what: what.clone(),
         };
         if let Some((how, n)) = direct {
@@ -1004,6 +1119,111 @@ impl Game {
             } else {
                 "the spell reaches for every one..."
             },
+        );
+    }
+
+    /// The things a page selected, by their objects: each one a cast may reach (`inst_of_body`),
+    /// within `PICK_REACH` of player `k`, the same thing once, at most `PICKS_MOST`; the rest let go.
+    fn dark_picks(&self, k: usize, picks: &[u64]) -> Vec<Inst> {
+        let Some(eye) = self.hand_eye(k) else {
+            return Vec::new();
+        };
+        let mut out: Vec<Inst> = Vec::new();
+        for &o in picks.iter().take(PICKS_MOST * 4) {
+            let Some(body) = self
+                .objs
+                .get(o as usize)
+                .filter(|ob| ob.alive)
+                .and_then(|ob| ob.body)
+            else {
+                continue;
+            };
+            let Some(inst) = self.inst_of_body(body) else {
+                continue;
+            };
+            let near = pose(&self.world, body).is_some_and(|(p, _)| p.distance(eye) <= PICK_REACH);
+            if near && !out.contains(&inst) {
+                out.push(inst);
+            }
+            if out.len() >= PICKS_MOST {
+                break;
+            }
+        }
+        out
+    }
+
+    /// A cast at several things selected (D-203's addition): one bundle naming each with its live
+    /// fields, one cast whose row lists them all.
+    #[allow(clippy::too_many_arguments)]
+    fn dark_cast_many(
+        &mut self,
+        k: usize,
+        id_cast: u32,
+        name: &str,
+        key: &str,
+        words: &str,
+        sorts: Vec<(Inst, Format, String)>,
+        direct: Option<(&str, u32)>,
+        tick: u64,
+    ) {
+        let id = self.players[k].id;
+        let scope = Scope::Many(
+            sorts.iter().map(|(i, _, kd)| (*i, kd.clone())).collect(),
+            sorts[0].1,
+        );
+        let what = self.scope_what(&scope);
+        let pending = Pending {
+            id: id_cast,
+            by: name.to_string(),
+            by_id: id,
+            key: key.to_string(),
+            words: words.to_string(),
+            asked: tick,
+            targets: sorts.clone(),
+            what: what.clone(),
+        };
+        if let Some((how, n)) = direct {
+            let answer = json!({"from_id": n, "how": how, "model": "history"}).to_string();
+            match self.check(&pending, &answer) {
+                Ok(c) => self.dark.due.push((tick + 1, c)),
+                Err(why) => {
+                    let row = self.pending_row(&pending, "refused", &told(&why));
+                    self.dark.record(row);
+                    self.dark_fizzle(k, &told(&why));
+                }
+            }
+            return;
+        }
+        let targets: Vec<Value> = sorts
+            .iter()
+            .filter_map(|(i, f, kd)| {
+                let (_, _, rows) = self.inst_fields(*i)?;
+                let b = self.dark.bases.get(&(*f, kd.clone()));
+                Some(
+                    json!({"format": f.name(), "kind": kd, "what": self.inst_name(*i),
+                    "name": b.map(|b| b.name.clone()), "facts": self.inst_facts(*i),
+                    "fields": Self::field_rows(&rows, true)}),
+                )
+            })
+            .collect();
+        let bundle = json!({
+            "v": 1, "id": id_cast, "words": words, "by": name, "scope": "many",
+            "targets": targets,
+            "rules": {"changes_most": cast::CHANGES_MOST, "move_most": cast::MOVE_MOST},
+            "model": self.dark_model().0,
+        });
+        self.dark.pending.push(pending);
+        self.ask_caster(id_cast, words, bundle);
+        println!("play: dark magic: {name} cast {id_cast} at {what}");
+        let at = self.wand_tip(k).unwrap_or(Vec3::ZERO);
+        self.event(
+            "spell",
+            at,
+            json!({"by": id, "spell": "dark magic", "to": [at.x, at.y, at.z], "glow": true}),
+        );
+        self.tell_dark(
+            k,
+            &format!("the spell reaches for {} things...", sorts.len()),
         );
     }
 
@@ -1124,16 +1344,45 @@ impl Game {
 
     /// The history row of a cast that never took hold: refused or fizzled.
     fn pending_row(&self, p: &Pending, outcome: &str, why: &str) -> Value {
-        let (format, kind, one) = match &p.target {
-            Some((i, f, k)) => (
-                json!(f.name()),
-                json!(k),
-                one_of(&Scope::One(*i, *f, k.clone())),
-            ),
-            None => (Value::Null, Value::Null, Value::Null),
+        let scope = match p.targets.as_slice() {
+            [] => None,
+            [(i, f, k)] => Some(Scope::One(*i, *f, k.clone())),
+            many => Some(Scope::Many(
+                many.iter().map(|(i, _, k)| (*i, k.clone())).collect(),
+                many[0].1,
+            )),
         };
-        json!({"e": "cast", "id": p.id, "tick": self.tick, "by": p.by, "key": p.key, "words": p.words, "what": p.what,
-               "format": format, "kind": kind, "one": one, "changes": [], "outcome": outcome, "why": why})
+        let mut v = json!({"e": "cast", "id": p.id, "tick": self.tick, "by": p.by, "key": p.key,
+               "words": p.words, "what": p.what, "format": Value::Null, "kind": Value::Null,
+               "one": Value::Null, "changes": [], "outcome": outcome, "why": why});
+        if let Some(sc) = &scope {
+            let (f, k) = sc.kind();
+            v["format"] = json!(f.name());
+            v["kind"] = json!(k);
+            v["one"] = one_of(sc);
+            if matches!(sc, Scope::Many(..)) {
+                v["targets"] = targets_of(sc);
+            }
+        }
+        v
+    }
+
+    /// What a line calls what a cast reaches: "the sedan", "the sedan and 2 more", "every police".
+    fn scope_what(&self, scope: &Scope) -> String {
+        match scope {
+            Scope::One(i, ..) => self.inst_name(*i),
+            Scope::Many(v, _) => match v.first() {
+                Some((i, _)) => format!("{} and {} more", self.inst_name(*i), v.len() - 1),
+                None => "nothing".into(),
+            },
+            Scope::Kind(f, k) => format!(
+                "every {}",
+                self.dark
+                    .bases
+                    .get(&(*f, k.clone()))
+                    .map_or(k.as_str(), |b| b.name.as_str())
+            ),
+        }
     }
 
     /// The caster's answer held to what the target may take; the cast it makes, or why not.
@@ -1186,14 +1435,15 @@ impl Game {
                 cast::CHANGES_MOST
             ));
         }
-        let (scope, what) = match (&p.target, row_scope) {
-            (Some((inst, f, kind)), rs) => {
-                // (the thing must still be there, and the same kind)
+        let (scope, what) = if let Some((_, f0, _)) = p.targets.first() {
+            // (each thing must still be there, and the same kind)
+            for (inst, f, kind) in &p.targets {
                 match self.inst_kind(*inst) {
                     Some((f2, k2)) if f2 == *f && k2 == *kind => {}
-                    _ => return Err("what it pointed at is gone".into()),
+                    _ if p.targets.len() == 1 => return Err("what it pointed at is gone".into()),
+                    _ => return Err("a thing selected is gone".into()),
                 }
-                if let Some(rs) = rs {
+                if let Some(rs) = &row_scope {
                     let (rf, rk) = rs.kind();
                     if (rf, rk) != (*f, kind.as_str()) {
                         return Err(format!(
@@ -1202,54 +1452,44 @@ impl Game {
                         ));
                     }
                 }
-                (Scope::One(*inst, *f, kind.clone()), p.what.clone())
             }
-            (None, Some(rs)) => {
-                let what = match &rs {
-                    Scope::One(i, ..) => self.inst_name(*i),
-                    Scope::Kind(f, k) => format!(
-                        "every {}",
-                        self.dark
-                            .bases
-                            .get(&(*f, k.clone()))
-                            .map_or(k.as_str(), |b| b.name.as_str())
-                    ),
-                };
-                (rs, what)
+            let scope = match p.targets.as_slice() {
+                [(inst, f, kind)] => Scope::One(*inst, *f, kind.clone()),
+                many => Scope::Many(many.iter().map(|(i, _, k)| (*i, k.clone())).collect(), *f0),
+            };
+            (scope, p.what.clone())
+        } else if let Some(rs) = row_scope {
+            let what = self.scope_what(&rs);
+            (rs, what)
+        } else {
+            let f = a
+                .format
+                .as_deref()
+                .and_then(Format::parse)
+                .ok_or("the answer named no kind of thing")?;
+            let kind = a.kind.clone().ok_or("the answer named no kind")?;
+            if !self
+                .dark_kinds()
+                .iter()
+                .any(|(f2, k2)| *f2 == f && *k2 == kind)
+            {
+                return Err(format!(
+                    "there is no {} called {}",
+                    f.name(),
+                    plain(&kind, 40)
+                ));
             }
-            (None, None) => {
-                let f = a
-                    .format
-                    .as_deref()
-                    .and_then(Format::parse)
-                    .ok_or("the answer named no kind of thing")?;
-                let kind = a.kind.clone().ok_or("the answer named no kind")?;
-                if !self
-                    .dark_kinds()
-                    .iter()
-                    .any(|(f2, k2)| *f2 == f && *k2 == kind)
-                {
-                    return Err(format!(
-                        "there is no {} called {}",
-                        f.name(),
-                        plain(&kind, 40)
-                    ));
-                }
-                let name = self
-                    .dark
-                    .bases
-                    .get(&(f, kind.clone()))
-                    .map(|b| b.name.clone())
-                    .unwrap_or(kind.clone());
-                (Scope::Kind(f, kind), format!("every {name}"))
-            }
+            let scope = Scope::Kind(f, kind);
+            let what = self.scope_what(&scope);
+            (scope, what)
         };
         let (f, kind) = scope.kind();
-        let base = self
-            .dark
-            .bases
-            .get(&(f, kind.to_string()))
-            .ok_or("no such kind")?;
+        let kind = kind.to_string();
+        // (the kinds whose fields it changes: each thing's, or the kind's)
+        let reached: Vec<(Option<Inst>, String)> = match &scope {
+            Scope::Kind(_, k) => vec![(None, k.clone())],
+            s => s.things().into_iter().map(|(i, k)| (Some(i), k)).collect(),
+        };
         let mut changes: Vec<Change> = Vec::new();
         for c in &a.changes {
             let key = c
@@ -1257,34 +1497,43 @@ impl Game {
                 .or_else(|| c.get("field"))
                 .and_then(Value::as_str)
                 .ok_or("a change named no field")?;
-            let Some((field, file)) = base.fields.iter().find(|(x, _)| x.key == key) else {
-                return Err(format!("{} has no field {}", base.name, plain(key, 40)));
-            };
-            if matches!(scope, Scope::One(..)) && !field.live {
-                return Err(format!(
-                    "{} only takes hold on the next one made: cast it with nothing pointed at",
-                    field.key
-                ));
-            }
-            if changes.iter().any(|x| x.key == field.key) {
-                return Err(format!("{} changed twice", field.key));
+            if changes.iter().any(|x| x.key == key) {
+                return Err(format!("{} changed twice", plain(key, 40)));
             }
             let value = c
                 .get("value")
                 .and_then(Value::as_f64)
-                .ok_or_else(|| format!("{}: not a number", field.key))?;
-            let value = value as f32;
-            let own = match &scope {
-                Scope::One(inst, ..) => self.dark.own_base(*inst, f, kind, field.key),
-                Scope::Kind(..) => *file,
+                .ok_or_else(|| format!("{}: not a number", plain(key, 40)))?
+                as f32;
+            let mut field_key = None;
+            for (inst, k) in &reached {
+                let base = self.dark.bases.get(&(f, k.clone())).ok_or("no such kind")?;
+                let Some((field, file)) = base.fields.iter().find(|(x, _)| x.key == key) else {
+                    return Err(format!("{} has no field {}", base.name, plain(key, 40)));
+                };
+                if inst.is_some() && !field.live {
+                    return Err(format!(
+                        "{} only takes hold on the next one made: cast it in universal mode",
+                        field.key
+                    ));
+                }
+                let own = match inst {
+                    Some(i) => self.dark.own_base(*i, f, k, field.key),
+                    None => *file,
+                };
+                cast::allowed(field, own, value)?;
+                field_key = Some(field.key);
+            }
+            let Some(key) = field_key else {
+                return Err("nothing to change".into());
             };
-            cast::allowed(field, own, value)?;
             changes.push(Change {
-                key: field.key,
+                key,
                 value,
                 was: 0.0,
             });
         }
+        let _ = kind;
         Ok(Cast {
             id: p.id,
             by: p.by.clone(),
@@ -1311,54 +1560,81 @@ impl Game {
     /// What a cast in the history reached, now: its kind, or the one thing it was at if that is
     /// still in the world and still that kind; why not.
     fn row_scope(&self, row: &Row) -> Result<Scope, String> {
-        let v = &row.v;
+        self.scope_of(&row.v, true)
+    }
+
+    /// What a history row's cast reaches now: its kind; the one thing it was at, if still in the
+    /// world and still that kind; of several, those still there (`zombies`: whether a zombie may
+    /// be one, false after a restart, when their serials begin again); why not.
+    fn scope_of(&self, v: &Value, zombies: bool) -> Result<Scope, String> {
+        let id = v["id"].as_u64().unwrap_or(0);
         let f = v["format"]
             .as_str()
             .and_then(Format::parse)
             .ok_or("a row of no kind")?;
         let kind = v["kind"].as_str().ok_or("a row of no kind")?.to_string();
+        let gone = || format!("what cast {id} was at is gone: point at one like it");
+        let find = |w: &Value, kind: &str| -> Option<Inst> {
+            let inst = if let Some(slot) = w["vehicle"].as_u64() {
+                let slot = slot as usize;
+                Inst::Vehicle {
+                    slot,
+                    serial: self.vehs.get(slot)?.serial,
+                }
+            } else if let Some(obj) = w["thing"].as_u64() {
+                Inst::Thing { obj: obj as usize }
+            } else if let Some(serial) = w["zombie"].as_u64().filter(|_| zombies) {
+                Inst::Zombie { serial }
+            } else {
+                return None;
+            };
+            (self.inst_kind(inst) == Some((f, kind.to_string()))).then_some(inst)
+        };
+        if let Some(list) = v["targets"].as_array() {
+            let found: Vec<(Inst, String)> = list
+                .iter()
+                .filter_map(|w| {
+                    let k = w["kind"].as_str()?;
+                    find(w, k).map(|i| (i, k.to_string()))
+                })
+                .collect();
+            return match found.as_slice() {
+                [] => Err(gone()),
+                [(i, k)] => Ok(Scope::One(*i, f, k.clone())),
+                _ => Ok(Scope::Many(found, f)),
+            };
+        }
         let one = &v["one"];
         if one.is_null() {
             return Ok(Scope::Kind(f, kind));
         }
-        let gone = || {
-            format!(
-                "what cast {} was at is gone: point at one like it",
-                row.id()
-            )
-        };
-        let inst = if let Some(slot) = one["vehicle"].as_u64() {
-            let slot = slot as usize;
-            let v = self.vehs.get(slot).ok_or_else(gone)?;
-            Inst::Vehicle {
-                slot,
-                serial: v.serial,
-            }
-        } else if let Some(obj) = one["thing"].as_u64() {
-            Inst::Thing { obj: obj as usize }
-        } else if let Some(serial) = one["zombie"].as_u64() {
-            Inst::Zombie { serial }
-        } else {
-            return Err(gone());
-        };
-        match self.inst_kind(inst) {
-            Some((f2, k2)) if f2 == f && k2 == kind => Ok(Scope::One(inst, f, kind)),
-            _ => Err(gone()),
+        match find(one, &kind) {
+            Some(inst) => Ok(Scope::One(inst, f, kind)),
+            None => Err(gone()),
         }
     }
 
     /// Every (thing, field) a cast reaches, with its value now.
     fn reached(&self, scope: &Scope, keys: &[&'static str]) -> Vec<(Inst, &'static str, f32)> {
         let (f, kind) = scope.kind();
-        let insts = match scope {
-            Scope::One(i, ..) => vec![*i],
-            Scope::Kind(..) => self.insts_of(f, kind),
+        let insts: Vec<(Inst, String)> = match scope {
+            Scope::Kind(..) => self
+                .insts_of(f, kind)
+                .into_iter()
+                .map(|i| (i, kind.to_string()))
+                .collect(),
+            s => s.things(),
         };
         let mut out = Vec::new();
-        for i in insts {
+        for (i, kd) in insts {
+            // (a field its kind has not: left alone)
+            let has = |key: &str| self.dark.base_value(f, &kd, key).is_some();
             for &key in keys {
-                let own = self.dark.own_base(i, f, kind, key);
-                out.push((i, key, self.dark.value_at(i, f, kind, key, own)));
+                if !has(key) {
+                    continue;
+                }
+                let own = self.dark.own_base(i, f, &kd, key);
+                out.push((i, key, self.dark.value_at(i, f, &kd, key, own)));
             }
         }
         out
@@ -1377,6 +1653,24 @@ impl Game {
             }
             return;
         }
+        // (of several, those gone since are left out; all gone, nothing)
+        if let Scope::Many(v, f) = &c.scope {
+            let left: Vec<(Inst, String)> = v
+                .iter()
+                .filter(|(i, k)| {
+                    self.inst_kind(*i)
+                        .is_some_and(|(f2, k2)| f2 == *f && k2 == *k)
+                })
+                .cloned()
+                .collect();
+            if left.is_empty() {
+                if let Some(k) = self.players.iter().position(|p| p.id == c.by_id) {
+                    self.dark_fizzle(k, "what was selected is gone");
+                }
+                return;
+            }
+            c.scope = Scope::Many(left, *f);
+        }
         // each thing's own numbers as made, kept the first time a cast reaches it
         let (f, kind) = {
             let (f, k) = c.scope.kind();
@@ -1388,11 +1682,15 @@ impl Game {
         let before = self.reached(&c.scope, &keys);
         for x in c.changes.iter_mut() {
             x.was = match &c.scope {
-                Scope::One(i, ..) => before
-                    .iter()
-                    .find(|(j, k, _)| j == i && *k == x.key)
-                    .map(|(_, _, v)| *v)
-                    .unwrap_or(0.0),
+                // (of several, the first's)
+                s @ (Scope::One(..) | Scope::Many(..)) => {
+                    let first = s.things().first().map(|t| t.0);
+                    before
+                        .iter()
+                        .find(|(j, k, _)| Some(*j) == first && *k == x.key)
+                        .map(|(_, _, v)| *v)
+                        .unwrap_or(0.0)
+                }
                 Scope::Kind(..) => self
                     .dark
                     .kind_value(f, &kind, x.key)
@@ -1438,9 +1736,9 @@ impl Game {
         );
         let k = self.players.iter().position(|p| p.id == c.by_id);
         let from = k.and_then(|k| self.wand_tip(k)).unwrap_or(Vec3::ZERO);
-        let to = match c.scope {
-            Scope::One(i, ..) => self.inst_at(i).unwrap_or(from),
-            Scope::Kind(..) => from + Vec3::Y * 2.0,
+        let to = match c.scope.things().first() {
+            Some((i, _)) => self.inst_at(*i).unwrap_or(from),
+            None => from + Vec3::Y * 2.0,
         };
         self.event(
             "spell",
@@ -1464,8 +1762,10 @@ impl Game {
         let row = cast_row(&c, "applied", None);
         self.dark.record(row);
         // (a thing cast at is pinned against the daily change, D-176's hook)
-        if let Scope::One(Inst::Thing { obj }, ..) = c.scope {
-            self.pin_thing(obj, true);
+        for (inst, _) in c.scope.things() {
+            if let Inst::Thing { obj } = inst {
+                self.pin_thing(obj, true);
+            }
         }
         // (lifted ones past what is kept let go)
         while self.dark.casts.len() > KEPT_MOST {
@@ -1495,18 +1795,22 @@ impl Game {
         let c = &self.dark.casts[i];
         let line = format!("{by} lifted cast {} ({} on {})", c.id, c.by, c.what);
         println!("play: dark magic: {line}");
-        let at = match scope {
-            Scope::One(inst, ..) => self.inst_at(inst).unwrap_or(Vec3::ZERO),
-            Scope::Kind(..) => Vec3::ZERO,
+        let at = match scope.things().first() {
+            Some((inst, _)) => self.inst_at(*inst).unwrap_or(Vec3::ZERO),
+            None => Vec3::ZERO,
         };
         self.event("rule", at, json!({"text": line}));
         self.dark.record(json!({"e": "undone", "id": id, "by": by}));
-        if let Scope::One(Inst::Thing { obj }, ..) = scope {
-            let still = self.dark.casts.iter().any(|c| {
-                c.live && matches!(c.scope, Scope::One(Inst::Thing { obj: o }, ..) if o == obj)
-            });
-            if !still {
-                self.pin_thing(obj, false);
+        for (inst, _) in scope.things() {
+            if let Inst::Thing { obj } = inst {
+                let still = self
+                    .dark
+                    .casts
+                    .iter()
+                    .any(|c| c.live && c.scope.holds(inst));
+                if !still {
+                    self.pin_thing(obj, false);
+                }
             }
         }
         self.dark.told = true;
@@ -1819,25 +2123,36 @@ impl Game {
                 .as_str()
                 .and_then(Format::parse)
                 .ok_or("a row of no kind")?;
-            let kind = r.v["kind"].as_str().ok_or("a row of no kind")?;
-            let e = files.entry(f.path(kind)).or_insert((f, Vec::new()));
-            for x in r.v["changes"].as_array().into_iter().flatten() {
-                let (Some(key), Some(v)) = (x[0].as_str(), x[2].as_f64()) else {
-                    continue;
-                };
-                let Some(field) = cast::field(f, key) else {
-                    continue;
-                };
-                match e.1.iter_mut().find(|(k, _)| *k == field.key) {
-                    Some(old) => old.1 = v as f32,
-                    None => e.1.push((field.key, v as f32)),
+            // (a cast at several things: the default for each of their kinds)
+            let mut kinds: Vec<String> = match r.v["targets"].as_array() {
+                Some(list) => list
+                    .iter()
+                    .filter_map(|w| w["kind"].as_str().map(str::to_string))
+                    .collect(),
+                None => vec![r.v["kind"].as_str().ok_or("a row of no kind")?.to_string()],
+            };
+            kinds.sort();
+            kinds.dedup();
+            for kind in kinds {
+                let e = files.entry(f.path(&kind)).or_insert((f, Vec::new()));
+                for x in r.v["changes"].as_array().into_iter().flatten() {
+                    let (Some(key), Some(v)) = (x[0].as_str(), x[2].as_f64()) else {
+                        continue;
+                    };
+                    let Some(field) = cast::field(f, key) else {
+                        continue;
+                    };
+                    match e.1.iter_mut().find(|(k, _)| *k == field.key) {
+                        Some(old) => old.1 = v as f32,
+                        None => e.1.push((field.key, v as f32)),
+                    }
                 }
             }
         }
         Ok(json!({
             "words": plain(words, 500),
             "casts": rows.iter().map(|r| json!({"id": r.id(), "by": r.v["by"], "words": r.v["words"], "what": r.v["what"],
-                "default_for_kind": !r.v["one"].is_null(), "outcome": r.outcome,
+                "default_for_kind": !r.v["one"].is_null() || r.v["targets"].is_array(), "outcome": r.outcome,
                 "kind": r.v["kind"], "format": r.v["format"], "changes": r.v["changes"]})).collect::<Vec<_>>(),
             "files": files.iter().map(|(p, (f, ch))| json!({"path": p, "format": f.name(),
                 "changes": ch.iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>()})).collect::<Vec<_>>(),
@@ -1910,31 +2225,8 @@ impl Game {
             };
             let id = c["id"].as_u64().unwrap_or(0) as u32;
             self.dark.next = self.dark.next.max(id + 1);
-            let scope = match (&c["one"]["vehicle"], &c["one"]["thing"]) {
-                (Value::Number(n), _) => {
-                    let slot = n.as_u64().unwrap_or(u64::MAX) as usize;
-                    match self.vehs.get(slot) {
-                        Some(v) if v.model == kind && self.standing(slot) => Scope::One(
-                            Inst::Vehicle {
-                                slot,
-                                serial: v.serial,
-                            },
-                            f,
-                            kind.clone(),
-                        ),
-                        _ => return,
-                    }
-                }
-                (_, Value::Number(n)) => {
-                    let obj = n.as_u64().unwrap_or(u64::MAX) as usize;
-                    if self.inst_kind(Inst::Thing { obj }) != Some((f, kind.clone())) {
-                        return;
-                    }
-                    Scope::One(Inst::Thing { obj }, f, kind.clone())
-                }
-                _ if c["one"].is_null() => Scope::Kind(f, kind.clone()),
-                // (a zombie's lasts as long as it does)
-                _ => return,
+            let Ok(scope) = self.scope_of(c, false) else {
+                return;
             };
             let Some(base) = self.dark.bases.get(&(f, kind.clone())) else {
                 return;
@@ -1989,8 +2281,10 @@ impl Game {
             self.dark.casts.push(cast);
             let after = self.reached(&scope, &keys);
             self.dark_changed(&before, &after);
-            if let Scope::One(Inst::Thing { obj }, ..) = scope {
-                self.pin_thing(obj, true);
+            for (inst, _) in scope.things() {
+                if let Inst::Thing { obj } = inst {
+                    self.pin_thing(obj, true);
+                }
             }
             *back += 1;
         }
@@ -1998,11 +2292,13 @@ impl Game {
 
     /// Whether a live cast at one vehicle holds vehicle `slot` (the daily change waits for its plot).
     pub(crate) fn cast_holds(&self, slot: usize) -> bool {
-        self.dark.casts.iter().any(|c| {
-            c.live
-                && matches!(c.scope, Scope::One(Inst::Vehicle { slot: s, serial }, ..)
-                if s == slot && self.vehs.get(slot).is_some_and(|v| v.serial == serial))
-        })
+        let Some(serial) = self.vehs.get(slot).map(|v| v.serial) else {
+            return false;
+        };
+        self.dark
+            .casts
+            .iter()
+            .any(|c| c.live && c.scope.holds(Inst::Vehicle { slot, serial }))
     }
 
     /// A cast made without a caster (a test's): `scope` and `changes` as an answer would give them,
@@ -2016,11 +2312,9 @@ impl Game {
     ) -> Result<u32, String> {
         let id = self.dark.next;
         self.dark.next += 1;
-        let target = match &scope {
-            Scope::One(i, f, k) => Some((*i, *f, k.clone())),
-            Scope::Kind(..) => None,
-        };
         let (f, k) = scope.kind();
+        let targets: Vec<(Inst, Format, String)> =
+            scope.things().into_iter().map(|(i, k)| (i, f, k)).collect();
         let answer = json!({"format": f.name(), "kind": k,
             "changes": changes.iter().map(|(k, v)| json!({"key": k, "value": v})).collect::<Vec<_>>(),
             "model": "test"});
@@ -2031,11 +2325,12 @@ impl Game {
             key: format!("t{by}"),
             words: "a test's".into(),
             asked: self.tick,
-            what: target
-                .as_ref()
-                .map(|t| self.inst_name(t.0))
-                .unwrap_or_default(),
-            target,
+            what: if targets.is_empty() {
+                String::new()
+            } else {
+                self.scope_what(&scope)
+            },
+            targets,
         };
         let c = self.check(&p, &answer.to_string())?;
         self.dark_apply(c);
@@ -2061,7 +2356,7 @@ impl Game {
             words: format!("/{how} {n}"),
             asked: self.tick,
             what: String::new(),
-            target: None,
+            targets: Vec::new(),
         };
         let c = self.check(&p, &json!({"from_id": n, "how": how}).to_string())?;
         self.dark_apply(c);
