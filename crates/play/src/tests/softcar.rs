@@ -17,6 +17,8 @@
 use super::*;
 use crate::seats::Car;
 
+mod mesh;
+
 /// The far floor east of the town, as the crash tests have it.
 const AT: Vec3 = Vec3::new(1000.0, 0.0, 0.0);
 const MPH: f32 = 1.609_344;
@@ -34,6 +36,9 @@ pub(super) enum Exp {
     CageHard,
     Jeep4,
     Jeep3,
+    /// D-202's addition: today's sedan as a mesh of points and beams on its Jolt chassis
+    /// (`mesh`), not in `EXPS`.
+    Mesh,
     /// A car of `CARS` as its file is now, or (true) as it was before D-202's stage A (master's
     /// files, copied into `train/runs/softcar/before/` by `git show`).
     Car(u8, bool),
@@ -75,6 +80,7 @@ impl Exp {
             Exp::CageHard => "cage_hard",
             Exp::Jeep4 => "jeep4",
             Exp::Jeep3 => "jeep3",
+            Exp::Mesh => "mesh",
         }
     }
 
@@ -100,6 +106,9 @@ impl Exp {
 
     /// Its file as the game tunes it (a sedan's experiments).
     pub fn file(self) -> VehicleFile {
+        if self == Exp::Mesh {
+            return mesh::stripped(Exp::Today.file());
+        }
         let path = match self {
             Exp::Today => repo_root().join(vehicle::model_path("sedan")),
             Exp::Car(i, false) => repo_root().join(vehicle::model_path(CARS[i as usize])),
@@ -127,6 +136,7 @@ fn picked() -> Vec<Exp> {
         Ok(s) => EXPS
             .iter()
             .copied()
+            .chain([Exp::Mesh])
             .filter(|e| s.split(',').any(|n| n.trim() == e.name()))
             .collect(),
         Err(_) => EXPS.to_vec(),
@@ -759,6 +769,25 @@ impl Film {
                     p.x, p.y, p.z, q.x, q.y, q.z, q.w, sk.half.x, sk.half.y, sk.half.z, colour
                 ));
             }
+            // (a mesh's own triangles, D-202's addition)
+            for f in &b.faces {
+                let p = f.n.map(|i| b.nodes[i as usize].x);
+                tris.push(format!(
+                    "[{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},\"{}\"]",
+                    p[0].x,
+                    p[0].y,
+                    p[0].z,
+                    p[1].x,
+                    p[1].y,
+                    p[1].z,
+                    p[2].x,
+                    p[2].y,
+                    p[2].z,
+                    b.colours
+                        .get(f.colour as usize)
+                        .map_or("maroon", |s| s.as_str())
+                ));
+            }
             // (the pillars, drawn as thin boxes between their ends)
             for r in &b.rods {
                 let (a, z) = (b.nodes[r.a as usize].x, b.nodes[r.b as usize].x);
@@ -1143,7 +1172,10 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
     film.take(&g, ours, &others, &statics, cage.as_ref());
     film.save(&format!("{}-{}", exp.name(), s.file_word()));
     out.bumper_end = bumpers_in(&g, ours, &built);
-    out.front = front_depth(&built, &shape_now(&g, ours));
+    out.front = match (cage.as_ref(), cage_built.as_ref()) {
+        (Some(c), Some(b0)) if c.skins.is_empty() => mesh::front_depth(b0, &c.local(&g.world)),
+        _ => front_depth(&built, &shape_now(&g, ours)),
+    };
     out.bumper_own = bumpers_on_base(&g, ours)
         .iter()
         .zip(&on_base0)
@@ -1279,7 +1311,7 @@ fn cabin_marks(g: &Game, o: Ours, cage: Option<&Cage>) -> (Vec3, f32, f32) {
     let Ours::Jolt(s) = o else {
         return (Vec3::ZERO, 0.0, 0.0);
     };
-    if let Some(c) = cage {
+    if let Some(c) = cage.filter(|c| c.body.names.contains_key("atl")) {
         // (the roof's left rail over the driver, the door's middle)
         let roof = c.at(&g.world, "atl").y.min(c.at(&g.world, "btl").y);
         return (Vec3::ZERO, roof, c.at(&g.world, "dml").x);
@@ -1675,6 +1707,10 @@ fn cost_once(exp: Exp, n: usize) -> (f64, f64, f64) {
                             strength,
                         )
                     });
+                    let cage = cage.or_else(|| {
+                        (exp == Exp::Mesh)
+                            .then(|| mesh::build(&world, b.chassis, &Exp::Today.file(), 1.0))
+                    });
                     Car::J(b, cage)
                 }
             }
@@ -1733,6 +1769,19 @@ fn cost_once(exp: Exp, n: usize) -> (f64, f64, f64) {
     // settle, then standing
     for _ in 0..120 {
         tick(&mut world, &mut cars, 0.0);
+    }
+    // (put to sleep as the game's rule puts a parked car to sleep, `SOFTCAR_COST_SLEEP`: what a
+    // parked car costs asleep, D-202's addition, the mesh sedan)
+    if std::env::var_os("SOFTCAR_COST_SLEEP").is_some() {
+        for c in cars.iter() {
+            if let Car::J(b, _) = c {
+                for id in std::iter::once(b.chassis).chain(b.panels.iter().map(|p| p.body)) {
+                    if let Ok(mut body) = world.body_mut(id) {
+                        let _ = body.deactivate();
+                    }
+                }
+            }
+        }
     }
     let timed = |ticks: usize,
                  world: &mut PhysicsWorld,
@@ -2091,6 +2140,88 @@ fn softcar_wrap() {
     });
 }
 
+/// D-202's addition, the owner's mesh sedan: today's sedan and the mesh into the post centre on at
+/// 5, 15, 25 and 35 mph and nose first into a parked sedan's tail at 15 mph: how far in its front
+/// went at the post and its corners, what tore, the server's ms a step; and the mesh's counts.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_mesh -- --ignored --nocapture"]
+fn softcar_mesh() {
+    let scenes = [
+        Scene::Post(5.0),
+        Scene::Post(15.0),
+        Scene::Post(25.0),
+        Scene::Post(35.0),
+        Scene::Rear(15.0),
+    ];
+    let only = std::env::var("SOFTCAR_SCENES").ok();
+    let scenes: Vec<Scene> = scenes
+        .into_iter()
+        .filter(|s| {
+            only.as_ref()
+                .is_none_or(|o| o.split(',').any(|n| n.trim() == s.file_word()))
+        })
+        .collect();
+    let exps: Vec<Exp> = if std::env::var_os("SOFTCAR_MESH_ONLY").is_some() {
+        vec![Exp::Mesh]
+    } else {
+        vec![Exp::Today, Exp::Mesh]
+    };
+    let jobs: Vec<(Exp, Scene)> = exps
+        .iter()
+        .flat_map(|&e| scenes.iter().map(move |&s| (e, s)).collect::<Vec<_>>())
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..3 {
+            sc.spawn(|| {
+                loop {
+                    let k = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some(&(e, s)) = jobs.get(k) else { break };
+                    let o = crash(e, s);
+                    let at = |x: f32| {
+                        o.front
+                            .iter()
+                            .find(|f| (f.0 - x).abs() < 1e-3)
+                            .map_or(f32::NAN, |f| f.1)
+                    };
+                    let corners = (at(-0.75) + at(0.75)) / 2.0;
+                    println!(
+                        "MESH {} | {} | in at the post {} | at the corners {} | across {} | car {:.0} g | off [{}] | {:.3} ms a step",
+                        e.name(),
+                        s.word(),
+                        fmt_mm(at(0.0)),
+                        fmt_mm(corners),
+                        o.front
+                            .iter()
+                            .map(|f| format!("{:+.2}: {}", f.0, fmt_mm(f.1)))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        o.car_g,
+                        o.off.join(" "),
+                        o.step_ms
+                    );
+                }
+            });
+        }
+    });
+}
+
+/// The mesh's counts: points, beams, triangles and points held to the chassis.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_mesh_counts -- --ignored --nocapture"]
+fn softcar_mesh_counts() {
+    let mut r = crate::tests::fishtail::Rig::new("sedan");
+    let c = mesh::build(
+        &r.g.world,
+        r.g.vehs[r.slot].built.chassis,
+        &Exp::Today.file(),
+        1.0,
+    );
+    let (n, b, f, h) = mesh::counts(&c);
+    let _ = &mut r;
+    println!("MESH COUNTS points {n}, beams {b}, triangles {f}, held {h}");
+}
+
 /// The lab's files load and every panel's mount is made (none refused).
 #[test]
 fn softcar_files_load() {
@@ -2385,6 +2516,11 @@ impl Cage {
         let (Some((p0, r0)), Some((p1, r1))) = (before, pose(world, self.chassis)) else {
             return;
         };
+        // (a mesh on a chassis Jolt has put to sleep sleeps with it, D-202's addition: nothing
+        // moves it but its chassis and what it meets, which wakes the chassis)
+        if self.skins.is_empty() && world.body(self.chassis).is_ok_and(|b| b.is_sleeping()) {
+            return;
+        }
         let host = gmat::beam::Host {
             p: p0,
             r: r0,
@@ -2437,6 +2573,18 @@ pub(super) fn tick(g: &mut Game, cage: &mut Option<Cage>, slot: Option<usize>) {
 /// The beam frame for the cage experiment, built on its chassis where it stands, its mass the
 /// shell's that its file left out.
 fn cage_for(g: &Game, exp: Exp, ours: Ours) -> Option<Cage> {
+    if let (Exp::Mesh, Ours::Jolt(s)) = (exp, ours) {
+        let scale = std::env::var("SOFTCAR_MESH_SCALE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1.0);
+        return Some(mesh::build(
+            &g.world,
+            g.vehs[s].built.chassis,
+            &Exp::Today.file(),
+            scale,
+        ));
+    }
     let (Some(strength), Ours::Jolt(s)) = (exp.cage_strength(), ours) else {
         return None;
     };

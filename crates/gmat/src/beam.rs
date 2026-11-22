@@ -431,6 +431,13 @@ pub struct BeamBody {
     /// for a car's panels slows as their bodies did (Jolt's 0.05 on 137 kg of the sedan's shell
     /// held its top at 90.6 mph; without it 99.4).
     pub damping: f32,
+    /// Its substeps a tick ([`SUBSTEPS`] unless set; D-202's addition: the softcar lab's mesh
+    /// sedan, its beams governed to what fewer substeps hold).
+    pub substeps: u32,
+    /// Whether `govern` softens a beam's bending and breaking forces as it softens its spring, so
+    /// it yields at the same stretch (D-202's addition, the mesh sedan: softened 100 times and
+    /// yielding at its old force, a panel was jelly that never kept a dent).
+    pub govern_yield: bool,
 }
 
 /// A point held to a rigid body (softcar lab, D-202): a beam frame inside a Jolt car's shell, its
@@ -770,6 +777,8 @@ impl Builder {
             anchor_turn: Vec3::ZERO,
             still_air: false,
             damping: 0.0,
+            substeps: SUBSTEPS,
+            govern_yield: false,
         };
         body.govern(1.0 / 60.0);
         body.tris = body.faces.iter().map(|f| f.n).collect();
@@ -964,14 +973,22 @@ impl BeamBody {
             k[b.a as usize] += w;
             k[b.b as usize] += w;
         }
-        k.iter().fold(0.0f32, |a, &w| a.max(w.sqrt())) * dt / SUBSTEPS as f32
+        k.iter().fold(0.0f32, |a, &w| a.max(w.sqrt())) * dt / self.substeps.max(1) as f32
     }
 
     /// Softens any beam too stiff for its points' masses to be stepped at a tick of `dt`
     /// (each point's ω·h kept to [`STEADY`]; past 2 the step runs away: short beams on light
     /// points rang at 44 m/s). Returns how many were softened.
+    /// Its own triangles kept from nothing of its own (D-202's addition: the softcar lab's mesh
+    /// sedan, whose thousands of points against its own thousands of triangles were most of its
+    /// step); other bodies' points still kept off them... none, it keeps none.
+    pub fn no_self_pinch(&mut self) {
+        self.tris.clear();
+        self.rest_near.clear();
+    }
+
     pub fn govern(&mut self, dt: f32) -> usize {
-        let h = dt / SUBSTEPS as f32;
+        let h = dt / self.substeps.max(1) as f32;
         let mut w = vec![0.0f32; self.nodes.len()];
         for b in &self.beams {
             let k = b.k * (1.0 / self.nodes[b.a as usize].m + 1.0 / self.nodes[b.b as usize].m);
@@ -988,6 +1005,10 @@ impl BeamBody {
             if f < 1.0 {
                 b.k *= f;
                 b.c *= f.sqrt();
+                if self.govern_yield {
+                    b.deform *= f;
+                    b.breaks *= f;
+                }
                 n += 1;
             }
         }
@@ -2053,8 +2074,14 @@ pub fn step_all(bodies: &mut [&mut BeamBody], world: &mut PhysicsWorld, dt: f32)
         bodies.iter_mut().map(|b| b.begin(world, dt)).collect();
     let engines: Vec<f32> = bodies.iter().map(|b| b.engine()).collect();
     let pinches = pinches(bodies, dt);
-    let h = dt / SUBSTEPS as f32;
-    for s in 0..SUBSTEPS {
+    let n = bodies
+        .iter()
+        .map(|b| b.substeps)
+        .max()
+        .unwrap_or(SUBSTEPS)
+        .max(1);
+    let h = dt / n as f32;
+    for s in 0..n {
         for (i, b) in bodies.iter_mut().enumerate() {
             b.substep(h, (s + 1) as f32 * h, &axes[i], engines[i]);
         }

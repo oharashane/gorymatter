@@ -115,7 +115,15 @@ def draw(frame, target, cam, label, font):
 
 def view(name):
     """Where each scene is seen from: a door hit from above its front, a tail hit from behind, a
-    roof drop and a roll low from the side (so the roof is seen), the rest from the front quarter."""
+    roof drop and a roll low from the side (so the roof is seen), the rest from the front quarter.
+    SHEET_VIEW=top looks down from above the front, SHEET_VIEW=low from a low front quarter (D-202's
+    mesh sedan)."""
+    import os
+    v = os.environ.get("SHEET_VIEW")
+    if v == "top":
+        return 30.0, 62.0
+    if v == "low":
+        return 35.0, 9.0
     if "side" in name:
         return 15.0, 55.0
     if "tail" in name:
@@ -193,7 +201,8 @@ def compare(scene, exps, picks=(0, 2, 4, 6, 10, -1)):
         for c, img in enumerate(row):
             out.paste(img, (c * W, r * H))
     SHEETS.mkdir(parents=True, exist_ok=True)
-    dest = SHEETS / f"compare-{scene}.png"
+    import os
+    dest = SHEETS / f"compare-{scene}{'-' + os.environ['SHEET_VIEW'] if os.environ.get('SHEET_VIEW') else ''}.png"
     out.save(dest)
     return dest
 
