@@ -532,6 +532,9 @@ pub(super) struct Out {
     pub backed: (f32, f32),
     /// The step of its world meanwhile (ms, mean).
     pub step_ms: f32,
+    /// How far the front went in across it (m, kept, 3 s after): at each of `ACROSS` m from the
+    /// middle, the frontmost face of the front panels against where it was built.
+    pub front: Vec<(f32, f32)>,
 }
 
 fn fmt_mm(x: f32) -> String {
@@ -585,6 +588,64 @@ fn bumpers_on_base(g: &Game, o: Ours) -> Vec<(String, Vec3)> {
             let (bp, br) = pose(&g.world, p.base)?;
             let (pp, _) = pose(&g.world, p.body)?;
             Some((p.id.clone(), br.inverse() * (pp - bp)))
+        })
+        .collect()
+}
+
+/// Where across the front its depth is read (m from the middle, + left): the post meets the
+/// middle; the corners are past the post's sides.
+const ACROSS: [f32; 5] = [-0.75, -0.4, 0.0, 0.4, 0.75];
+
+/// The frontmost face at `x` across the car (its frame) of the panels whose middle stood more
+/// than 1.2 m forward and less than 0.2 m up when built (the bumper, grille, lamps, frame and
+/// engine, not the bonnet, which folds up over the post; index-matched to `built`): each panel's four front corners make
+/// its front edge, read where it spans `x`.
+fn front_at(shape: &[Vec<Vec3>], built: &[Vec<Vec3>], x: f32) -> Option<f32> {
+    shape
+        .iter()
+        .zip(built)
+        .filter(|(_, b)| {
+            b.len() == 8
+                && b.iter().map(|c| c.z).sum::<f32>() / 8.0 > 1.2
+                && b.iter().map(|c| c.y).sum::<f32>() / 8.0 < 0.2
+        })
+        .filter_map(|(c, _)| {
+            if c.len() != 8 {
+                return None;
+            }
+            let mut k: Vec<Vec3> = c.clone();
+            k.sort_by(|a, b| b.z.total_cmp(&a.z));
+            let front = &k[..4];
+            let (mut l, mut r) = (front[0], front[0]);
+            for q in front {
+                if q.x < l.x {
+                    l = *q;
+                }
+                if q.x > r.x {
+                    r = *q;
+                }
+            }
+            if x < l.x - 1e-3 || x > r.x + 1e-3 {
+                return None;
+            }
+            let t = if (r.x - l.x).abs() < 1e-4 {
+                0.5
+            } else {
+                (x - l.x) / (r.x - l.x)
+            };
+            Some(l.z + (r.z - l.z) * t)
+        })
+        .fold(None, |m: Option<f32>, z| Some(m.map_or(z, |m| m.max(z))))
+}
+
+/// How far in the front went at each of `ACROSS` (m, built against now).
+fn front_depth(built: &[Vec<Vec3>], now: &[Vec<Vec3>]) -> Vec<(f32, f32)> {
+    ACROSS
+        .iter()
+        .filter_map(|&x| {
+            let b = front_at(built, built, x)?;
+            let n = front_at(now, built, x).unwrap_or(b - 1.0);
+            Some((x, b - n))
         })
         .collect()
 }
@@ -1082,6 +1143,7 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
     film.take(&g, ours, &others, &statics, cage.as_ref());
     film.save(&format!("{}-{}", exp.name(), s.file_word()));
     out.bumper_end = bumpers_in(&g, ours, &built);
+    out.front = front_depth(&built, &shape_now(&g, ours));
     out.bumper_own = bumpers_on_base(&g, ours)
         .iter()
         .zip(&on_base0)
@@ -1973,6 +2035,60 @@ fn softcar_mixed_cost() {
             o - m
         );
     }
+}
+
+/// D-202's addition, the owner's: "i would imagine the front becoming concave, wrapping around the
+/// post". Each car picked (`SOFTCAR_CARS`, the sedan if none) centre on into the post at 15, 25 and
+/// 35 mph, with today's file and with the variant in `SOFTCAR_BEFORE_DIR`: how far in the front
+/// went at the post and at its corners, and the server's ms a step.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_wrap -- --ignored --nocapture"]
+fn softcar_wrap() {
+    let scenes = [Scene::Post(15.0), Scene::Post(25.0), Scene::Post(35.0)];
+    let cars: Vec<u8> = if std::env::var_os("SOFTCAR_CARS").is_some() {
+        cars_picked()
+    } else {
+        vec![CARS.iter().position(|c| *c == "sedan").unwrap() as u8]
+    };
+    let jobs: Vec<(Exp, Scene)> = cars
+        .into_iter()
+        .flat_map(|i| [Exp::Car(i, false), Exp::Car(i, true)])
+        .flat_map(|e| scenes.iter().map(move |&s| (e, s)).collect::<Vec<_>>())
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..3 {
+            sc.spawn(|| {
+                loop {
+                    let k = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some(&(e, s)) = jobs.get(k) else { break };
+                    let o = crash(e, s);
+                    let at = |x: f32| {
+                        o.front
+                            .iter()
+                            .find(|f| (f.0 - x).abs() < 1e-3)
+                            .map_or(f32::NAN, |f| f.1)
+                    };
+                    let corners = (at(-0.75) + at(0.75)) / 2.0;
+                    println!(
+                        "WRAP {} | {} | in at the post {} | at the corners {} | the post deeper by {} | across {} | off [{}] | {:.3} ms a step",
+                        e.name(),
+                        s.word(),
+                        fmt_mm(at(0.0)),
+                        fmt_mm(corners),
+                        fmt_mm(at(0.0) - corners),
+                        o.front
+                            .iter()
+                            .map(|f| format!("{:+.2}: {}", f.0, fmt_mm(f.1)))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        o.off.join(" "),
+                        o.step_ms
+                    );
+                }
+            });
+        }
+    });
 }
 
 /// The lab's files load and every panel's mount is made (none refused).

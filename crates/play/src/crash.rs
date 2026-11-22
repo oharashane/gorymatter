@@ -1527,6 +1527,33 @@ impl Game {
             (Vec3::new(face - 2.24 - run, 0.0, z), Vec3::X, run + 2.24)
         };
         let start = start.with_y(self.floor_at(start.x, start.z, 3.0));
+        // (into a pole instead, `PLAY_CRASH_POLE` m short of the wall on its line, D-202's
+        // addition: a 0.24 m post, 3 m tall, the softcar lab's)
+        let pole = std::env::var("PLAY_CRASH_POLE")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|_| !bail);
+        let face = match pole {
+            Some(short) => {
+                let at = start + way * (face - short);
+                let at = at.with_y(self.floor_at(at.x, at.z, 3.0) + 1.5);
+                if let Ok(b) = self.world.create_body(
+                    &Shape::new_cylinder(1.5, 0.12).expect("a post"),
+                    &BodySettings::new_static().position(v3(at)).friction(0.8),
+                ) {
+                    let vis = Vis {
+                        kind: "cyl",
+                        dims: [1.5, 0.12, 0.12],
+                        at: Vec3::ZERO,
+                        rot: Quat::IDENTITY,
+                        colour: json!({"hex": "#8f8a80"}),
+                    };
+                    self.add_obj(Some(b), None, vec![vis]);
+                }
+                face - short
+            }
+            None => face,
+        };
         let slot = self
             .vehs
             .iter()
@@ -1578,7 +1605,11 @@ impl Game {
             if bail {
                 "out by Q".to_string()
             } else {
-                format!("the wall's face {:.1} m ahead", run + 2.24)
+                format!(
+                    "the wall's face {:.1} m ahead{}",
+                    face,
+                    if pole.is_some() { " (a post)" } else { "" }
+                )
             }
         );
         Some(Demo {
