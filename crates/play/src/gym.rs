@@ -1114,6 +1114,33 @@ impl Episode {
     }
 }
 
+/// The few lines that steer by the observation alone (`GYM_PURSUIT`'s): the wheel toward the
+/// line's point 14 m on, the pedal toward the bend's speed, forward. A residual policy
+/// (`Mode::Residual`) adds its wheel and pedal to these; its forward or reverse is its own.
+pub(crate) fn base_action(o: &[f32]) -> [f32; 3] {
+    let (x, z) = (o[8 + 16] * 20.0, o[8 + 17] * 50.0);
+    let steer = (-2.0 * x.atan2(z.max(0.5))).clamp(-1.0, 1.0);
+    let (v, cap) = (o[0] * 10.0, o[92] * 10.0);
+    let pedal = ((cap - v) * 0.3).clamp(-1.0, 1.0);
+    [steer, pedal, -1.0]
+}
+
+/// What the car is told for a policy's numbers `a` on observation `o`: outright, or (`residual`)
+/// added to `base_action`'s wheel and pedal.
+pub(crate) fn actions(o: &[f32], a: &[f32], residual: bool) -> [f32; 3] {
+    let g = |k: usize| a.get(k).copied().unwrap_or(0.0);
+    if residual {
+        let b = base_action(o);
+        [
+            (b[0] + g(0)).clamp(-1.0, 1.0),
+            (b[1] + g(1)).clamp(-1.0, 1.0),
+            g(2),
+        ]
+    } else {
+        [g(0), g(1), g(2)]
+    }
+}
+
 /// The kinds an episode is drawn from, with their shares.
 const DEAL: [(Kind, f32); 7] = [
     (Kind::Lane, 2.0),
@@ -1131,16 +1158,23 @@ pub(crate) struct DriveEnv {
     rng: roadgen::Rng,
     files: std::sync::Arc<Files>,
     repeat: u32,
+    residual: bool,
     slots: Slots,
     ep: Option<Episode>,
 }
 
 impl DriveEnv {
-    pub(crate) fn new(seed: u64, repeat: u32, files: std::sync::Arc<Files>) -> DriveEnv {
+    pub(crate) fn new(
+        seed: u64,
+        repeat: u32,
+        residual: bool,
+        files: std::sync::Arc<Files>,
+    ) -> DriveEnv {
         let mut e = DriveEnv {
             rng: roadgen::Rng::new(seed),
             files,
             repeat,
+            residual,
             slots: Slots::default(),
             ep: None,
         };
@@ -1207,7 +1241,10 @@ impl DriveEnv {
     /// A decision: the observation after (the next episode's first if this one ended), the
     /// reward, whether it ended.
     pub(crate) fn step(&mut self, a: &[f32]) -> (Vec<f32>, f32, bool) {
-        let (r, done) = self.ep().step(a);
+        let residual = self.residual;
+        let ep = self.ep();
+        let act = actions(&ep.observe(), a, residual);
+        let (r, done) = ep.step(&act);
         if done {
             self.next();
         }
@@ -1230,8 +1267,10 @@ pub(crate) fn evaluate(
 ) -> Episode {
     let repeat = policy.repeat.max(1);
     let mut e = Episode::new(p, model, files, 0.0, repeat);
+    let residual = policy.mode == lab::policy::Mode::Residual;
     loop {
-        let a = policy.act(&e.observe());
+        let o = e.observe();
+        let a = actions(&o, &policy.act(&o), residual);
         let (_, done) = e.step(&a);
         if done {
             break;
@@ -1252,7 +1291,7 @@ struct Worker {
     envs: Vec<usize>,
 }
 
-fn workers(n: usize, threads: usize, repeat: u32, seed: u64) -> Vec<Worker> {
+fn workers(n: usize, threads: usize, repeat: u32, residual: bool, seed: u64) -> Vec<Worker> {
     let files = std::sync::Arc::new(Files::read());
     (0..threads)
         .map(|w| {
@@ -1264,7 +1303,9 @@ fn workers(n: usize, threads: usize, repeat: u32, seed: u64) -> Vec<Worker> {
             std::thread::spawn(move || {
                 let mut envs: Vec<DriveEnv> = ids
                     .iter()
-                    .map(|i| DriveEnv::new(seed + *i as u64 * 7919, repeat, files.clone()))
+                    .map(|i| {
+                        DriveEnv::new(seed + *i as u64 * 7919, repeat, residual, files.clone())
+                    })
                     .collect();
                 let _ = reply.send(envs.iter().map(|e| e.observe()).collect());
                 while let Ok(cmd) = cmds.recv() {
@@ -1382,11 +1423,13 @@ pub(crate) fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let n = u(0) as usize;
     let task = u(4);
     let repeat = u(8).max(1);
+    // (mode 1, residual: the policy's wheel and pedal added to `base_action`'s)
+    let residual = u(12) == 1;
     let seed = u64::from_le_bytes(head[16..24].try_into()?);
     if task != TASK {
         return Err(format!("play --drive-env: task {task}, this serves {TASK}").into());
     }
-    let ws = workers(n, threads_for(n), repeat, seed);
+    let ws = workers(n, threads_for(n), repeat, residual, seed);
     let first = gather(&ws, n);
     let mut buf = Vec::with_capacity(8 + n * OBS_LEN * 4);
     buf.extend((OBS_LEN as u32).to_le_bytes());
@@ -1514,10 +1557,38 @@ pub(crate) fn bench() -> Result<(), Box<dyn std::error::Error>> {
             obs * 1e3
         );
     }
+    // (`GYM_PURSUIT=1`: a few lines steering by the observation alone, on the measure's first
+    // pieces: that the observation and the rewards make sense before anything learns from them)
+    if std::env::var_os("GYM_PURSUIT").is_some() {
+        let files = Files::read();
+        for k in Kind::ALL {
+            for seed in 1..=3u64 {
+                let mut e = Episode::new(Piece::random(k, seed), "sedan", &files, 0.0, 6);
+                let mut total = 0.0;
+                loop {
+                    let o = e.observe();
+                    let (r, done) = e.step(&base_action(&o));
+                    total += r;
+                    if done {
+                        break;
+                    }
+                }
+                eprintln!(
+                    "drive-bench pursuit {}: {:?} in {:.1} s, return {total:.1}, lane rms {:.2}, kerb {}",
+                    e.piece.name(),
+                    e.end,
+                    e.tally.secs,
+                    (e.tally.sq / e.tally.n.max(1) as f32).sqrt(),
+                    e.tally.kerb_hits
+                );
+            }
+        }
+        return Ok(());
+    }
     let threads = threads_for(usize::MAX);
     let n = threads * 2;
     let t0 = std::time::Instant::now();
-    let ws = workers(n, threads, 6, 7);
+    let ws = workers(n, threads, 6, false, 7);
     let _ = gather(&ws, n);
     let made = t0.elapsed().as_secs_f32();
     let start = std::time::Instant::now();
