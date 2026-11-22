@@ -1,0 +1,1544 @@
+//! The driving gym (D-201, phase 2): short manoeuvres learned on the real vehicles over the lab's
+//! random road pieces (`lab::roadgen`), for the sedan and the cybercab. Each episode is a fresh
+//! bare game (no town: an empty city, Jolt on one thread) with one piece laid at its middle, its
+//! parked cars real sedans, its blocks static boxes, and the vehicle driven through the game's own
+//! controls (`auto_command`, as the road driver drives: `drive_with` on its pedals and wheel) by the
+//! policy's three numbers: the wheel, one pedal (gas or brake), and forward or reverse asked at a
+//! standstill. Gears up and down go by the revs as the road driver's do.
+//!
+//! What it sees is local, never a map: its own motion; its target line (the lane through the piece,
+//! or for a turn round the lane back the other way) at 12 distances; the kerbs either side at the
+//! first 8; the four nearest cars and blocks; a speed for the bend ahead; the manoeuvre; where it
+//! is to finish. `play --drive-env` serves N of them to `train/ppo.py --task drive` over the env
+//! server's protocol (`crates/lab/src/bin/env.rs`), its replies on fd 3 so the game's own printing
+//! on stdout cannot reach the pipe; `play --drive-bench` prints the rate.
+
+use super::*;
+use glam::Vec2;
+use lab::roadgen::{self, Block, Kind, Piece};
+use std::io::{Read, Write};
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+/// The observation's width and the action's.
+pub(crate) const OBS_LEN: usize = 105;
+pub(crate) const ACT_LEN: usize = 3;
+/// The env server's task code for driving (`ppo.py`'s `TASKS`).
+pub(crate) const TASK: u32 = 10;
+/// Where along its target line it looks (m from where it is).
+const AHEAD: [f32; 12] = [
+    -3.0, 2.0, 5.0, 9.0, 14.0, 20.0, 27.0, 35.0, 45.0, 57.0, 70.0, 85.0,
+];
+/// The kerbs are found either side of the first this many points, out to this far (m).
+const KERB_POINTS: usize = 8;
+const KERB_REACH: f32 = 12.0;
+const OBSTACLES: usize = 4;
+/// Its speed on a straight (m/s, about 25 mph, the cabs' 40 km/h), and the pull across a bend
+/// it takes (m/s²): a bend's speed is `sqrt(BEND_PULL * radius)`, never under `SLOWEST`.
+pub(crate) const CRUISE: f32 = 11.0;
+const BEND_PULL: f32 = 2.5;
+const SLOWEST: f32 = 4.0;
+/// A turn round's speed (m/s).
+const TURN_ROUND: f32 = 4.0;
+/// A stop's aim: this far short of the block (m), the gap judged good from `GAP_MIN` to `GAP_MAX`.
+const STOP_GAP: f32 = 4.0;
+const GAP_MIN: f32 = 0.5;
+const GAP_MAX: f32 = 8.0;
+/// The models it learns on.
+pub(crate) const MODELS: [&str; 2] = ["sedan", "cab"];
+
+/// A rectangle along the ground: its middle, its forward and right ways, half sizes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rect {
+    pub(crate) c: Vec2,
+    pub(crate) f: Vec2,
+    pub(crate) r: Vec2,
+    pub(crate) h: Vec2,
+}
+
+impl Rect {
+    pub(crate) fn corners(&self) -> [Vec2; 4] {
+        let (f, r) = (self.f * self.h.y, self.r * self.h.x);
+        [
+            self.c + f + r,
+            self.c + f - r,
+            self.c - f - r,
+            self.c - f + r,
+        ]
+    }
+
+    /// Whether two rectangles overlap (separating axes).
+    pub(crate) fn meets(&self, o: &Rect) -> bool {
+        let (a, b) = (self.corners(), o.corners());
+        for ax in [self.f, self.r, o.f, o.r] {
+            let span = |pts: &[Vec2; 4]| {
+                pts.iter()
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(l, h), p| {
+                        let v = p.dot(ax);
+                        (l.min(v), h.max(v))
+                    })
+            };
+            let ((a0, a1), (b0, b1)) = (span(&a), span(&b));
+            if a1 < b0 || b1 < a0 {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+pub(crate) fn xz(v: Vec3) -> Vec2 {
+    Vec2::new(v.x, v.z)
+}
+
+pub(crate) fn seg_cross(a: Vec2, b: Vec2, c: Vec2, d: Vec2) -> bool {
+    let o = |p: Vec2, q: Vec2, r: Vec2| (q - p).perp_dot(r - p);
+    let (d1, d2, d3, d4) = (o(c, d, a), o(c, d, b), o(a, b, c), o(a, b, d));
+    (d1 > 0.0) != (d2 > 0.0) && (d3 > 0.0) != (d4 > 0.0)
+}
+
+/// Vehicle `slot`'s footprint now, `grow` m larger all round.
+pub(crate) fn footprint(g: &Game, slot: usize, grow: f32) -> Option<Rect> {
+    let (pos, rot) = pose(&g.world, g.vehs[slot].built.chassis)?;
+    let (lo, hi) = g.vehs[slot].bounds;
+    let f3 = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+    let mid = pos + rot * Vec3::new((lo.x + hi.x) / 2.0, 0.0, (lo.z + hi.z) / 2.0);
+    Some(Rect {
+        c: xz(mid),
+        f: xz(f3),
+        r: xz(roadgen::right_of(f3)),
+        h: Vec2::new((hi.x - lo.x) / 2.0 + grow, (hi.z - lo.z) / 2.0 + grow),
+    })
+}
+
+/// A piece as laid: its offset, the static bodies made for it, the cars set down on it, its
+/// blocks' footprints.
+pub(crate) struct Laid {
+    pub(crate) at: Vec3,
+    pub(crate) bodies: Vec<BodyId>,
+    pub(crate) cars: Vec<usize>,
+    pub(crate) solids: Vec<Rect>,
+}
+
+pub(crate) fn model_name(m: &str) -> &'static str {
+    match m {
+        "sedan" => "sedan",
+        "bus" => "bus",
+        "cab" => "cab",
+        "trash" => "trash",
+        "tow" => "tow",
+        other => panic!("no model {other}"),
+    }
+}
+
+/// Piece `p` laid at `at` (lifted so its lowest ground is at `at`'s height): its ground a height
+/// field, its kerbs 15 cm boxes astride their lines, its cars real sedans, its
+/// blocks static boxes; its ground handed to the road driver (`laid_grounds`).
+/// The vehicle slots an environment's game reuses episode after episode (a despawned vehicle
+/// leaves its slot behind, its bodies' ids free for what is made next; every slot is filled again
+/// each episode, the cars a piece does not need on the car park, `CAR_PARK`).
+#[derive(Default)]
+pub(crate) struct Slots {
+    pub(crate) vehicle: Option<usize>,
+    pub(crate) cars: Vec<usize>,
+}
+
+/// Where cars a piece does not need stand (a static pad of their own, far from the piece).
+const CAR_PARK: Vec3 = Vec3::new(0.0, 0.0, -700.0);
+
+impl Slots {
+    /// The slot to spawn into: `old`'s vehicle taken away first, else a new one.
+    fn take(g: &mut Game, old: Option<usize>) -> usize {
+        match old {
+            Some(s) => {
+                g.despawn_vehicle(s);
+                s
+            }
+            None => g.vehs.len(),
+        }
+    }
+}
+
+pub(crate) fn lay(g: &mut Game, p: &Piece, at: Vec3, files: &Files) -> Laid {
+    lay_in(g, p, at, files, &mut Slots::default())
+}
+
+/// `lay`, its cars spawned into `slots`' (the rest moved to the car park).
+pub(crate) fn lay_in(g: &mut Game, p: &Piece, at: Vec3, files: &Files, slots: &mut Slots) -> Laid {
+    let (lo, _) = p.ground.range();
+    let at = at - Vec3::Y * lo.min(0.0);
+    let mut bodies = Vec::new();
+    let o = p.ground.origin;
+    let hf = Shape::new_height_field(
+        p.ground.n as u32,
+        &p.ground.heights,
+        &oxijolt::HeightFieldSettings::default()
+            .offset(oxijolt::Vec3::new(o.x, 0.0, o.y))
+            .scale(oxijolt::Vec3::new(roadgen::CELL, 1.0, roadgen::CELL))
+            .bits_per_sample(12),
+    )
+    .expect("the ground");
+    bodies.push(
+        g.world
+            .create_body(
+                &hf,
+                &BodySettings::new_static()
+                    .position(RVec3::new(at.x, at.y, at.z))
+                    .friction(0.9),
+            )
+            .expect("the ground's body"),
+    );
+    let mut shapes = Vec::new();
+    let mut poses = Vec::new();
+    for k in &p.kerbs {
+        for w in k.windows(2) {
+            let d = w[1] - w[0];
+            let len = d.length();
+            if len < 0.05 {
+                continue;
+            }
+            let half = Vec3::new(
+                roadgen::KERB_WIDE / 2.0,
+                roadgen::KERB_HIGH / 2.0 + 0.03,
+                len / 2.0 + 0.05,
+            );
+            shapes.push(Shape::new_box(half.into()).expect("a kerb"));
+            let rot = Quat::from_rotation_arc(Vec3::Z, d / len);
+            poses.push((
+                (w[0] + w[1]) / 2.0 + Vec3::Y * (roadgen::KERB_HIGH / 2.0),
+                rot,
+            ));
+        }
+    }
+    if !shapes.is_empty() {
+        let children: Vec<oxijolt::CompoundChild> = shapes
+            .iter()
+            .zip(&poses)
+            .map(|(s, (pos, rot))| oxijolt::CompoundChild {
+                shape: s,
+                position: (*pos).into(),
+                rotation: (*rot).into(),
+                user_data: 0,
+            })
+            .collect();
+        bodies.push(
+            g.world
+                .create_body(
+                    &Shape::new_compound(&children).expect("the kerbs"),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(at.x, at.y, at.z))
+                        .friction(0.9),
+                )
+                .expect("the kerbs' body"),
+        );
+    }
+    let mut cars = Vec::new();
+    let mut solids = Vec::new();
+    for c in p.parked.iter().chain(&p.blocks) {
+        match c.what {
+            Block::Car => {
+                let k = cars.len();
+                let slot = Slots::take(g, slots.cars.get(k).copied());
+                let s = g
+                    .spawn_vehicle(
+                        "sedan",
+                        files.of("sedan"),
+                        slot as u32 + 1,
+                        c.at + at,
+                        c.heading,
+                        false,
+                        None,
+                    )
+                    .expect("a parked car");
+                if k >= slots.cars.len() {
+                    slots.cars.push(s);
+                }
+                cars.push(s);
+            }
+            Block::Solid(h) => {
+                let rot = Quat::from_rotation_y(c.heading.to_radians());
+                let mid = c.at + at + Vec3::Y * h.y;
+                bodies.push(
+                    g.world
+                        .create_body(
+                            &Shape::new_box(h.into()).expect("a block"),
+                            &BodySettings::new_static()
+                                .position(RVec3::new(mid.x, mid.y, mid.z))
+                                .rotation(rot.into())
+                                .friction(0.9),
+                        )
+                        .expect("a block's body"),
+                );
+                let f3 = roadgen::way_of(c.heading.to_radians());
+                solids.push(Rect {
+                    c: xz(mid),
+                    f: xz(f3),
+                    r: xz(roadgen::right_of(f3)),
+                    h: Vec2::new(h.x, h.z),
+                });
+            }
+        }
+    }
+    // (the slots this piece does not need: their cars to the car park, a car's length apart)
+    for j in cars.len()..slots.cars.len() {
+        let slot = Slots::take(g, Some(slots.cars[j]));
+        let spot = CAR_PARK + Vec3::new(-60.0 + 6.0 * j as f32, 0.0, 0.0);
+        let _ = g.spawn_vehicle(
+            "sedan",
+            files.of("sedan"),
+            slot as u32 + 1,
+            spot,
+            0.0,
+            false,
+            None,
+        );
+    }
+    g.laid_grounds.push(crate::autodrive::LaidGround {
+        origin: Vec2::new(o.x + at.x, o.y + at.z),
+        cell: roadgen::CELL,
+        n: p.ground.n,
+        heights: p.ground.heights.clone(),
+        y: at.y,
+    });
+    Laid {
+        at,
+        bodies,
+        cars,
+        solids,
+    }
+}
+
+pub(crate) fn unlay(g: &mut Game, l: Laid) {
+    for s in l.cars.into_iter().rev() {
+        g.despawn_vehicle(s);
+    }
+    for b in l.bodies {
+        let _ = g.world.remove_body(b);
+    }
+    g.laid_grounds.clear();
+}
+
+/// Every body of vehicle `slot` set going at `v`.
+pub(crate) fn launch(g: &mut Game, slot: usize, v: Vec3) {
+    let veh = &g.vehs[slot];
+    let bodies: Vec<BodyId> = std::iter::once(veh.built.chassis)
+        .chain(veh.built.panels.iter().map(|p| p.body))
+        .collect();
+    for b in bodies {
+        if let Ok(mut b) = g.world.body_mut(b) {
+            b.activate();
+            let _ = b.set_linear_velocity(v.into());
+        }
+    }
+}
+
+impl Game {
+    /// A game with no town: an empty city, nobody in it, Jolt stepping on `workers` threads, stepped
+    /// once (the driving gym's, D-201).
+    pub(crate) fn bare(seed: u32, workers: u32) -> Game {
+        // (the grid's street lines, which the game reads for where things start, and no parts)
+        let c = city::City {
+            streets: vec![-123.0, -41.0, 41.0, 123.0],
+            ..Default::default()
+        };
+        let mut g = Game::with_city_on(seed, &repo_root(), c, workers).expect("a bare game");
+        g.trash.on = false;
+        g.cabs.on = false;
+        for z in std::mem::take(&mut g.zombies) {
+            for &part in &z.body.parts {
+                if let Some(o) = g.objs.iter().position(|o| o.alive && o.body == Some(part)) {
+                    g.objs[o].alive = false;
+                    g.removed.push(o);
+                }
+            }
+            let _ = g.world.remove_ragdoll(z.body.id);
+        }
+        g.horde = 0;
+        for s in &mut g.spiders {
+            s.told = Some((Vec3::Z, 0.0));
+        }
+        let _ = g.world.create_body(
+            &Shape::new_box(oxijolt::Vec3::new(80.0, 1.0, 10.0)).expect("the car park"),
+            &BodySettings::new_static()
+                .position(RVec3::new(CAR_PARK.x, -1.0, CAR_PARK.z))
+                .friction(0.9),
+        );
+        g.step();
+        g
+    }
+}
+
+/// How an episode ended.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum End {
+    /// Finished its piece: over the finish, stopped short, parked, turned round.
+    Done,
+    Hit,
+    Rolled,
+    Off,
+    Stuck,
+    Time,
+}
+
+impl End {
+    pub(crate) fn name(self, kind: Kind) -> &'static str {
+        match (self, kind) {
+            (End::Done, Kind::Stop) => "stopped",
+            (End::Done, Kind::Kerb) => "parked",
+            (End::Done, Kind::UTurn) => "turned",
+            (End::Done, _) => "done",
+            (End::Hit, _) => "hit",
+            (End::Rolled, _) => "rolled",
+            (End::Off, _) => "off",
+            (End::Stuck, _) | (End::Time, _) => "stuck",
+        }
+    }
+}
+
+/// What an episode measured, as the baseline measures (`tests::learndrive`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Tally {
+    pub(crate) secs: f32,
+    pub(crate) dist: f32,
+    pub(crate) top: f32,
+    pub(crate) sq: f32,
+    pub(crate) n: u32,
+    pub(crate) lane_max: f32,
+    pub(crate) kerb_hits: u32,
+    pub(crate) kerb_secs: f32,
+    pub(crate) gap: f32,
+    pub(crate) miss: Vec2,
+    pub(crate) frames: Vec<[f32; 5]>,
+}
+
+/// One episode: its piece laid in its game, its vehicle, its target line and what it has done.
+pub(crate) struct Episode {
+    pub(crate) g: Game,
+    pub(crate) piece: Piece,
+    pub(crate) model: &'static str,
+    pub(crate) slot: usize,
+    pub(crate) laid: Laid,
+    /// The target line, a point a metre (world), and the distance along it at each.
+    line: Vec<Vec3>,
+    cum: Vec<f32>,
+    s: f32,
+    finish_s: f32,
+    kerbs: Vec<(Vec2, Vec2)>,
+    car_start: Vec<Vec3>,
+    /// A kerb stop's spot and way; a stop's block's distance along the line.
+    spot: Option<(Vec3, Vec3)>,
+    block_s: Option<f32>,
+    t: f32,
+    limit: f32,
+    still: f32,
+    turned: f32,
+    last_steer: f32,
+    last_align: f32,
+    on_kerb: bool,
+    pub(crate) end: Option<End>,
+    pub(crate) tally: Tally,
+    last_pos: Vec3,
+    repeat: u32,
+}
+
+/// Where the models' files are (each spawn reads its file again: a vehicle file is not `Clone`).
+pub(crate) struct Files {
+    root: std::path::PathBuf,
+}
+
+impl Files {
+    pub(crate) fn read() -> Files {
+        Files { root: repo_root() }
+    }
+
+    pub(crate) fn of(&self, model: &str) -> VehicleFile {
+        let mut f = vehicle::load(&self.root.join(vehicle::model_path(model))).expect(model);
+        tune(&mut f);
+        f
+    }
+}
+
+fn dense(line: &[Vec3]) -> (Vec<Vec3>, Vec<f32>) {
+    let pts = roadgen::densify(line, 1.0);
+    let mut cum = Vec::with_capacity(pts.len());
+    let mut run = 0.0;
+    for (k, p) in pts.iter().enumerate() {
+        if k > 0 {
+            run += (*p - pts[k - 1]).with_y(0.0).length();
+        }
+        cum.push(run);
+    }
+    (pts, cum)
+}
+
+impl Episode {
+    /// `model` at the start of piece `p` in a fresh bare game, at `speed` along its road (m/s; a
+    /// slide's own, whatever is asked).
+    pub(crate) fn new(
+        p: Piece,
+        model: &'static str,
+        files: &Files,
+        speed: f32,
+        repeat: u32,
+    ) -> Episode {
+        let g = Game::bare(p.seed as u32, 1);
+        Self::in_game(g, &mut Slots::default(), p, model, files, speed, repeat)
+    }
+
+    /// `new`, in game `g` (an episode's before, its piece taken away) reusing `slots`.
+    pub(crate) fn in_game(
+        mut g: Game,
+        slots: &mut Slots,
+        p: Piece,
+        model: &'static str,
+        files: &Files,
+        speed: f32,
+        repeat: u32,
+    ) -> Episode {
+        let laid = lay_in(&mut g, &p, Vec3::ZERO, files, slots);
+        let at = laid.at;
+        let slot = Slots::take(&mut g, slots.vehicle);
+        slots.vehicle = Some(slot);
+        let heading = p.heading + p.start_yaw;
+        let slot = g
+            .spawn_vehicle(
+                model_name(model),
+                files.of(model),
+                slot as u32 + 1,
+                p.start + at,
+                heading,
+                false,
+                None,
+            )
+            .expect("the vehicle");
+        g.vehs[slot].ign.run = ignition::Run::On;
+        g.vehs[slot].ign.parked = false;
+        g.set_gear(slot, 1);
+        for _ in 0..30 {
+            g.step();
+        }
+        let v0 = if p.start_speed > 0.0 {
+            p.start_speed
+        } else {
+            speed
+        };
+        if v0 > 0.0 {
+            launch(&mut g, slot, roadgen::way_of(p.heading.to_radians()) * v0);
+        }
+        // the target line: the lane through the piece at its own keep, or for a turn round the
+        // lane back (the route's last stretch out of the dead end)
+        let full: Vec<Vec3> = p.lane(p.keep).into_iter().map(|q| q + at).collect();
+        let target = if p.kind == Kind::UTurn {
+            full[full.len().saturating_sub(3)..].to_vec()
+        } else {
+            full
+        };
+        let (line, cum) = dense(&target);
+        let finish_s = roadgen::nearest_on(&line, p.finish + at).1;
+        let kerbs: Vec<(Vec2, Vec2)> = p
+            .kerbs
+            .iter()
+            .flat_map(|k| k.windows(2).map(|w| (xz(w[0] + at), xz(w[1] + at))))
+            .collect();
+        let car_start = laid
+            .cars
+            .iter()
+            .map(|&s| pose(&g.world, g.vehs[s].built.chassis).map_or(Vec3::ZERO, |q| q.0))
+            .collect();
+        let spot = p.kerb_stop.map(|k| {
+            let (lo, hi) = g.vehs[slot].bounds;
+            let half_w = lo.x.abs().max(hi.x.abs());
+            (
+                k.mid + roadgen::right_of(k.way) * (k.half - half_w - 0.35) + at,
+                k.way,
+            )
+        });
+        let block_s = (p.kind == Kind::Stop)
+            .then(|| laid.solids.first())
+            .flatten()
+            .map(|b| roadgen::nearest_on(&line, Vec3::new(b.c.x, 0.0, b.c.y)).1);
+        let total = *cum.last().unwrap_or(&1.0);
+        let limit = if p.kind == Kind::UTurn {
+            60.0
+        } else {
+            total / 2.5 + 25.0
+        };
+        let last_pos = pose(&g.world, g.vehs[slot].built.chassis).map_or(Vec3::ZERO, |q| q.0);
+        let mut e = Episode {
+            g,
+            piece: p,
+            model,
+            slot,
+            laid,
+            line,
+            cum,
+            s: 0.0,
+            finish_s,
+            kerbs,
+            car_start,
+            spot,
+            block_s,
+            t: 0.0,
+            limit,
+            still: 0.0,
+            turned: 0.0,
+            last_steer: 0.0,
+            last_align: 0.0,
+            on_kerb: false,
+            end: None,
+            tally: Tally::default(),
+            last_pos,
+            repeat,
+        };
+        e.s = e.progress(true);
+        e.last_align = e.align();
+        e
+    }
+
+    /// Its game back, its piece's ground, kerbs and blocks taken away (its cars and vehicle stay
+    /// in their slots for the next episode to replace).
+    pub(crate) fn into_game(mut self) -> Game {
+        for b in std::mem::take(&mut self.laid.bodies) {
+            let _ = self.g.world.remove_body(b);
+        }
+        self.g.laid_grounds.clear();
+        self.g
+    }
+
+    fn pose(&self) -> (Vec3, Quat) {
+        pose(&self.g.world, self.g.vehs[self.slot].built.chassis).unwrap_or_default()
+    }
+
+    fn vel(&self) -> (Vec3, Vec3) {
+        self.g
+            .world
+            .body(self.g.vehs[self.slot].built.chassis)
+            .map_or((Vec3::ZERO, Vec3::ZERO), |b| {
+                (
+                    Vec3::from(b.linear_velocity()),
+                    Vec3::from(b.angular_velocity()),
+                )
+            })
+    }
+
+    /// Where it is along its line (m): near where it was, or anywhere (`any`, and on a turn
+    /// round's straight line back always).
+    fn progress(&self, any: bool) -> f32 {
+        let (pos, _) = self.pose();
+        let q = xz(pos);
+        let any = any || self.piece.kind == Kind::UTurn;
+        let mut best = (f32::INFINITY, self.s);
+        for k in 0..self.line.len().saturating_sub(1) {
+            if !any && (self.cum[k + 1] < self.s - 8.0 || self.cum[k] > self.s + 15.0) {
+                continue;
+            }
+            let (a, b) = (xz(self.line[k]), xz(self.line[k + 1]));
+            let ab = b - a;
+            let t = ((q - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            let d = (a + ab * t).distance(q);
+            if d < best.0 {
+                best = (d, self.cum[k] + t * (self.cum[k + 1] - self.cum[k]));
+            }
+        }
+        best.1
+    }
+
+    /// The line's point and way `s` m along it (past either end, on along its end stretch).
+    fn at_s(&self, s: f32) -> (Vec3, Vec3) {
+        let n = self.line.len();
+        if n < 2 {
+            return (self.line.first().copied().unwrap_or(Vec3::ZERO), Vec3::Z);
+        }
+        if s <= 0.0 {
+            let u = (self.line[1] - self.line[0])
+                .with_y(0.0)
+                .normalize_or(Vec3::Z);
+            return (self.line[0] + u * s, u);
+        }
+        let k = self.cum.partition_point(|&c| c <= s).min(n - 1).max(1);
+        let (a, b) = (self.line[k - 1], self.line[k]);
+        let u = (b - a).with_y(0.0).normalize_or(Vec3::Z);
+        (a + u * (s - self.cum[k - 1]), u)
+    }
+
+    /// Its middle's distance from its line now (m) and the line's way there.
+    fn off_line(&self) -> (f32, Vec3) {
+        let (pos, _) = self.pose();
+        let (p, u) = self.at_s(self.s);
+        let d = (pos - p).with_y(0.0);
+        (d.dot(roadgen::right_of(u)), u)
+    }
+
+    /// How far its nose points along its line's way (1 along, -1 back).
+    fn align(&self) -> f32 {
+        let (_, rot) = self.pose();
+        let f = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+        let (_, u) = self.at_s(self.s);
+        f.dot(u)
+    }
+
+    /// The speed for the bend ahead (m/s): the sharpest turn of its line over the next 30 m.
+    fn bend_speed(&self) -> f32 {
+        if self.piece.kind == Kind::UTurn {
+            return TURN_ROUND;
+        }
+        let mut most: f32 = CRUISE;
+        let step = 5.0;
+        let mut d = 0.0;
+        while d < 30.0 {
+            let (_, u1) = self.at_s(self.s + d);
+            let (_, u2) = self.at_s(self.s + d + step);
+            let turn = u1.dot(u2).clamp(-1.0, 1.0).acos();
+            if turn > 1e-3 {
+                let r = step / turn;
+                let v = (BEND_PULL * r).sqrt().max(SLOWEST);
+                // (as far on as it is, it may come in faster: braking at 2 m/s² to it)
+                most = most.min((v * v + 2.0 * 2.0 * d).sqrt());
+            }
+            d += step;
+        }
+        // (a stop or a kerb stop: slowing to stand at it)
+        let to = match (self.block_s, self.spot) {
+            (Some(b), _) => Some(b - STOP_GAP - self.front() - self.s),
+            (None, Some((spot, _))) => Some(roadgen::nearest_on(&self.line, spot).1 - self.s),
+            _ => None,
+        };
+        if let Some(to) = to {
+            most = most.min((2.0 * 1.5 * to.max(0.0)).sqrt());
+        }
+        most
+    }
+
+    /// From its middle to its nose (m).
+    fn front(&self) -> f32 {
+        self.g.vehs[self.slot].bounds.1.z
+    }
+
+    /// The observation (`OBS_LEN` numbers).
+    pub(crate) fn observe(&self) -> Vec<f32> {
+        let mut o = Vec::with_capacity(OBS_LEN);
+        let (pos, rot) = self.pose();
+        let inv = rot.inverse();
+        let (vel, ang) = self.vel();
+        let lv = inv * vel;
+        let v = &self.g.vehs[self.slot];
+        let up = rot * Vec3::Y;
+        let fwd = rot * Vec3::Z;
+        let red = v.file.engine.rpm[1].max(1.0);
+        o.extend([
+            lv.z / 10.0,
+            lv.x / 5.0,
+            ang.y / 2.0,
+            v.steer,
+            if v.gear < 0 { 1.0 } else { -1.0 },
+            (v.revs / red).clamp(0.0, 1.5),
+            fwd.y * 5.0,
+            (rot * Vec3::X).y * 5.0,
+        ]);
+        let _ = up;
+        let local = |p: Vec3| inv * (p - pos).with_y(0.0);
+        let heading = |u: Vec3| {
+            let l = inv * u;
+            (l.x, l.z)
+        };
+        for &d in &AHEAD {
+            let (p, u) = self.at_s(self.s + d);
+            let l = local(p);
+            let (sx, cz) = heading(u);
+            o.extend([
+                (l.x / 20.0).clamp(-3.0, 3.0),
+                (l.z / 50.0).clamp(-3.0, 3.0),
+                sx,
+                cz,
+            ]);
+        }
+        for &d in AHEAD.iter().take(KERB_POINTS) {
+            let (p, u) = self.at_s(self.s + d);
+            let r = roadgen::right_of(u);
+            let (a, b) = (xz(p - r * KERB_REACH), xz(p + r * KERB_REACH));
+            let (mut left, mut right) = (KERB_REACH, KERB_REACH);
+            let c = xz(p);
+            for &(k0, k1) in &self.kerbs {
+                if k0.distance(c) > KERB_REACH + 3.0 && k1.distance(c) > KERB_REACH + 3.0 {
+                    continue;
+                }
+                if !seg_cross(a, b, k0, k1) {
+                    continue;
+                }
+                // (where along the cross line it meets the kerb)
+                let ab = b - a;
+                let kk = k1 - k0;
+                let den = ab.perp_dot(kk);
+                if den.abs() < 1e-6 {
+                    continue;
+                }
+                let t = (k0 - a).perp_dot(kk) / den;
+                let side = (t - 0.5) * 2.0 * KERB_REACH;
+                if side >= 0.0 {
+                    right = right.min(side);
+                } else {
+                    left = left.min(-side);
+                }
+            }
+            o.extend([left / KERB_REACH, right / KERB_REACH]);
+        }
+        // the nearest cars and blocks
+        let mut things: Vec<(f32, Vec3, Vec2)> = Vec::new();
+        for &s in &self.laid.cars {
+            if let Some(fp) = footprint(&self.g, s, 0.0) {
+                let l = local(Vec3::new(fp.c.x, 0.0, fp.c.y));
+                things.push((l.length(), l, fp.h));
+            }
+        }
+        for b in &self.laid.solids {
+            let l = local(Vec3::new(b.c.x, 0.0, b.c.y));
+            things.push((l.length(), l, b.h));
+        }
+        things.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for k in 0..OBSTACLES {
+            match things.get(k).filter(|t| t.0 < 60.0) {
+                Some((_, l, h)) => o.extend([
+                    (l.x / 20.0).clamp(-3.0, 3.0),
+                    (l.z / 50.0).clamp(-3.0, 3.0),
+                    h.x / 3.0,
+                    h.y / 3.0,
+                    1.0,
+                ]),
+                None => o.extend([0.0, 0.0, 0.0, 0.0, 0.0]),
+            }
+        }
+        o.push(self.bend_speed() / 10.0);
+        let kind = self.piece.kind;
+        for k in Kind::ALL {
+            o.push(if k == kind { 1.0 } else { 0.0 });
+        }
+        // where it is to finish, and how far to its stopping point along its line
+        let (goal, gway) = match (kind, self.spot) {
+            (Kind::Kerb, Some((spot, way))) => (spot, way),
+            (Kind::UTurn, _) => self.at_s(self.s + 10.0),
+            _ => (self.piece.finish + self.laid.at, self.piece.finish_way),
+        };
+        let l = local(goal);
+        let (sx, cz) = heading(gway);
+        o.extend([
+            (l.x / 50.0).clamp(-3.0, 3.0),
+            (l.z / 50.0).clamp(-3.0, 3.0),
+            sx,
+            cz,
+        ]);
+        let to = match (self.block_s, self.spot) {
+            (Some(b), _) => b - STOP_GAP - self.front() - self.s,
+            (None, Some((spot, _))) => roadgen::nearest_on(&self.line, spot).1 - self.s,
+            _ => 0.0,
+        };
+        o.push((to / 50.0).clamp(-2.0, 2.0));
+        debug_assert_eq!(o.len(), OBS_LEN);
+        o
+    }
+
+    /// The command for actions `a` (the wheel, the pedal, forward or reverse asked).
+    fn command(&self, a: &[f32]) -> crate::autodrive::Command {
+        let v = &self.g.vehs[self.slot];
+        let (vel, _) = self.vel();
+        let (_, rot) = self.pose();
+        let speed = vel.dot(rot * Vec3::Z);
+        let steer = a.first().copied().unwrap_or(0.0).clamp(-1.0, 1.0);
+        let pedal = a.get(1).copied().unwrap_or(0.0).clamp(-1.0, 1.0);
+        let ask = a.get(2).copied().unwrap_or(0.0);
+        let gear = v.gear;
+        let mut c = crate::autodrive::Command {
+            f: pedal,
+            s: steer,
+            ..Default::default()
+        };
+        if speed.abs() < 0.6 {
+            if ask > 0.5 && gear != -1 {
+                c.gear = Some(-1);
+            } else if ask < -0.5 && gear < 1 {
+                c.gear = Some(1);
+            } else if gear == 0 {
+                c.gear = Some(1);
+            }
+        }
+        if c.gear.is_none() && gear >= 1 {
+            let top = v.file.gearbox.ratios.len() as i32;
+            let [up, down] = v.file.engine.shift;
+            let revs = self.g.turned_revs(seats::Car::Jolt(self.slot), gear);
+            if gear < top && revs > up {
+                c.gear = Some(gear + 1);
+            } else if gear > 1 && revs < down {
+                c.gear = Some(gear - 1);
+            }
+        }
+        let running = v.ign.running();
+        let cranking = matches!(v.ign.run, ignition::Run::Cranking { .. });
+        if !running && !cranking && speed.abs() < 0.5 && matches!(gear, 1 | -1) {
+            c.crank = true;
+        }
+        c
+    }
+
+    /// One decision: `repeat` ticks on actions `a`; its reward, and whether it ended.
+    pub(crate) fn step(&mut self, a: &[f32]) -> (f32, bool) {
+        let c = self.command(a);
+        let s0 = self.s;
+        for _ in 0..self.repeat {
+            self.g.auto_command(self.slot, c);
+            self.g.step();
+            self.t += DT;
+            self.watch();
+            if self.end.is_some() {
+                break;
+            }
+        }
+        let dt = DT * self.repeat as f32;
+        self.s = self.progress(false);
+        let (lat, _) = self.off_line();
+        let align = self.align();
+        let (vel, _) = self.vel();
+        let speed = vel.with_y(0.0).length();
+        let v_cap = self.bend_speed();
+        let kind = self.piece.kind;
+        let steer = a.first().copied().unwrap_or(0.0).clamp(-1.0, 1.0);
+        let mut r = 0.0;
+        let ds = (self.s - s0).clamp(-1.0, v_cap * dt + 0.2);
+        // (round: its line runs through what it must go round, so it is held to it less near that)
+        let near_thing = kind == Kind::Round
+            && self
+                .laid
+                .solids
+                .iter()
+                .map(|b| b.c)
+                .chain(
+                    self.laid
+                        .cars
+                        .iter()
+                        .filter_map(|&s| footprint(&self.g, s, 0.0).map(|f| f.c)),
+                )
+                .any(|c| {
+                    let q = roadgen::nearest_on(&self.line, Vec3::new(c.x, 0.0, c.y));
+                    q.0 < 3.0 && q.1 - self.s > -10.0 && q.1 - self.s < 25.0
+                });
+        let w_lat = if near_thing { 0.15 } else { 1.0 };
+        if kind == Kind::UTurn {
+            r += 2.0 * (align - self.last_align);
+            if align > 0.7 {
+                r += 0.1 * ds.max(0.0) - 0.02 * lat.abs().min(3.0).powi(2);
+            }
+        } else {
+            let target = match (self.block_s, self.spot) {
+                (Some(b), _) => Some(b - STOP_GAP - self.front()),
+                (None, Some((spot, _))) => Some(roadgen::nearest_on(&self.line, spot).1),
+                _ => None,
+            };
+            let ds = match target {
+                Some(t) if self.s > t => ds.min(0.0) - 0.1 * (self.s - t).min(5.0),
+                _ => ds,
+            };
+            r += 0.1 * ds;
+            r -= w_lat * 0.02 * lat.abs().min(3.0).powi(2);
+            r -= w_lat * 0.05 * (1.0 - align.clamp(-1.0, 1.0));
+            if kind == Kind::Kerb
+                && let Some((spot, _)) = self.spot
+            {
+                let (pos, _) = self.pose();
+                let d = (pos - spot).with_y(0.0).length();
+                if d < 15.0 {
+                    r -= 0.02 * d;
+                }
+            }
+        }
+        let over = (speed - v_cap - 1.0).max(0.0);
+        r -= 0.05 * over * over;
+        r -= 0.02 * (steer - self.last_steer).powi(2);
+        if self.on_kerb {
+            r -= 0.1;
+        }
+        self.last_steer = steer;
+        self.last_align = align;
+        // how it ended
+        if self.end.is_none() {
+            self.judge(lat, align, speed);
+        }
+        if let Some(e) = self.end {
+            r += match e {
+                End::Done => match kind {
+                    Kind::Stop => {
+                        if (GAP_MIN..=GAP_MAX).contains(&self.tally.gap) {
+                            10.0
+                        } else {
+                            3.0
+                        }
+                    }
+                    _ => 10.0,
+                },
+                End::Hit | End::Rolled => -10.0,
+                End::Off => -10.0,
+                End::Stuck => -5.0,
+                End::Time => 0.0,
+            };
+            self.tally.secs = self.t;
+            return (r, true);
+        }
+        (r, false)
+    }
+
+    /// Each tick: the tally, kerbs, what it hit, a roll.
+    fn watch(&mut self) {
+        let (pos, rot) = self.pose();
+        let (vel, _) = self.vel();
+        let speed = vel.with_y(0.0).length();
+        self.tally.dist += (pos - self.last_pos).with_y(0.0).length();
+        self.last_pos = pos;
+        self.tally.top = self.tally.top.max(speed);
+        let tick = self.g.tick;
+        if tick % 6 == 0 {
+            let f = rot * Vec3::Z;
+            self.tally.frames.push([
+                self.t,
+                pos.x - self.laid.at.x,
+                pos.z - self.laid.at.z,
+                f.x.atan2(f.z).to_degrees(),
+                speed,
+            ]);
+        }
+        if tick % 3 == 0
+            && let Some(fp) = footprint(&self.g, self.slot, 0.0)
+        {
+            let cs = fp.corners();
+            let touching = self.kerbs.iter().any(|(a, b)| {
+                (a.distance(fp.c) < 20.0 || b.distance(fp.c) < 20.0)
+                    && (0..4).any(|k| seg_cross(cs[k], cs[(k + 1) % 4], *a, *b))
+            });
+            if touching && !self.on_kerb {
+                self.tally.kerb_hits += 1;
+            }
+            if touching {
+                self.tally.kerb_secs += 3.0 * DT;
+            }
+            self.on_kerb = touching;
+            let grown = footprint(&self.g, self.slot, 0.03).unwrap_or(fp);
+            let mut hit = self.laid.solids.iter().any(|s| s.meets(&grown));
+            for (k, &s) in self.laid.cars.iter().enumerate() {
+                let moved = pose(&self.g.world, self.g.vehs[s].built.chassis)
+                    .is_none_or(|q| q.0.distance(self.car_start[k]) > 0.05);
+                if moved || footprint(&self.g, s, 0.0).is_some_and(|o| o.meets(&grown)) {
+                    hit = true;
+                }
+            }
+            if hit {
+                self.end = Some(End::Hit);
+            }
+        }
+        if (rot * Vec3::Y).y < 0.5 {
+            self.end = Some(End::Rolled);
+        }
+        self.still = if speed < 0.3 { self.still + DT } else { 0.0 };
+    }
+
+    /// Whether it has finished, or failed, after a decision.
+    fn judge(&mut self, lat: f32, align: f32, speed: f32) {
+        let kind = self.piece.kind;
+        self.tally.sq += lat * lat;
+        self.tally.n += 1;
+        self.tally.lane_max = self.tally.lane_max.max(lat.abs());
+        let half = self.piece.half.iter().copied().fold(0.0, f32::max);
+        if lat.abs() > half + 3.0 && kind != Kind::UTurn {
+            self.end = Some(End::Off);
+            return;
+        }
+        match kind {
+            Kind::Stop => {
+                if self.still > 3.0
+                    && let Some(b) = self.laid.solids.first()
+                    && let Some(fp) = footprint(&self.g, self.slot, 0.0)
+                {
+                    self.tally.gap = fp
+                        .corners()
+                        .iter()
+                        .map(|q| ((q - b.c).dot(b.f).abs() - b.h.y).max(0.0))
+                        .fold(f32::INFINITY, f32::min);
+                    self.end = Some(End::Done);
+                    return;
+                }
+            }
+            Kind::Kerb => {
+                if let Some((spot, way)) = self.spot
+                    && self.still > 1.0
+                {
+                    let (pos, _) = self.pose();
+                    let off = xz(pos - spot);
+                    if off.length() < 8.0 {
+                        self.tally.miss =
+                            Vec2::new(off.dot(xz(way)), off.dot(xz(roadgen::right_of(way))));
+                        if self.tally.miss.x.abs() < 1.5 && self.tally.miss.y.abs() < 0.6 {
+                            self.end = Some(End::Done);
+                            return;
+                        }
+                    }
+                }
+            }
+            Kind::UTurn => {
+                // (facing back along the lane back, in it, going on along it a second)
+                let (vel, _) = self.vel();
+                let (_, u) = self.at_s(self.s);
+                if align > 0.94 && lat.abs() < 1.5 && vel.dot(u) > 1.5 {
+                    self.turned += DT * self.repeat as f32;
+                } else {
+                    self.turned = 0.0;
+                }
+                if self.turned >= 1.0 {
+                    self.end = Some(End::Done);
+                    return;
+                }
+            }
+            _ => {
+                if self.s >= self.finish_s && lat.abs() < 3.0 {
+                    self.end = Some(End::Done);
+                    return;
+                }
+            }
+        }
+        let _ = speed;
+        if self.still > 10.0 {
+            self.end = Some(End::Stuck);
+        } else if self.t >= self.limit {
+            self.end = Some(End::Time);
+        }
+    }
+}
+
+/// The kinds an episode is drawn from, with their shares.
+const DEAL: [(Kind, f32); 7] = [
+    (Kind::Lane, 2.0),
+    (Kind::Turn, 2.0),
+    (Kind::Round, 1.0),
+    (Kind::Stop, 1.0),
+    (Kind::Kerb, 1.0),
+    (Kind::UTurn, 1.5),
+    (Kind::Slide, 1.0),
+];
+
+/// One environment for the trainer: episodes dealt from its own random stream, pieces from seed
+/// 1000 on (the measure's are 1 to 5), the sedan or the cab, now and then already rolling.
+pub(crate) struct DriveEnv {
+    rng: roadgen::Rng,
+    files: std::sync::Arc<Files>,
+    repeat: u32,
+    slots: Slots,
+    ep: Option<Episode>,
+}
+
+impl DriveEnv {
+    pub(crate) fn new(seed: u64, repeat: u32, files: std::sync::Arc<Files>) -> DriveEnv {
+        let mut e = DriveEnv {
+            rng: roadgen::Rng::new(seed),
+            files,
+            repeat,
+            slots: Slots::default(),
+            ep: None,
+        };
+        e.next();
+        e
+    }
+
+    /// The next episode, in the last one's game (a fresh bare game the first time).
+    fn next(&mut self) {
+        let g = match self.ep.take() {
+            Some(ep) => ep.into_game(),
+            None => Game::bare(self.rng.next_u64() as u32, 1),
+        };
+        let (piece, model, speed) = Self::deal(&mut self.rng);
+        self.ep = Some(Episode::in_game(
+            g,
+            &mut self.slots,
+            piece,
+            model,
+            &self.files,
+            speed,
+            self.repeat,
+        ));
+    }
+
+    fn deal(rng: &mut roadgen::Rng) -> (Piece, &'static str, f32) {
+        let only: Option<Vec<Kind>> = std::env::var("GYM_KINDS")
+            .ok()
+            .map(|v| v.split(',').filter_map(Kind::parse).collect());
+        let deal: Vec<(Kind, f32)> = DEAL
+            .iter()
+            .copied()
+            .filter(|(k, _)| only.as_ref().is_none_or(|o| o.contains(k)))
+            .collect();
+        let total: f32 = deal.iter().map(|d| d.1).sum();
+        let mut x = rng.unit() * total;
+        let mut kind = deal[0].0;
+        for (k, w) in &deal {
+            if x < *w {
+                kind = *k;
+                break;
+            }
+            x -= w;
+        }
+        let seed = 1000 + (rng.next_u64() % 1_000_000);
+        let piece = Piece::random(kind, seed);
+        let model = MODELS[(rng.next_u64() % MODELS.len() as u64) as usize];
+        let speed = if matches!(kind, Kind::Lane | Kind::Turn | Kind::Round) && rng.chance(0.5) {
+            rng.range(3.0, 10.0)
+        } else {
+            0.0
+        };
+        (piece, model, speed)
+    }
+
+    fn ep(&mut self) -> &mut Episode {
+        self.ep.as_mut().expect("an episode")
+    }
+
+    pub(crate) fn observe(&self) -> Vec<f32> {
+        self.ep.as_ref().expect("an episode").observe()
+    }
+
+    /// A decision: the observation after (the next episode's first if this one ended), the
+    /// reward, whether it ended.
+    pub(crate) fn step(&mut self, a: &[f32]) -> (Vec<f32>, f32, bool) {
+        let (r, done) = self.ep().step(a);
+        if done {
+            self.next();
+        }
+        (self.observe(), r, done)
+    }
+
+    pub(crate) fn reset(&mut self) -> Vec<f32> {
+        self.next();
+        self.observe()
+    }
+}
+
+/// Piece `p` driven by `policy` (its mean, no noise) in `model`, from rest (a slide at its own
+/// speed): the episode as it ended.
+pub(crate) fn evaluate(
+    p: Piece,
+    model: &'static str,
+    files: &Files,
+    policy: &lab::policy::Policy,
+) -> Episode {
+    let repeat = policy.repeat.max(1);
+    let mut e = Episode::new(p, model, files, 0.0, repeat);
+    loop {
+        let a = policy.act(&e.observe());
+        let (_, done) = e.step(&a);
+        if done {
+            break;
+        }
+    }
+    e
+}
+
+enum Cmd {
+    Step(Vec<Vec<f32>>),
+    Reset,
+    Quit,
+}
+
+struct Worker {
+    to: Sender<Cmd>,
+    from: Receiver<Vec<Vec<f32>>>,
+    envs: Vec<usize>,
+}
+
+fn workers(n: usize, threads: usize, repeat: u32, seed: u64) -> Vec<Worker> {
+    let files = std::sync::Arc::new(Files::read());
+    (0..threads)
+        .map(|w| {
+            let mine: Vec<usize> = (w..n).step_by(threads).collect();
+            let (to, cmds) = channel::<Cmd>();
+            let (reply, from) = channel::<Vec<Vec<f32>>>();
+            let ids = mine.clone();
+            let files = files.clone();
+            std::thread::spawn(move || {
+                let mut envs: Vec<DriveEnv> = ids
+                    .iter()
+                    .map(|i| DriveEnv::new(seed + *i as u64 * 7919, repeat, files.clone()))
+                    .collect();
+                let _ = reply.send(envs.iter().map(|e| e.observe()).collect());
+                while let Ok(cmd) = cmds.recv() {
+                    let rows: Vec<Vec<f32>> = match cmd {
+                        Cmd::Step(acts) => envs
+                            .iter_mut()
+                            .zip(acts)
+                            .map(|(env, act)| {
+                                let (mut row, r, done) = env.step(&act);
+                                row.push(r);
+                                row.push(if done { 1.0 } else { 0.0 });
+                                row
+                            })
+                            .collect(),
+                        Cmd::Reset => envs.iter_mut().map(|e| e.reset()).collect(),
+                        Cmd::Quit => break,
+                    };
+                    if reply.send(rows).is_err() {
+                        break;
+                    }
+                }
+            });
+            Worker {
+                to,
+                from,
+                envs: mine,
+            }
+        })
+        .collect()
+}
+
+fn gather(ws: &[Worker], n: usize) -> Vec<Vec<f32>> {
+    let mut rows: Vec<Vec<f32>> = vec![Vec::new(); n];
+    for w in ws {
+        let got = w.from.recv().expect("a worker answers");
+        for (i, row) in w.envs.iter().zip(got) {
+            rows[*i] = row;
+        }
+    }
+    rows
+}
+
+fn round(ws: &[Worker], n: usize, acts: Option<&[f32]>) -> Vec<Vec<f32>> {
+    for w in ws {
+        let cmd = match acts {
+            Some(a) => Cmd::Step(
+                w.envs
+                    .iter()
+                    .map(|i| a[i * ACT_LEN..(i + 1) * ACT_LEN].to_vec())
+                    .collect(),
+            ),
+            None => Cmd::Reset,
+        };
+        let _ = w.to.send(cmd);
+    }
+    gather(ws, n)
+}
+
+/// A bare game's world as the gym wants it: no spiders, no horde, none of the town's machines,
+/// vehicles or boards that a game makes for itself even with no town (set before any thread).
+fn quiet_world() {
+    let off = [
+        "PLAY_NO_BASE",
+        "PLAY_NO_BROADCAST",
+        "PLAY_NO_CABS",
+        "PLAY_NO_CORNER",
+        "PLAY_NO_COURT",
+        "PLAY_NO_DEALER",
+        "PLAY_NO_DUMP",
+        "PLAY_NO_FACTORY",
+        "PLAY_NO_HELI",
+        "PLAY_NO_JUNK",
+        "PLAY_NO_LAP_BOARDS",
+        "PLAY_NO_LIMO",
+        "PLAY_NO_LOOP",
+        "PLAY_NO_LOWRIDER",
+        "PLAY_NO_MONSTER",
+        "PLAY_NO_PIT_CHARGER",
+        "PLAY_NO_POLICE",
+        "PLAY_NO_READY",
+        "PLAY_NO_RIVAL",
+        "PLAY_NO_ROADSTER",
+        "PLAY_NO_SUN",
+        "PLAY_NO_TRACK",
+        "PLAY_NO_WORKS",
+    ];
+    // SAFETY: called first thing in `serve` and `bench`, before any thread is started.
+    unsafe {
+        for k in off {
+            std::env::set_var(k, "1");
+        }
+        std::env::set_var("PLAY_SPIDERS", "0");
+        std::env::set_var("PLAY_HORDE", "-");
+    }
+}
+
+fn threads_for(n: usize) -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, |t| t.get())
+        .min(n.max(1))
+}
+
+/// `play --drive-env`: the env server for `train/ppo.py --task drive`, reading its commands on
+/// stdin and writing its replies on fd 3 (the trainer runs it as `play --drive-env 3>&1 1>LOG`).
+pub(crate) fn serve() -> Result<(), Box<dyn std::error::Error>> {
+    use std::os::fd::FromRawFd;
+    quiet_world();
+    // SAFETY: fd 3 is the trainer's pipe, opened for us by its shell and used by nothing else in
+    // this process.
+    let mut out = unsafe { std::fs::File::from_raw_fd(3) };
+    let mut inp = std::io::stdin().lock();
+    let mut head = [0u8; 24];
+    inp.read_exact(&mut head)?;
+    let u = |k: usize| u32::from_le_bytes([head[k], head[k + 1], head[k + 2], head[k + 3]]);
+    let n = u(0) as usize;
+    let task = u(4);
+    let repeat = u(8).max(1);
+    let seed = u64::from_le_bytes(head[16..24].try_into()?);
+    if task != TASK {
+        return Err(format!("play --drive-env: task {task}, this serves {TASK}").into());
+    }
+    let ws = workers(n, threads_for(n), repeat, seed);
+    let first = gather(&ws, n);
+    let mut buf = Vec::with_capacity(8 + n * OBS_LEN * 4);
+    buf.extend((OBS_LEN as u32).to_le_bytes());
+    buf.extend((ACT_LEN as u32).to_le_bytes());
+    for row in &first {
+        for x in row {
+            buf.extend(x.to_le_bytes());
+        }
+    }
+    out.write_all(&buf)?;
+    out.flush()?;
+    let mut cmd = [0u8; 1];
+    let mut acts = vec![0u8; n * ACT_LEN * 4];
+    loop {
+        if inp.read_exact(&mut cmd).is_err() {
+            break;
+        }
+        let rows = match cmd[0] {
+            1 => {
+                inp.read_exact(&mut acts)?;
+                let a: Vec<f32> = acts
+                    .chunks_exact(4)
+                    .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                    .map(|x| if x.is_finite() { x } else { 0.0 })
+                    .collect();
+                round(&ws, n, Some(&a))
+            }
+            2 => round(&ws, n, None),
+            _ => break,
+        };
+        buf.clear();
+        for row in &rows {
+            for x in row {
+                buf.extend(x.to_le_bytes());
+            }
+        }
+        out.write_all(&buf)?;
+        out.flush()?;
+    }
+    for w in &ws {
+        let _ = w.to.send(Cmd::Quit);
+    }
+    Ok(())
+}
+
+/// `play --drive-bench [secs]`: two envs a core on random actions; decisions a second, episodes.
+pub(crate) fn bench() -> Result<(), Box<dyn std::error::Error>> {
+    quiet_world();
+    let secs: f32 = std::env::args()
+        .nth(2)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(30.0);
+    // (the parts' costs alone, one thread: a bare game, a piece laid, one decision)
+    {
+        let files = Files::read();
+        let t = std::time::Instant::now();
+        let mut g = Game::bare(3, 1);
+        let bare = t.elapsed().as_secs_f32();
+        let models: Vec<&str> = g.vehs.iter().map(|v| v.model).collect();
+        eprintln!(
+            "drive-bench bare: {} vehicles {:?}, {} objects, {} zombies, {} spiders, {} beams",
+            g.vehs.len(),
+            models,
+            g.objs.iter().filter(|o| o.alive).count(),
+            g.zombies.len(),
+            g.spiders.len(),
+            g.beams.len()
+        );
+        let t = std::time::Instant::now();
+        let p = Piece::random(Kind::Lane, 1001);
+        let _l = lay(&mut g, &p, Vec3::ZERO, &files);
+        let laid = t.elapsed().as_secs_f32();
+        let t = std::time::Instant::now();
+        for _ in 0..120 {
+            g.step();
+        }
+        let step = t.elapsed().as_secs_f32() / 120.0;
+        let t = std::time::Instant::now();
+        let _f = files.of("sedan");
+        let read = t.elapsed().as_secs_f32();
+        let t = std::time::Instant::now();
+        for k in 0..10 {
+            let slot = g.vehs.len();
+            let _ = g.spawn_vehicle(
+                "sedan",
+                files.of("sedan"),
+                slot as u32 + 1,
+                CAR_PARK + Vec3::X * (6.0 * k as f32),
+                0.0,
+                false,
+                None,
+            );
+        }
+        let spawn = t.elapsed().as_secs_f32() / 10.0;
+        eprintln!(
+            "drive-bench parts: a sedan's file read {:.1} ms, a sedan read and spawned {:.1} ms",
+            read * 1e3,
+            spawn * 1e3
+        );
+        let t = std::time::Instant::now();
+        let mut e = Episode::new(Piece::random(Kind::Lane, 1002), "sedan", &files, 0.0, 6);
+        let made = t.elapsed().as_secs_f32();
+        let t = std::time::Instant::now();
+        let mut k = 0;
+        while k < 100 {
+            let (_, done) = e.step(&[0.0, 0.3, 0.0]);
+            k += 1;
+            if done {
+                break;
+            }
+        }
+        let dec = t.elapsed().as_secs_f32() / k as f32;
+        let t = std::time::Instant::now();
+        for _ in 0..100 {
+            let _ = e.observe();
+        }
+        let obs = t.elapsed().as_secs_f32() / 100.0;
+        eprintln!(
+            "drive-bench parts: bare game {:.0} ms, a piece laid {:.0} ms, a step {:.2} ms, an episode made {:.0} ms, a decision {:.2} ms ({k}), an observation {:.3} ms",
+            bare * 1e3,
+            laid * 1e3,
+            step * 1e3,
+            made * 1e3,
+            dec * 1e3,
+            obs * 1e3
+        );
+    }
+    let threads = threads_for(usize::MAX);
+    let n = threads * 2;
+    let t0 = std::time::Instant::now();
+    let ws = workers(n, threads, 6, 7);
+    let _ = gather(&ws, n);
+    let made = t0.elapsed().as_secs_f32();
+    let start = std::time::Instant::now();
+    let (mut decisions, mut episodes, mut r) = (0u64, 0u64, 0u32);
+    while start.elapsed().as_secs_f32() < secs {
+        r += 1;
+        let acts: Vec<f32> = (0..n * ACT_LEN)
+            .map(|k| {
+                let x = (((k as u32 * 31 + r * 7) % 17) as f32 / 8.0) - 1.0;
+                // (mostly gas, a little wheel: it gets somewhere)
+                if k % ACT_LEN == 1 {
+                    0.3 + 0.3 * x
+                } else {
+                    0.4 * x
+                }
+            })
+            .collect();
+        let rows = round(&ws, n, Some(&acts));
+        decisions += n as u64;
+        episodes += rows.iter().filter(|row| row[OBS_LEN + 1] > 0.5).count() as u64;
+    }
+    let took = start.elapsed().as_secs_f32();
+    eprintln!(
+        "drive-bench: {threads} threads, {n} envs, made in {made:.1} s; {:.0} decisions a second, {episodes} episodes in {took:.0} s",
+        decisions as f32 / took
+    );
+    for w in &ws {
+        let _ = w.to.send(Cmd::Quit);
+    }
+    Ok(())
+}

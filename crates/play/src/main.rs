@@ -52,6 +52,7 @@ mod gore;
 mod grapple;
 mod grow;
 mod guns;
+mod gym;
 mod hands;
 mod hear;
 mod heli;
@@ -2172,7 +2173,17 @@ impl Game {
         root: &Path,
         city: city::City,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let mut world = vehicle::new_world(4)?;
+        Self::with_city_on(seed, root, city, 4)
+    }
+
+    /// `with_city`, Jolt stepping on `workers` threads (the driving gym's games one each, D-201).
+    fn with_city_on(
+        seed: u32,
+        root: &Path,
+        city: city::City,
+        workers: u32,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut world = vehicle::new_world(workers)?;
         // (a vehicle meets flesh as if heavier, D-93)
         let flesh_contacts = Arc::new(roadkill::FleshContacts::default());
         world.set_contact_listener(Some(flesh_contacts.clone()));
@@ -11002,6 +11013,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 seed = Some(args[i + 1].parse()?);
                 i += 1;
             }
+            // (the driving gym's environment server for the trainer, D-201: its replies on fd 3)
+            "--drive-env" => return gym::serve(),
+            "--drive-bench" => return gym::bench(),
             other => return Err(format!("play: unknown argument {other:?}").into()),
         }
         i += 1;

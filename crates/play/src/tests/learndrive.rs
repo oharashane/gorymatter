@@ -642,6 +642,88 @@ fn baseline_for(model: &str) {
     std::fs::write(format!("{out}/baseline-{model}.json"), data.to_string()).unwrap();
 }
 
+/// The learned driver (D-201, phase 2) on the baseline's pieces: `LEARNDRIVE_POLICY` (a GMPL file
+/// from `ppo.py --task drive`) driving `model` through each from rest in a bare game (the gym's own
+/// episode, its mean action, no noise), measured as the baseline measures, written as
+/// `learned-{model}.json` beside it for `summary.py` and `sheet.py`. Its lane error is from the
+/// lane's own middle (the piece's keep), where the baseline's was from the road driver's line.
+fn learned_for(model: &'static str) {
+    let path = std::env::var("LEARNDRIVE_POLICY").expect("LEARNDRIVE_POLICY=file.gmpl");
+    let policy = lab::policy::Policy::load(std::path::Path::new(&path)).expect("the policy");
+    let files = crate::gym::Files::read();
+    let pieces = pieces();
+    let only = std::env::var("LEARNDRIVE_PIECES").unwrap_or_default();
+    let mut runs = Vec::new();
+    for p in &pieces {
+        if !only.is_empty() && !only.split(',').any(|n| n == p.name()) {
+            continue;
+        }
+        let e = crate::gym::evaluate(p.clone(), model, &files, &policy);
+        let t = &e.tally;
+        let end = e.end.unwrap_or(crate::gym::End::Time);
+        let (lo, hi) = e.g.vehs[e.slot].bounds;
+        let r = Run {
+            piece: p.name(),
+            kind: p.kind.name(),
+            vehicle: model.to_string(),
+            outcome: end.name(p.kind),
+            secs: t.secs,
+            mph: t.dist / t.secs.max(1e-3) * 2.23694,
+            top_mph: t.top * 2.23694,
+            lane_rms: (t.sq / t.n.max(1) as f32).sqrt(),
+            lane_max: t.lane_max,
+            kerb_hits: t.kerb_hits,
+            kerb_secs: t.kerb_secs,
+            hit: end == crate::gym::End::Hit,
+            gap: t.gap,
+            miss: t.miss,
+            half: Vec2::new((hi.x - lo.x) / 2.0, (hi.z - lo.z) / 2.0),
+            frames: t.frames.clone(),
+        };
+        println!(
+            "LEARNED {model} {}: {} in {:.1} s, {:.1} mph (top {:.1}), lane {:.2} m rms {:.2} max, kerb {} ({:.1} s), gap {:.2}, miss {:.2},{:.2}",
+            r.piece,
+            r.outcome,
+            r.secs,
+            r.mph,
+            r.top_mph,
+            r.lane_rms,
+            r.lane_max,
+            r.kerb_hits,
+            r.kerb_secs,
+            r.gap,
+            r.miss.x,
+            r.miss.y
+        );
+        runs.push(r);
+    }
+    let out = std::env::var("LEARNDRIVE_OUT").unwrap_or_else(|_| {
+        repo_root()
+            .join("train/runs/learndrive")
+            .to_string_lossy()
+            .into_owned()
+    });
+    let _ = std::fs::create_dir_all(&out);
+    let data = json!({
+        "pieces": pieces.iter().map(|p| p.to_json(Vec3::ZERO)).collect::<Vec<_>>(),
+        "runs": runs.iter().map(|r| r.json()).collect::<Vec<_>>(),
+        "policy": path,
+    });
+    std::fs::write(format!("{out}/learned-{model}.json"), data.to_string()).unwrap();
+}
+
+#[test]
+#[ignore = "a measure: LEARNDRIVE_POLICY=file cargo test -p play --release learndrive_learned -- --ignored --nocapture"]
+fn learndrive_learned_sedan() {
+    learned_for("sedan");
+}
+
+#[test]
+#[ignore = "a measure: LEARNDRIVE_POLICY=file cargo test -p play --release learndrive_learned -- --ignored --nocapture"]
+fn learndrive_learned_cab() {
+    learned_for("cab");
+}
+
 #[test]
 #[ignore = "a measure: cargo test -p play --release learndrive_baseline -- --ignored --nocapture"]
 fn learndrive_baseline_sedan() {
