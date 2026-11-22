@@ -43,6 +43,8 @@ const TURN_ROUND: f32 = 4.0;
 const STOP_GAP: f32 = 4.0;
 const GAP_MIN: f32 = 0.5;
 const GAP_MAX: f32 = 8.0;
+/// Standing still nearer than this (m) to the block is a stop; further, it is only standing.
+const STOP_NEAR: f32 = 15.0;
 /// The models it learns on.
 pub(crate) const MODELS: [&str; 2] = ["sedan", "cab"];
 
@@ -1052,13 +1054,18 @@ impl Episode {
                     && let Some(b) = self.laid.solids.first()
                     && let Some(fp) = footprint(&self.g, self.slot, 0.0)
                 {
-                    self.tally.gap = fp
+                    let gap = fp
                         .corners()
                         .iter()
                         .map(|q| ((q - b.c).dot(b.f).abs() - b.h.y).max(0.0))
                         .fold(f32::INFINITY, f32::min);
-                    self.end = Some(End::Done);
-                    return;
+                    // (standing still far short of it is not stopping for it: it waits on, and
+                    // stands still too long)
+                    if gap <= STOP_NEAR {
+                        self.tally.gap = gap;
+                        self.end = Some(End::Done);
+                        return;
+                    }
                 }
             }
             Kind::Kerb => {
