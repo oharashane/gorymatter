@@ -1,0 +1,408 @@
+# softcar lab (D-202), bumpers: Bumpers that spring back from a knock (a slide held by a motor, as
+# a gas strut: it gives at its force and runs back out), and past its stop crush and stay crushed
+# (its crush).
+# Made by make.py from vehicles/sedan.toml; not in the game.
+
+name = "sedan"
+weld_window = 0.05
+about = "A late-80s sedan: about 1,130 kg, 220 N·m, rear drive, five gears, its body in 40 pieces (its side windows glass, D-101), crumple zones front and back."
+
+[chassis]
+size = [1.6, 0.3, 3.3]
+mass = 760
+centre_of_mass = [0, -0.093600658, 0.003592105]
+colour = "dark"
+
+[wheels]
+radius = 0.32
+width = 0.2
+track = 1.48
+wheelbase = 2.7
+attach = 0.0
+suspension = [0.08, 0.22]
+frequency = 1.6
+damping = 0.5
+steer = 34
+drive = "rear"
+brake = 1500
+hand_brake = 2500
+anti_roll = 1000
+shared_tyre = { peak_along = 0.11 }
+
+[engine]
+torque = 220
+rpm = [800, 5500]
+
+[gearbox]
+ratios = [3.6, 1.9, 1.35, 1.05, 0.85]
+reverse = [-3.2]
+final = 3.9
+
+[[panel]]
+id = "side_l"
+at = [0.83, 0.07, -0.575]
+size = [0.06, 0.45, 1.25]
+mass = 14
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-0.83, 0.07, -0.575]
+size = [0.06, 0.45, 1.25]
+mass = 14
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "door_l"
+at = [0.83, 0.07, 0.625]
+size = [0.06, 0.45, 1.1]
+mass = 20
+breaks = 22000
+hinge = { at = [0.83, 0.07, 1.18], axis = [0, 1, 0], limits = [-70, 0], bends = 6, latch = 7000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-0.83, 0.07, 0.625]
+size = [0.06, 0.45, 1.1]
+mass = 20
+breaks = 22000
+hinge = { at = [-0.83, 0.07, 1.18], axis = [0, 1, 0], limits = [0, 70], bends = 6, latch = 7000 }
+colour = "maroon"
+
+[[panel]]
+id = "windscreen"
+at = [0, 0.56, 0.75]
+size = [1.5, 0.517697, 0.04]
+tilt = [-22, 0, 0]
+mass = 10
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "rear_windscreen"
+at = [0, 0.56, -1.1]
+size = [1.5, 0.517697, 0.04]
+tilt = [22, 0, 0]
+mass = 8
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.76, 0.56, 0.75]
+size = [0.07, 0.517697, 0.07]
+tilt = [-22, 0, 0]
+mass = 4
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.76, 0.56, 0.75]
+size = [0.07, 0.517697, 0.07]
+tilt = [-22, 0, 0]
+mass = 4
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_rl"
+at = [0.76, 0.56, -1.1]
+size = [0.07, 0.517697, 0.07]
+tilt = [22, 0, 0]
+mass = 4
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.76, 0.56, -1.1]
+size = [0.07, 0.517697, 0.07]
+tilt = [22, 0, 0]
+mass = 4
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "roof"
+at = [0, 0.83, -0.18]
+size = [1.56, 0.06, 1.7]
+mass = 15
+seam = "steel"
+colour = "maroon"
+
+[[panel]]
+id = "seat_l"
+at = [0.38, -0.045, -0.15]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.38, -0.045, -0.15]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.38, 0.25, -0.42]
+size = [0.5, 0.45, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.38, 0.25, -0.42]
+size = [0.5, 0.45, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "frame_front"
+at = [0, -0.12, 1.72]
+size = [1.1, 0.1, 0.3]
+mass = 40
+breaks = 400000
+bend = { at = [0, -0.1, 1.6], limits = [5, 10, 15], bends = 25000 }
+colour = "dark"
+
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.08, 2.18]
+size = [1.75, 0.24, 0.12]
+mass = 20
+breaks = 50000
+crush = [0.3, 80000.0]
+colour = "steel"
+crush_held = true
+slide = { axis = [0.0, 0.0, 1.0], limits = [-0.08, 0.0], motor = { force = 40000.0, speed = 0.15 } }
+
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.07, 2.11]
+size = [1.4, 0.14, 0.05]
+mass = 5
+breaks = 9000
+crush = [0.5, 6000]
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.43, 0.165, 2.125]
+size = [0.8, 0.045, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.43, 0.165, 2.125]
+size = [0.8, 0.045, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "engine"
+on = "frame_front"
+at = [0, 0.04, 1.75]
+size = [0.7, 0.26, 0.6]
+mass = 110
+breaks = 90000
+crush = [0.35, 90000]
+colour = "dark"
+
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.83, 0.051, 1.68]
+size = [0.06, 0.36, 0.958]
+tilt = [7.5, 0, 0]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.83, 0.051, 1.68]
+size = [0.06, 0.36, 0.958]
+tilt = [7.5, 0, 0]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.3075, 1.235]
+size = [1.62, 0.05, 0.575]
+tilt = [7.5, 0, 0]
+mass = 8
+air = 1.2
+breaks = 20000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.3, 0.95], axis = [1, 0, 0], limits = [-70, 0], bends = 150 }
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.234, 1.79]
+size = [1.62, 0.05, 0.545]
+tilt = [7.5, 0, 0]
+mass = 7
+air = 1.2
+breaks = 16000
+on = "bonnet_rear"
+hinge = { at = [0, 0.34, 1.52], axis = [1, 0, 0], limits = [0, 150], bends = 120 }
+pin = { to = "grille", at = [0, 0.29, 2.06], breaks = 9000, sprung = [0.18, 110] }
+colour = "maroon"
+
+[[panel]]
+id = "frame_rear"
+at = [0, -0.12, -1.72]
+size = [1.1, 0.1, 0.3]
+mass = 35
+breaks = 400000
+bend = { at = [0, -0.1, -1.6], limits = [5, 10, 15], bends = 22000 }
+colour = "dark"
+
+[[panel]]
+id = "rear_bumper"
+on = "frame_rear"
+at = [0, -0.05, -2.18]
+size = [1.75, 0.18, 0.12]
+mass = 18
+breaks = 40000
+crush = [0.25, 70000.0]
+colour = "steel"
+crush_held = true
+slide = { axis = [0.0, 0.0, 1.0], limits = [0.0, 0.08], motor = { force = 40000.0, speed = 0.15 } }
+
+[[panel]]
+id = "tail"
+on = "frame_rear"
+at = [0, 0.2, -2.12]
+size = [1.5, 0.14, 0.04]
+mass = 4
+breaks = 6000
+crush = [0.45, 5000]
+colour = "black"
+
+[[panel]]
+id = "quarter_l"
+on = "frame_rear"
+at = [0.83, 0.07, -1.675]
+size = [0.06, 0.45, 0.95]
+mass = 5
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "quarter_r"
+on = "frame_rear"
+at = [-0.83, 0.07, -1.675]
+size = [0.06, 0.45, 0.95]
+mass = 5
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "trunk_front"
+at = [0, 0.315, -1.3825]
+size = [1.62, 0.05, 0.466]
+tilt = [3.7, 0, 0]
+mass = 4.5
+breaks = 20000
+hinge = { at = [0, 0.3, -1.15], axis = [1, 0, 0], limits = [0, 70], bends = 150 }
+colour = "maroon"
+
+[[panel]]
+id = "trunk_rear"
+at = [0, 0.31, -1.8475]
+size = [1.62, 0.05, 0.467]
+tilt = [-4.9, 0, 0]
+mass = 4.5
+breaks = 16000
+on = "trunk_front"
+hinge = { at = [0, 0.33, -1.615], axis = [1, 0, 0], limits = [-150, 0], bends = 120 }
+pin = { to = "tail", at = [0, 0.29, -2.06], breaks = 9000 }
+colour = "maroon"
+
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.785, 0.55, 0.395]
+size = [0.03, 0.5, 0.63]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.785, 0.55, 0.395]
+size = [0.03, 0.5, 0.63]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "side_l"
+at = [0.785, 0.55, -0.495]
+size = [0.03, 0.5, 1.13]
+mass = 6
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "side_r"
+at = [-0.785, 0.55, -0.495]
+size = [0.03, 0.5, 1.13]
+mass = 6
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "fin_l"
+at = [0.8, 0.5, -1.93]
+size = [0.04, 0.44, 0.42]
+tilt = [-22, 0, 0]
+mass = 3
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "fin_r"
+at = [-0.8, 0.5, -1.93]
+size = [0.04, 0.44, 0.42]
+tilt = [-22, 0, 0]
+mass = 3
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "wing"
+at = [0, 0.7, -2.02]
+size = [1.64, 0.03, 0.26]
+mass = 3
+breaks = 8000
+colour = "black"

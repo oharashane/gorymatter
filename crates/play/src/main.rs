@@ -11828,6 +11828,7 @@ mod tests {
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;
+    mod softcar;
     mod spells;
     mod spiders2;
     mod spiders3;

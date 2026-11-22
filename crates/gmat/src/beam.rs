@@ -417,6 +417,38 @@ pub struct BeamBody {
     /// which nothing meets.
     pub marks: Vec<Mark>,
     pub decals: Vec<Face>,
+    /// Points held to a rigid body that moves them, and that body this tick (softcar lab, D-202);
+    /// what the beams pushed on those points through the tick (N·s) and its turn about the body's
+    /// place (N·m·s), for the game to hand that body.
+    pub anchors: Vec<Anchor>,
+    pub host: Option<Host>,
+    pub anchor_imp: Vec3,
+    pub anchor_turn: Vec3,
+    /// No air on its points (softcar lab, D-202: a frame inside a car's shell, which the rigid
+    /// car's own air does not push either).
+    pub still_air: bool,
+    /// Jolt's linear damping on its points instead (per second; 0 as built): a frame standing in
+    /// for a car's panels slows as their bodies did (Jolt's 0.05 on 137 kg of the sedan's shell
+    /// held its top at 90.6 mph; without it 99.4).
+    pub damping: f32,
+}
+
+/// A point held to a rigid body (softcar lab, D-202): a beam frame inside a Jolt car's shell, its
+/// feet on the chassis. `local` is where on the body, in its frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Anchor {
+    pub node: u32,
+    pub local: Vec3,
+}
+
+/// The rigid body anchored points follow through a tick (softcar lab, D-202): its place,
+/// rotation, velocity and spin at the tick's start.
+#[derive(Clone, Copy, Debug)]
+pub struct Host {
+    pub p: Vec3,
+    pub r: Quat,
+    pub v: Vec3,
+    pub w: Vec3,
 }
 
 /// Builds a [`BeamBody`] by name.
@@ -732,6 +764,12 @@ impl Builder {
                 })
                 .collect(),
             marks: self.marks,
+            anchors: Vec::new(),
+            host: None,
+            anchor_imp: Vec3::ZERO,
+            anchor_turn: Vec3::ZERO,
+            still_air: false,
+            damping: 0.0,
         };
         body.govern(1.0 / 60.0);
         body.tris = body.faces.iter().map(|f| f.n).collect();
@@ -1705,8 +1743,10 @@ impl BeamBody {
         let driven = self.wheels.iter().filter(|w| w.driven).count().max(1) as f32;
         let brake = self.controls.brake.clamp(0.0, 1.0) * self.drive.brake;
         let hand = self.controls.hand.clamp(0.0, 1.0) * self.drive.hand_brake;
+        let air = if self.still_air { 0.0 } else { AIR };
+        let damping = self.damping;
         for n in &mut self.nodes {
-            n.f = G * n.m - n.v * n.v.length() * AIR * (n.m / total);
+            n.f = G * n.m - n.v * n.v.length() * air * (n.m / total) - n.v * (n.m * damping);
         }
         for &(i, f) in &self.pulls {
             if let Some(n) = self.nodes.get_mut(i as usize) {
@@ -1817,6 +1857,16 @@ impl BeamBody {
                 w.spin - stop * w.spin.signum()
             };
         }
+        // (points held to a rigid body: what the beams push on them goes to that body)
+        if let Some(hst) = self.host {
+            let at = hst.p + hst.v * (since - h);
+            for a in &self.anchors {
+                let n = &nodes[a.node as usize];
+                let f = n.f - G * n.m;
+                self.anchor_imp += f * h;
+                self.anchor_turn += (n.x - at).cross(f) * h;
+            }
+        }
         let (mean, fastest) = (self.mean_v, FASTEST_POINT);
         for n in nodes.iter_mut() {
             n.v += n.f / n.m * h;
@@ -1827,6 +1877,14 @@ impl BeamBody {
                 self.clamped += 1;
             }
             n.x += n.v * h;
+        }
+        if let Some(hst) = self.host {
+            for a in &self.anchors {
+                let rr = hst.r * a.local;
+                let n = &mut nodes[a.node as usize];
+                n.v = hst.v + hst.w.cross(rr);
+                n.x = hst.p + hst.v * since + rr + hst.w.cross(rr) * since;
+            }
         }
         // what they touch: a plane each, moving with its body; a body that moves when pushed
         // takes its share of each push by its mass, and its surface moves on with what it has
