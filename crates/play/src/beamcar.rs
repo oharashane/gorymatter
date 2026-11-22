@@ -144,7 +144,7 @@ fn painted(name: &str, paint: Option<&str>) -> Value {
     }
 }
 
-fn colour_of(name: &str) -> Value {
+pub(crate) fn colour_of(name: &str) -> Value {
     match name {
         "glass" => json!({"p": vehicle::colour("glass"), "glass": true}),
         // (its lamps, D-64: lit while it is driven; the page knows whose by the object)

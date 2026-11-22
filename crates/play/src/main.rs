@@ -68,6 +68,7 @@ mod loud;
 mod lowrider;
 mod manhole;
 mod map;
+mod meshcar;
 mod monster;
 mod mounted;
 mod net;
@@ -947,6 +948,8 @@ struct Obj {
     half: bool,
     /// What it is to the fire (D-188): nothing, metal that heats, or what it burns as.
     burns: fire::Burnable,
+    /// A mesh car's mesh (D-202's addition): its points go with each snapshot as a beam car's do.
+    mesh_car: Option<usize>,
 }
 
 struct Veh {
@@ -1442,6 +1445,9 @@ struct Game {
     worker: Option<shop::Worker>,
     /// The cars of points and beams (D-39), and those the terminal built (car, tick).
     beams: Vec<beamcar::BeamCar>,
+    /// Mesh cars (D-202's addition, behind `PLAY_CRASH_MESH`): a Jolt car's panels as points and
+    /// beams on its chassis.
+    meshcars: Vec<meshcar::MeshCar>,
     built_beams: Vec<(usize, u64)>,
     /// The 18-wheeler the pit garage's terminal built (D-136): its tractor's and trailer's slots.
     pit_rig: Option<(usize, usize)>,
@@ -2416,6 +2422,7 @@ impl Game {
             ordered_last: None,
             worker: None,
             beams: Vec::new(),
+            meshcars: Vec::new(),
             built_beams: Vec::new(),
             pit_rig: None,
             dealer_limo: None,
@@ -5385,6 +5392,7 @@ impl Game {
             thing: false,
             half: false,
             burns: fire::Burnable::No,
+            mesh_car: None,
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -7221,9 +7229,12 @@ impl Game {
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
+        self.meshes_before();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
+        // (the mesh cars' meshes after their chassis's step, D-202's addition)
+        self.meshes_after();
         // (what hit the robots' bubbles or the robots holding them: a friend's rescue, D-194)
         self.bubble_after();
         let mut snapped = Vec::new();
@@ -10540,7 +10551,7 @@ impl Game {
                 _ if !o.alive => None,
                 (Some((slot, k)), _) => self.sheet_pose(slot, k).map(|(_, p)| p),
                 (None, Some(car)) => self.beams.get(car).map(|c| c.body.drawn_points()),
-                _ => None,
+                (None, None) => o.mesh_car.and_then(|m| self.mesh_points(m)),
             };
             let Some(pts) = pts else {
                 continue;

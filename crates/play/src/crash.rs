@@ -1533,6 +1533,27 @@ impl Game {
             .ok()
             .and_then(|v| v.parse::<f32>().ok())
             .filter(|_| !bail);
+        // (or into a parked sedan's tail there, `PLAY_CRASH_CAR` m short of the wall, D-202's
+        // addition: the mesh car's car-into-car)
+        let parked = std::env::var("PLAY_CRASH_CAR")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|_| !bail);
+        let face = match parked {
+            Some(short) => {
+                let tail = start + way * (face - short);
+                let at = tail + way * 2.3;
+                let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
+                if let Ok(mut f) = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))) {
+                    tune(&mut f);
+                    let group = self.vehs.len() as u32 + 1;
+                    let heading = way.x.atan2(way.z).to_degrees();
+                    let _ = self.spawn_vehicle("sedan", f, group, at, heading, false, None);
+                }
+                face - short
+            }
+            None => face,
+        };
         let face = match pole {
             Some(short) => {
                 let at = start + way * (face - short);
@@ -1566,11 +1587,28 @@ impl Game {
         let group = self.vehs[slot].group;
         let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).ok()?;
         tune(&mut file);
+        // (a mesh car, `PLAY_CRASH_MESH`, D-202's addition: its drawn panels the mesh's)
+        let mesh = std::env::var_os("PLAY_CRASH_MESH").is_some();
+        let full = if mesh {
+            let mut f = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).ok()?;
+            tune(&mut f);
+            Some(f)
+        } else {
+            None
+        };
+        let file = if mesh {
+            crate::meshcar::stripped(file)
+        } else {
+            file
+        };
         self.despawn_vehicle(slot);
         let heading = way.x.atan2(way.z).to_degrees();
         let slot = self
             .spawn_vehicle("sedan", file, group, start, heading, false, None)
             .ok()?;
+        if let Some(full) = full {
+            self.add_mesh_car(slot, &full);
+        }
         self.enter_vehicle(k, slot).ok()?;
         self.vehs[slot].ign.run = ignition::Run::On;
         let file = &self.vehs[slot].file;
