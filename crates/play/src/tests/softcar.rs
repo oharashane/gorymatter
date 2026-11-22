@@ -34,7 +34,18 @@ pub(super) enum Exp {
     CageHard,
     Jeep4,
     Jeep3,
+    /// A car of `CARS` as its file is now, or (true) as it was before D-202's stage A (master's
+    /// files, copied into `train/runs/softcar/before/` by `git show`).
+    Car(u8, bool),
 }
+
+/// The cars D-202's stage A gave sprung bumpers, measured each before and after (the limo's back
+/// half is not: it stands only on its front half).
+pub(super) const CARS: [&str; 23] = [
+    "sedan", "saloon", "wagon", "police", "cab", "hatch", "mini", "muscle", "lowrider", "roadster",
+    "roadcop", "van", "pickup", "jeep", "jeep2", "limo", "dually", "dump", "tow", "trash",
+    "loader", "bus", "semi",
+];
 
 pub(super) const EXPS: [Exp; 10] = [
     Exp::Today,
@@ -52,6 +63,8 @@ pub(super) const EXPS: [Exp; 10] = [
 impl Exp {
     pub fn name(self) -> &'static str {
         match self {
+            Exp::Car(i, false) => CARS[i as usize],
+            Exp::Car(i, true) => Box::leak(format!("{}-before", CARS[i as usize]).into_boxed_str()),
             Exp::Today => "today",
             Exp::Bumpers => "bumpers",
             Exp::Frame => "frame",
@@ -89,6 +102,13 @@ impl Exp {
     pub fn file(self) -> VehicleFile {
         let path = match self {
             Exp::Today => repo_root().join(vehicle::model_path("sedan")),
+            Exp::Car(i, false) => repo_root().join(vehicle::model_path(CARS[i as usize])),
+            Exp::Car(i, true) => repo_root()
+                .join(
+                    std::env::var("SOFTCAR_BEFORE_DIR")
+                        .unwrap_or_else(|_| "train/runs/softcar/before".into()),
+                )
+                .join(format!("{}.toml", CARS[i as usize])),
             Exp::CageSoft | Exp::CageHard => repo_root()
                 .join("crates/play/src/tests/softcar")
                 .join("sedan-cage.toml"),
@@ -279,6 +299,21 @@ pub(super) enum Ours {
 
 /// `exp`'s car made at `at` facing `heading` (degrees), parked.
 fn make(g: &mut Game, exp: Exp, at: Vec3, heading: f32) -> Ours {
+    if let Exp::Car(i, _) = exp {
+        let model = CARS[i as usize];
+        let group = match g.vehs.iter().position(|v| v.model == model) {
+            Some(slot) => {
+                let group = g.vehs[slot].group;
+                g.despawn_vehicle(slot);
+                group
+            }
+            None => g.vehs.len() as u32 + 1,
+        };
+        return Ours::Jolt(
+            g.spawn_vehicle(model, exp.file(), group, at, heading, false, None)
+                .unwrap(),
+        );
+    }
     if let Some(model) = exp.beam() {
         let c = g
             .beams
@@ -472,6 +507,11 @@ pub(super) struct Out {
     /// What its bumpers' carriers (or, with none, the bumpers themselves) were left crushed (m):
     /// the crumple zone's first stage.
     pub crumple: f32,
+    /// What its bumpers kept pushed in on what holds them (their frame end, or the chassis): the
+    /// bumper's own crush, without a frame end's bend.
+    pub bumper_own: f32,
+    /// The fastest it came back off what it met (m/s, backwards along its first way).
+    pub rebound: f32,
     /// The most any part moved against the car's frame once it had settled, by zone (m), with
     /// the part.
     pub nose: (f32, String),
@@ -529,6 +569,24 @@ pub(super) fn line(exp: Exp, s: Scene, o: &Out) -> String {
         o.backed.1,
         o.step_ms
     )
+}
+
+/// Each bumper's middle in the frame of what holds it (its frame end, or the chassis).
+fn bumpers_on_base(g: &Game, o: Ours) -> Vec<(String, Vec3)> {
+    let Ours::Jolt(s) = o else {
+        return Vec::new();
+    };
+    g.vehs[s]
+        .built
+        .panels
+        .iter()
+        .filter(|p| p.id.ends_with("bumper") && p.weld.is_some())
+        .filter_map(|p| {
+            let (bp, br) = pose(&g.world, p.base)?;
+            let (pp, _) = pose(&g.world, p.body)?;
+            Some((p.id.clone(), br.inverse() * (pp - bp)))
+        })
+        .collect()
 }
 
 /// The front and rear bumpers pushed in (m, against how they were built), the larger.
@@ -874,6 +932,7 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
         tick(&mut g, &mut cage, jslot);
     }
     let built = shape_now(&g, ours);
+    let on_base0 = bumpers_on_base(&g, ours);
     let cage_built = cage.as_ref().map(|c| c.local(&g.world));
     // the driver's head and outer shoulder, in the car's frame (a Jolt car)
     let (head, roof_low0, door0) = cabin_marks(&g, ours, cage.as_ref());
@@ -886,6 +945,7 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
     // in the gear a driver would be in at that speed (as crash.rs), going as it says
     if let Ours::Jolt(slot) = ours
         && !matches!(s, Scene::Side(_) | Scene::Drop(_) | Scene::Roll(_))
+        && !g.vehs[slot].file.engine.electric
     {
         let gear = if matches!(s, Scene::Tail(_)) {
             -1
@@ -948,6 +1008,15 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
         spent += t0.elapsed().as_secs_f64();
         ticks += 1;
         let (_, cr, cv) = frame_of(&g, ours);
+        // (backing in, its way is its tail's)
+        let way = if matches!(s, Scene::Tail(_)) {
+            -fwd
+        } else {
+            fwd
+        };
+        if i > 3 {
+            out.rebound = out.rebound.max(-cv.dot(way));
+        }
         out.tilt = out
             .tilt
             .max((cr * Vec3::Y).angle_between(Vec3::Y).to_degrees());
@@ -1002,9 +1071,9 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
         out.met = mph * MPH;
     }
     out.step_ms = (spent / ticks.max(1) as f64 * 1000.0) as f32;
-    // settled a second more: a sprung bumper comes back out
+    // settled three seconds more: a sprung bumper creeps back out once it has stood still
     g.players[0].input.hb = false;
-    for i in 0..60 {
+    for i in 0..180 {
         if i % 6 == 0 {
             film.take(&g, ours, &others, &statics, cage.as_ref());
         }
@@ -1013,6 +1082,14 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
     film.take(&g, ours, &others, &statics, cage.as_ref());
     film.save(&format!("{}-{}", exp.name(), s.file_word()));
     out.bumper_end = bumpers_in(&g, ours, &built);
+    out.bumper_own = bumpers_on_base(&g, ours)
+        .iter()
+        .zip(&on_base0)
+        .map(|((id, a), (_, b))| {
+            let d = a.z - b.z;
+            if id.starts_with("front") { -d } else { d }
+        })
+        .fold(0.0, f32::max);
     let now = shape_now(&g, ours);
     match ours {
         Ours::Jolt(slot) => {
@@ -1226,6 +1303,9 @@ pub(super) struct Handling {
 }
 
 fn rig_of(exp: Exp) -> super::fishtail::Rig {
+    if let Exp::Car(i, _) = exp {
+        return super::fishtail::Rig::with_file(CARS[i as usize], |f| *f = exp.file());
+    }
     match exp.beam() {
         Some(m) => super::fishtail::Rig::new(m),
         None => super::fishtail::Rig::with_file("sedan", |f| *f = exp.file()),
@@ -1813,6 +1893,88 @@ fn softcar_cost() {
     }
 }
 
+/// The server's ms a car with the everyday cars as a town has them (D-202 stage A): 20 parked and 20
+/// driving, the kinds taken in turn, in a world of their own; master's files (`-before`) against
+/// these, the empty world's step taken off, the best of three.
+fn mixed_cost(before: bool) -> f64 {
+    const KINDS: [&str; 10] = [
+        "sedan", "saloon", "wagon", "police", "cab", "hatch", "mini", "muscle", "van", "pickup",
+    ];
+    let n = 40;
+    let once = || {
+        let mut world = floor_world(n);
+        let mut rec = Recorder::new(DT, 0.002);
+        let mut cars: Vec<Built> = (0..n)
+            .map(|i| {
+                let k = KINDS[i % KINDS.len()];
+                let c = CARS.iter().position(|c| *c == k).unwrap() as u8;
+                // (the parked on the left, the driving on the right, 8 m apart)
+                let at = Vec3::new(i as f32 * 8.0, 0.0, -300.0);
+                vehicle::spawn(
+                    &mut world,
+                    &mut rec,
+                    &Exp::Car(c, before).file(),
+                    i as u32 + 1,
+                    at,
+                    0.0,
+                    false,
+                )
+                .unwrap()
+            })
+            .collect();
+        let mut tick = |world: &mut PhysicsWorld, cars: &mut Vec<Built>, go: bool| {
+            for (i, b) in cars.iter_mut().enumerate() {
+                b.set_input(
+                    world,
+                    DriverInput {
+                        forward: if go && i % 2 == 1 { 0.6 } else { 0.0 },
+                        ..Default::default()
+                    },
+                );
+                b.ride(world);
+                b.tend_sheets(world, DT);
+                b.tend_motors(world);
+            }
+            let _ = world.step(DT);
+            for b in cars.iter_mut() {
+                b.break_welds(world);
+            }
+        };
+        for _ in 0..120 {
+            tick(&mut world, &mut cars, false);
+        }
+        // (under way first, then timed)
+        for _ in 0..120 {
+            tick(&mut world, &mut cars, true);
+        }
+        let c = std::time::Instant::now();
+        for _ in 0..600 {
+            tick(&mut world, &mut cars, true);
+        }
+        let ms = c.elapsed().as_secs_f64() * 1000.0 / 600.0;
+        let mut empty = floor_world(n);
+        let c = std::time::Instant::now();
+        for _ in 0..600 {
+            let _ = empty.step(DT);
+        }
+        (ms - c.elapsed().as_secs_f64() * 1000.0 / 600.0) / n as f64
+    };
+    (0..3).map(|_| once()).fold(f64::MAX, f64::min)
+}
+
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_mixed_cost -- --ignored --nocapture --test-threads=1"]
+fn softcar_mixed_cost() {
+    for round in 0..2 {
+        let m = mixed_cost(true);
+        let o = mixed_cost(false);
+        println!(
+            "SOFTCAR MIXED COST round {round} | server ms a car, 20 parked and 20 driving: master {m:.4}, these {o:.4}, {:+.4}",
+            o - m
+        );
+    }
+}
+
 /// The lab's files load and every panel's mount is made (none refused).
 #[test]
 fn softcar_files_load() {
@@ -2170,4 +2332,168 @@ fn cage_for(g: &Game, exp: Exp, ours: Ours) -> Option<Cage> {
         shell,
         strength,
     ))
+}
+
+// ---- D-202 stage A: sprung bumpers on every car ----
+
+fn cars_picked() -> Vec<u8> {
+    let want = std::env::var("SOFTCAR_CARS").ok();
+    (0..CARS.len() as u8)
+        .filter(|&i| {
+            want.as_ref()
+                .is_none_or(|w| w.split(',').any(|n| n.trim() == CARS[i as usize]))
+        })
+        .collect()
+}
+
+/// What a slow knock left: the bumper's most in and what it kept, the most any other part kept
+/// moved against the car (which), what came off; backed off 3 s after.
+fn knock_line(exp: Exp, s: Scene, o: &Out) -> String {
+    let rest = [&o.nose, &o.cabin, &o.tail]
+        .into_iter()
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .cloned()
+        .unwrap_or_default();
+    format!(
+        "BUMPERS {} | {} | met {:.1} mph | bumper in {} at most, {} kept against the car, {} on its mount | came back off at {:.2} m/s | most else {} ({}) | off [{}] | backed {:.1} m turning {:.1} deg",
+        exp.name(),
+        s.word(),
+        o.met / MPH,
+        fmt_mm(o.bumper_peak),
+        fmt_mm(o.bumper_end),
+        fmt_mm(o.bumper_own),
+        o.rebound,
+        fmt_mm(rest.0),
+        rest.1,
+        o.off.join(" "),
+        o.backed.0,
+        o.backed.1
+    )
+}
+
+/// Each car of `CARS` (`SOFTCAR_CARS` picks), before and after: into the post and into a parked
+/// sedan's tail at 3, 5 and 10 mph.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_bumpers -- --ignored --nocapture"]
+fn softcar_bumpers() {
+    let scenes = [
+        Scene::Post(3.0),
+        Scene::Post(5.0),
+        Scene::Post(7.0),
+        Scene::Post(10.0),
+        Scene::Post(12.0),
+        Scene::Post(15.0),
+        Scene::Rear(3.0),
+        Scene::Rear(5.0),
+        Scene::Rear(7.0),
+        Scene::Rear(10.0),
+        Scene::Rear(15.0),
+    ];
+    let only = std::env::var("SOFTCAR_SCENES").ok();
+    let scenes: Vec<Scene> = scenes
+        .into_iter()
+        .filter(|s| {
+            only.as_ref()
+                .is_none_or(|o| o.split(',').any(|n| n.trim() == s.file_word()))
+        })
+        .collect();
+    let after_only = std::env::var_os("SOFTCAR_AFTER_ONLY").is_some();
+    let jobs: Vec<(Exp, Scene)> = cars_picked()
+        .into_iter()
+        .flat_map(|i| [Exp::Car(i, true), Exp::Car(i, false)])
+        .filter(|e| !(after_only && matches!(e, Exp::Car(_, true))))
+        .flat_map(|e| scenes.iter().map(move |&s| (e, s)).collect::<Vec<_>>())
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..3 {
+            sc.spawn(|| {
+                loop {
+                    let k = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some(&(e, s)) = jobs.get(k) else { break };
+                    let o = crash(e, s);
+                    println!("{}", knock_line(e, s, &o));
+                }
+            });
+        }
+    });
+}
+
+/// Each car's handling before and after (not the semi's or the limo's: the rig makes them from the
+/// game's own files, coupled).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_bumpers_handling -- --ignored --nocapture"]
+fn softcar_bumpers_handling() {
+    let exps: Vec<Exp> = cars_picked()
+        .into_iter()
+        .filter(|&i| !matches!(CARS[i as usize], "semi" | "limo"))
+        .flat_map(|i| [Exp::Car(i, true), Exp::Car(i, false)])
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..3 {
+            sc.spawn(|| {
+                loop {
+                    let k = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some(&e) = exps.get(k) else { break };
+                    let h = handling(e);
+                    println!(
+                        "BUMPERS HANDLING {} | 0-60 mph {:.2} s | top {:.1} mph | held turn at 37 mph: {} | lane change at 62 mph: {}",
+                        e.name(),
+                        h.to60,
+                        h.top,
+                        h.held.trim(),
+                        h.lane.trim()
+                    );
+                }
+            });
+        }
+    });
+}
+
+/// How still a car stands with its sprung bumpers (D-202's addition): set down on a floor of its
+/// own, its motors tended, the fastest its chassis moves over its third and fourth seconds (m/s)
+/// and whether every body of it is asleep then. (A sheet bonnet is made only once its car has
+/// stood still under 0.05 m/s; sleep needs the same.)
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_rest -- --ignored --nocapture"]
+fn softcar_rest() {
+    for model in CARS.iter().chain(["jeep2"].iter()) {
+        let path = repo_root().join(vehicle::model_path(model));
+        let mut file = vehicle::load(&path).unwrap();
+        tune(&mut file);
+        let mut world = gmat::vehicle::new_world(1).expect("a world");
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(50.0, 1.0, 50.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let mut rec = Recorder::new(DT, 0.002);
+        let mut b = vehicle::spawn(&mut world, &mut rec, &file, 1, Vec3::ZERO, 0.0, true).unwrap();
+        let mut most = 0.0f32;
+        for t in 0..240 {
+            b.set_input(
+                &mut world,
+                DriverInput {
+                    hand_brake: 1.0,
+                    ..Default::default()
+                },
+            );
+            b.ride(&mut world);
+            b.tend_motors(&mut world);
+            let _ = world.step(DT);
+            b.break_welds(&mut world);
+            if t >= 120 {
+                let v = world
+                    .body(b.chassis)
+                    .map_or(0.0, |c| Vec3::from(c.linear_velocity()).length());
+                most = most.max(v);
+            }
+        }
+        let asleep = world.body(b.chassis).is_ok_and(|c| !c.is_active());
+        println!("REST {model}: fastest {most:.4} m/s over 2 to 4 s, asleep {asleep}");
+    }
 }

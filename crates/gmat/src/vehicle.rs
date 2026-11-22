@@ -2355,6 +2355,27 @@ pub const CRUSH_MOVING: f32 = 1.0;
 pub const CRUSH_FAST: f32 = 0.5;
 pub const CRUSH_GIVE: f32 = 0.003;
 pub const CRUSH_STOPPED: f32 = 0.1;
+/// How fast a sprung bumper creeps back out once its car has stood still a moment (m/s, D-202's
+/// addition): it takes a knock and does not give it back. (0.05 at first; 20 cm out at 0.10 is two
+/// seconds.)
+pub const BUMPER_CREEP: f32 = 0.10;
+/// The solver's velocity and position steps for a sprung bumper's slider and so its car's island
+/// while awake (D-202's addition): at the world's 20 and 4 the sedan's bumper was 14 cm in at a
+/// 10 mph post whatever its force (147 or 294 kN), at 80 and 8 it held with none kept; at 30 the
+/// hatch and the muscle car still kept 14 and 10 cm; at 60 the pickup lost its lamps in a 31 mph
+/// wall (its welds felt the harder stop); 40 and 4 hold both.
+pub const BUMPER_STEPS: (u32, u32) = (40, 4);
+
+/// `BUMPER_STEPS`, or `GMAT_BUMPER_STEPS=v,p` for a measure.
+pub fn bumper_steps() -> (u32, u32) {
+    std::env::var("GMAT_BUMPER_STEPS")
+        .ok()
+        .and_then(|s| {
+            let (v, p) = s.split_once(',')?;
+            Some((v.trim().parse().ok()?, p.trim().parse().ok()?))
+        })
+        .unwrap_or(BUMPER_STEPS)
+}
 
 /// A crush piece's slider from where it stands now, with the travel it has left.
 fn crush_slider(world: &mut PhysicsWorld, p: &PanelBody) -> Option<ConstraintId<SliderConstraint>> {
@@ -2371,6 +2392,15 @@ fn crush_slider(world: &mut PhysicsWorld, p: &PanelBody) -> Option<ConstraintId<
 }
 
 impl PanelBody {
+    /// Its body's mass (kg).
+    pub fn mass_of(&self, world: &PhysicsWorld) -> f32 {
+        world
+            .body(self.body)
+            .ok()
+            .and_then(|b| b.mass())
+            .unwrap_or(0.0)
+    }
+
     /// Lets it go: its mount, latch and pin all come off.
     pub fn detach(&mut self, world: &mut PhysicsWorld) {
         let _ = match self.weld.take() {
@@ -2741,6 +2771,8 @@ pub struct Built {
     pub cruise: Option<f32>,
     /// The redline its throttle is cut at, when its engine can turn past it (D-47).
     pub limiter: Option<f32>,
+    /// Its mass as built, chassis and panels (kg): what a sprung bumper stops (D-202's addition).
+    pub mass: f32,
     pub start: Vec3,
     pub start_rot: Quat,
     /// Its sheets of metal (D-32), its collision group (the sheets' too), its age in ticks.
@@ -3359,7 +3391,13 @@ pub fn spawn(
                     )
                     .limits(sl.limits[0], sl.limits[1]),
                 )?;
-                slide = Some(crate::powered::PoweredSlide::new(id, sl.motor));
+                let mut ps = crate::powered::PoweredSlide::new(id, sl.motor);
+                // (a sprung bumper takes a knock and creeps back out, D-202's addition)
+                if p.crush.is_some() {
+                    ps.creep = Some(BUMPER_CREEP);
+                    ps.stroke = sl.limits[0].abs().max(sl.limits[1].abs());
+                }
+                slide = Some(ps);
                 Mount::Slide(id)
             }
             (Some(_), _) if latched => {
@@ -3606,7 +3644,13 @@ pub fn spawn(
         wheelbase: w.wheelbase,
         max_steer: w.steer.to_radians(),
     });
+    let mass = file.chassis.mass
+        + panels
+            .iter()
+            .map(|q: &PanelBody| q.mass_of(world))
+            .sum::<f32>();
     Ok(Built {
+        mass,
         chassis,
         vehicle,
         rider,
@@ -4542,6 +4586,7 @@ impl Built {
             }
         }
         let mut torn = Vec::new();
+        let car_mass = self.mass;
         let up = world
             .body(self.chassis)
             .map_or(Vec3::Y, |b| Quat::from(b.rotation()) * Vec3::Y);
@@ -4619,8 +4664,52 @@ impl Built {
                 let at_stop = world
                     .constraint(sl)
                     .map_or(0.0, |c| c.total_lambda_position_limits().abs() / DT);
-                if at_stop > p.crush_force {
+                // (or about to reach its stop within the tick, still going in: a slider's stop is
+                // met only once it is passed, a tick late, D-202's addition)
+                let reaching = match (world.constraint(sl), world.body(p.base), world.body(p.body))
+                {
+                    (Ok(c), Ok(base), Ok(own)) => {
+                        let axis = Quat::from(base.rotation()) * p.crush_axis;
+                        let rel =
+                            Vec3::from(own.linear_velocity()) - Vec3::from(base.linear_velocity());
+                        let pos = c.current_position();
+                        let (lo, hi) = c.limits().unwrap_or((0.0, 0.0));
+                        let v = rel.dot(axis);
+                        // (a nose's stop is its low limit, a tail's its high)
+                        let (room, inward) = if p.crush_limits.0 < 0.0 {
+                            (pos - lo, -v)
+                        } else {
+                            (hi - pos, v)
+                        };
+                        // (it reaches its stop if the spring, at its force, cannot stop the car in
+                        // the room it has left, and the stop comes within the tick)
+                        // (what it holds with on average from here to its stop)
+                        let force = p
+                            .slide
+                            .as_ref()
+                            .map_or(f32::MAX, |s| (s.held_at(pos) + s.motor.force) / 2.0);
+                        let stops_in = inward * inward * car_mass / (2.0 * force);
+                        inward > CRUSH_FAST && room <= inward * DT && stops_in > room
+                    }
+                    _ => false,
+                };
+                if std::env::var_os("CRUSH_TRACE").is_some() {
+                    if let Ok(c) = world.constraint(sl) {
+                        eprintln!(
+                            "  sprung {} at {:.3} stop load {:.0} N reaching {reaching}",
+                            p.id,
+                            c.current_position(),
+                            at_stop
+                        );
+                    }
+                }
+                if at_stop > p.crush_force || reaching {
+                    // (it is in by its spring's travel already: counted in its crush)
+                    let sprung = world
+                        .constraint(sl)
+                        .map_or(0.0, |c| c.current_position().abs());
                     if let Some(c) = crush_slider(world, p) {
+                        p.crush_base = sprung;
                         let _ = world.remove_constraint(sl);
                         p.weld = Some(Mount::Crush(c));
                         p.slide = None;
@@ -5025,6 +5114,8 @@ mod tests {
             for _ in 0..(s / DT).round() as u32 {
                 b.set_input(world, input);
                 b.ride(world);
+                // (as the game does before each step: a sprung bumper's motor holds it, D-202)
+                b.tend_motors(world);
                 let _ = world.step(DT).unwrap();
                 b.break_welds(world);
             }
@@ -5069,8 +5160,12 @@ mod tests {
             // 2.3032978, 0.4201057, -313.94412], [32.4868, 1.0568004, 0.57455134, -324.1425],
             // [34.12755, 7.0535297, 0.55997187, -321.76468] and [74.309814, 36.712856,
             // 0.5123943, -284.42047])
-            ("sedan", [35.70166, 0.0011166926, 0.39996797, -324.65778]),
-            ("police", [46.950443, 2.230425, 0.41983804, -314.0381]),
+            // (taken again for D-202: its 20 cm sprung bumpers, their sliders solved at 40 steps
+            // always, as the game tends them; it was [35.70166, 0.0011166926, 0.39996797, -324.65778])
+            ("sedan", [35.924107, 3.7742743e-6, 0.3999902, -324.59454]),
+            // (taken again for D-202: its 20 cm sprung bumpers, their sliders solved at 40 steps
+            // always, as the game tends them; it was [46.950443, 2.230425, 0.41983804, -314.0381])
+            ("police", [47.407677, 2.309391, 0.42053354, -313.81332]),
             // (the jeep measured again for D-153, its targa roof taken off and its 8 kg put back on
             // its chassis, balanced where it was; it was [32.4868, 1.0568004, 0.57455134, -324.1425])
             // (and both jeeps taken again for D-160 on this build, after D-153's; they were
@@ -5304,6 +5399,7 @@ mod tests {
         let tick = |world: &mut PhysicsWorld, b: &mut Built, input: DriverInput| {
             b.set_input(world, input);
             b.ride(world);
+            b.tend_motors(world);
             let _ = world.step(DT).unwrap();
             b.break_welds(world);
         };
@@ -5395,24 +5491,26 @@ mod tests {
                 // 77.298645, -2.5613002e-7, 17.977966, 4532.347] and [13.207279, 22.338829,
                 // 101.89575, 0.0033662685, 26.431824, 3765.4585])
                 "vehicles/sedan.toml",
+                // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [9.7919655, 17.880861, 75.31848, -5.0251003e-9, 17.688293, 4367.5146])
                 [
-                    9.7919655,
-                    17.880861,
-                    75.31848,
-                    -5.0251003e-09,
-                    17.688293,
-                    4367.5146,
+                    9.806086,
+                    17.658772,
+                    75.495544,
+                    3.0810214e-5,
+                    17.150146,
+                    4609.1455,
                 ],
             ),
             (
                 "vehicles/police.toml",
+                // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [13.23177, 23.630907, 103.92023, 0.0043956023, 29.437988, 5461.156])
                 [
-                    13.23177,
-                    23.630907,
-                    103.92023,
-                    0.0043956023,
-                    29.437988,
-                    5461.156,
+                    13.326105,
+                    23.736212,
+                    104.41748,
+                    0.0038768156,
+                    29.614685,
+                    5500.0,
                 ],
             ),
             (

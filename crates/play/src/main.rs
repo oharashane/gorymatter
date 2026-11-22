@@ -12321,6 +12321,8 @@ mod tests {
                 vehicle::spawn(&mut world, &mut rec, &file, 1, start, 0.0, false).unwrap();
             for _ in 0..30 {
                 built.ride(&mut world);
+                // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+                built.tend_motors(&mut world);
                 world.step(DT).unwrap();
             }
             let speed = if turn { kmh / 3.6 } else { 11.0 / 3.6 };
@@ -12351,6 +12353,8 @@ mod tests {
                     },
                 );
                 built.ride(&mut world);
+                // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+                built.tend_motors(&mut world);
                 world.step(DT).unwrap();
                 built.break_welds(&mut world);
                 let (_, r) = pose(&world, built.chassis).unwrap();
@@ -12413,6 +12417,8 @@ mod tests {
         .unwrap();
         for _ in 0..30 {
             built.ride(&mut world);
+            // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+            built.tend_motors(&mut world);
             world.step(DT).unwrap();
         }
         let bodies: Vec<BodyId> = std::iter::once(built.chassis)
@@ -12433,6 +12439,8 @@ mod tests {
         let mut over = false;
         for _ in 0..180 {
             built.ride(&mut world);
+            // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+            built.tend_motors(&mut world);
             world.step(DT).unwrap();
             built.break_welds(&mut world);
             let (_, r) = pose(&world, built.chassis).unwrap();
@@ -12708,6 +12716,8 @@ mod tests {
         let mut built = vehicle::spawn(&mut world, &mut rec, &file, 1, start, deg, false).unwrap();
         for _ in 0..30 {
             built.ride(&mut world);
+            // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+            built.tend_motors(&mut world);
             world.step(DT).unwrap();
         }
         let bodies: Vec<BodyId> = std::iter::once(built.chassis)
@@ -12741,6 +12751,8 @@ mod tests {
                 },
             );
             built.ride(&mut world);
+            // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+            built.tend_motors(&mut world);
             world.step(DT).unwrap();
             built.break_welds(&mut world);
             let b = world.body(built.chassis).unwrap();
@@ -13203,6 +13215,8 @@ mod tests {
         let mut lost = Vec::new();
         for _ in 0..120 {
             built.ride(&mut world);
+            // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+            built.tend_motors(&mut world);
             world.step(DT).unwrap();
             lost.extend(built.break_welds(&mut world).into_iter().map(|t| t.0));
         }
@@ -13368,6 +13382,8 @@ mod tests {
             vehicle::spawn(&mut world, &mut rec, &file, 1, start, heading, false).unwrap();
         for _ in 0..30 {
             built.ride(&mut world);
+            // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+            built.tend_motors(&mut world);
             world.step(DT).unwrap();
         }
         let bonnet_ids: Vec<usize> = (0..built.panels.len())
@@ -13440,6 +13456,8 @@ mod tests {
             }
             built.set_input(&mut world, DriverInput::default());
             built.ride(&mut world);
+            // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+            built.tend_motors(&mut world);
             world.step(DT).unwrap();
             for (id, why) in built.break_welds(&mut world) {
                 let id = if trace {
@@ -15094,6 +15112,8 @@ mod tests {
         let mut built = vehicle::spawn(&mut world, &mut rec, &file, 1, start, deg, false).unwrap();
         for _ in 0..30 {
             built.ride(&mut world);
+            // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+            built.tend_motors(&mut world);
             world.step(DT).unwrap();
         }
         let bodies: Vec<BodyId> = std::iter::once(built.chassis)
@@ -15109,6 +15129,8 @@ mod tests {
         for _ in 0..180 {
             built.set_input(&mut world, DriverInput::default());
             built.ride(&mut world);
+            // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+            built.tend_motors(&mut world);
             world.step(DT).unwrap();
             built.break_welds(&mut world);
             let (p, r) = pose(&world, built.chassis).unwrap();
@@ -15306,6 +15328,8 @@ mod tests {
                 vehicle::spawn(&mut world, &mut rec, &file, 1, start, heading, false).unwrap();
             for _ in 0..20 {
                 built.ride(&mut world);
+                // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+                built.tend_motors(&mut world);
                 world.step(DT).unwrap();
             }
             let bodies: Vec<BodyId> = std::iter::once(built.chassis)
@@ -15331,6 +15355,8 @@ mod tests {
             for t in 0..360 {
                 built.set_input(&mut world, DriverInput::default());
                 built.ride(&mut world);
+                // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+                built.tend_motors(&mut world);
                 world.step(DT).unwrap();
                 built.break_welds(&mut world);
                 let (p, _) = pose(&world, built.chassis).unwrap();
@@ -15973,6 +15999,8 @@ mod tests {
                 for _ in 0..3600 {
                     built.tend_sheets(&mut world, DT);
                     built.ride(&mut world);
+                    // (as the game does each tick: a sprung bumper's motor holds it, D-202)
+                    built.tend_motors(&mut world);
                     world.step(DT).unwrap();
                     built.break_welds(&mut world);
                 }

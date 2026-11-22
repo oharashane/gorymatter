@@ -202,7 +202,10 @@ at = [0, -0.07, 2.07]
 size = [1.76, 0.22, 0.12]
 mass = 16
 breaks = 50000
-crush = [0.42, 30000]
+# (a sprung bumper, D-202: back out from a knock at 52.5 kN over 20 cm, then crushing at 30 kN, its own crush 30 kN before)
+crush = [0.22, 30000]
+crush_held = true
+slide = { axis = [0.0, 0.0, 1.0], limits = [-0.2, 0.0], motor = { force = 52500, speed = 0.15 } }
 colour = "black"
 
 # (a plain grille of slats across the nose, the lamps either side of it)
@@ -311,7 +314,10 @@ at = [0, -0.06, -2.07]
 size = [1.76, 0.2, 0.12]
 mass = 14
 breaks = 40000
-crush = [0.35, 25000]
+# (a sprung bumper, D-202: back out from a knock at 52.5 kN over 20 cm, then crushing at 25 kN, its own crush 25 kN before)
+crush = [0.15, 25000]
+crush_held = true
+slide = { axis = [0.0, 0.0, 1.0], limits = [0.0, 0.2], motor = { force = 52500, speed = 0.15 } }
 colour = "black"
 
 [[panel]]
