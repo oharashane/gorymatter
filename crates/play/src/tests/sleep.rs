@@ -872,8 +872,11 @@ fn asleep_in_gear_it_holds_and_in_neutral_it_rolls_off() {
     );
 }
 
-/// How far along the parked sedan is set down for the crash's own spread (mm).
-const NUDGES: [f32; 4] = [-1.0, 1.0, 2.0, 3.0];
+/// How far along the parked sedan is set down for the crash's own spread (mm): nine nudges, ten
+/// awake runs with the one not nudged (D-202's addition, the owner's pick, 2026-11-21: with sprung
+/// bumpers the striker's front bumper twists off at its rating now and then, as master's does in
+/// one of its awake runs, and four nudges were too few to show that spread; it was the first four).
+const NUDGES: [f32; 9] = [-1.0, 1.0, 2.0, 3.0, -2.0, -3.0, 4.0, -4.0, 5.0];
 /// The crash's bar (the coordinator's, 2026-11-14, D-168): asleep against awake, each car ends no
 /// further apart than `CRASH_MARGIN` times the furthest any of the awake nudges put it, `CRASH_FLOOR`
 /// m at the least; and the struck car's speed a tenth of a second after they met is within

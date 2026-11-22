@@ -298,7 +298,7 @@ at = [0, -0.06, 2.64]
 size = [1.96, 0.2, 0.12]
 mass = 22
 breaks = 60000
-# (a sprung bumper, D-202: back out from a knock at 92.5 kN over 20 cm, then crushing at 35 kN, its own crush 35 kN before)
+# (a sprung bumper, D-202, sized to 7 mph, stopping the car from 9.4 within its stroke: back out from a knock at 92.5 kN over 20 cm, then crushing at 35 kN, its own crush 35 kN before)
 crush = [0.15, 35000]
 crush_held = true
 slide = { axis = [0.0, 0.0, 1.0], limits = [-0.2, 0.0], motor = { force = 92500, speed = 0.15 } }
@@ -404,7 +404,7 @@ at = [0, -0.16, -2.62]
 size = [1.8, 0.12, 0.26]
 mass = 18
 breaks = 60000
-# (a sprung bumper, D-202: back out from a knock at 92.5 kN over 20 cm, then crushing at 30 kN, its own crush 30 kN before)
+# (a sprung bumper, D-202, sized to 7 mph, stopping the car from 9.4 within its stroke: back out from a knock at 92.5 kN over 20 cm, then crushing at 30 kN, its own crush 30 kN before)
 crush = [0.05, 30000]
 crush_held = true
 slide = { axis = [0.0, 0.0, 1.0], limits = [0.0, 0.2], motor = { force = 92500, speed = 0.15 } }

@@ -2,11 +2,12 @@
 
 A bumper springs back from a knock (a slide held by a motor, as a gas strut: `slide`, `SPRING`
 travel at its force, running back out at `SPEED`), and past its stop crushes and stays crushed
-(`crush`, held between crushes: `crush_held`). Its spring's force follows the car's mass: enough
-to stop it from 10 mph within its travel, with a fifth to spare (`STOP_MPH`, `MARGIN`), so a
-heavier car's bumper is stiffer as its weight is and no knock up to 10 mph reaches its stop
-(a weaker spring, 40 kN on the sedan as the lab had it, reached its stop at 10 mph a tick late and
-the post dented what stands behind the bumper). Past its stop it crushes at its file's own crush,
+(`crush`, held between crushes: `crush_held`). Its spring's force follows the car's mass: `MARGIN`
+times what stops it within its travel from its own speed (`STOP_MPH`, each car's, 7 mph unless
+set: the owner, 2026-11-21, the speeds are ballpark targets and each car may have its own, a mini
+softer, a van or a police car stiffer), so a heavier car's bumper is stiffer as its weight is.
+Each bumper's comment says the speed it was sized to and the speed it stops the car from within
+its travel. Past its stop it crushes at its file's own crush,
 as it did, over what is left of its travel, so harder crashes crumple as they did; one with no
 crush is given one of `NEW_TRAVEL` at `CRUSH_PER_KG`. Its mount holds
 at least a quarter more than its crush once the game's tune has made it half again as strong
@@ -32,14 +33,21 @@ VEH = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "vehicles"
 SCALE = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0
 SPRING = float(__import__("os").environ.get("BUMPER_TRAVEL", 0.20))
 SPEED = 0.15
-STOP_MPH = 7.0
+# (each car's speed its bumpers are sized to, mph; 7 unless set here)
+STOP_MPH = {}
+STOP_DEFAULT = 7.0
 # (1.8 over what stops it at 7 mph: at 1.1 a 10 mph post bottomed it and the car crushed 23-26 cm
 # as master's did, at 1.4 still 20-24; at 1.8 the bumper came back whole from 10 mph, the bonnet or
 # grille behind it kept 7-19 cm; at 2.2 a little less kept and the car came back off faster)
 MARGIN = float(__import__("os").environ.get("BUMPER_MARGIN", 1.8))
 # (it holds with all its force from the start, gmat's BUMPER_FIRST)
 BUMPER_MEAN = 1.0
-SPRING_PER_KG = MARGIN * (STOP_MPH * 0.44704) ** 2 / (2.0 * SPRING * BUMPER_MEAN)
+
+
+def spring_per_kg(car):
+    return MARGIN * (STOP_MPH.get(car, STOP_DEFAULT) * 0.44704) ** 2 / (2.0 * SPRING * BUMPER_MEAN)
+
+
 CRUSH_PER_KG = 80000.0 / 1227.0
 NEW_TRAVEL = 0.15
 TOUGH_STROKE = 0.10
@@ -88,7 +96,7 @@ def edit(path):
         travel, own = (p["crush"] if "crush" in p else (NEW_TRAVEL, 0.0))
         # (no softer than its own crush: a tough bumper, the pickup's 270 kN, gave way sooner sprung
         # than it crushed before, and its lamps met a 31 mph wall)
-        spring = max(rnd(SPRING_PER_KG * m * SCALE), own)
+        spring = max(rnd(spring_per_kg(path.stem) * m * SCALE), own)
         # (a tough bumper, its own crush stiffer than the spring would be, springs over half the
         # travel: the pickup's lamps, 18 cm behind its bumper, met a 31 mph wall over 20 cm)
         stroke = SPRING if spring > own else min(SPRING, TOUGH_STROKE)
@@ -108,7 +116,11 @@ def edit(path):
             "crush_held = true",
             f"slide = {{ axis = [0.0, 0.0, 1.0], limits = {limits}, motor = {{ force = {spring:.0f}, speed = {SPEED} }} }}",
         ]
-        note = (f"# (a sprung bumper, D-202: back out from a knock at {spring / 1000:.1f} kN over {stroke * 100:.0f} cm, "
+        # (the speed it stops the car from within its stroke, mph)
+        holds_mph = (2.0 * spring * BUMPER_MEAN * stroke / m) ** 0.5 / 0.44704
+        sized = STOP_MPH.get(path.stem, STOP_DEFAULT)
+        note = (f"# (a sprung bumper, D-202, sized to {sized:g} mph, stopping the car from {holds_mph:.1f} within its stroke: "
+                f"back out from a knock at {spring / 1000:.1f} kN over {stroke * 100:.0f} cm, "
                 f"then crushing at {crush / 1000:.0f} kN" + (f", its own crush {own / 1000:.0f} kN before" if own else ", it had no crush")
             + (f"; held to {holds / 1000:.1f} kN, {breaks / 1000:.0f} before)" if breaks * PANELS_HOLD < crush * 1.25 else ")"))
         # after the `id` line's block of keys, before a trailing comment block if any
