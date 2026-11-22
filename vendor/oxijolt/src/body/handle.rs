@@ -147,6 +147,60 @@ impl BodyRef<'_> {
         (inverse_mass != 0.0).then(|| 1.0 / inverse_mass)
     }
 
+    /// A dynamic body's inverse inertia along its principal axes (Jolt
+    /// `MotionProperties::GetInverseInertiaDiagonal`, in the frame
+    /// `MotionProperties::GetInertiaRotation` turns to the body's); `None` for a body that is not
+    /// dynamic. Added in gorymatter's vendored copy, for the mesh cars (D-202).
+    pub fn inverse_inertia_diagonal(&self) -> Option<Vec3> {
+        with_read_locked_body(self.body_lock_interface, self.id, |body| {
+            // SAFETY: as in `mass`; `value` is a live local the getter writes.
+            unsafe {
+                JPH_Body_IsDynamic(body.as_ptr()).then(|| {
+                    let mut value = Vec3::ZERO.to_jph();
+                    JPH_MotionProperties_GetInverseInertiaDiagonal(
+                        JPH_Body_GetMotionProperties(body.as_ptr()),
+                        &mut value,
+                    );
+                    Vec3::from_jph(value)
+                })
+            }
+        })
+        .flatten()
+    }
+
+    /// The turn from a dynamic body's principal axes of inertia to its own (Jolt
+    /// `MotionProperties::GetInertiaRotation`); `None` for a body that is not dynamic. Added in
+    /// gorymatter's vendored copy, for the mesh cars (D-202).
+    pub fn inertia_rotation(&self) -> Option<Quat> {
+        with_read_locked_body(self.body_lock_interface, self.id, |body| {
+            // SAFETY: as in `mass`; `value` is a live local the getter writes.
+            unsafe {
+                JPH_Body_IsDynamic(body.as_ptr()).then(|| {
+                    let mut value = Quat::IDENTITY.to_jph();
+                    JPH_MotionProperties_GetInertiaRotation(
+                        JPH_Body_GetMotionProperties(body.as_ptr()),
+                        &mut value,
+                    );
+                    Quat::from_jph(value)
+                })
+            }
+        })
+        .flatten()
+    }
+
+    /// Where its centre of mass is (Jolt `Body::GetCenterOfMassPosition`). Added in gorymatter's
+    /// vendored copy, for the mesh cars (D-202).
+    pub fn center_of_mass(&self) -> RVec3 {
+        with_read_locked_body(self.body_lock_interface, self.id, |body| {
+            let mut value = RVec3::ZERO.to_jph();
+            // SAFETY: `body` is locked for reading for the duration of the closure; `value` is a
+            // live local the getter writes.
+            unsafe { JPH_Body_GetCenterOfMassPosition(body.as_ptr(), &mut value) };
+            RVec3::from_jph(value)
+        })
+        .unwrap_or(RVec3::ZERO)
+    }
+
     /// The degrees of freedom the body may move in, as created
     /// ([`BodySettings::allowed_dofs`](crate::BodySettings::allowed_dofs)). A body without
     /// motion properties, a static body that cannot move, reports [`AllowedDofs::ALL`].
@@ -561,6 +615,40 @@ impl BodyMut<'_> {
                         JPH_Body_GetMotionProperties(body.as_ptr()),
                         mass,
                     );
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// Gives a dynamic body the inverse mass `inverse_mass` and the inverse inertia
+    /// `inverse_diagonal` along its principal axes, those axes kept (Jolt
+    /// `MotionProperties::SetInverseMass` and `SetInverseInertia`): a body that carries more than
+    /// its shape, as a mesh car's chassis carries its mesh (D-202). Static and kinematic bodies
+    /// are left as they are. Added in gorymatter's vendored copy.
+    pub fn set_inverse_mass_and_inertia(
+        &mut self,
+        inverse_mass: f32,
+        inverse_diagonal: Vec3,
+    ) -> Result<(), BodyError> {
+        require(
+            inverse_mass.is_finite()
+                && inverse_mass > 0.0
+                && inverse_diagonal.is_finite()
+                && inverse_diagonal.x.min(inverse_diagonal.y).min(inverse_diagonal.z) >= 0.0,
+            "an inverse mass and inertia must be finite, the mass above 0",
+        )?;
+        with_locked_body(self.inner.body_lock_interface, self.id, |body| {
+            // SAFETY: `body` is locked for writing for the duration of the closure; a dynamic
+            // body has motion properties; `diagonal` and `rot` are live locals.
+            unsafe {
+                if JPH_Body_IsDynamic(body.as_ptr()) {
+                    let props = JPH_Body_GetMotionProperties(body.as_ptr());
+                    let mut rot = Quat::IDENTITY.to_jph();
+                    JPH_MotionProperties_GetInertiaRotation(props, &mut rot);
+                    let mut diagonal = inverse_diagonal.to_jph();
+                    JPH_MotionProperties_SetInverseMass(props, inverse_mass);
+                    JPH_MotionProperties_SetInverseInertia(props, &mut diagonal, &mut rot);
                 }
             }
         });

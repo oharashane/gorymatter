@@ -63,6 +63,10 @@ const LAYERS: f32 = 0.0;
 const THIN: f32 = 0.12;
 /// How far back the engine slides before it meets its stop (m): the bulkhead.
 const ENGINE_TRAVEL: f32 = 0.25;
+/// Its chassis handed the whole of its push a tick late, as it was before `Carry` (to compare).
+pub(crate) fn old_hand() -> bool {
+    std::env::var_os("PLAY_MESH_OLD_HAND").is_some()
+}
 /// How many held points each of the engine's points is mounted to: on three, its block swayed on
 /// its mounts at rest, yielded them, and the car folded up after a 5 mph tap.
 const MOUNTS: f32 = 8.0;
@@ -430,6 +434,178 @@ pub(crate) struct MeshCar {
     /// What the page draws it as.
     pub obj: usize,
     before: Option<(Vec3, Quat)>,
+    /// Its chassis as `meshes_after` left it (place, turn, speed, spin).
+    left: Option<Moving>,
+    carry: Carry,
+}
+
+/// How a mesh's chassis carries it (D-202's addition, 2026-11-22). The chassis is given the free
+/// points' mass, and their inertia about its centre of mass as built, in Jolt; each tick it is
+/// handed only what its mesh pushed beyond that: what it met, and its own give. (Handed the whole
+/// of its mesh's push a tick late, a mesh with more inertia than its chassis, 1,830 kg·m² to the
+/// sedan's 850 about the up and 1,680 to 700 about the axle line, rang on it and grew: the car
+/// wound round, 9° and 1.3 m aside over the crash demo's 20 m run-up, and pitched.)
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Carry {
+    /// The free points' mass (kg) and their inertia along the chassis's axes about its centre of
+    /// mass (kg·m²).
+    mass: f32,
+    inertia: Vec3,
+    installed: bool,
+    /// The chassis's centre of mass, turn, speed and spin as the tick began.
+    start: Option<(Vec3, Quat, Vec3, Vec3)>,
+}
+
+impl Carry {
+    pub(crate) fn new(body: &BeamBody, world: &PhysicsWorld, chassis: BodyId) -> Carry {
+        let held: std::collections::HashSet<u32> = body.anchors.iter().map(|a| a.node).collect();
+        let (com, r) = world
+            .body(chassis)
+            .map(|b| (Vec3::from(b.center_of_mass()), Quat::from(b.rotation())))
+            .unwrap_or((Vec3::ZERO, Quat::IDENTITY));
+        let inv = r.inverse();
+        let (mut mass, mut inertia) = (0.0, Vec3::ZERO);
+        for (i, n) in body.nodes.iter().enumerate() {
+            if held.contains(&(i as u32)) {
+                continue;
+            }
+            let l = inv * (n.x - com);
+            mass += n.m;
+            inertia += n.m
+                * Vec3::new(
+                    l.y * l.y + l.z * l.z,
+                    l.x * l.x + l.z * l.z,
+                    l.x * l.x + l.y * l.y,
+                );
+        }
+        Carry {
+            mass,
+            inertia,
+            installed: false,
+            start: None,
+        }
+    }
+
+    /// Before Jolt's step: the chassis given its mesh's mass (once), and where it starts.
+    /// Before Jolt's step: where the chassis starts.
+    pub(crate) fn begin(&mut self, world: &mut PhysicsWorld, chassis: BodyId) {
+        self.start = world.body(chassis).ok().map(|b| {
+            (
+                Vec3::from(b.center_of_mass()),
+                Quat::from(b.rotation()),
+                Vec3::from(b.linear_velocity()),
+                Vec3::from(b.angular_velocity()),
+            )
+        });
+    }
+
+    /// After the mesh's step on `host`: the chassis handed what its mesh pushed on its held points
+    /// (`anchor_imp`, `anchor_turn_p`) less what Jolt did for it as carried: its weight, and its
+    /// mass and inertia going with the chassis.
+    pub(crate) fn hand(
+        &self,
+        world: &mut PhysicsWorld,
+        chassis: BodyId,
+        body: &BeamBody,
+        host: gmat::beam::Host,
+    ) {
+        let Some((c0, r0, v0, w0)) = self.start else {
+            return;
+        };
+        let Ok(mut b) = world.body_mut(chassis) else {
+            return;
+        };
+        let (c1, r1, v1, w1) = (
+            Vec3::from(b.center_of_mass()),
+            Quat::from(b.rotation()),
+            Vec3::from(b.linear_velocity()),
+            Vec3::from(b.angular_velocity()),
+        );
+        let p0 = host.p;
+        let m = self.mass;
+        let weight = Vec3::new(0.0, -9.81, 0.0) * m * DT;
+        let spun = |r: Quat, w: Vec3| r * (self.inertia * (r.inverse() * w));
+        let imp = body.anchor_imp - weight + m * (v1 - v0);
+        let turn = body.anchor_turn_p + spun(r1, w1) - spun(r0, w0) + (c1 - p0).cross(m * v1)
+            - (c0 - p0).cross(m * v0)
+            - ((c0 + c1) / 2.0 - p0).cross(weight);
+        if imp.is_finite() && turn.is_finite() {
+            // (its push at the centre of mass, and its turn about the tick's start less what that
+            // push turns about it)
+            let _ = b.add_impulse(imp.into());
+            let _ = b.add_angular_impulse((turn - (c1 - p0).cross(imp)).into());
+        }
+    }
+}
+
+/// Car `slot`'s chassis given its mesh's mass and inertia (`Carry`), once; its springs kept as
+/// they were. (Jolt sets a spring given as a frequency on the mass it moves; carrying the mesh, the
+/// springs stiffened two and a half times and the car rode 7 cm high: each is set instead to the
+/// stiffness and damping it had on the chassis alone, as today's sedan's are.)
+pub(crate) fn install(g: &mut Game, slot: usize, carry: &mut Carry) {
+    if carry.installed {
+        return;
+    }
+    carry.installed = true;
+    let chassis = g.vehs[slot].built.chassis;
+    let Ok(b) = g.world.body(chassis) else {
+        return;
+    };
+    let (Some(m), Some(inv_i), Some(axes)) =
+        (b.mass(), b.inverse_inertia_diagonal(), b.inertia_rotation())
+    else {
+        return;
+    };
+    let (p, r, com) = (
+        Vec3::from(b.position()),
+        Quat::from(b.rotation()),
+        Vec3::from(b.center_of_mass()),
+    );
+    // (its principal axes as Jolt keeps them, which may be the chassis's own in another order)
+    let axes = glam::Mat3::from_quat(Quat::from(axes));
+    let own_inv =
+        axes * glam::Mat3::from_diagonal(Vec3::new(inv_i.x, inv_i.y, inv_i.z)) * axes.transpose();
+    let com_local = r.inverse() * (com - p);
+    if let Ride::Car(id) = g.vehs[slot].built.vehicle
+        && let Ok(mut c) = g.world.vehicle_mut(id)
+    {
+        for i in 0..g.vehs[slot].file.wheel_count() as u32 {
+            let (Some((at, _, _)), Some((f, zeta, true))) =
+                (c.wheel_geometry(i), c.suspension_spring(i))
+            else {
+                continue;
+            };
+            let arm = (Vec3::from(at) - com_local).cross(Vec3::Y);
+            let m_eff = 1.0 / (1.0 / m + arm.dot(own_inv * arm));
+            let w = std::f32::consts::TAU * f;
+            let _ = c.set_suspension_spring(i, m_eff * w * w, 2.0 * zeta * m_eff * w, false);
+        }
+    }
+    let added = axes.transpose() * glam::Mat3::from_diagonal(carry.inertia) * axes;
+    let own = Vec3::new(inv_i.x, inv_i.y, inv_i.z).recip();
+    let inertia = own + Vec3::new(added.x_axis.x, added.y_axis.y, added.z_axis.z);
+    if let Ok(mut b) = g.world.body_mut(chassis) {
+        let _ = b.set_inverse_mass_and_inertia(1.0 / (m + carry.mass), inertia.recip().into());
+    }
+}
+
+/// A chassis's place, turn, speed and spin.
+#[derive(Clone, Copy, PartialEq)]
+struct Moving {
+    p: Vec3,
+    r: Quat,
+    v: Vec3,
+    w: Vec3,
+}
+
+fn moving(world: &PhysicsWorld, ch: BodyId) -> Option<Moving> {
+    let b = world.body(ch).ok()?;
+    Some(Moving {
+        p: Vec3::from(b.position()),
+        r: Quat::from(b.rotation()),
+        v: Vec3::from(b.linear_velocity()),
+        w: Vec3::from(b.angular_velocity()),
+    })
 }
 
 impl Game {
@@ -465,6 +641,7 @@ impl Game {
                 colour,
             });
         }
+        let carry = Carry::new(&body, &self.world, self.vehs[slot].built.chassis);
         let m = self.meshcars.len();
         let obj = self.add_obj(None, None, parts);
         self.objs[obj].mesh_car = Some(m);
@@ -474,6 +651,14 @@ impl Game {
             body,
             obj,
             before: None,
+            // (built at rest with its chassis: whatever sets the chassis going before the first
+            // tick carries it too)
+            left: moving(&self.world, self.vehs[slot].built.chassis).map(|c| Moving {
+                v: Vec3::ZERO,
+                w: Vec3::ZERO,
+                ..c
+            }),
+            carry,
         });
         m
     }
@@ -483,6 +668,30 @@ impl Game {
         for i in 0..self.meshcars.len() {
             let ch = self.vehs[self.meshcars[i].slot].built.chassis;
             self.meshcars[i].before = pose(&self.world, ch);
+            // (a chassis set going, stopped or moved between ticks, as the crash demo's driver
+            // held at his speed, a tow or a respawn: its mesh carried with it, as every body of the
+            // car is; left behind, the held points yanked it, 157 kN at the crash demo's start)
+            let now = moving(&self.world, ch);
+            let m = &mut self.meshcars[i];
+            if let (Some(was), Some(now)) = (m.left, now)
+                && was != now
+            {
+                let turn = now.r * was.r.inverse();
+                for n in m.body.nodes.iter_mut() {
+                    let off = n.x - was.p;
+                    let own = n.v - (was.v + was.w.cross(off));
+                    let x = now.p + turn * off;
+                    n.x = x;
+                    n.v = now.v + now.w.cross(x - now.p) + turn * own;
+                }
+            }
+            if !old_hand() {
+                let slot = m.slot;
+                let mut carry = m.carry;
+                install(self, slot, &mut carry);
+                carry.begin(&mut self.world, ch);
+                self.meshcars[i].carry = carry;
+            }
         }
     }
 
@@ -518,6 +727,7 @@ impl Game {
             m.body.ignore = ignore;
             m.body.anchor_imp = Vec3::ZERO;
             m.body.anchor_turn = Vec3::ZERO;
+            m.body.anchor_turn_p = Vec3::ZERO;
             awake.push(i);
         }
         if awake.is_empty() {
@@ -539,13 +749,20 @@ impl Game {
             let host = m.body.host.expect("a host");
             let at = host.p + host.v * (DT / 2.0);
             let ch = self.vehs[m.slot].built.chassis;
-            if let Ok(mut c) = self.world.body_mut(ch)
+            if !old_hand() {
+                let carry = m.carry;
+                let body = &self.meshcars[i].body;
+                carry.hand(&mut self.world, ch, body, host);
+            } else if let Ok(mut c) = self.world.body_mut(ch)
                 && imp.is_finite()
                 && turn.is_finite()
             {
+                // (as it was: the whole of its push handed a tick late, at where the chassis was
+                // through the tick, and its turn about that place)
                 let _ = c.add_impulse_at_point(imp.into(), v3(at));
                 let _ = c.add_angular_impulse(turn.into());
             }
+            self.meshcars[i].left = moving(&self.world, ch);
             let frame = self.meshcars[i].body.frame();
             let obj = self.meshcars[i].obj;
             self.objs[obj].fixed = Some(frame);

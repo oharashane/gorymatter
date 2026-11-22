@@ -2253,6 +2253,8 @@ pub(super) struct Cage {
     /// The shell's panels it would carry, each drawn as a rigid box on the points round it
     /// (`Skin`): how the page could draw a cage as the panels it draws today.
     pub skins: Vec<Skin>,
+    /// How its chassis carries it, a mesh (`meshcar::Carry`).
+    pub carry: Option<crate::meshcar::Carry>,
 }
 
 /// A shell panel carried by a cage's points: the points, the panel's box, colour, and where it
@@ -2494,6 +2496,7 @@ impl Cage {
             chassis,
             built,
             skins,
+            carry: None,
         }
     }
 
@@ -2531,7 +2534,14 @@ impl Cage {
         self.body.ignore = ignore;
         self.body.anchor_imp = Vec3::ZERO;
         self.body.anchor_turn = Vec3::ZERO;
+        self.body.anchor_turn_p = Vec3::ZERO;
         gmat::beam::step_all(&mut [&mut self.body], world, DT);
+        if let Some(k) = self.carry
+            && !crate::meshcar::old_hand()
+        {
+            k.hand(world, self.chassis, &self.body, host);
+            return;
+        }
         let (imp, turn) = (self.body.anchor_imp, self.body.anchor_turn);
         // (its push at where the chassis was through the tick, and its turn about that place)
         let at = p0 + host.v * (DT / 2.0);
@@ -2562,6 +2572,13 @@ impl Cage {
 /// The cage of a game's car, ticked before each step with its car's bodies left out.
 pub(super) fn tick(g: &mut Game, cage: &mut Option<Cage>, slot: Option<usize>) {
     let before = cage.as_ref().and_then(|c| c.before(&g.world));
+    if let (Some(c), Some(s)) = (cage.as_mut(), slot)
+        && let Some(k) = c.carry.as_mut()
+        && !crate::meshcar::old_hand()
+    {
+        crate::meshcar::install(g, s, k);
+        k.begin(&mut g.world, c.chassis);
+    }
     g.step();
     if let (Some(c), Some(s)) = (cage.as_mut(), slot) {
         let mut ignore = bodies_of(g, s);

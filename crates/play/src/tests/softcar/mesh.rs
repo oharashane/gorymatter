@@ -20,11 +20,13 @@ pub(super) fn build(world: &PhysicsWorld, chassis: BodyId, file: &VehicleFile, s
     let (cp, cr) = pose(world, chassis).expect("a chassis");
     let inv = cr.inverse();
     let built = body.nodes.iter().map(|nd| inv * (nd.x - cp)).collect();
+    let carry = Some(crate::meshcar::Carry::new(&body, world, chassis));
     Cage {
         body,
         chassis,
         built,
         skins: Vec::new(),
+        carry,
     }
 }
 

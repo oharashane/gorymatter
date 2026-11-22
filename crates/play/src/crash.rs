@@ -1456,6 +1456,24 @@ impl Game {
             return;
         };
         let along = (cp - d.start).dot(d.way);
+        if std::env::var_os("PLAY_CRASH_TRACE").is_some() && self.tick % 6 == 0 {
+            let (_, cr) =
+                pose(&self.world, self.vehs[d.slot].built.chassis).unwrap_or((cp, Quat::IDENTITY));
+            let fwd = (cr * Vec3::Z).with_y(0.0).normalize_or_zero();
+            let side = Vec3::new(d.way.z, 0.0, -d.way.x);
+            let v = self
+                .world
+                .body(self.vehs[d.slot].built.chassis)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            println!(
+                "play: crash trace t {:.2} along {along:.2} aside {:+.4} yaw {:+.3} deg v_aside {:+.3} height {:.3}",
+                (self.tick - d.from) as f32 * DT,
+                (cp - d.start).dot(side),
+                fwd.cross(d.way).y.atan2(fwd.dot(d.way)).to_degrees(),
+                v.dot(side),
+                cp.y
+            );
+        }
         let hold = at_wheel
             && if d.bail {
                 t < quit_at

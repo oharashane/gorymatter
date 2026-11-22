@@ -424,6 +424,8 @@ pub struct BeamBody {
     pub host: Option<Host>,
     pub anchor_imp: Vec3,
     pub anchor_turn: Vec3,
+    /// That turn about where the host was at the tick's start, `Host::p` (N·m·s).
+    pub anchor_turn_p: Vec3,
     /// No air on its points (softcar lab, D-202: a frame inside a car's shell, which the rigid
     /// car's own air does not push either).
     pub still_air: bool,
@@ -775,6 +777,7 @@ impl Builder {
             host: None,
             anchor_imp: Vec3::ZERO,
             anchor_turn: Vec3::ZERO,
+            anchor_turn_p: Vec3::ZERO,
             still_air: false,
             damping: 0.0,
             substeps: SUBSTEPS,
@@ -1886,6 +1889,7 @@ impl BeamBody {
                 let f = n.f - G * n.m;
                 self.anchor_imp += f * h;
                 self.anchor_turn += (n.x - at).cross(f) * h;
+                self.anchor_turn_p += (n.x - hst.p).cross(f) * h;
             }
         }
         let (mean, fastest) = (self.mean_v, FASTEST_POINT);
