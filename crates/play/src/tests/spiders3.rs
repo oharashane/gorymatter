@@ -11,7 +11,11 @@ use std::collections::BTreeMap;
 pub(crate) fn car_at(g: &mut Game, model: &'static str, at: Vec3, heading: f32) -> usize {
     let old = g.vehs.iter().position(|v| v.model == "sedan").unwrap();
     let group = g.vehs[old].group;
-    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    // (`S3_CAR_FILE`: another file for the car, for a measure, e.g. another branch's sedan)
+    let path = std::env::var("S3_CAR_FILE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| repo_root().join(vehicle::model_path(model)));
+    let mut file = vehicle::load(&path).unwrap();
     crate::tune(&mut file);
     g.despawn_vehicle(old);
     g.spawn_vehicle(model, file, group, at, heading, false, None)
@@ -75,6 +79,20 @@ pub(crate) fn bite_run(
     secs: f32,
     say: bool,
 ) -> (Option<f32>, Vec<String>) {
+    bite_run_k(model, opening, start, start as f32 - 2.0, out, secs, say)
+}
+
+/// `bite_run` set down `k` steps along and turned from the middle start (start 2 is 0; the five
+/// starts are −2 to 2), named `start` in what it says.
+pub(crate) fn bite_run_k(
+    model: &'static str,
+    opening: &[&str],
+    start: usize,
+    k: f32,
+    out: f32,
+    secs: f32,
+    say: bool,
+) -> (Option<f32>, Vec<String>) {
     let mut g = far_game();
     // (the opening made beforehand: no roof ripped first, D-187; `S3_BEFORE=1` D-182's reach)
     g.den.tune.rip = false;
@@ -97,7 +115,6 @@ pub(crate) fn bite_run(
         .and_then(|b| pose(&g.world, b))
         .map_or(c, |p| p.0);
     let along = (r.inverse() * (seat - c)).z;
-    let k = start as f32 - 2.0;
     let half = g.vehs[slot].file.chassis.size[0] / 2.0;
     let face = r * -Vec3::X;
     // (set where it lines up to reach in when `out` is 0: square to the opening, its jaws short of
@@ -118,6 +135,22 @@ pub(crate) fn bite_run(
     berserk_at(&mut g, i, slot);
     let mut out = Vec::new();
     let mut bitten = None;
+    // (`S3_TRACE=K`: start K's reach traced every `S3_EVERY` ticks, 6 unless given)
+    let trace = std::env::var("S3_TRACE")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|&k| k == start)
+        .map(|_| {
+            std::env::var("S3_EVERY")
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(6)
+                .max(1)
+        });
+    let rest_y = pose(&g.world, g.vehs[slot].built.chassis).map_or(0.0, |p| p.0.y);
+    let mut most = (0.0f32, 0.0f32, 0.0f32);
+    let mut thrown = None;
+    let mut ways: BTreeMap<&'static str, u32> = BTreeMap::new();
     for t in 0..(secs / DT) as u64 {
         g.players[0].input.f = 0.0;
         g.players[0].input.hb = true;
@@ -125,6 +158,25 @@ pub(crate) fn bite_run(
         g.events.clear();
         if matches!(g.players[0].mode, Mode::Dead { .. }) {
             bitten = Some((t + 1) as f32 * DT);
+        }
+        if thrown.is_none() && matches!(g.players[0].mode, Mode::Thrown { .. }) {
+            thrown = Some((t + 1) as f32 * DT);
+        }
+        *ways.entry(g.spiders[i].rage.way).or_default() += 1;
+        // (how far the car was tipped and lifted under it, most)
+        if let Some((cp, cr)) = pose(&g.world, g.vehs[slot].built.chassis) {
+            let tilt = (cr * Vec3::Y).angle_between(Vec3::Y).to_degrees();
+            if tilt > most.0 {
+                most = (tilt, (t + 1) as f32 * DT, most.2);
+            }
+            most.2 = most.2.max(cp.y - rest_y);
+        }
+        if trace.is_some_and(|e| t % e == e - 1) {
+            eprintln!(
+                "REACH start {start} {:.2} s: {}",
+                (t + 1) as f32 * DT,
+                reach_line(&g, i, slot)
+            );
         }
         if t % 60 == 59 || bitten.is_some() {
             let s = &g.spiders[i];
@@ -157,6 +209,18 @@ pub(crate) fn bite_run(
             break;
         }
     }
+    let ways: Vec<String> = ways
+        .iter()
+        .map(|(w, n)| format!("{w} {:.1}", *n as f32 * DT))
+        .collect();
+    out.push(format!(
+        "the car tipped {:.0} degrees at most (at {:.1} s), lifted {:.2} m at most; the driver thrown {}; s each way: {}",
+        most.0,
+        most.1,
+        most.2,
+        thrown.map_or("no".into(), |t| format!("at {t:.2} s")),
+        ways.join(", ")
+    ));
     (bitten, out)
 }
 
@@ -352,6 +416,143 @@ fn spiders3_window_holes() {
             }
         }
     }
+}
+
+/// A reaching spider's state for a trace: its body against the car and its aim, the reach's phase
+/// and tries, and each foot: held (H), swinging (S) or up (U), how far it is from where it is held
+/// (m), its height over the floor, stuck or not (and to what), how far it has slid from its hold
+/// (the shear's stretch, m); what of the car it touches; the car's roll.
+pub(crate) fn reach_line(g: &Game, i: usize, slot: usize) -> String {
+    let s = &g.spiders[i];
+    let (pos, rot, vel, _) = s.spider.torso_state(&g.world);
+    let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
+    let l = r.inverse() * (pos - c);
+    let up = rot * Vec3::Y;
+    let feet = s.spider.feet(&g.world);
+    let legs: Vec<String> = (0..lab::spider::LEGS)
+        .map(|leg| {
+            let f = feet[leg];
+            let (k, held) = match s.poise.as_ref().map(|p| p.feet[leg]) {
+                Some(crate::poise::Foot::Held { on, at }) => ("H", Some(g.point_of(on, at))),
+                Some(crate::poise::Foot::Swing { .. }) => ("S", None),
+                Some(crate::poise::Foot::Up { .. }) => ("U", None),
+                None => ("-", None),
+            };
+            let stuck = match s.climb.feet[leg] {
+                Some((at, _, b)) => {
+                    let what = if b == g.ground {
+                        "floor".to_string()
+                    } else {
+                        part_name(g, slot, b)
+                    };
+                    let slid = s.climb.anchor[leg]
+                        .and_then(|a| pose(&g.world, b).map(|(op, oq)| (op + oq * a - at).length()))
+                        .unwrap_or(f32::NAN);
+                    format!("stuck {what} slid {slid:.2}")
+                }
+                None => "free".into(),
+            };
+            format!(
+                "{leg}{k} off {} up {:.2} {stuck}",
+                held.map_or("-".into(), |h| format!("{:.2}", (f - h).length())),
+                f.y - AT.y
+            )
+        })
+        .collect();
+    let mut touch: Vec<String> = g
+        .spider_contacts(i, 0.02)
+        .iter()
+        .filter(|t| t.other != g.ground)
+        .map(|t| {
+            let part = if t.part == s.spider.torso {
+                "head".to_string()
+            } else if t.part == s.spider.abdomen {
+                "belly".to_string()
+            } else {
+                let j = s
+                    .spider
+                    .segments
+                    .iter()
+                    .position(|&b| b == t.part)
+                    .unwrap_or(99);
+                format!("leg{}.{}", j / 3, ["coxa", "femur", "tibia"][j % 3])
+            };
+            format!("{part}-{}", part_name(g, slot, t.other))
+        })
+        .collect();
+    touch.sort();
+    touch.dedup();
+    let aim = s.poise.as_ref().map_or("not poised".to_string(), |p| {
+        format!(
+            "lag {:.2} trim {:.2} goal {:.2} (aim {:.2} up, goal {:.2} up)",
+            (p.at - pos).length(),
+            p.trim.length(),
+            (p.goal.0 - pos).length(),
+            p.at.y - AT.y,
+            p.goal.0.y - AT.y
+        )
+    });
+    let head = g
+        .body_points(0)
+        .into_iter()
+        .max_by(|a, b| a.y.total_cmp(&b.y));
+    let panes: Vec<String> = head.map_or(vec![], |h| {
+        g.panes(slot)
+            .iter()
+            .filter(|p| p.c.distance(h) < 2.0)
+            .map(|p| {
+                let l = r.inverse() * (p.c - c);
+                format!(
+                    "({:.2},{:.2},{:.2}){} {:.2}",
+                    l.x,
+                    l.y,
+                    l.z,
+                    if p.whole { "w" } else { "o" },
+                    p.c.distance(h)
+                )
+            })
+            .collect()
+    });
+    let head = head.map_or("none".into(), |h| {
+        let l = r.inverse() * (h - c);
+        format!("({:.2}, {:.2}, {:.2})", l.x, l.y, l.z)
+    });
+    format!(
+        "mode {} head {head} panes [{}]; body ({:.2}, {:.2}, {:.2}) in the car's frame, {:.2} up, upright {:.2}, speed {:.2}; {aim}; way {} window {} target {} phase {:?} tries {} reach {} sticky {} stuck {}; car rolled {:.1}; feet [{}]; touching [{}]",
+        match g.players[0].mode {
+            Mode::Walk => "walk",
+            Mode::Drive { .. } => "drive",
+            Mode::Beam { .. } => "beam",
+            Mode::Thrown { .. } => "thrown",
+            Mode::Ride { .. } => "ride",
+            Mode::Bubble { .. } => "bubble",
+            Mode::Dead { .. } => "dead",
+        },
+        panes.join(" "),
+        l.x,
+        l.y,
+        l.z,
+        pos.y - AT.y,
+        up.y,
+        vel.length(),
+        s.rage.way,
+        s.rage.window.map_or("none".into(), |(w, off)| {
+            let l = r.inverse() * (w - c);
+            format!("({:.2}, {:.2}, {:.2}) off {off:.2}", l.x, l.y, l.z)
+        }),
+        s.rage.reach.map_or("none".into(), |t| {
+            let l = r.inverse() * (t - c);
+            format!("({:.2}, {:.2}, {:.2})", l.x, l.y, l.z)
+        }),
+        s.rage.reach_in.map(|p| p.0),
+        s.rage.tries,
+        s.rage.reach.is_some(),
+        s.climb.sticky,
+        s.climb.stuck,
+        (r * Vec3::X).y.asin().to_degrees(),
+        legs.join(" | "),
+        touch.join(" ")
+    )
 }
 
 /// A poised spider's state for a trace (D-187): its aim and goal against its body, each foot held
@@ -792,8 +993,8 @@ fn spiders3_floor_to_wall() {
 /// long, narrower than its head, and the raked pillar leans into it). The town's spider is set down
 /// berserk at it, lined up outside that opening, at five places 5 cm apart along it and turned
 /// 0.05 rad apart: poised, its legs bring its fangs in through the hole until they touch the body
-/// that stands for the driver, and the bite lands each time within `BITE_BAR` s (measured 1.15 to
-/// 8.40 s).
+/// that stands for the driver, and the bite lands each time within `BITE_BAR` s (measured 2.23 to
+/// 3.72 s, D-187's third addition; 1.15 to 8.40 s before it).
 #[test]
 fn the_bite_lands_through_a_broken_window_every_time() {
     const BITE_BAR: f32 = 12.0;
@@ -812,6 +1013,47 @@ fn the_bite_lands_through_a_broken_window_every_time() {
             "start {k}: not bitten within {BITE_BAR} s: {rows:?}"
         );
     }
+}
+
+/// The simple bite set down at more places than the test's five (a measure): lined up as the test
+/// has it, `S3_SPREAD` (17) starts evenly from 2 steps one way to 2 the other (a step 5 cm along
+/// and 0.05 rad turned, the test's five among them when the count is 4n + 1), `S3_SECS` (12) s.
+#[test]
+#[ignore]
+fn spiders3_bite_spread() {
+    let n: usize = std::env::var("S3_SPREAD")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(17)
+        .max(2);
+    let secs: f32 = std::env::var("S3_SECS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(12.0);
+    let jobs: Vec<Box<dyn FnOnce() -> (Option<f32>, Vec<String>) + Send>> = (0..n)
+        .map(|j| {
+            let k = -2.0 + 4.0 * j as f32 / (n - 1) as f32;
+            Box::new(move || bite_run_k("sedan", &["windscreen_rl"], 100 + j, k, 0.0, secs, false))
+                as Box<dyn FnOnce() -> (Option<f32>, Vec<String>) + Send>
+        })
+        .collect();
+    let runs = crate::tests::prowl::three_at_a_time(jobs);
+    let times: Vec<String> = runs
+        .iter()
+        .map(|r| r.0.map_or("-".into(), |t| format!("{t:.2}")))
+        .collect();
+    for (j, r) in runs.iter().enumerate() {
+        println!(
+            "SPREAD start {j}: {} {}",
+            r.0.map_or("-".into(), |t| format!("{t:.2}")),
+            r.1.last().map_or("", |l| l.as_str())
+        );
+    }
+    let bitten = runs.iter().filter(|r| r.0.is_some()).count();
+    println!(
+        "SPREAD {n} starts, bitten {bitten} within {secs} s: {}",
+        times.join(" ")
+    );
 }
 
 /// What one attack on a driven car came to (D-187).

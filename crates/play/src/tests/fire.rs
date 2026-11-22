@@ -1159,8 +1159,9 @@ fn a_leaking_tank_leaves_its_petrol_where_it_ran_out() {
             .collect::<Vec<_>>()
             .join("; ")
     );
+    // (no most pools: the owner, 2026-11-22, "no max of petrol puddles", D-204's addition; it was
+    // 12 at most)
     assert!(moved < 1e-4, "a pool moved {moved} m");
-    assert!(first_at.len() <= 12);
 }
 
 /// fire3: an electric held at a share of its pedal on a long floor (the owner: "it should be tied

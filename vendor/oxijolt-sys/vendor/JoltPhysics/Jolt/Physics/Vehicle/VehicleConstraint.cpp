@@ -289,10 +289,12 @@ void VehicleConstraint::OnStep(const PhysicsStepListenerContext &inContext)
 		// only the wheel in the air has nothing to push on. Upstream dropped both impulses as soon as
 		// either wheel left the ground and gave them back whole as it landed: a car teetering on a
 		// diagonal (a flat tyre, its springs carrying it) had its bar switched off and on each time a
-		// wheel lifted, and rocked for good. A wheel touching with its side (a vehicle on its side,
-		// its contact's normal more than 30 degrees from the vehicle's up: a vehicle on its side, or being righted) gets nothing, as before.
+		// wheel lifted, and rocked for good. Only while the wheel that stands is within 5 degrees of
+		// the vehicle's up (D-204's addition: at 30 degrees it kept acting through the last of a
+		// righting and through the start of a roll, and the grab no longer righted the dually); a
+		// vehicle tipping, on its side or being righted gets nothing, as before.
 		Vec3 vehicle_up = body_transform.Multiply3x3(mUp);
-		auto on_tread = [&vehicle_up](const Wheel *inWheel) { return inWheel->mContactBody != nullptr && inWheel->mContactNormal.Dot(vehicle_up) > 0.866f; };
+		auto on_tread = [&vehicle_up](const Wheel *inWheel) { return inWheel->mContactBody != nullptr && inWheel->mContactNormal.Dot(vehicle_up) > 0.996f; };
 		bool l_down = lw->mContactBody != nullptr, r_down = rw->mContactBody != nullptr;
 		if ((l_down && r_down) || (l_down && on_tread(lw)) || (r_down && on_tread(rw)))
 		{

@@ -66,11 +66,16 @@ const LINE_UP_MOST: f32 = 3.0;
 const REACH_LOW: f32 = 0.0;
 const REACH_EDGE: f32 = 0.04;
 /// While it reaches in its front pair are held up out of the way (in its own frame, m), raised over
-/// `RAISE_TIME` s.
+/// `RAISE_TIME` s, each foot first drawn in level `RAISE_DRAW` of the way toward its hip, out from
+/// under the car's sill or boot, then lifted (raised straight from where it stood, a front tibia
+/// under the car lifted and tipped it, D-187's third addition). A held foot dragged more than
+/// `RESTEP_LOST` m from its hold has lost it and is re-planted first.
 const RAISED: Vec3 = Vec3::new(1.3, 1.0, 0.2);
 const RAISE_TIME: f32 = 0.6;
+const RAISE_DRAW: f32 = 0.5;
 const RESTEP_FAR: f32 = 0.5;
 const RESTEP_OUT: f32 = 0.75;
+const RESTEP_LOST: f32 = 0.25;
 /// Its eyes are told hot to every page when it goes berserk and calm when it stops (D-187), and
 /// told again every `EYES_AGAIN` s while it lasts, so a page that joined since catches up.
 const EYES_AGAIN: f32 = 3.0;
@@ -104,6 +109,12 @@ pub(crate) struct Rage {
     pub(crate) rip_done: Option<usize>,
     pub(crate) ripped: Vec<crate::rip::Ripped>,
     pub(crate) at_car: Option<(usize, u64)>,
+    /// What it did at the car this tick, for a trace: "round", "strike", "reach", "poised",
+    /// "climb" (at it with no window to go for), "charge", "rip".
+    pub(crate) way: &'static str,
+    /// The window it went for this tick (its middle) and how far it stood from where it stands to
+    /// reach in (m), for a trace.
+    pub(crate) window: Option<(Vec3, f32)>,
 }
 
 /// Spider `i` berserk at car `slot` from now, as a car driven past would set it off (for a scene or
@@ -202,12 +213,13 @@ impl Game {
                     far: RESTEP_FAR,
                     out: RESTEP_OUT,
                     keep,
+                    lost: Some(RESTEP_LOST),
                 });
             }
             let b = self.spiders[i].spider.build;
             for (leg, side) in [(0usize, 1.0f32), (4, -1.0)] {
                 let to = b.hip(leg) + Vec3::new(side * RAISED.x, RAISED.y, RAISED.z);
-                self.poise_raise(i, leg, to, RAISE_TIME);
+                self.poise_raise(i, leg, to, RAISE_TIME, RAISE_DRAW);
             }
             let r = &mut self.spiders[i].rage;
             r.reach_in = Some((0, tick));
@@ -385,6 +397,7 @@ impl Game {
             r.strike = None;
             r.reach = None;
             r.backing = false;
+            r.way = "rip";
             return Some((dir, speed));
         }
         // (a pull that ended without the roof, or with nobody left inside: no longer poised for it)
@@ -394,12 +407,15 @@ impl Game {
                 self.poise_end(i);
             }
         }
+        self.spiders[i].rage.window = None;
         let dir = match (on_it, inside, window) {
             (true, Some(head), Some(pane)) => {
                 let out = pane.n.with_y(0.0).normalize_or_zero();
                 let stand = (pane.c + out * AT_WINDOW).with_y(pos.y);
                 let off = (stand - pos).with_y(0.0).length();
+                self.spiders[i].rage.window = Some((pane.c, off));
                 if off > STAND_NEAR {
+                    self.spiders[i].rage.way = "round";
                     // (round to it, outside the car: aimed further out while on its far side)
                     self.spiders[i].climb.sticky = false;
                     let behind = (pos - c).dot(out) < 0.0;
@@ -409,12 +425,14 @@ impl Game {
                 } else {
                     self.spiders[i].climb.sticky = true;
                     if pane.whole {
+                        self.spiders[i].rage.way = "strike";
                         strike = Some(pane.nearest(head, 0.08));
                         speed = 0.5;
                         (head - pos).normalize_or_zero()
                     } else if !self.den.tune.poised {
                         // (as D-182 had it: its head along the line through the hole to their head
                         // and chest; caught, it backs out a moment and comes again)
+                        self.spiders[i].rage.way = "reach";
                         let at = head - Vec3::Y * 0.2;
                         reach = Some(at);
                         let jaws = self.spiders[i].spider.torso_state(&self.world).1
@@ -443,6 +461,7 @@ impl Game {
                             .seat_target(slot, &pane)
                             .unwrap_or(head - Vec3::Y * 0.2);
                         reach = Some(at);
+                        self.spiders[i].rage.way = "poised";
                         self.reach_poised(i, &pane, at);
                         poised = true;
                         speed = 0.0;
@@ -451,10 +470,12 @@ impl Game {
                 }
             }
             (true, _, _) => {
+                self.spiders[i].rage.way = "climb";
                 self.spiders[i].climb.sticky = true;
                 (inside.unwrap_or(c) - pos + Vec3::Y * 0.8).normalize_or_zero()
             }
             _ => {
+                self.spiders[i].rage.way = "charge";
                 self.spiders[i].climb.sticky = false;
                 (aim - pos).with_y(0.0).normalize_or_zero()
             }

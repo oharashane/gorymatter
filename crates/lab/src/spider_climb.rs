@@ -385,12 +385,14 @@ pub fn climbing_angles(
 /// A foot: held at a point of what it stands on (`on`, a body that moves, else the world's statics;
 /// `at` in that body's frame, or the world's), swinging from where it was (the world) to a point
 /// of something, lifted `lift` m at the middle of its path, `t` of `dur` s along; or raised off
-/// everything, moved from `from` to `to` in the spider's own frame over `dur` s (it sticks to
-/// nothing then: a front leg held up out of the way, a leg drawing back).
+/// everything, moved from `from` to `to` in the spider's own frame over `dur` s, by way of `via`
+/// at half time unless it is `from` (it sticks to nothing then: a front leg held up out of the
+/// way, a leg drawing back).
 #[derive(Clone, Copy, Debug)]
 pub enum Foot {
     Up {
         from: Vec3,
+        via: Vec3,
         to: Vec3,
         t: f32,
         dur: f32,
@@ -439,14 +441,18 @@ const TRIM_GAIN: f32 = 1.5;
 const TRIM_MOST: f32 = 0.25;
 const TRIM_TURN: f32 = 0.3;
 
-/// Re-planting as it goes: while no foot swings, the held foot farthest from where it would stand
-/// under the goal (its build's rest foot drawn in to `out` of its reach, brought down onto what is
-/// there) is stepped there, if that is more than `far` m; the legs in `keep` never are.
+/// Re-planting as it goes: while no foot swings (a foot held up is not swinging), the held foot
+/// farthest from where it would stand under the goal (its build's rest foot drawn in to `out` of
+/// its reach, brought down onto what is there) is stepped there, if that is more than `far` m; a
+/// held foot dragged more than `lost` m from its hold is stepped there before any other; the legs
+/// in `keep` never are.
 #[derive(Clone, Copy, Debug)]
 pub struct Restep {
     pub far: f32,
     pub out: f32,
     pub keep: [bool; sp::LEGS],
+    /// A held foot dragged more than this (m) from its hold has lost it and is re-planted first.
+    pub lost: Option<f32>,
 }
 
 /// A poise's aim goes no further than this ahead of the body (m).
@@ -476,6 +482,11 @@ impl Poise {
     /// Whether every foot is held (none swinging).
     pub fn planted(&self) -> bool {
         (0..sp::LEGS).all(|l| self.holds(l))
+    }
+
+    /// Whether no foot swings (a foot held up out of the way is not stepping).
+    pub fn settled(&self) -> bool {
+        (0..sp::LEGS).all(|l| !matches!(self.feet[l], Foot::Swing { .. }))
     }
 }
 
@@ -680,9 +691,10 @@ pub fn poise_tick(world: &PhysicsWorld, spider: &Spider, p: &mut Poise) -> [f32;
     };
     // (re-planting: the foot farthest from where it would stand under the goal, D-187)
     if let Some(r) = p.restep
-        && p.planted()
+        && p.settled()
     {
         let mut worst: Option<(usize, f32, (Option<BodyId>, Vec3))> = None;
+        let feet = spider.feet(world);
         for leg in 0..sp::LEGS {
             let Foot::Held { on, at } = p.feet[leg] else {
                 continue;
@@ -697,7 +709,15 @@ pub fn poise_tick(world: &PhysicsWorld, spider: &Spider, p: &mut Poise) -> [f32;
             let Some(spot) = spot else {
                 continue;
             };
-            let d = (point_of(world, on, at) - point_of(world, spot.0, spot.1)).length();
+            let hold = point_of(world, on, at);
+            let mut d = (hold - point_of(world, spot.0, spot.1)).length();
+            // (a foot dragged off its hold has lost it: re-planted before any other)
+            if let Some(lost) = r.lost {
+                let gone = (feet[leg] - hold).length();
+                if gone > lost {
+                    d = d.max(r.far + 0.01) + 100.0 + gone;
+                }
+            }
             if d > r.far && worst.is_none_or(|w| d > w.1) {
                 worst = Some((leg, d, spot));
             }
@@ -727,11 +747,32 @@ pub fn poise_tick(world: &PhysicsWorld, spider: &Spider, p: &mut Poise) -> [f32;
     let mut q = p.q;
     for leg in 0..sp::LEGS {
         let world_at = match p.feet[leg] {
-            Foot::Up { from, to, t, dur } => {
+            Foot::Up {
+                from,
+                via,
+                to,
+                t,
+                dur,
+            } => {
                 let t = (t + DT).min(dur);
-                p.feet[leg] = Foot::Up { from, to, t, dur };
-                // (in its own frame: where that is with the body where it aims)
-                aim_at + aim_rot * from.lerp(to, ease(t / dur))
+                p.feet[leg] = Foot::Up {
+                    from,
+                    via,
+                    to,
+                    t,
+                    dur,
+                };
+                // (in its own frame: where that is with the body where it aims; by way of `via`
+                // in the first half when it is drawn in first)
+                let s = t / dur;
+                let local = if via == from {
+                    from.lerp(to, ease(s))
+                } else if s < 0.5 {
+                    from.lerp(via, ease(s * 2.0))
+                } else {
+                    via.lerp(to, ease(s * 2.0 - 1.0))
+                };
+                aim_at + aim_rot * local
             }
             Foot::Held { on, at } => point_of(world, on, at),
             Foot::Swing {
@@ -788,7 +829,8 @@ pub fn foot_local(
 }
 
 /// Leg `leg` raised off what it stands on to `to` in its own frame, over `dur` s, from where its
-/// foot is now; it sticks to nothing while raised.
+/// foot is now; it sticks to nothing while raised. With `draw` over 0 the foot is first drawn in
+/// level toward its hip by that share of the way, over the first half, then raised to `to`.
 pub fn poise_raise(
     world: &PhysicsWorld,
     spider: &Spider,
@@ -796,10 +838,14 @@ pub fn poise_raise(
     leg: usize,
     to: Vec3,
     dur: f32,
+    draw: f32,
 ) {
     let from = foot_local(world, spider, Some(p), leg);
+    // (drawn in level first, out from under whatever overhangs it, then raised)
+    let via = from + (spider.build.hip(leg) - from).with_y(0.0) * draw.clamp(0.0, 1.0);
     p.feet[leg] = Foot::Up {
         from,
+        via,
         to,
         t: 0.0,
         dur: dur.max(DT),
@@ -988,6 +1034,7 @@ pub fn mount_tick(
                     far: FOLLOW_FAR,
                     out: FOLLOW_OUT,
                     keep: [false; sp::LEGS],
+                    lost: None,
                 });
                 p.down = Some(-(mid * Vec3::Y));
             }
@@ -1001,6 +1048,7 @@ pub fn mount_tick(
                     far: FOLLOW_FAR,
                     out: FOLLOW_OUT,
                     keep: [false; sp::LEGS],
+                    lost: None,
                 });
                 p.down = Some(-m.n);
             }

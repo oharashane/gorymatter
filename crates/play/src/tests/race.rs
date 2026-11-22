@@ -384,12 +384,10 @@ fn the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand() {
         for _ in 0..30 {
             g.step();
         }
-        // (straight in through the gate past its open leaves, then to where it is left)
-        let marks = [
-            at,
-            Vec3::new(to.x.min(h0 + city::TRACK_IN - 4.0), 0.0, 0.0),
-            to,
-        ];
+        // (straight in through the gate, on to 4 m short of the track, then back to where it is
+        // left: turned at the grass's middle, 1.6 m past the gate's open leaves, the sedan on its
+        // springs caught a leaf with its corner and stuck there, D-204's addition)
+        let marks = [at, Vec3::new(h0 + city::TRACK_IN - 4.0, 0.0, 0.0), to];
         let d = super::pits::drive_marks(g, ka, s, &marks, 15.0, 60.0);
         g.players[ka].input.f = -1.0;
         for _ in 0..90 {
