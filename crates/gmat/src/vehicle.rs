@@ -5167,7 +5167,9 @@ mod tests {
             // -314.0381] and [34.039257, 6.9151525, 0.5599149, -322.0032])
             // (the sedan taken again on D-204's springs with D-202's 20 cm sprung bumpers, the two
             // merged; it was [35.43241, 0.05799357, 0.3718185, -324.74573] on the springs alone)
-            ("sedan", [35.725716, 0.05853788, 0.37183347, -324.84003]),
+            // (and again with its bumpers 1.70 m across, inside its wings; it was [35.725716,
+            // 0.05853788, 0.37183347, -324.84003])
+            ("sedan", [35.84335, 0.06303649, 0.3719012, -324.3394]),
             // (the police car the same; it was [48.235363, 3.0736961, 0.38398746, -312.31366])
             ("police", [47.893875, 2.8338218, 0.38394558, -312.62805]),
             // (the jeep measured again for D-153, its targa roof taken off and its 8 kg put back on
@@ -5503,13 +5505,15 @@ mod tests {
                 // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [9.7919655, 17.880861, 75.31848, -5.0251003e-9, 17.688293, 4367.5146])
                 // (and on D-204's springs with D-202's bumpers, merged; it was [9.856671, 17.971817,
                 // 76.3103, -0.0009275208, 17.60608, 4433.5605] on the springs alone)
+                // (and again with its bumpers 1.70 m across; it was [9.950659, 17.646519, 75.82904,
+                // -0.00082133635, 17.298584, 4545.4053])
                 [
-                    9.950659,
-                    17.646519,
-                    75.82904,
-                    -0.00082133635,
-                    17.298584,
-                    4545.4053,
+                    9.788873,
+                    17.663414,
+                    75.638245,
+                    -0.00085213775,
+                    17.300842,
+                    4591.409,
                 ],
             ),
             (
