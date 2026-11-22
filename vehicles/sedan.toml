@@ -214,6 +214,8 @@ on = "frame_front"
 at = [0, -0.08, 2.18]
 # (1.70 m across, inside the wings' 1.72: at 1.75 its ends stood 1.5 cm proud of the body, and a plow that knocked the car aside caught one and climbed it, D-202's addition)
 size = [1.70, 0.24, 0.12]
+# (smooth, painted and chromed: what it shoves slides along it, not held square in front, D-202's addition)
+friction = 0.3
 mass = 20
 breaks = 50000
 # (a sprung bumper, D-202, sized to 7 mph, stopping the car from 9.4 within its stroke: back out from a knock at 54.0 kN over 20 cm, then crushing at 30 kN, its own crush 30 kN before)
@@ -328,6 +330,8 @@ on = "frame_rear"
 at = [0, -0.05, -2.18]
 # (1.70 m across, inside the wings' 1.72: at 1.75 its ends stood 1.5 cm proud of the body, and a plow that knocked the car aside caught one and climbed it, D-202's addition)
 size = [1.70, 0.18, 0.12]
+# (smooth, painted and chromed: what it shoves slides along it, not held square in front, D-202's addition)
+friction = 0.3
 mass = 18
 breaks = 40000
 # (a sprung bumper, D-202, sized to 7 mph, stopping the car from 9.4 within its stroke: back out from a knock at 54.0 kN over 20 cm, then crushing at 25 kN, its own crush 25 kN before)

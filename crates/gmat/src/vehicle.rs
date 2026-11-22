@@ -2359,6 +2359,9 @@ pub const CRUSH_STOPPED: f32 = 0.1;
 /// addition): it takes a knock and does not give it back. (0.05 at first; 20 cm out at 0.10 is two
 /// seconds.)
 pub const BUMPER_CREEP: f32 = 0.10;
+/// A sprung bumper pushed across its slide past this share of its crush's rating gives way to its
+/// crush where it stands (D-202's addition): its mounts give sideways too.
+pub const BUMPER_SIDE: f32 = 1.0;
 /// The solver's velocity and position steps for a sprung bumper's slider and so its car's island
 /// while awake (D-202's addition): at the world's 20 and 4 the sedan's bumper was 14 cm in at a
 /// 10 mph post whatever its force (147 or 294 kN), at 80 and 8 it held with none kept; at 30 the
@@ -4703,7 +4706,17 @@ impl Built {
                         );
                     }
                 }
-                if at_stop > p.crush_force || reaching {
+                // (or pushed across its slide past its crush's rating: a real bumper's mounts give
+                // sideways as well as back, and from there it is a crush piece, where the knock
+                // left it, as every file's crush piece is under a moving car, D-32's addition)
+                let across = world.constraint(sl).map_or(0.0, |c| {
+                    let [a, b] = c.total_lambda_position();
+                    (a * a + b * b).sqrt() / DT
+                });
+                if std::env::var_os("CRUSH_TRACE").is_some() && across > 0.3 * p.crush_force {
+                    eprintln!("  sprung {} across {:.0} N", p.id, across);
+                }
+                if at_stop > p.crush_force || reaching || across > BUMPER_SIDE * p.crush_force {
                     // (it is in by its spring's travel already: counted in its crush)
                     let sprung = world
                         .constraint(sl)

@@ -187,6 +187,55 @@ fn roll_by(g: &mut Game, car: Car, deg: f32, up: f32) {
     );
 }
 
+/// How far over the ground a car set down on its side or roof is let go at the least (m).
+const CLEARANCE: f32 = 0.02;
+
+/// A Jolt car any of whose bodies is in the ground lifted until its lowest is `gap` m over it,
+/// still as it was set (D-202's addition); a beam car is left as it is.
+fn clear_of_ground(g: &mut Game, car: Car, gap: f32) {
+    let Car::Jolt(slot) = car else {
+        return;
+    };
+    let v = &g.vehs[slot];
+    let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+        .chain(
+            v.built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_some())
+                .map(|p| p.body),
+        )
+        .chain(v.seat.as_ref().map(|s| s.body))
+        .collect();
+    let (c, _) = g.car_pose(car).unwrap();
+    let ground = g.floor_at(c.x, c.z, c.y + 3.0);
+    let lowest = bodies
+        .iter()
+        .filter_map(|&b| g.world.body(b).ok().and_then(|b| b.world_bounds()))
+        .map(|(lo, _)| lo.y)
+        .fold(f32::MAX, f32::min);
+    let lift = ground + gap - lowest;
+    println!(
+        "TIP set down: its lowest {:.3} m over the ground, lifted {:.3}",
+        lowest - ground,
+        lift.max(0.0)
+    );
+    if lift <= 0.0 {
+        return;
+    }
+    for b in bodies {
+        if let Some((p, r)) = pose(&g.world, b)
+            && let Ok(mut body) = g.world.body_mut(b)
+        {
+            let _ = body.set_position_and_rotation(
+                v3(p + Vec3::Y * lift),
+                r.into(),
+                oxijolt::Activation::Activate,
+            );
+        }
+    }
+}
+
 /// Back on its wheels: turned so its up is the world's, lifted `up` m, still.
 fn right(g: &mut Game, car: Car, up: f32) {
     let (_, r) = g.car_pose(car).unwrap();
@@ -863,6 +912,10 @@ fn on_its_side_or_roof_it_cuts_out_after_lying_so() {
                     g.step();
                 }
                 roll_by(&mut g, car, deg, if sliding { 0.3 } else { 1.2 });
+                // (and clear of the ground: turned about its middle and lifted 0.3 m, the sedan on
+                // its side was still 0.18 m in the ground, and how the solver pushed it out decided
+                // whether it rolled back onto its wheels, D-202's addition)
+                clear_of_ground(&mut g, car, CLEARANCE);
                 if sliding {
                     let v = Vec3::Z * 20.0;
                     match car {
