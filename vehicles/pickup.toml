@@ -60,6 +60,7 @@ hand_brake = 3000
 anti_roll = 0                    # (none, as the bus since D-111's addition: Jolt hands a bar's push to the springs as a speed)
 inertia = 1.2                    # each wheel and its tyre, kg·m²
 shared_tyre = { peak_along = 0.13 }  # (every car sharing its grip, D-110: a late-80s light-truck radial, stiff-walled, gripping most slipping 13%)
+tread_middle = true               # each tyre pushes at its tread's middle, not the edge Jolt's cast finds, which jumped edge to edge and rocked it for good (D-168's additions)
 
 [engine]
 torque = 185                     # a small turbo diesel: 333 N·m as the game drives it (every car pulls 1.8 times its file)

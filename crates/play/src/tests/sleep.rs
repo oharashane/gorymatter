@@ -883,6 +883,11 @@ const NUDGES: [f32; 4] = [-1.0, 1.0, 2.0, 3.0];
 const CRASH_MARGIN: f32 = 2.0;
 const CRASH_FLOOR: f32 = 0.05;
 const CRASH_SPEED: f32 = 0.05;
+/// How many panels the asleep run may keep outside the awake runs' fewest to most, striker and
+/// struck each (D-204, the owner, 2026-11-21: "yes the tests can have a threshold"): the count
+/// flips with a millimetre's change, and the awake car no longer twitches, so what is left is
+/// asleep against awake in Jolt itself.
+const CRASH_PANELS: usize = 1;
 
 /// What a crash into a parked sedan came to: for the striker and the struck, where each ended
 /// (x, z), its heading (rad), how many panels it kept; the tick they first met and the striker's
@@ -1063,11 +1068,12 @@ fn the_same_crash_into_a_car_asleep_or_kept_awake() {
                 s.after[1], a.after[1]
             ));
         }
-        if !(kept[0].0..=kept[0].1).contains(&s.striker.2)
-            || !(kept[1].0..=kept[1].1).contains(&s.struck.2)
-        {
+        let within = |n: usize, (lo, hi): (usize, usize)| {
+            (lo.saturating_sub(CRASH_PANELS)..=hi + CRASH_PANELS).contains(&n)
+        };
+        if !within(s.striker.2, kept[0]) || !within(s.struck.2, kept[1]) {
             differ.push(format!(
-                "{name}: panels kept {}/{} outside the awake runs' {} to {} and {} to {}",
+                "{name}: panels kept {}/{} more than {CRASH_PANELS} outside the awake runs' {} to {} and {} to {}",
                 s.striker.2, s.struck.2, kept[0].0, kept[0].1, kept[1].0, kept[1].1
             ));
         }
@@ -2156,6 +2162,10 @@ fn the_tow_truck_waits_asleep_and_goes_for_a_wreck_and_comes_home() {
     let car = car_at(&mut g, "sedan", Vec3::new(80.0, 0.0, 127.0), 90.0);
     wreck(&mut g, car);
     let t0 = g.tick;
+    // (dropped is the truck letting it down at the yard: the drop's list may lose it in the same
+    // tick, when the yard's crane stands idle and takes it at once, so the truck's own count of
+    // the cars it brought in says so too)
+    let towed0 = g.tow.trucks[0].towed;
     let (mut left, mut hooked, mut dropped, mut parked) = (None, None, None, None);
     for _ in 0..(700.0 / DT) as usize {
         g.step();
@@ -2167,7 +2177,7 @@ fn the_tow_truck_waits_asleep_and_goes_for_a_wreck_and_comes_home() {
         if hooked.is_none() && g.tow_hooked(car) {
             hooked = Some(secs);
         }
-        if dropped.is_none() && g.junk.dropped.contains(&car) {
+        if dropped.is_none() && (g.junk.dropped.contains(&car) || g.tow.trucks[0].towed > towed0) {
             dropped = Some(secs);
         }
         if dropped.is_some() && parked.is_none() && t.job == Job::Wait {
@@ -3534,14 +3544,18 @@ fn solid_roll_probe() {
 }
 
 /// A probe (D-168's parkrest addition): a lone parked sedan (`PARK`, any model) on the far floor,
-/// kept awake as the asleep crash's awake car is (unless `PARK_LET`), logged tick by tick for `PARK_TICKS` (600) after
+/// kept awake as the asleep crash's awake car is, logged tick by tick for `PARK_TICKS` (600) after
 /// `PARK_SETTLE` s (2): each tick its chassis's turn in its own frame (pitch, yaw, roll, rad/s)
 /// when any passes `PARK_KICK` (0.003), and each wheel's contact across and along the chassis and
-/// its spring's length then. Knobs turn one thing off each: `PARK_MIDDLE=1` (tyres push at their
-/// treads' middles), `PARK_LAT`/`PARK_LONG` (scale the tyres' grip across/along), `PARK_HAND=0`
-/// (no hand brake), `PARK_BARE=1` (no panels), `PARK_NOCRUSH=1` (crush mounts welded for good),
-/// `PARK_ANTIROLL`, `PARK_DAMP`, `PARK_FREQ`, `PARK_LET=1` (let sleep, the rule off, as Jolt
-/// alone would), `PARK_WIDTH` (the tyres' width).
+/// its spring's length then; at the end its springs, the wheel-ticks on its stops, its height and
+/// its lean. Knobs (after the game's tune) turn one thing off or change it: `PARK_MIDDLE=1` (tyres
+/// push at their treads' middles), `PARK_LAT`/`PARK_LONG` (scale the tyres' grip across/along),
+/// `PARK_HAND=0` (no hand brake), `PARK_BARE=1` (no panels), `PARK_NOCRUSH=1` (crush mounts welded
+/// for good), `PARK_ANTIROLL`, `PARK_DAMP`, `PARK_FREQ` (both axles' springs, Hz), `PARK_FFREQ`
+/// (the front's), `PARK_ATTACH`, `PARK_WIDTH` (the tyres' width). `PARK_LET=1` lets it sleep as a
+/// parked car does (the rule on, nothing kept awake), `PARK_LET=2` as a car its driver left (kept
+/// awake through the settle, then let be): the tick Jolt first has it asleep, and whether the rule
+/// put it to sleep. `PARK_FLAT=i` punctures wheel i once it has settled.
 #[test]
 #[ignore = "a probe: cargo test -p play --release park_kick_probe -- --ignored --nocapture --test-threads=1"]
 fn park_kick_probe() {
@@ -3612,6 +3626,12 @@ fn park_kick_probe() {
     }
     if left {
         g.sleep.keep_awake.clear();
+    }
+    // (`PARK_FLAT=i`: wheel i punctured now, as the sleep tests' puncture does)
+    if let Some(i) = knob("PARK_FLAT") {
+        let (c, ..) = g.wheel_now(slot, i as usize).expect("its wheel");
+        let flat = g.puncture(slot, i as usize, "test", c, None);
+        println!("PARK punctured wheel {i}: {flat}");
     }
     let chassis = g.vehs[slot].built.chassis;
     let start = g

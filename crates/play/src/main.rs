@@ -13386,7 +13386,12 @@ mod tests {
         let start = Vec3::new(0.0, 0.0, -reach - (kmh / 3.6) * 0.15);
         let mut built =
             vehicle::spawn(&mut world, &mut rec, &file, 1, start, heading, false).unwrap();
-        for _ in 0..30 {
+        // (`WALL_SETTLE=N`: ticks it stands before it is sent, 30 if not given)
+        let settle = std::env::var("WALL_SETTLE")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(30);
+        for _ in 0..settle {
             built.ride(&mut world);
             world.step(DT).unwrap();
         }
@@ -13504,16 +13509,28 @@ mod tests {
                     }
                 }
             }
-            if std::env::var("FRAME_TRACE").is_ok() && t % 10 == 0 {
+            // (`FRAME_TRACE=N`: every N ticks, 10 if not a number; with the chassis's nose and
+            // height, and each frame end's bend now)
+            let every = std::env::var("FRAME_TRACE")
+                .ok()
+                .map(|v| v.parse::<u32>().unwrap_or(10).max(1));
+            if every.is_some_and(|n| t % n == 0) {
+                let (cp, cr) = pose(&world, built.chassis).unwrap();
+                eprintln!(
+                    "  t {t} chassis: nose {:.2}° up, {:.3} m up",
+                    (cr * Vec3::Z).y.clamp(-1.0, 1.0).asin().to_degrees(),
+                    cp.y
+                );
                 for p in built.panels.iter().filter(|p| p.id.starts_with("frame")) {
                     let q = p.bent(&world).unwrap_or(Quat::IDENTITY);
                     let (y, x, z) = q.to_euler(glam::EulerRot::YXZ);
                     eprintln!(
-                        "  t {t} {}: yaw {:.1} pitch {:.1} roll {:.1}",
+                        "  t {t} {}: yaw {:.1} pitch {:.1} roll {:.1}, bent {:.1}°",
                         p.id,
                         y.to_degrees(),
                         x.to_degrees(),
-                        z.to_degrees()
+                        z.to_degrees(),
+                        q.angle_between(Quat::IDENTITY).to_degrees()
                     );
                 }
             }

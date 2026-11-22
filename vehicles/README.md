@@ -362,8 +362,13 @@ at its outer edge, which props the lean by about the tyre's half-width times the
 wheeled vehicle does it (D-168's additions); the small ones still fall asleep, the bus, the dually
 and the 18-wheeler's tractor never did. `tread_middle = true` in `[wheels]` puts each tyre's push at
 the middle of its tread as it stands at mid travel, fixed to the chassis (Jolt's suspension force
-point): theirs; it changes how a vehicle leans (the bus 1.1° more in every turn, as its springs say),
-so no other vehicle has it yet. `front_anti_roll` in `[wheels]` gives the front axle's bar a
+point): theirs; it changes how a vehicle leans (the bus 1.1° more in every turn, as its springs say).
+Since D-204 the everyday cars have it too, all but the jeep, the cyber truck, the cyber cop and the
+track car (open there), and the cars that stood on their bump stops have springs sized for their
+whole weight: Jolt springs each wheel for the chassis's own mass, not the panels welded to it, so a
+file's `frequency` is the game's (0.85 of it) for the chassis alone; the sedan's, the hatch's, the
+police car's, the muscle car's and jeep2's are set so each axle stands where that frequency would put
+it under the car's whole weight, `attach` raised so the car stands as high as before. `front_anti_roll` in `[wheels]` gives the front axle's bar a
 stiffness of its own (the 18-wheeler's tractor, whose last axle's inside wheels lifted early with
 its treads pushing at their middles); none, the same as every other axle's (`anti_roll`).
 
