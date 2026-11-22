@@ -114,11 +114,12 @@ impl Game {
     }
 
     /// Spider `i`'s leg `leg` raised off what it stands on to `to` in its own frame, over `dur` s,
-    /// from where its foot is now; it sticks to nothing while raised.
-    pub(crate) fn poise_raise(&mut self, i: usize, leg: usize, to: Vec3, dur: f32) {
+    /// from where its foot is now, drawn in level toward its hip by `draw` of the way first; it
+    /// sticks to nothing while raised.
+    pub(crate) fn poise_raise(&mut self, i: usize, leg: usize, to: Vec3, dur: f32, draw: f32) {
         let s = &mut self.spiders[i];
         if let Some(p) = s.poise.as_mut() {
-            sc::poise_raise(&self.world, &s.spider, p, leg, to, dur);
+            sc::poise_raise(&self.world, &s.spider, p, leg, to, dur, draw);
         }
     }
 

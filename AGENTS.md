@@ -307,7 +307,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   at a point of what it stands on (`Foot::Held`, stuck there by `stick_feet`), swung (`Swing`) or held
   up off everything (`Up`), and every hinge aimed by `foot_angles` at where its foot is with the body
   where it aims; the aim eases toward `Poise::goal` no more than `LEAD` ahead of the body, a trim adds
-  the body's lag, `Restep` re-plants the foot farthest from where it would stand. While poised the
+  the body's lag, `Restep` re-plants the foot farthest from where it would stand (while no foot
+  swings: a foot held `Up` does not stop it; with `lost` set, a foot dragged off its hold first). A
+  raised foot (`poise_raise`) can be drawn in level toward its hip first (`draw`): raised straight
+  from under a car's sill, a front tibia lifts the car (D-187's third addition). While poised the
   walk is not used and `walk_spider` calls `poise_tick`; `poise_end` hands the legs back to the walk
   over `UNPOISE`. The berserk reach in through an opening (`rage::reach_poised`), the roof pulled off
   on purpose (`rip.rs`, the den's `rip`, on: a roof its climbing left on after `pull_after` s at the
