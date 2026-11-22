@@ -3,8 +3,9 @@
 # trained by train/ppo.py --task drive on cores 8 and 9, the sedan and the cab on the lab's random
 # road pieces (lanes, turns, going round, stopping, kerb stops, turning round, slides).
 #
-#   train/runs/learndrive/launch.sh wait      wait for halves night four to end, then start the run
-#                                             as the unit gm-learndrive1-train
+#   train/runs/learndrive/launch.sh wait      wait for LD_WAIT_FOR's unit to end (halves night
+#                                             four's for night one), then start the run as the unit
+#                                             LD_UNIT (gm-learndrive1-train); LD_OUT its directory
 #   train/runs/learndrive/launch.sh run       the run (LD_MIN minutes, 390 unless set), then its
 #                                             summary
 #   train/runs/learndrive/launch.sh summary   the summary again
@@ -31,6 +32,10 @@ unset GYM_KINDS LEARNDRIVE_PIECES LEARNDRIVE_KINDS
 cd "$ROOT" || exit 1
 mkdir -p "$OUT"
 CPUS=${LD_CPUS:-8,9}
+# (the run's name and unit, and the unit it waits for: night one waited for halves night four)
+NAME=${LD_NAME:-learndrive1}
+UNIT=${LD_UNIT:-gm-learndrive1-train}
+WAIT_FOR=${LD_WAIT_FOR:-gm-halves4-train}
 MIN=${LD_MIN:-390}
 ENVS=${LD_ENVS:-16}
 # (residual: the policy's wheel and pedal added to a few lines steering by its observation alone,
@@ -68,7 +73,7 @@ summary() {
   cab=$(measure "$p" cab)
   base=$(measure pursuit sedan)
   {
-    echo "learndrive1: the pick $p finished $n of 35 baseline pieces in the sedan (the road driver: 24 of 35; the few lines alone: ${base%% *}), ${cab%% *} of 35 in the cab; tables in ${rest#*	}/summary.txt and ${cab#* }/summary.txt"
+    echo "$NAME: the pick $p finished $n of 35 baseline pieces in the sedan (the road driver: 24 of 35; the few lines alone: ${base%% *}), ${cab%% *} of 35 in the cab; tables in ${rest#*	}/summary.txt and ${cab#* }/summary.txt"
     cat "$OUT/checks.tsv"
   } > "$OUT/summary.txt"
   echo "$p" > "$OUT/pick.txt"
@@ -77,18 +82,19 @@ summary() {
 
 case "${1:-run}" in
   wait)
-    log "waiting for gm-halves4-train to end"
-    while systemctl --user is-active --quiet gm-halves4-train; do sleep 60; done
-    log "gm-halves4-train is $(systemctl --user is-active gm-halves4-train); starting gm-learndrive1-train"
-    systemd-run --user --unit gm-learndrive1-train --description "D-201 learned driving, night one (cores 8-9)" \
-      -p Nice=19 /bin/bash "$ROOT/train/runs/learndrive/launch.sh" run
+    log "waiting for $WAIT_FOR to end"
+    while systemctl --user is-active --quiet "$WAIT_FOR"; do sleep 60; done
+    log "$WAIT_FOR is $(systemctl --user is-active "$WAIT_FOR"); starting $UNIT"
+    systemd-run --user --unit "$UNIT" --description "D-201 learned driving, $NAME (cores 8-9)" -p Nice=19 \
+      -E LD_OUT="$OUT" -E LD_NAME="$NAME" -E LD_MIN="$MIN" -E LD_MODE="$MODE" -E LD_LOGSTD="$LOGSTD" \
+      -E LD_ENVS="$ENVS" -E LD_CPUS="$CPUS" /bin/bash "$ROOT/train/runs/learndrive/launch.sh" run
     ;;
   summary)
     summary
     ;;
   run)
     exec 9> "$OUT/launch.lock"
-    flock -n 9 || { echo "learndrive1: already running"; exit 1; }
+    flock -n 9 || { echo "$NAME: already running"; exit 1; }
     log "the run: $ENVS envs, $MIN min, cpus $CPUS"
     resume=()
     [ -n "${LD_RESUME:-}" ] && resume=(--resume "$LD_RESUME")

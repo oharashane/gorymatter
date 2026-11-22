@@ -45,6 +45,8 @@ const GAP_MIN: f32 = 0.5;
 const GAP_MAX: f32 = 8.0;
 /// Standing still nearer than this (m) to the block is a stop; further, it is only standing.
 const STOP_NEAR: f32 = 15.0;
+/// An environment's game is made afresh every this many episodes.
+const FRESH_EVERY: u64 = 20;
 /// The models it learns on.
 pub(crate) const MODELS: [&str; 2] = ["sedan", "cab"];
 
@@ -451,6 +453,7 @@ pub(crate) struct Episode {
     turned: f32,
     last_steer: f32,
     last_align: f32,
+    spot_d: f32,
     on_kerb: bool,
     pub(crate) end: Option<End>,
     pub(crate) tally: Tally,
@@ -611,6 +614,7 @@ impl Episode {
             turned: 0.0,
             last_steer: 0.0,
             last_align: 0.0,
+            spot_d: 20.0,
             on_kerb: false,
             end: None,
             tally: Tally::default(),
@@ -974,18 +978,21 @@ impl Episode {
             if kind == Kind::Kerb
                 && let Some((spot, _)) = self.spot
             {
+                // (paid for every metre nearer its spot within 20 m, as for progress, and less
+                // for each metre off it: night one stood 2 to 6 m out beside it)
                 let (pos, _) = self.pose();
                 let d = (pos - spot).with_y(0.0).length();
-                if d < 15.0 {
-                    r -= 0.02 * d;
+                if d < 20.0 {
+                    r += 0.3 * (self.spot_d - d) - 0.02 * d;
                 }
+                self.spot_d = d;
             }
         }
         let over = (speed - v_cap - 1.0).max(0.0);
         r -= 0.05 * over * over;
         r -= 0.02 * (steer - self.last_steer).powi(2);
         if self.on_kerb {
-            r -= 0.1;
+            r -= if kind == Kind::UTurn { 0.5 } else { 0.1 };
         }
         self.last_steer = steer;
         self.last_align = align;
@@ -1193,6 +1200,7 @@ pub(crate) struct DriveEnv {
     residual: bool,
     slots: Slots,
     ep: Option<Episode>,
+    episodes: u64,
 }
 
 impl DriveEnv {
@@ -1209,6 +1217,7 @@ impl DriveEnv {
             residual,
             slots: Slots::default(),
             ep: None,
+            episodes: 0,
         };
         e.next();
         e
@@ -1216,9 +1225,16 @@ impl DriveEnv {
 
     /// The next episode, in the last one's game (a fresh bare game the first time).
     fn next(&mut self) {
-        let g = match self.ep.take() {
-            Some(ep) => ep.into_game(),
-            None => Game::bare(self.rng.next_u64() as u32, 1),
+        // (a fresh game every `FRESH_EVERY` episodes: a reused one grows (its objects' lists keep
+        // what each episode's cars left), and night one's steps slowed tenfold over 6 hours)
+        self.episodes += 1;
+        let old = self.ep.take();
+        let g = match old {
+            Some(ep) if self.episodes % FRESH_EVERY != 0 => ep.into_game(),
+            _ => {
+                self.slots = Slots::default();
+                Game::bare(self.rng.next_u64() as u32, 1)
+            }
         };
         let (piece, model, speed) = Self::deal(&mut self.rng);
         self.ep = Some(Episode::in_game(

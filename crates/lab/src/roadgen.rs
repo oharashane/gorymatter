@@ -716,16 +716,18 @@ impl Piece {
                 }
             }
             Kind::UTurn => {
-                // (a dead end: in along it, round, and back out past where it started)
+                // (a dead end: in along it, round, and back out past where it started; the
+                // driver starts 40 m in, both ends closed by a kerb across, so there is no turning
+                // round off the road's open end behind it)
                 let half = rng.half_metre(4.5, 9.0);
-                let pts = bend(70.0, 100.0, 0.0, 30.0);
+                let pts = bend(110.0, 100.0, 0.0, 30.0);
                 d.road(&pts, half);
-                // (the end closed by a kerb across)
-                let end = pts[2];
-                d.kerbs.push(vec![
-                    end + Vec3::new(half, 0.0, 0.0),
-                    end + Vec3::new(-half, 0.0, 0.0),
-                ]);
+                for end in [pts[0], pts[2]] {
+                    d.kerbs.push(vec![
+                        end + Vec3::new(half, 0.0, 0.0),
+                        end + Vec3::new(-half, 0.0, 0.0),
+                    ]);
+                }
                 d.route = vec![0, 1, 2, 1, 0];
                 d.drawn.push(("half", half));
                 finish_back = 30.0;
@@ -758,7 +760,7 @@ impl Piece {
         let parked = d.parked.iter().map(place).collect();
         let blocks = d.blocks.iter().map(place).collect();
         let lane = lane_line(&nodes, &d.route, keep);
-        let (start, u0) = along(&lane, 0.5);
+        let (start, u0) = along(&lane, if kind == Kind::UTurn { 40.0 } else { 0.5 });
         let total = length(&lane);
         let (finish, finish_way) = along(&lane, total - finish_back);
         let kerb_stop = d.kerb_stop.map(|k| KerbStop {
