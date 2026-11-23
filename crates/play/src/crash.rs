@@ -1573,6 +1573,39 @@ impl Game {
             }
             None => face,
         };
+        // (or into a parked sedan's driver's door there, `PLAY_CRASH_SIDE` m short of the wall,
+        // D-202 step two: the softcar lab's door hit; `PLAY_CRASH_SIDE_CAGE` gives it the cabin cage
+        // of that strength)
+        let side = std::env::var("PLAY_CRASH_SIDE")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|_| !bail);
+        let face = match side {
+            Some(short) => {
+                let door = start + way * (face - short);
+                // (its left, the driver's side, toward the oncoming car; its door's middle on the
+                // line)
+                let heading = way.z.atan2(-way.x);
+                let fwd = Vec3::new(heading.sin(), 0.0, heading.cos());
+                let at = door + way * 0.86 - fwd * 0.6;
+                let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
+                if let Ok(mut f) = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))) {
+                    tune(&mut f);
+                    let group = self.vehs.len() as u32 + 1;
+                    if let Ok(s) =
+                        self.spawn_vehicle("sedan", f, group, at, heading.to_degrees(), false, None)
+                        && let Some(k) = std::env::var("PLAY_CRASH_SIDE_CAGE")
+                            .ok()
+                            .and_then(|v| v.parse::<f32>().ok())
+                        && self.cage_of(s).is_none()
+                    {
+                        self.add_cage_car(s, k);
+                    }
+                }
+                face - short
+            }
+            None => face,
+        };
         let face = match pole {
             Some(short) => {
                 let at = start + way * (face - short);

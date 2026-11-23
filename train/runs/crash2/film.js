@@ -1,4 +1,5 @@
 // D-171's pictures: a sedan into the crash yard's wall square on (from its driver's side), or bailed
+// (VIEW=sidelow or sidetop: the door hit, D-202 step two)
 // out of down the race track's straight (following the body that tumbles).
 //   node train/runs/crash2/film.js PORT OUTDIR SERVERLOG
 // The server runs with PLAY_CRASH_DEMO (`scenes.sh`): a player of its own drives the sedan. The page
@@ -55,7 +56,18 @@ fs.mkdirSync(out, { recursive: true });
       // (the cabin where it stops: its middle 2.4 m short of the wall's face, its seats over it)
       const look = [w[0] - way[0] * 2.6, w[1] + 0.8, w[2] - way[2] * 2.6];
       const far = Number(process.env.FAR || 4.2);
-      if (process.env.VIEW === 'low') {
+      if (process.env.VIEW === 'sidelow' || process.env.VIEW === 'sidetop') {
+        // (D-202 step two, `PLAY_CRASH_SIDE`: the parked car's driver's door at the face, its
+        // nose toward the striker's left; low from ahead of its nose, or from above its door)
+        const door = [w[0] - left[0] * 0.6, w[1], w[2] - left[2] * 0.6];
+        const at = process.env.VIEW === 'sidelow'
+          ? [w[0] - way[0] * 1.6 + left[0] * 3.6, w[1] + 1.1, w[2] - way[2] * 1.6 + left[2] * 3.6]
+          : [w[0] - way[0] * 0.2 - left[0] * 0.6, w[1] + 6.5, w[2] - way[2] * 0.2 - left[2] * 0.6];
+        // (from above it looks where it ends up, pushed on a metre or two)
+        const ahead = process.env.VIEW === 'sidelow' ? 0.3 : 1.4;
+        const to = [door[0] + way[0] * ahead, w[1] + 0.4, door[2] + way[2] * ahead];
+        await P((cam) => window.__play.cam(cam), [at[0], at[1], at[2], to[0], to[1], to[2]]);
+      } else if (process.env.VIEW === 'low') {
         // (a low front quarter, the driver's side: the nose round the post from in front)
         const nose = [w[0] - way[0] * 0.8, w[1] + 0.5, w[2] - way[2] * 0.8];
         await P((cam) => window.__play.cam(cam), [w[0] + way[0] * 2.8 + left[0] * 2.6, w[1] + 0.9, w[2] + way[2] * 2.8 + left[2] * 2.6, nose[0], nose[1], nose[2]]);

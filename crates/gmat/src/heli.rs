@@ -900,6 +900,7 @@ impl Built {
             oxijolt::ObjectLayer::new(0),
             oxijolt::ObjectLayer::new(1),
             crate::vehicle::PANEL,
+            crate::vehicle::CABIN,
             crate::vehicle::BLADE,
         ];
         let filter = QueryFilter::new()

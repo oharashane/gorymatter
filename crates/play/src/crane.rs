@@ -629,7 +629,7 @@ impl Game {
             oxijolt::CollideShape::new(&shape, v3(face - Vec3::Y * 0.12), Quat::IDENTITY.into());
         // (a vehicle's panels are on a layer of their own, `vehicle::PANEL`: a car is picked up by
         // its roof)
-        let layers = [oxijolt::ObjectLayer::MOVING, vehicle::PANEL];
+        let layers = [oxijolt::ObjectLayer::MOVING, vehicle::PANEL, vehicle::CABIN];
         let c = self.crane.as_ref()?;
         let mine = [hook, c.trolley, c.bridge];
         let filter = QueryFilter::new()

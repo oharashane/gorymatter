@@ -376,6 +376,9 @@ pub struct BeamBody {
     spheres: HashMap<u32, Shape>,
     /// Bodies its points do not meet (its riders' own, say).
     pub ignore: Vec<BodyId>,
+    /// If set, of what moves its points meet only these (D-202 step two, a cabin cage: other
+    /// vehicles' parts, the static world always; the rest meets the cabin's panels).
+    pub only: Option<std::sync::Arc<HashSet<BodyId>>>,
     /// Layers its points meet (all if empty).
     pub layers: Vec<ObjectLayer>,
     /// Layers its wheels stand on (all if empty; the game leaves out flesh, which a tyre
@@ -744,6 +747,7 @@ impl Builder {
             lost: 0.0,
             spheres: HashMap::new(),
             ignore: Vec::new(),
+            only: None,
             layers: Vec::new(),
             wheel_layers: Vec::new(),
             soft: HashSet::new(),
@@ -1089,6 +1093,7 @@ impl BeamBody {
         self.touches.clear();
         let layers = self.layers.clone();
         let ignore = self.ignore.clone();
+        let only = self.only.clone();
         let mut found = Vec::new();
         for i in 0..self.nodes.len() {
             let n = self.nodes[i];
@@ -1109,7 +1114,16 @@ impl BeamBody {
             let Ok(mut hits) = world.collide_shape(&q, &filter) else {
                 continue;
             };
-            hits.retain(|h| !ignore.contains(&h.body) && Vec3::from(h.normal).length() > 0.5);
+            hits.retain(|h| {
+                !ignore.contains(&h.body)
+                    && Vec3::from(h.normal).length() > 0.5
+                    && only.as_ref().is_none_or(|o| {
+                        o.contains(&h.body)
+                            || world
+                                .body(h.body)
+                                .is_ok_and(|b| b.motion_type() == MotionType::Static)
+                    })
+            });
             hits.sort_by(|a, b| b.penetration_depth.total_cmp(&a.penetration_depth));
             for h in hits.into_iter().take(2) {
                 let p = g(h.point_on_body);
@@ -1171,7 +1185,16 @@ impl BeamBody {
             let Ok(mut hits) = world.collide_shape(&q, &filter) else {
                 continue;
             };
-            hits.retain(|h| !ignore.contains(&h.body) && Vec3::from(h.normal).length() > 0.5);
+            hits.retain(|h| {
+                !ignore.contains(&h.body)
+                    && Vec3::from(h.normal).length() > 0.5
+                    && only.as_ref().is_none_or(|o| {
+                        o.contains(&h.body)
+                            || world
+                                .body(h.body)
+                                .is_ok_and(|b| b.motion_type() == MotionType::Static)
+                    })
+            });
             hits.sort_by(|a, b| b.penetration_depth.total_cmp(&a.penetration_depth));
             for h in hits.into_iter().take(2) {
                 let p = g(h.point_on_body);

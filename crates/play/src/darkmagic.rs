@@ -860,6 +860,8 @@ impl Game {
                     .body(v.built.chassis)
                     .map(|b| (b.mass().unwrap_or(0.0), Vec3::from(b.linear_velocity())))
                     .unwrap_or((0.0, Vec3::ZERO));
+                // (its own, not the cabin cage's that it carries, D-202 step two)
+                let mass = mass - self.carried_mass(slot);
                 json!({"chassis_mass_kg": mass, "speed_m_s": vel.length(), "driven": v.driver.is_some()})
             }
             Inst::Thing { obj } => {
@@ -1893,8 +1895,10 @@ impl Game {
                 let wheels = v.file.wheel_count() as u32;
                 match key {
                     "chassis.mass" => {
+                        // (with the cabin cage it carries on top, D-202 step two)
+                        let carried = self.carried_mass(slot);
                         if let Ok(mut b) = self.world.body_mut(chassis) {
-                            let _ = b.scale_to_mass(to);
+                            let _ = b.scale_to_mass(to + carried);
                         }
                     }
                     "chassis.restitution" => {

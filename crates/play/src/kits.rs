@@ -774,7 +774,7 @@ impl Game {
     fn under_hook(&self, tip: Vec3, hook: BodyId, car: usize) -> Option<(BodyId, Vec3)> {
         let shape = Shape::new_box(oxijolt::Vec3::new(0.3, 0.3, 0.3)).ok()?;
         let q = oxijolt::CollideShape::new(&shape, v3(tip), Quat::IDENTITY.into());
-        let layers = [ObjectLayer::MOVING, vehicle::PANEL];
+        let layers = [ObjectLayer::MOVING, vehicle::PANEL, vehicle::CABIN];
         let v = &self.vehs[car];
         let mut mine: Vec<BodyId> = vec![hook, v.built.chassis];
         mine.extend(v.built.panels.iter().map(|p| p.body));

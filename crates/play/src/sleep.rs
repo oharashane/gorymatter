@@ -301,6 +301,13 @@ impl Game {
                     .filter(|p| p.weld.is_some())
                     .map(|p| p.body),
             )
+            // (its cabin cage's frames, D-202 step two: they sleep and wake with it)
+            .chain(
+                self.cagecars
+                    .iter()
+                    .filter(|c| c.slot == slot)
+                    .flat_map(|c| c.frames.iter().map(|f| f.ghost)),
+            )
             .collect()
     }
 
