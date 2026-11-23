@@ -566,6 +566,34 @@ impl Game {
                 (key, pid, t + DT)
             })
             .collect();
+        // (bite5's trace for a test run, `BITE_TRACE`: every quarter second each zombie within a
+        // metre of a player by its head, its hold, its grip, its mode and falls)
+        #[cfg(test)]
+        if tick.is_multiple_of(15) && std::env::var_os("BITE_TRACE").is_some() {
+            for zi in 0..self.zombies.len() {
+                for j in 0..self.players.len() {
+                    let Some(gap) = self.head_gap(zi, j).filter(|g| *g < 1.0) else {
+                        continue;
+                    };
+                    let z = &self.zombies[zi];
+                    let key = z.body.parts[h::PELVIS];
+                    let pid = self.players[j].id;
+                    let hold = self
+                        .bite
+                        .holds
+                        .iter()
+                        .find(|x| x.zombie == key && x.player == pid)
+                        .map(|x| format!("{:.2}/{:.2}", x.held, x.head_off));
+                    let grip = self.bite.grips.iter().any(|g| g.0 == pid && g.1 == key);
+                    let up = h::State::read(&self.world, &z.body).upright();
+                    let (mode, falls) = z.brain.as_ref().map_or((-1.0, 0), |b| (b.code(), b.falls));
+                    eprintln!(
+                        "BITETRACE {:.2} s zombie {zi} player {j}: gap {gap:.2}, hold {hold:?}, grip {grip}, mode {mode:.0}, up {up:.2}, falls {falls}",
+                        tick as f32 * DT
+                    );
+                }
+            }
+        }
         for j in started {
             let at = self.body_at_feet(j) + Vec3::Y * 1.2;
             self.event("grab", at, json!({}));
