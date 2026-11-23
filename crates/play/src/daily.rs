@@ -943,12 +943,19 @@ impl Game {
             }
         }
         // spiders: stood again in a lair of their own, away from everyone
-        for i in 0..self.spiders.len() {
+        // (a spawned one is taken away for good, the list a place shorter, D-177's addition)
+        let mut i = 0;
+        while i < self.spiders.len() {
             let at = self.spiders[i].spider.torso_state(&self.world).0;
             if in_area(at) {
+                let n = self.spiders.len();
                 self.erase(eraser::Erasable::Spider(i), 0);
                 r.taken += 1;
+                if self.spiders.len() < n {
+                    continue;
+                }
             }
+            i += 1;
         }
         // vehicles nobody drives (`plot_held` waited for the driven ones)
         for slot in 0..self.vehs.len() {

@@ -202,7 +202,7 @@ impl Walker {
     }
 
     /// The town's: `PLAY_SPIDER_WALK`, or `DEFAULT_WALK`.
-    fn town() -> Result<Self, Box<dyn std::error::Error>> {
+    pub(crate) fn town() -> Result<Self, Box<dyn std::error::Error>> {
         let name = std::env::var("PLAY_SPIDER_WALK").unwrap_or_else(|_| DEFAULT_WALK.into());
         Self::named(name.trim())
     }
@@ -336,6 +336,13 @@ pub(crate) struct Hunter {
     /// How many learned climbs it set out on, and how many of them got it up onto the top.
     pub(crate) learn_tries: u32,
     pub(crate) learn_tops: u32,
+    /// Its number, never another's (`Game::spiders_made` when it was made): what a spell keeps of
+    /// it (D-177's addition).
+    pub(crate) serial: u32,
+    /// Made by the spawn spell (D-177's addition): from this tick it is berserk, after the nearest
+    /// player wherever they are, and dead it is taken away rather than standing again; none for
+    /// the town's own.
+    pub(crate) berserk_at: Option<u64>,
 }
 
 /// After a poise its walk takes its legs back from the poise's angles over this long (s, D-187):
@@ -356,6 +363,12 @@ pub(crate) struct Spin {
 }
 
 impl Hunter {
+    /// Whether it is berserk at the nearest player at tick `tick`: spawned by a spell and its
+    /// moment come (D-177's addition).
+    pub(crate) fn berserk(&self, tick: u64) -> bool {
+        self.dead.is_none() && self.berserk_at.is_some_and(|t| tick >= t)
+    }
+
     /// Where its silk comes from now, in the world (`SPINNERET` on its abdomen).
     pub(crate) fn spinneret(&self, world: &PhysicsWorld) -> Option<Vec3> {
         pose(world, self.spider.abdomen).map(|(p, q)| p + q * SPINNERET)
@@ -659,7 +672,10 @@ impl Game {
         walker: Walker,
         build: Build,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let group = GROUP + self.spiders.len() as u32;
+        // (each its own group, never one a spider taken away had, D-177's addition: as many as
+        // were ever made, which was the list's length while none was ever taken away)
+        let serial = self.spiders_made;
+        let group = GROUP + serial;
         // (never under the town's ground where it has hills, D-186)
         let feet = self.not_under_hills(feet);
         // (the town's light map worked out whole with the first spider, D-100)
@@ -733,7 +749,10 @@ impl Game {
             learn_tries: 0,
             learn_tops: 0,
             foot_probe: Shape::new_sphere(build.tibia.1 + STICK_GAP)?,
+            serial,
+            berserk_at: None,
         });
+        self.spiders_made += 1;
         Ok(())
     }
 
@@ -909,12 +928,18 @@ impl Game {
             }
             let pos = s.spider.torso_state(&self.world).0;
             at[i] = pos;
+            // (a spawned one berserk: whoever is nearest, however far, D-177's addition)
+            let range = if s.berserk(self.tick) {
+                f32::INFINITY
+            } else {
+                HUNT_RANGE
+            };
             after[i] = prey
                 .iter()
                 .enumerate()
                 .filter(|(_, p)| !refuge.is_some_and(|r| r.has(p.at)))
                 .map(|(k, p)| (k, (p.at - pos).with_y(0.0).length()))
-                .filter(|(_, d)| *d < HUNT_RANGE)
+                .filter(|(_, d)| *d < range)
                 .min_by(|a, b| a.1.total_cmp(&b.1))
                 .map(|(k, _)| k);
         }
@@ -961,10 +986,16 @@ impl Game {
                 side[i] = Some((sign.round(), mid));
             }
         }
+        // (spawned ones dead their while: taken away after the rest, D-177's addition)
+        let mut gone: Vec<usize> = Vec::new();
         for i in 0..self.spiders.len() {
             if let Some(t) = self.spiders[i].dead {
                 if self.tick >= t + self.settings.ticks(crate::settings::K::SpiderAgain) {
-                    self.spider_again(i, &targets);
+                    if self.spiders[i].berserk_at.is_some() {
+                        gone.push(i);
+                    } else {
+                        self.spider_again(i, &targets);
+                    }
                 }
                 continue;
             }
@@ -1020,11 +1051,14 @@ impl Game {
             // told: the way to the nearest player in range (not in the hospital's refuge,
             // D-86), or to stand
             let refuge = self.refuge();
+            // (a spawned one berserk: the nearest however far, D-177's addition)
+            let berserk = self.spiders[i].berserk(self.tick);
+            let range = if berserk { f32::INFINITY } else { HUNT_RANGE };
             let near = targets
                 .iter()
                 .filter(|t| !refuge.is_some_and(|r| r.has(**t)))
                 .map(|t| (*t - pos).with_y(0.0))
-                .filter(|d| d.length() < HUNT_RANGE)
+                .filter(|d| d.length() < range)
                 .min_by(|a, b| a.length().total_cmp(&b.length()));
             // someone in range is in the refuge and nobody else is: it walks away from the
             // hospital to `LEAVE_TO` m from it (`LEAVE_FOR` s at most), then stands (D-86)
@@ -1036,7 +1070,9 @@ impl Game {
             let tick = self.tick;
             let wits = self.den.tune.wits;
             // (berserk at a car with people in it, before anything else it would do, D-182)
-            let rage = if self.spiders[i].told.is_none() {
+            let rage = if self.spiders[i].told.is_none()
+                && self.spiders[i].berserk_at.is_none_or(|t| tick >= t)
+            {
                 self.rage_way(i, pos)
             } else {
                 None
@@ -1058,9 +1094,12 @@ impl Game {
             let leaving = hid
                 && tick < s.leave
                 && refuge.is_some_and(|r| r.off(pos) < crate::refuge::LEAVE_TO);
-            s.hunting = s.told.map_or(near.is_some(), |t| t.1 > 0.0) || rage.is_some();
+            // (spawned, before its moment it stands where it was set down, D-177's addition)
+            let waits = s.berserk_at.is_some_and(|t| tick < t);
+            s.hunting = !waits && (s.told.map_or(near.is_some(), |t| t.1 > 0.0) || rage.is_some());
             match (s.told, near) {
                 (Some((dir, speed)), _) => (s.dir, s.speed) = (dir, speed),
+                (None, _) if waits => s.speed = 0.0,
                 (None, _) if rage.is_some() => {
                     if let Some((dir, speed)) = rage {
                         if dir.length() > 0.5 {
@@ -1068,6 +1107,17 @@ impl Game {
                         }
                         s.speed = speed;
                     }
+                }
+                // (a spawned one berserk at someone on foot: at them along a route, past the lamps,
+                // its eyes hot, D-177's addition)
+                (None, Some(d)) if berserk => {
+                    let goal = pos + d;
+                    let (dir, speed) = self.berserk_way(i, pos, goal);
+                    let s = &mut self.spiders[i];
+                    if dir.length() > 0.5 {
+                        s.dir = dir;
+                    }
+                    s.speed = speed;
                 }
                 // (its wits: a route, the dark, its side, D-100)
                 (None, Some(_)) if wits => {
@@ -1155,6 +1205,9 @@ impl Game {
             s.last = act;
             s.wait = s.walker.repeat() - 1;
             self.walk_spider(i);
+        }
+        for &i in gone.iter().rev() {
+            self.forget_spider(i);
         }
         #[cfg(test)]
         crate::prowl::cost(crate::smart::cpu_ns().saturating_sub(cpu0) as f64 / 1000.0);
@@ -1428,6 +1481,79 @@ impl Game {
             "play: a new spider at ({:.1}, {:.1}), the nearest player {near:.0} m off",
             at.x, at.z
         );
+    }
+
+    /// Spider `i` taken out of the world and the list for good (a spawned one despawned, or dead its
+    /// while, D-177's addition): whatever holds a part of it let go, its hinges and its bodies gone,
+    /// off every page, its webs with it; whatever keeps a spider by its place in the list (the
+    /// webs, the fires, the stuck rule's clocks, the wand's current) told the spiders after it moved
+    /// up one.
+    pub(crate) fn forget_spider(&mut self, i: usize) {
+        if i >= self.spiders.len() {
+            return;
+        }
+        let sp = &self.spiders[i].spider;
+        let bodies: Vec<BodyId> = [sp.torso, sp.abdomen]
+            .into_iter()
+            .chain(sp.segments.iter().copied())
+            .collect();
+        for p in self.players.iter_mut() {
+            if p.held.is_some_and(|b| bodies.contains(&b)) {
+                p.held = None;
+                p.rigid = false;
+            }
+            p.selected.retain(|b| !bodies.contains(b));
+            match p.hand.shock.map(|s| s.on) {
+                Some(crate::shock::Target::Spider(j)) if j == i => p.hand.shock = None,
+                Some(crate::shock::Target::Spider(j)) if j > i => {
+                    if let Some(s) = p.hand.shock.as_mut() {
+                        s.on = crate::shock::Target::Spider(j - 1);
+                    }
+                }
+                _ => {}
+            }
+        }
+        // (its hinges and its weld first, and whatever else holds one of its bodies: a body a
+        // constraint holds cannot be taken out)
+        let mut held: Vec<oxijolt::AnyConstraintId> = Vec::new();
+        for &b in &bodies {
+            for c in self.world.constraints_of_body(b) {
+                if !held.contains(&c) {
+                    held.push(c);
+                }
+            }
+        }
+        for c in held {
+            if let Err(e) = self.world.remove_constraint(c) {
+                eprintln!("play: a spider's joint out: {e}");
+            }
+        }
+        let objs: Vec<usize> = (0..self.objs.len())
+            .filter(|&o| {
+                self.objs[o].alive && self.objs[o].body.is_some_and(|b| bodies.contains(&b))
+            })
+            .collect();
+        for o in objs {
+            self.remove_obj(o);
+        }
+        for &b in &bodies {
+            if self.world.body(b).is_ok() {
+                let _ = self.world.remove_body(b);
+            }
+        }
+        // (its webs go with it; the others' keep their spider)
+        while let Some(w) = self.webs.list.iter().position(|w| w.spider == i) {
+            self.drop_web(w);
+        }
+        for w in self.webs.list.iter_mut() {
+            if w.spider > i {
+                w.spider -= 1;
+            }
+        }
+        self.fire_spider_gone(i);
+        self.watch.spider_gone(i);
+        let s = self.spiders.remove(i);
+        println!("play: spider {} taken away", s.serial);
     }
 
     /// Every body of spider `i` put in its standing pose turned by `rot` about its middle at

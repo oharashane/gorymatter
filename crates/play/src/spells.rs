@@ -25,6 +25,17 @@
 //!   `DESPAWN_MOST`: the next brings the earliest back where it stood) and comes back by its home's
 //!   rules (`comeback.rs`: a fresh one at home a minute on) or at the next daily change
 //!   (`Game::spells_daily`, the hook for D-176's daily step).
+//! - **Creatures** (D-177's addition; the owner, 2026-11-15: "zombies and spiders should be
+//!   spawnable, and they should be in berserk/run mode quickly / eventually is fine"): the list ends
+//!   with each kind of zombie the town has and the spider (`Spells::add_creatures`). One is made
+//!   where you look as a thing is, set down clear of everything (`zombie_room`, `spider_room`; a
+//!   spider on the ground only, its legs spread), and `BERSERK_AFTER` s on it is berserk: a zombie
+//!   runs at the nearest player wherever they are, a spider goes for them as D-187's does at a car
+//!   (at their car if they sit in one, else at them on foot), its eyes hot. They count among the
+//!   caster's ten, and the world holds at most `ZOMBIES_MOST` spawned zombies and `SPIDERS_MOST`
+//!   spawned spiders (their cost measured, play's `tests/spawnzs.rs`); a cast past either says so.
+//!   Despawn takes anyone's spawned creature away for good, alive or dead; a dead spider spawned
+//!   lies its while and is taken away rather than standing again. The town's own are not taken.
 //! - **Casters** are kept by name (a page's player is named, D-157), so a page that comes back keeps
 //!   its own and its caps; casts come at most every `CAST_GAP` (D-159).
 
@@ -51,6 +62,18 @@ pub(crate) const DESPAWN_MOST: usize = 10;
 pub(crate) const REACH: f32 = 30.0;
 /// A cast at most every this many ticks (0.5 s; D-159).
 pub(crate) const CAST_GAP: u64 = 30;
+/// A spawned zombie or spider is berserk this long after it is cast (s; the brief's "within a few
+/// seconds", D-177's addition): a zombie stands up and looks about first, a spider stands.
+pub(crate) const BERSERK_AFTER: f32 = 2.0;
+/// The most spawned zombies living in the world at once, and spawned spiders (living or lying
+/// dead), whoever spawned them (D-177's addition; from what each costs a step, `tests/spawnzs.rs`).
+pub(crate) const ZOMBIES_MOST: usize = 20;
+pub(crate) const SPIDERS_MOST: usize = 4;
+/// What a cast past those says (the numbers as above).
+pub(crate) const ZOMBIES_FULL: &str = "20 spawned zombies at most: that many are out";
+pub(crate) const SPIDERS_FULL: &str = "4 spawned spiders at most: that many are out";
+/// The spawned spider's file name in the list.
+pub(crate) const SPIDER: &str = "spider";
 /// A surface faces up enough to set something on when its normal's up is at least this (45°).
 const SURFACE_UP: f32 = 0.7;
 /// A thing is made this far over the surface it is cast at, and falls onto it (m).
@@ -88,6 +111,21 @@ pub(crate) const NOT_SPAWNED: [(&str, &str); 6] = [
 pub(crate) enum Kind {
     Thing,
     Vehicle,
+    /// A zombie of the kind whose model is the row's file (D-177's addition).
+    Zombie,
+    Spider,
+}
+
+impl Kind {
+    /// What the page calls it (the puff's size).
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Kind::Thing => "thing",
+            Kind::Vehicle => "vehicle",
+            Kind::Zombie => "zombie",
+            Kind::Spider => "spider",
+        }
+    }
 }
 
 /// One row of the spawn list: its file's name, what the file calls it, and its kind.
@@ -104,6 +142,9 @@ pub(crate) struct Spawnable {
 pub(crate) enum Made {
     Thing(usize),
     Vehicles(Vec<usize>),
+    /// A zombie by its serial, a spider by its (D-177's addition): their places in the lists move.
+    Zombie(u64),
+    Spider(u32),
 }
 
 #[derive(Clone, Debug)]
@@ -230,6 +271,28 @@ impl Spells {
         }
     }
 
+    /// The creatures at the end of the list (D-177's addition): each zombie kind the town has by
+    /// its model (`zombies`, the kits' order) and the spider.
+    pub(crate) fn add_creatures(&mut self, zombies: &[String]) {
+        for m in zombies {
+            let name = match m.as_str() {
+                "city-zombie" => "city zombie".to_string(),
+                "city-zombie-strong" => "strong zombie".to_string(),
+                other => other.replace('-', " "),
+            };
+            self.list.push(Spawnable {
+                file: Box::leak(m.clone().into_boxed_str()),
+                name,
+                kind: Kind::Zombie,
+            });
+        }
+        self.list.push(Spawnable {
+            file: SPIDER,
+            name: SPIDER.to_string(),
+            kind: Kind::Spider,
+        });
+    }
+
     /// The list as the page takes it (`{"t": "spells"}`).
     pub(crate) fn json(&self) -> String {
         json!({
@@ -238,7 +301,7 @@ impl Spells {
             "spawn": self.list.iter().map(|s| json!({
                 "file": s.file,
                 "name": s.name,
-                "kind": if s.kind == Kind::Thing { "thing" } else { "vehicle" },
+                "kind": s.kind.word(),
             })).collect::<Vec<_>>(),
             "spawn_most": SPAWN_MOST,
             "despawn_most": DESPAWN_MOST,
@@ -254,6 +317,8 @@ impl Spells {
                 .position(|s| match (&s.made, m) {
                     (Made::Thing(a), Made::Thing(b)) => a == b,
                     (Made::Vehicles(a), Made::Vehicles(b)) => a.iter().any(|s| b.contains(s)),
+                    (Made::Zombie(a), Made::Zombie(b)) => a == b,
+                    (Made::Spider(a), Made::Spider(b)) => a == b,
                     _ => false,
                 })
                 .map(|i| (c, i))
@@ -266,6 +331,9 @@ impl Spells {
 pub(crate) enum Target {
     Vehicle(usize),
     Thing(usize),
+    /// A spawned zombie by its serial, a spawned spider by its (D-177's addition).
+    Zombie(u64),
+    Spider(u32),
 }
 
 impl Game {
@@ -473,6 +541,69 @@ impl Game {
                     .map_err(|_| "it could not be made")?;
                 Made::Vehicles(slots)
             }
+            Kind::Zombie => {
+                if self.refuge().is_some_and(|r| r.has(point)) {
+                    return Err("never in the hospital");
+                }
+                let out = self
+                    .zombies
+                    .iter()
+                    .filter(|z| z.berserk_at.is_some() && z.brain.is_some())
+                    .count();
+                if out >= ZOMBIES_MOST {
+                    return Err(ZOMBIES_FULL);
+                }
+                let kind = self
+                    .kits
+                    .iter()
+                    .position(|kit| kit.model == s.file)
+                    .ok_or("its kind did not load")?;
+                // (its feet on the surface, a little over it, facing you)
+                let feet = point + Vec3::Y * ABOVE;
+                if !self.zombie_room(feet) {
+                    return Err("no room there");
+                }
+                self.make_room_for(k);
+                self.spawn_zombie_of(kind, feet, yaw)
+                    .map_err(|_| "it could not be made")?;
+                let at = self.tick + (BERSERK_AFTER / DT).round() as u64;
+                let z = self.zombies.last_mut().ok_or("it could not be made")?;
+                z.berserk_at = Some(at);
+                // (not a runner before its moment: berserk, it runs anyway)
+                z.runner = false;
+                Made::Zombie(z.serial)
+            }
+            Kind::Spider => {
+                if self.refuge().is_some_and(|r| r.has(point)) {
+                    return Err("never in the hospital");
+                }
+                let fixed = self
+                    .world
+                    .body(body)
+                    .is_ok_and(|b| b.motion_type() == MotionType::Static);
+                if !fixed {
+                    return Err("a spider goes on the ground");
+                }
+                let out = self
+                    .spiders
+                    .iter()
+                    .filter(|h| h.berserk_at.is_some())
+                    .count();
+                if out >= SPIDERS_MOST {
+                    return Err(SPIDERS_FULL);
+                }
+                let feet = point + Vec3::Y * ABOVE;
+                if !self.spider_room(feet) {
+                    return Err("no room there");
+                }
+                self.make_room_for(k);
+                self.spawn_spider(feet, yaw)
+                    .map_err(|_| "it could not be made")?;
+                let at = self.tick + (BERSERK_AFTER / DT).round() as u64;
+                let h = self.spiders.last_mut().ok_or("it could not be made")?;
+                h.berserk_at = Some(at);
+                Made::Spider(h.serial)
+            }
         };
         let at = self.made_at(&made);
         let c = self.caster_of(k);
@@ -488,7 +619,7 @@ impl Game {
         self.event(
             "spawned",
             at,
-            json!({"by": id, "what": s.file, "kind": if s.kind == Kind::Thing { "thing" } else { "vehicle" }}),
+            json!({"by": id, "what": s.file, "kind": s.kind.word()}),
         );
         println!(
             "play: player {id} spawned a {} at ({:.1}, {:.1}, {:.1})",
@@ -517,6 +648,8 @@ impl Game {
             Made::Vehicles(slots) => slots
                 .iter()
                 .any(|&s| self.standing(s) && !self.vehicle_empty(s)),
+            // (nobody is in or on a creature, or holds one)
+            Made::Zombie(_) | Made::Spider(_) => false,
         }
     }
 
@@ -546,7 +679,116 @@ impl Game {
             Made::Vehicles(s) => s
                 .first()
                 .map_or(Vec3::ZERO, |&s| self.body_at(self.vehs[s].built.chassis)),
+            Made::Zombie(s) => self
+                .zombies
+                .iter()
+                .find(|z| z.serial == *s)
+                .map_or(Vec3::ZERO, |z| self.body_at(z.body.parts[h::PELVIS])),
+            Made::Spider(s) => self
+                .spiders
+                .iter()
+                .find(|h| h.serial == *s)
+                .map_or(Vec3::ZERO, |h| h.spider.torso_state(&self.world).0),
         }
+    }
+
+    /// Whether a zombie stood with its feet at `feet` stands in nothing (D-177's addition): a box
+    /// the size of the biggest built (the strong zombie's, `STRONG_SIZE`) from just over its feet to
+    /// over its head meets no body that moves and the static world no more than `SINK_MOST`, and no
+    /// player stands in it.
+    pub(crate) fn zombie_room(&self, feet: Vec3) -> bool {
+        let half = Vec3::new(0.35, 0.95, 0.35) * STRONG_SIZE;
+        let centre = feet + Vec3::Y * (0.05 + half.y);
+        self.box_clear(centre, half, Quat::IDENTITY)
+    }
+
+    /// Whether a spider stood with its feet about `feet` stands in nothing (D-177's addition): an
+    /// upright cylinder as wide as its legs spread at rest (the town's build) from 0.2 m over the
+    /// ground (a kerb under a foot is let be) to over its back meets no body that moves and the
+    /// static world no more than `SINK_MOST`, and no player stands in it.
+    pub(crate) fn spider_room(&self, feet: Vec3) -> bool {
+        let Ok(build) = spider::Walker::town().map(|w| w.town_build()) else {
+            return false;
+        };
+        let reach = (0..lab::spider::LEGS)
+            .map(|l| build.rest_foot(l).with_y(0.0).length())
+            .fold(0.0, f32::max)
+            + build.tibia.1;
+        let (low, high) = (0.2, build.rest_height + 0.45);
+        let half_h = (high - low) / 2.0;
+        let Ok(shape) = Shape::new_cylinder(half_h, reach) else {
+            return false;
+        };
+        let centre = feet + Vec3::Y * (low + half_h);
+        if !self.shape_clear(&shape, centre, Quat::IDENTITY) {
+            return false;
+        }
+        let r = Vec3::new(reach, half_h, reach);
+        self.no_player_in(centre - r, centre + r)
+    }
+
+    /// Whether a box of half sizes `half` at `centre` turned `rot` meets no body that moves and the
+    /// static world no more than `SINK_MOST`, and no player stands in its outline.
+    fn box_clear(&self, centre: Vec3, half: Vec3, rot: Quat) -> bool {
+        let Ok(shape) = Shape::new_box(half.into()) else {
+            return false;
+        };
+        if !self.shape_clear(&shape, centre, rot) {
+            return false;
+        }
+        let m = glam::Mat3::from_quat(rot);
+        let ext = Vec3::new(
+            m.x_axis.x.abs() * half.x + m.y_axis.x.abs() * half.y + m.z_axis.x.abs() * half.z,
+            m.x_axis.y.abs() * half.x + m.y_axis.y.abs() * half.y + m.z_axis.y.abs() * half.z,
+            m.x_axis.z.abs() * half.x + m.y_axis.z.abs() * half.y + m.z_axis.z.abs() * half.z,
+        );
+        self.no_player_in(centre - ext, centre + ext)
+    }
+
+    /// Whether `shape` at `centre` turned `rot` meets no body that moves and the static world no
+    /// more than `SINK_MOST`.
+    fn shape_clear(&self, shape: &Shape, centre: Vec3, rot: Quat) -> bool {
+        let probe = oxijolt::CollideShape::new(shape, v3(centre), rot.into());
+        self.world
+            .collide_shape(&probe, &QueryFilter::new())
+            .unwrap_or_default()
+            .iter()
+            .all(|h| {
+                self.world
+                    .body(h.body)
+                    .is_ok_and(|b| b.motion_type() == MotionType::Static)
+                    && h.penetration_depth <= SINK_MOST
+            })
+    }
+
+    /// Whether no player on foot stands within the box from `lo` to `hi` (their feet within it, a
+    /// body's width over, their height overlapping it): players on foot are not bodies.
+    fn no_player_in(&self, lo: Vec3, hi: Vec3) -> bool {
+        !self.players.iter().any(|p| {
+            p.character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+                .is_some_and(|f| {
+                    f.x > lo.x - RADIUS
+                        && f.x < hi.x + RADIUS
+                        && f.z > lo.z - RADIUS
+                        && f.z < hi.z + RADIUS
+                        && f.y < hi.y
+                        && f.y + HEIGHT > lo.y
+                })
+        })
+    }
+
+    /// Zombie `z` taken out of the world and the list for good (a spawned one despawned, D-177's
+    /// addition), as the eraser takes one but quietly: the spell's puff is its going.
+    fn forget_zombie(&mut self, z: usize) {
+        let body = self.zombies.remove(z).body;
+        let objs: Vec<usize> = (0..self.objs.len())
+            .filter(|&o| {
+                self.objs[o].alive && self.objs[o].body.is_some_and(|b| body.parts.contains(&b))
+            })
+            .collect();
+        self.erase_body_quiet(body, objs);
     }
 
     /// Whether `built` (a thing's parts about its origin) made at `at` turned `rot` stands in
@@ -746,6 +988,18 @@ impl Game {
                 }
                 self.spells.free.extend(standing);
             }
+            Made::Zombie(s) => {
+                let Some(z) = self.zombies.iter().position(|z| z.serial == *s) else {
+                    return;
+                };
+                self.forget_zombie(z);
+            }
+            Made::Spider(s) => {
+                let Some(i) = self.spiders.iter().position(|h| h.serial == *s) else {
+                    return;
+                };
+                self.forget_spider(i);
+            }
         }
         self.event(
             "vanished",
@@ -808,13 +1062,21 @@ impl Game {
         }) {
             return Ok(Target::Vehicle(s));
         }
-        if self.zombies.iter().any(|z| z.body.parts.contains(&body))
-            || self.spiders.iter().any(|h| {
-                let sp = &h.spider;
-                [sp.torso, sp.abdomen].contains(&body) || sp.segments.contains(&body)
-            })
-        {
-            return Err("not a creature");
+        // (a creature a spell spawned, alive or dead, D-177's addition; never the town's own)
+        if let Some(z) = self.zombies.iter().find(|z| z.body.parts.contains(&body)) {
+            return match z.berserk_at {
+                Some(_) => Ok(Target::Zombie(z.serial)),
+                None => Err("not a creature"),
+            };
+        }
+        if let Some(h) = self.spiders.iter().find(|h| {
+            let sp = &h.spider;
+            [sp.torso, sp.abdomen].contains(&body) || sp.segments.contains(&body)
+        }) {
+            return match h.berserk_at {
+                Some(_) => Ok(Target::Spider(h.serial)),
+                None => Err("not a creature"),
+            };
         }
         if self.corpses.iter().any(|c| c.parts.contains(&body))
             || self.pieces.iter().any(|c| c.parts.contains(&body))
@@ -907,6 +1169,8 @@ impl Game {
         let from = self.spell_from(k, eye, look);
         let made = match target {
             Target::Thing(o) => Made::Thing(o),
+            Target::Zombie(s) => Made::Zombie(s),
+            Target::Spider(s) => Made::Spider(s),
             Target::Vehicle(s) => {
                 let group = self.group_of(s);
                 if !group.iter().all(|&s| self.vehicle_empty(s)) {
@@ -931,11 +1195,18 @@ impl Game {
             println!("play: player {id} despawned a spawned {}", s.what);
             return Ok(());
         }
+        // a spawned creature no longer on anyone's list (dead since): gone for good all the same
+        if matches!(made, Made::Zombie(_) | Made::Spider(_)) {
+            self.vanish(&made, "despawned", id);
+            println!("play: player {id} despawned a spawned creature");
+            return Ok(());
+        }
         // a world thing: kept in the caster's list, the earliest back past `DESPAWN_MOST`
         let made_was = made.clone();
         let taken = match made {
             Made::Thing(o) => self.take_thing(o),
             Made::Vehicles(slots) => self.take_vehicles(&slots),
+            Made::Zombie(_) | Made::Spider(_) => None,
         };
         let Some(taken) = taken else {
             return Err("it could not be taken");
@@ -1168,6 +1439,15 @@ impl Game {
                 .filter(|s| match &s.made {
                     Made::Thing(o) => self.objs.get(*o).is_some_and(|o| o.alive),
                     Made::Vehicles(slots) => slots.iter().any(|&s| self.standing(s)),
+                    // (a creature dead is no longer one of yours: it lies as the town's dead do)
+                    Made::Zombie(z) => self
+                        .zombies
+                        .iter()
+                        .any(|x| x.serial == *z && x.brain.is_some()),
+                    Made::Spider(n) => self
+                        .spiders
+                        .iter()
+                        .any(|h| h.serial == *n && h.dead.is_none()),
                 })
                 .collect();
             self.spells.casters[c].spawned = kept;
@@ -1235,6 +1515,8 @@ fn made_kind(m: &Made) -> &'static str {
     match m {
         Made::Thing(_) => "thing",
         Made::Vehicles(_) => "vehicle",
+        Made::Zombie(_) => "zombie",
+        Made::Spider(_) => "spider",
     }
 }
 

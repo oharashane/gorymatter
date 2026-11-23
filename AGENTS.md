@@ -327,6 +327,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`blade_on_webs`) part strands; nothing else touches them. A test's game has no spiders and so
   spins none (`make_n_spiders`); `PLAY_WEBS_DEMO` (`webdemo.rs`) films them; play's `tests/webs.rs`
   measures (`WEB_K`, `WEB_C`, `WEB_BREAKS`, `WEB_RETURN` turn the strand numbers in a test build).
+- Spawned creatures (D-177's addition, `spells.rs`): a spell keeps a zombie by `Zombie::serial` and a
+  spider by `Hunter::serial`, never by place. Spiders can now leave the list (`Game::forget_spider`:
+  a spawned one despawned, erased, or dead its while): anything that keeps a spider by its index across
+  ticks must be moved up there (the webs, the fires' `Key::Spider`, the stuck rule's clocks, the wand's
+  `shock::Target::Spider` are); a loop that may take one out walks the list from the end. A spider's
+  collision group is `GROUP + Game::spiders_made`, never reused. `berserk_at` set marks one spawned.
 - The world's settings (D-75) are `crates/play/src/settings.rs`: a tunable is a row of `SPECS`
   (default, range, what it does, decision, when it applies) read as `self.settings.get(K::..)`
   (`settings::now` in the two free functions no game is handed). Anyone reads them at

@@ -815,6 +815,37 @@ impl Game {
         (self.spider_way(i, at, goal), close(gap))
     }
 
+    /// Spider `i` at `at`, spawned and berserk (D-177's addition; the owner, 2026-11-15: "zombies and
+    /// spiders should be spawnable, and they should be in berserk/run mode quickly"), after someone
+    /// on foot at `goal`: its eyes hot, and at them along a route that takes no account of the
+    /// light (no waiting in the dark, no flanking, no backing off when shot at), coming on as its
+    /// hunt does (`CLOSE_SPEED` near, full speed from `FULL_FROM`). With the wits off, straight at
+    /// them.
+    pub(crate) fn berserk_way(&mut self, i: usize, at: Vec3, goal: Vec3) -> (Vec3, f32) {
+        self.berserk_eyes(i);
+        let gap = (goal - at).with_y(0.0).length();
+        let speed = crate::spider::CLOSE_SPEED
+            + (1.0 - crate::spider::CLOSE_SPEED) * (gap / crate::spider::FULL_FROM).min(1.0);
+        if !self.den.tune.wits {
+            return (flat_dir(at, goal), speed);
+        }
+        let w = &mut self.spiders[i].wits;
+        w.mode = Mode::Hunt;
+        w.shot = None;
+        self.spider_plan(i, at, goal, 0.0, false);
+        // (no way to them: at the nearest it can get, it holds there, as its hunt does)
+        let r = &self.spiders[i].wits.route;
+        if !r.reached && !r.straight && gap > crate::stuck::NEAR {
+            if let Some(end) = r.points.last().copied() {
+                if (end - at).with_y(0.0).length() <= THERE {
+                    self.spiders[i].wits.mode = Mode::Hold(end);
+                    return (flat_dir(at, goal), 0.0);
+                }
+            }
+        }
+        (self.spider_way(i, at, goal), speed)
+    }
+
     /// A cell near `p` (within 4 m) a spider fits, if the grid there is looked at.
     fn open_near(&mut self, p: Vec3) -> Option<Vec3> {
         let c = cell_of(p);
