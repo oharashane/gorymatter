@@ -449,7 +449,7 @@ pub(crate) struct Episode {
     kerbs: Vec<(Vec2, Vec2)>,
     car_start: Vec<Vec3>,
     /// A kerb stop's spot and way; a stop's block's distance along the line.
-    spot: Option<(Vec3, Vec3)>,
+    pub(crate) spot: Option<(Vec3, Vec3)>,
     block_s: Option<f32>,
     pub(crate) t: f32,
     limit: f32,
@@ -1816,6 +1816,9 @@ pub(crate) fn demo_city(p: &Piece, at: Vec3) -> city::City {
 pub(crate) struct Demo {
     ep: Episode,
     policy: lab::policy::Policy,
+    /// `planned`: the road driver at the wheel, on the piece's roads, with the planner for a turn
+    /// round or a kerb stop (D-201's phase 3), not a policy.
+    road: Option<(crate::autodrive::Driver, crate::autodrive::Roads)>,
     residual: bool,
     command: crate::autodrive::Command,
     last: Option<([f32; 3], f32)>,
@@ -1825,15 +1828,19 @@ pub(crate) struct Demo {
 }
 
 /// `PLAY_DRIVE_DEMO`'s piece, model and policy, if set.
-pub(crate) fn demo_spec() -> Option<(Piece, &'static str, lab::policy::Policy)> {
+pub(crate) fn demo_spec() -> Option<(Piece, &'static str, Option<lab::policy::Policy>)> {
     let v = std::env::var("PLAY_DRIVE_DEMO").ok()?;
     let mut it = v.split(',');
     let name = it.next()?;
     let (kind, seed) = name.rsplit_once('-')?;
     let piece = Piece::random(Kind::parse(kind)?, seed.parse().ok()?);
     let model = model_name(it.next().unwrap_or("sedan"));
-    let policy = lab::policy::Policy::load(std::path::Path::new(it.next()?)).ok()?;
-    Some((piece, model, policy))
+    let which = it.next()?;
+    if which == "planned" {
+        return Some((piece, model, None));
+    }
+    let policy = lab::policy::Policy::load(std::path::Path::new(which)).ok()?;
+    Some((piece, model, Some(policy)))
 }
 
 impl Demo {
@@ -1842,8 +1849,15 @@ impl Demo {
         seed: u32,
         piece: Piece,
         model: &'static str,
-        policy: lab::policy::Policy,
+        policy: Option<lab::policy::Policy>,
     ) -> Result<(Game, Demo), Box<dyn std::error::Error>> {
+        let planned = policy.is_none();
+        let policy = policy.unwrap_or_else(|| lab::policy::Policy {
+            obs_len: OBS_LEN,
+            act_len: ACT_LEN,
+            repeat: 6,
+            ..Default::default()
+        });
         let (lo, _) = piece.ground.range();
         let at = Vec3::new(0.0, -lo.min(0.0), 0.0);
         let g = Game::with_city(seed, &repo_root(), demo_city(&piece, at))?;
@@ -1865,6 +1879,38 @@ impl Demo {
             ep.slot,
             policy.obs_len
         );
+        let road = planned.then(|| {
+            use crate::autodrive::{Driver, Goal, Roads};
+            let at = ep.laid.at;
+            let p = &ep.piece;
+            let mut r = Roads::default();
+            for &n in &p.nodes {
+                r.node(n + at);
+            }
+            for (e, h) in p.edges.iter().zip(&p.half) {
+                r.join(e[0], e[1], *h);
+            }
+            r.patrolled = r.nodes.len();
+            r.hilly = true;
+            let lane_end = *p.lane(p.keep).last().unwrap() + at;
+            let goal = match (p.kind, ep.spot) {
+                (Kind::Kerb, Some((spot, way))) => Goal::Park { at: spot, way },
+                (Kind::UTurn, _) => Goal::Round { then: lane_end },
+                _ => Goal::To(lane_end),
+            };
+            let mut d = Driver::whole(
+                goal,
+                crate::cab::CRUISE,
+                crate::cab::TOP,
+                crate::cab::KEEP_RIGHT,
+                crate::cab::CORNER,
+                5,
+            );
+            let w = &ep.g.vehs[ep.slot].file.wheels;
+            d.stop_short = ((w.wheelbase.max(0.5) / 2.0 - w.offset).abs() - 0.3).max(0.0);
+            d.kerb_in = 1.3;
+            (d, r)
+        });
         let stand_in = Game::bare(1, 1);
         let game = std::mem::replace(&mut ep.g, stand_in);
         let residual = policy.mode == lab::policy::Mode::Residual;
@@ -1873,6 +1919,7 @@ impl Demo {
             Demo {
                 ep,
                 policy,
+                road,
                 residual,
                 command: Default::default(),
                 last: None,
@@ -1915,12 +1962,23 @@ impl Demo {
             }
             let a = if self.ep.end.is_some() {
                 [0.0, -1.0, 0.0]
+            } else if self.road.is_some() {
+                [0.0, 0.0, 0.0]
             } else {
                 let o = self.ep.observe();
                 actions(&o, &self.policy.act(&o), self.residual)
             };
             self.last = Some((a, self.ep.s));
-            self.command = self.ep.command(&a);
+            if self.road.is_none() || self.ep.end.is_some() {
+                self.command = self.ep.command(&a);
+            }
+        }
+        // (the road driver at the wheel every tick, till the piece is done)
+        if self.ep.end.is_none()
+            && let Some((mut d, roads)) = self.road.take()
+        {
+            self.command = self.ep.g.auto_drive(self.ep.slot, &mut d, &roads);
+            self.road = Some((d, roads));
         }
         if let Some(e) = self.ep.end
             && !self.told

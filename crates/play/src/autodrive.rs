@@ -718,6 +718,12 @@ pub(crate) enum Goal {
     /// `way` points (so its kerb is on the right), out of its lane to the kerb and stopping at
     /// `at` (a cab's stops and ranks, D-148).
     Stop { at: Vec3, way: Vec3 },
+    /// Turn round in the road where it stands, as many points as the road's width needs, then
+    /// on to `then` (D-201, phase 3: `manoeuvre.rs`).
+    Round { then: Vec3 },
+    /// Stop at the kerb at `at`, coming the way `way` points, backing in between the cars parked
+    /// there (D-201, phase 3: `manoeuvre.rs`).
+    Park { at: Vec3, way: Vec3 },
 }
 
 /// What is in a driver's way.
@@ -835,7 +841,14 @@ pub(crate) struct Driver {
     pub(crate) gap: Option<f32>,
     pub(crate) pass_far: Option<f32>,
     /// The tick it planned at (avoided streets lapse by it).
-    now: u64,
+    pub(crate) now: u64,
+    /// A planned manoeuvre under way (`Goal::Round`, `Goal::Park`, D-201's phase 3), the line in
+    /// to a kerb stop's start, the heading a turn round turns to, and whether it has turned round.
+    pub(crate) man: crate::manoeuvre::Run,
+    pub(crate) approach: Option<Vec<Vec3>>,
+    pub(crate) round_back: Option<f32>,
+    pub(crate) after_round: bool,
+    pub(crate) park_road: Option<crate::manoeuvre::Road>,
 }
 
 impl Driver {
@@ -881,6 +894,11 @@ impl Driver {
             gap: None,
             pass_far: None,
             now: 0,
+            man: Default::default(),
+            approach: None,
+            round_back: None,
+            after_round: false,
+            park_road: None,
         }
     }
 
@@ -906,6 +924,10 @@ impl Driver {
 
     /// A new goal, planned afresh from where it stands.
     pub(crate) fn set(&mut self, goal: Goal) {
+        if goal != self.goal {
+            self.man = Default::default();
+            self.approach = None;
+        }
         // (backing out of a blocked street: the goal it goes on to once out is kept; another
         // goal ends the backing)
         if let Some(after) = &self.after_back {
@@ -1078,6 +1100,11 @@ impl Driver {
             Goal::Follow { points, .. } => {
                 self.nodes.clear();
                 self.path = points.iter().map(|q| q.with_y(0.0)).collect();
+            }
+            // (planned by `manoeuvre.rs` when it starts, not as a line)
+            Goal::Round { .. } | Goal::Park { .. } => {
+                self.nodes.clear();
+                self.path.clear();
             }
             Goal::Stop { at, way } => {
                 let s = roads.start(p, f);
@@ -1288,6 +1315,11 @@ impl Game {
     /// One tick of driver `d` driving vehicle `slot` on `roads`: the inputs a player would give.
     /// Nothing if its chassis is gone.
     pub(crate) fn auto_drive(&mut self, slot: usize, d: &mut Driver, roads: &Roads) -> Command {
+        // (a planned manoeuvre drives itself, D-201's phase 3)
+        if matches!(d.goal, Goal::Round { .. } | Goal::Park { .. }) {
+            d.now = self.tick;
+            return self.manoeuvre(slot, d, roads);
+        }
         let Some((pos, rot)) = pose(&self.world, self.vehs[slot].built.chassis) else {
             return Command::default();
         };
