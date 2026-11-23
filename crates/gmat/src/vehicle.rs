@@ -4933,7 +4933,7 @@ impl Built {
                         // its stop by its own driver getting in tore at 11 kN·m)
                         let held = carried_part(world, p.body, p.carried);
                         let f = glam::Vec3::from(c.total_lambda_position()) - held.0;
-                        let t = if p.carried.is_some() {
+                        let t = if p.carried.is_some() || p.bears.is_some() {
                             0.0
                         } else {
                             (a * a + b * b + stop * stop).sqrt() / DT

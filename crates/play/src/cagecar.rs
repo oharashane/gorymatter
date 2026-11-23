@@ -918,8 +918,14 @@ impl Game {
             for f in &self.cagecars[i].frames {
                 for (j, &k) in f.group.iter().enumerate() {
                     let v = f.began[j];
+                    let swings = matches!(
+                        self.vehs[slot].built.panels[f.panel].weld,
+                        Some(vehicle::Mount::Hinge(_))
+                    );
                     let p = &mut self.vehs[slot].built.panels[k];
-                    p.carried = (!f.loose[j]).then_some(v);
+                    // (carried along by its frame while welded or latched; swinging on its hinge,
+                    // its own)
+                    p.carried = (!f.loose[j] && !swings).then_some(v);
                 }
             }
             let still = self.world.body(ch).is_ok_and(|b| {
@@ -1083,7 +1089,12 @@ impl Game {
                 // less what the cage's points carry of its panels: their weight, and their going
                 // with it (what is left is what struck them; handed whole, a 24 kg door on its
                 // 11 kg point rang a tick late and grew)
-                if f.carried {
+                // (a door swinging on its hinge is not carried along by its frame: its going is its
+                // own, and what its hinge's stop holds of it is not read here; counted as carried, a
+                // door swung out to its stop was handed to the cage as a blow and the cage rang on
+                // it until it threw its driver from the seat)
+                let swings = matches!(p.weld, Some(vehicle::Mount::Hinge(_)));
+                if f.carried && !swings {
                     for (j, &k) in f.group.iter().enumerate() {
                         let q = &self.vehs[slot].built.panels[k];
                         if q.weld.is_none() {
