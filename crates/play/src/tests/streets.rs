@@ -99,10 +99,38 @@ fn streets_the_old_town_reaches_every_kerb_home_rank_and_place() {
     reach(city::layouts::Layout::OldTown);
 }
 
+/// The same of the diagonal (D-180's stage 4 addition).
+#[test]
+fn streets_the_diagonal_reaches_every_kerb_home_rank_and_place() {
+    reach(city::layouts::Layout::Diagonal);
+}
+
+/// The same of the quarter (D-180's stage 4 addition).
+#[test]
+fn streets_the_quarter_reaches_every_kerb_home_rank_and_place() {
+    reach(city::layouts::Layout::Quarter);
+}
+
+/// D-180's stage 4b: every layout turned each of the three other ways inside the ring, in two
+/// towns, as the four above: the roads one piece, the trash trucks' and the factory's too, the
+/// lanes clear of the sidewalks, every kerb home, rank and manhole on the roads.
+#[test]
+fn streets_every_layout_reaches_everything_at_every_turn() {
+    for layout in city::layouts::Layout::ALL {
+        for turn in 1..4 {
+            reach_turned(layout, turn, &[1987, 7]);
+        }
+    }
+}
+
 fn reach(layout: city::layouts::Layout) {
+    reach_turned(layout, 0, &[1987u32, 7, 1, 2, 3, 42]);
+}
+
+fn reach_turned(layout: city::layouts::Layout, turn: u8, seeds: &[u32]) {
     let grid = layout == city::layouts::Layout::Grid;
-    for seed in [1987u32, 7, 1, 2, 3, 42] {
-        let mut g = Game::new_layout(seed, layout, &repo_root()).expect("a game");
+    for &seed in seeds {
+        let mut g = Game::new_town(seed, layout, turn, &repo_root()).expect("a game");
         g.step();
         if !grid {
             g.town_begin(Some(0), None);
@@ -200,7 +228,7 @@ fn reach(layout: city::layouts::Layout) {
         for (i, s) in g.sources.iter().enumerate() {
             points.push((format!("manhole {i}"), *s));
         }
-        if seed == 1987 {
+        if seed == 1987 && turn == 0 {
             println!(
                 "STREETS {} homes {:?}, {} manholes, {} vehicles",
                 layout.name(),
@@ -229,7 +257,7 @@ fn reach(layout: city::layouts::Layout) {
             );
         }
         println!(
-            "STREETS {} seed {seed}: the whole town's roads {} nodes and {} edges, one piece; {samples} points along the town's stretches, the nearest {worst:.2} m clear of a sidewalk; {} homes, ranks and manholes on the roads",
+            "STREETS {} turned {turn} seed {seed}: the whole town's roads {} nodes and {} edges, one piece; {samples} points along the town's stretches, the nearest {worst:.2} m clear of a sidewalk; {} homes, ranks and manholes on the roads",
             layout.name(),
             whole.nodes.len(),
             whole.edges.len(),

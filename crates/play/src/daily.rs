@@ -209,6 +209,18 @@ pub(crate) fn kept_plan() -> Option<Plan> {
 /// Which town the server starts as (D-180): the layout asked for (`PLAY_TOWN_LAYOUT`, a scene's) of
 /// the world's seed; else the kept plan's layout and seed, if its rotation began from the world's
 /// seed and the town is not frozen; else the grid of the world's seed.
+/// The turn the server starts its town in (D-180's stage 4b): `PLAY_TOWN_TURN`'s (a scene's),
+/// else the kept plan's when the town is the kept plan's (`town_to_start`), else none.
+pub(crate) fn turn_to_start(seed: u32, frozen: bool, asked: Option<u8>, kept: Option<&Plan>) -> u8 {
+    if let Some(t) = asked {
+        return t % 4;
+    }
+    match kept {
+        Some(p) if !frozen && p.since > 0 && p.base == seed => p.turn % 4,
+        _ => 0,
+    }
+}
+
 pub(crate) fn town_to_start(
     seed: u32,
     frozen: bool,
@@ -293,6 +305,8 @@ impl Game {
     pub(crate) fn regenerated(self, now: i64) -> Result<Game, Box<dyn std::error::Error>> {
         let plan = self.town.plan.clone();
         let (layout, seed) = (plan.layout.next(), city::daily::regen_seed(plan.town, now));
+        // (and turned on inside the ring, D-180's stage 4b)
+        let turn = city::daily::regen_turn(plan.turn, seed);
         let root = self.root.clone();
         let path = self.town.path.clone();
         // (dark magic's casts go with the old town, D-203: set aside before the new one reads them)
@@ -308,7 +322,7 @@ impl Game {
             } = self;
             (stats, records, settings, lab)
         };
-        let mut g = Game::new_layout(seed, layout, &root)?;
+        let mut g = Game::new_town(seed, layout, turn, &root)?;
         g.town.path = path;
         g.dark.open(casts);
         let before = g.settings.v;
@@ -321,6 +335,7 @@ impl Game {
         let today = clock_day(now);
         g.town.plan = Plan {
             layout,
+            turn,
             since: now,
             seen: now,
             base: plan.base,
@@ -439,11 +454,13 @@ impl Game {
             },
             None => Town::open(self.town.path.as_ref(), self.city.seed, n),
         };
-        // (a plan kept for another layout is not this town's, D-180)
-        if self.town.plan.layout != layout {
+        // (a plan kept for another layout or turn is not this town's, D-180)
+        let turn = self.city.sites.town;
+        if self.town.plan.layout != layout || (frozen.is_none() && self.town.plan.turn != turn) {
             self.town.plan = Plan::new(self.city.seed, n);
         }
         self.town.plan.layout = layout;
+        self.town.plan.turn = turn;
         if frozen.is_none() {
             if let Some(today) = clock {
                 let last = *self.town.plan.clock.get_or_insert(today);
@@ -943,12 +960,19 @@ impl Game {
             }
         }
         // spiders: stood again in a lair of their own, away from everyone
-        for i in 0..self.spiders.len() {
+        // (a spawned one is taken away for good, the list a place shorter, D-177's addition)
+        let mut i = 0;
+        while i < self.spiders.len() {
             let at = self.spiders[i].spider.torso_state(&self.world).0;
             if in_area(at) {
+                let n = self.spiders.len();
                 self.erase(eraser::Erasable::Spider(i), 0);
                 r.taken += 1;
+                if self.spiders.len() < n {
+                    continue;
+                }
             }
+            i += 1;
         }
         // vehicles nobody drives (`plot_held` waited for the driven ones)
         for slot in 0..self.vehs.len() {

@@ -2670,6 +2670,32 @@ impl Game {
         json!({"f": flames, "c": chars, "x": boxes})
     }
 
+    /// Spider `i` taken out of the list (a spawned one gone, D-177's addition): its own fire goes
+    /// with it, the spiders after it are a place nearer the front, and every body's owner is read
+    /// again.
+    pub(crate) fn fire_spider_gone(&mut self, i: usize) {
+        let mut gone = Vec::new();
+        self.fire.entries.retain(|e| {
+            let mine = e.key == Key::Spider(i);
+            if mine && e.sent.0 > 0 {
+                gone.push(e.id);
+            }
+            !mine
+        });
+        for e in self.fire.entries.iter_mut() {
+            if let Key::Spider(j) = e.key
+                && j > i
+            {
+                e.key = Key::Spider(j - 1);
+            }
+        }
+        self.fire.gone_flames.extend(gone);
+        self.fire.reindex();
+        self.fire.near.clear();
+        self.fire.fresh = true;
+        self.fire_bodies();
+    }
+
     /// A plot re-made (D-176): the fires on it go, and the town's boxes that burn are found again.
     pub(crate) fn fire_plot_gone(&mut self, area: &[Vec<[f32; 2]>]) {
         // (and the town's surfaces a round meets, D-198)

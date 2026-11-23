@@ -50,7 +50,7 @@ pub use dealer::{
     DEALER, Dealer, ROOF_PAD as DEALER_ROOF_PAD, ROOF_TOP as DEALER_ROOF_TOP, SHOWROOM,
 };
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use grow::{DOCK, DOCK_ROAD, Loose, Outskirts, TRUSS_FOOT, YARD, grip};
+pub use grow::{DOCK, DOCK_ROAD, FACTORY, Loose, Outskirts, TRUSS_FOOT, YARD, grip};
 pub use helipads::Helipad;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind, WORKS, WORKS_LAMP_UP, WORKS_LAMPS, WORKS_YARD};
@@ -3905,12 +3905,33 @@ pub fn generate_layout(seed: u32, layout: layouts::Layout) -> City {
 
 /// `generate_with` as `layout`.
 pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts::Layout) -> City {
+    generate_layout_turned(seed, bank, places, layout, 0)
+}
+
+/// `generate_layout_with`, the town turned `turn` quarter turns inside the ring (D-180's stage
+/// 4b): the town made as it always is, then turned whole about the world's origin before the
+/// highway is made; the highway, the race track, the north district, the factory, the dealership
+/// and the outskirts stand where they always stood. Turn 0 is the town as it was, to the bit.
+pub fn generate_layout_turned(
+    seed: u32,
+    bank: f32,
+    places: bool,
+    layout: layouts::Layout,
+    turn: u8,
+) -> City {
     let grid = layout == layouts::Layout::Grid;
-    // (where the places that may move stand: at home in the grid, D-180's stage 4)
-    let sites = if grid {
+    // (where the places that may move stand: at home in the grid, D-180's stage 4; `at_home` the
+    // layout's own, as the town is made, `sites` with the town's turn, from the highway on)
+    let at_home = if grid {
         sites::Sites::default()
     } else {
         layouts::sites(layout, seed)
+    };
+    let town = sites::Site::turned(turn);
+    let sites = sites::Sites {
+        court: at_home.court.then(town),
+        middle: at_home.middle.then(town),
+        town: turn % 4,
     };
     let mut g = Gen {
         r: Rng(seed),
@@ -3941,7 +3962,8 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
     g.c.streets = streets.clone();
     let mut hospital_ground = Vec::new();
-    g.c.sites = sites;
+    g.c.sites = at_home;
+    let town_since = g.since();
     let mut blocks = Vec::new();
 
     g.flat(
@@ -4177,12 +4199,12 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
                 bz1 + SW + 1.5,
             ];
             if (bi, bj) == (0, 1) {
-                g.move_since(&block_since, Some(near), sites.court);
+                g.move_since(&block_since, Some(near), at_home.court);
                 if let Some(d) = g.c.diner.as_mut() {
-                    d.moved(sites.court);
+                    d.moved(at_home.court);
                 }
             } else if (bi, bj) == (1, 1) {
-                g.move_since(&block_since, Some(near), sites.middle);
+                g.move_since(&block_since, Some(near), at_home.middle);
             }
         }
     }
@@ -4492,6 +4514,11 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     }
     cars.push(car1);
     g.c.cars = cars;
+    // the town turned inside the ring (D-180's stage 4b), and its places' sites with it
+    if !town.is_home() {
+        g.turn_town(&town_since, town);
+    }
+    g.c.sites = sites;
     g.highway(half, &streets, ST);
     // (before the ramps, whose solids stay last)
     if places {
@@ -4503,7 +4530,7 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     // the billboard downtown (D-126): a thing, lifted out with the others, so its parts stand
     // among the town's, before the places made last (whose parts are counted from the end)
     if places {
-        g.billboard(sites.middle.rect(blocks[N as usize + 1]), SW);
+        g.billboard(blocks[N as usize + 1], sites.middle, SW);
         // (and the dealership's pylon and flags, things too, D-128, and the corner building's
         // furniture, D-131: made at the first step, after what they stand on)
         g.last = true;
@@ -4539,6 +4566,16 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
         // (and the north district's blocks round it, its plaza and fountain, D-140)
         g.north_blocks();
         g.c.hospital_parts = g.c.parts.len() - before;
+        // (the ground thrown away downtown for the car lot and the hospital, turned with the
+        // town: the hospital paved what the lot had not, as made)
+        if !town.is_home() {
+            if let Some(l) = g.c.lot.as_mut() {
+                l.ground = l.ground.iter().map(|r| town.rect(*r)).collect();
+            }
+            if let Some(h) = g.c.hospital.as_mut() {
+                h.ground = h.ground.iter().map(|r| town.rect(*r)).collect();
+            }
+        }
     }
     // the charging posts (D-74), after everything but the range, so the town's parts are where
     // they were
@@ -4564,7 +4601,11 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
         if grid {
             g.alleys(&blocks, SW);
         } else {
-            let mut ground = vec![blocks[1], blocks[N as usize + 1]];
+            // (the places' two blocks where their sites set them down, the town's turn with them)
+            let mut ground = vec![
+                sites.court.rect(blocks[1]),
+                sites.middle.rect(blocks[N as usize + 1]),
+            ];
             ground.extend(g.layout_inners());
             g.alleys(&ground, SW);
             g.cut_plots_off_alleys();
@@ -4631,7 +4672,12 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
 /// The town of `seed` as `layout`, on gentle hills `high` m high (D-186 and its addition; 0, level):
 /// everything made as on level ground, then set on the ground where it stands (`Gen::drape`).
 pub fn generate_town(seed: u32, layout: layouts::Layout, high: f32) -> City {
-    let c = generate_layout(seed, layout);
+    generate_town_turned(seed, layout, 0, high)
+}
+
+/// `generate_town`, the town turned `turn` quarter turns inside the ring (D-180's stage 4b).
+pub fn generate_town_turned(seed: u32, layout: layouts::Layout, turn: u8, high: f32) -> City {
+    let c = generate_layout_turned(seed, HW_BANK, true, layout, turn);
     if high <= 0.0 {
         return c;
     }

@@ -160,134 +160,156 @@ impl Gen {
         let mut light = crate::dark::LightMap::new(&self.c);
         // an alley from `a` to `b` along one side (`a` to `b` on the wall's face, or the near
         // wall's back), `out` the way across it; `pair`: a wall on both sides
-        let mut place = |a: Vec3, b: Vec3, out: Vec3, pair: bool| -> Option<Place> {
-            let along = (b - a).normalize();
-            let len = a.distance(b);
-            let rect = |p: Vec3, q: Vec3| [p.x.min(q.x), p.z.min(q.z), p.x.max(q.x), p.z.max(q.z)];
-            let back = if pair { -WALL_THICK } else { 0.05 };
-            let reach = ALLEY_WIDE + WALL_THICK + CLEAR;
-            let strip = rect(a + out * back, b + out * reach);
-            // (inside a block, clear of its sidewalk)
-            let inside = blocks.iter().any(|k| {
-                let e = sw + KERB_CLEAR;
-                strip[0] >= k[0] + e
-                    && strip[2] <= k[2] - e
-                    && strip[1] >= k[1] + e
-                    && strip[3] <= k[3] - e
-            });
-            if !inside {
-                return None;
-            }
-            // (nothing there, with room about it but on a wall's side)
-            let lo = if pair { back - CLEAR } else { back };
-            let wide = rect(
-                a - along * CLEAR + out * lo,
-                b + along * CLEAR + out * reach,
-            );
-            if taken.iter().any(|t| overlaps(*t, wide)) {
-                return None;
-            }
-            let ends = [a + out * (ALLEY_WIDE / 2.0), b + out * (ALLEY_WIDE / 2.0)];
-            if ends.iter().any(|e| e.distance(start) < FROM_START) {
-                return None;
-            }
-            let box_of = |d0: f32, d1: f32| {
-                let r = rect(a + out * d0, b + out * d1);
-                [r[0], 0.0, r[1], r[2], WALL_HIGH, r[3]]
-            };
-            let mut walls_of = vec![box_of(ALLEY_WIDE, ALLEY_WIDE + WALL_THICK)];
-            if pair {
-                walls_of.push(box_of(-WALL_THICK, 0.0));
-            }
-            // how dark it is with the walls there
-            let n = 8;
-            let lights: Vec<f32> = (0..=n)
-                .map(|k| {
-                    let t = END_IN + (len - 2.0 * END_IN) * k as f32 / n as f32;
-                    light.at_with(ends[0] + along * t, &walls_of)
-                })
-                .collect();
-            let mean = lights.iter().sum::<f32>() / lights.len() as f32;
-            let most = lights.iter().copied().fold(0.0, f32::max);
-            (mean < crate::dark::DARK && most < crate::dark::DARK * MOST_OVER).then_some(Place {
-                ends,
-                walls_of,
-                light: mean,
-                length: len,
-                pair,
-            })
-        };
-        // off every long wall's faces, a metre at a time along it from its middle
-        let mut places: Vec<Place> = Vec::new();
-        for w in &walls {
-            let faces = [
-                (Vec3::new(w[3], 0.0, w[2]), Vec3::Z, w[5] - w[2], Vec3::X),
-                (Vec3::new(w[0], 0.0, w[2]), Vec3::Z, w[5] - w[2], -Vec3::X),
-                (Vec3::new(w[0], 0.0, w[5]), Vec3::X, w[3] - w[0], Vec3::Z),
-                (Vec3::new(w[0], 0.0, w[2]), Vec3::X, w[3] - w[0], -Vec3::Z),
-            ];
-            for (o, along, flen, out) in faces {
-                'face: for len in [LEN_MOST, (LEN_MOST + LEN_LEAST) / 2.0, LEN_LEAST] {
-                    let len = len.min(flen - 2.0);
-                    if len < LEN_LEAST {
-                        continue;
-                    }
-                    let steps = (flen - len).floor() as i32;
-                    let mut offs: Vec<f32> =
-                        (0..=steps).map(|k| k as f32 - steps as f32 / 2.0).collect();
-                    offs.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
-                    for off in offs {
-                        let m = o + along * (flen / 2.0 + off);
-                        let (a, b) = (m - along * (len / 2.0), m + along * (len / 2.0));
-                        if let Some(p) = place(a, b, out, false) {
-                            places.push(p);
-                            break 'face;
-                        }
-                    }
-                }
-            }
-        }
-        // and where no wall serves, a wall on both sides, on open ground in a block, every 2 m
-        if places.len() < 2 {
-            for k in blocks {
-                for along in [Vec3::X, Vec3::Z] {
-                    let out = Vec3::new(along.z, 0.0, along.x);
-                    let mut x = k[0];
-                    while x < k[2] {
-                        let mut z = k[1];
-                        while z < k[3] {
-                            let a = Vec3::new(x, 0.0, z);
-                            for len in [LEN_MOST, (LEN_MOST + LEN_LEAST) / 2.0, LEN_LEAST] {
-                                if let Some(p) = place(a, a + along * len, out, true) {
-                                    places.push(p);
-                                    break;
-                                }
-                            }
-                            z += 2.0;
-                        }
-                        x += 2.0;
-                    }
-                }
-            }
-        }
-        // off a wall first, the darkest, then the longest; the second far from the first
-        places.sort_by(|a, b| {
-            a.pair
-                .cmp(&b.pair)
-                .then(a.light.total_cmp(&b.light))
-                .then(b.length.total_cmp(&a.length))
-        });
+        // (a second search a little less dark if the first found fewer than two: the quarter's
+        // lit square block, D-180's stage 4 addition; a town that found two is as it was)
         let mut chosen: Vec<Place> = Vec::new();
-        for p in places {
-            let mid = (p.ends[0] + p.ends[1]) * 0.5;
-            if chosen
-                .iter()
-                .all(|c| ((c.ends[0] + c.ends[1]) * 0.5).distance(mid) >= APART)
-            {
-                chosen.push(p);
-            }
-            if chosen.len() == 2 {
+        // (the grid's town as it always was, its prints standing: one search)
+        let layout = !self.c.layout_blocks.is_empty();
+        for (pass, dark) in [crate::dark::DARK, crate::dark::DARK * 1.6]
+            .into_iter()
+            .enumerate()
+        {
+            if chosen.len() == 2 || (pass > 0 && !layout) {
                 break;
+            }
+            let mut place = |a: Vec3, b: Vec3, out: Vec3, pair: bool| -> Option<Place> {
+                let along = (b - a).normalize();
+                let len = a.distance(b);
+                let rect =
+                    |p: Vec3, q: Vec3| [p.x.min(q.x), p.z.min(q.z), p.x.max(q.x), p.z.max(q.z)];
+                let back = if pair { -WALL_THICK } else { 0.05 };
+                let reach = ALLEY_WIDE + WALL_THICK + CLEAR;
+                let strip = rect(a + out * back, b + out * reach);
+                // (inside a block, clear of its sidewalk)
+                let inside = blocks.iter().any(|k| {
+                    let e = sw + KERB_CLEAR;
+                    strip[0] >= k[0] + e
+                        && strip[2] <= k[2] - e
+                        && strip[1] >= k[1] + e
+                        && strip[3] <= k[3] - e
+                });
+                if !inside {
+                    return None;
+                }
+                // (nothing there, with room about it but on a wall's side)
+                let lo = if pair { back - CLEAR } else { back };
+                let wide = rect(
+                    a - along * CLEAR + out * lo,
+                    b + along * CLEAR + out * reach,
+                );
+                if taken.iter().any(|t| overlaps(*t, wide)) {
+                    return None;
+                }
+                let ends = [a + out * (ALLEY_WIDE / 2.0), b + out * (ALLEY_WIDE / 2.0)];
+                if ends.iter().any(|e| e.distance(start) < FROM_START) {
+                    return None;
+                }
+                let box_of = |d0: f32, d1: f32| {
+                    let r = rect(a + out * d0, b + out * d1);
+                    [r[0], 0.0, r[1], r[2], WALL_HIGH, r[3]]
+                };
+                let mut walls_of = vec![box_of(ALLEY_WIDE, ALLEY_WIDE + WALL_THICK)];
+                if pair {
+                    walls_of.push(box_of(-WALL_THICK, 0.0));
+                }
+                // how dark it is with the walls there
+                let n = 8;
+                let lights: Vec<f32> = (0..=n)
+                    .map(|k| {
+                        let t = END_IN + (len - 2.0 * END_IN) * k as f32 / n as f32;
+                        light.at_with(ends[0] + along * t, &walls_of)
+                    })
+                    .collect();
+                let mean = lights.iter().sum::<f32>() / lights.len() as f32;
+                let most = lights.iter().copied().fold(0.0, f32::max);
+                (mean < dark && most < dark * MOST_OVER).then_some(Place {
+                    ends,
+                    walls_of,
+                    light: mean,
+                    length: len,
+                    pair,
+                })
+            };
+            // off every long wall's faces, a metre at a time along it from its middle
+            let mut places: Vec<Place> = Vec::new();
+            for w in &walls {
+                let faces = [
+                    (Vec3::new(w[3], 0.0, w[2]), Vec3::Z, w[5] - w[2], Vec3::X),
+                    (Vec3::new(w[0], 0.0, w[2]), Vec3::Z, w[5] - w[2], -Vec3::X),
+                    (Vec3::new(w[0], 0.0, w[5]), Vec3::X, w[3] - w[0], Vec3::Z),
+                    (Vec3::new(w[0], 0.0, w[2]), Vec3::X, w[3] - w[0], -Vec3::Z),
+                ];
+                for (o, along, flen, out) in faces {
+                    'face: for len in [LEN_MOST, (LEN_MOST + LEN_LEAST) / 2.0, LEN_LEAST] {
+                        let len = len.min(flen - 2.0);
+                        if len < LEN_LEAST {
+                            continue;
+                        }
+                        let steps = (flen - len).floor() as i32;
+                        let mut offs: Vec<f32> =
+                            (0..=steps).map(|k| k as f32 - steps as f32 / 2.0).collect();
+                        offs.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+                        for off in offs {
+                            let m = o + along * (flen / 2.0 + off);
+                            let (a, b) = (m - along * (len / 2.0), m + along * (len / 2.0));
+                            if let Some(p) = place(a, b, out, false) {
+                                places.push(p);
+                                break 'face;
+                            }
+                        }
+                    }
+                }
+            }
+            // and where no wall serves, a wall on both sides, on open ground in a block, every 2 m
+            // (or where those found all stand within `APART` of the first: the quarter's, D-180's
+            // stage 4 addition)
+            let apart = places.iter().any(|p| {
+                let m = (p.ends[0] + p.ends[1]) * 0.5;
+                places
+                    .iter()
+                    .any(|q| ((q.ends[0] + q.ends[1]) * 0.5).distance(m) >= APART)
+            });
+            if places.len() < 2 || (!apart && layout) {
+                for k in blocks {
+                    for along in [Vec3::X, Vec3::Z] {
+                        let out = Vec3::new(along.z, 0.0, along.x);
+                        let mut x = k[0];
+                        while x < k[2] {
+                            let mut z = k[1];
+                            while z < k[3] {
+                                let a = Vec3::new(x, 0.0, z);
+                                for len in [LEN_MOST, (LEN_MOST + LEN_LEAST) / 2.0, LEN_LEAST] {
+                                    if let Some(p) = place(a, a + along * len, out, true) {
+                                        places.push(p);
+                                        break;
+                                    }
+                                }
+                                z += 2.0;
+                            }
+                            x += 2.0;
+                        }
+                    }
+                }
+            }
+            // off a wall first, the darkest, then the longest; the second far from the first
+            places.sort_by(|a, b| {
+                a.pair
+                    .cmp(&b.pair)
+                    .then(a.light.total_cmp(&b.light))
+                    .then(b.length.total_cmp(&a.length))
+            });
+            chosen.clear();
+            for p in places {
+                let mid = (p.ends[0] + p.ends[1]) * 0.5;
+                if chosen
+                    .iter()
+                    .all(|c| ((c.ends[0] + c.ends[1]) * 0.5).distance(mid) >= APART)
+                {
+                    chosen.push(p);
+                }
+                if chosen.len() == 2 {
+                    break;
+                }
             }
         }
         for p in chosen {

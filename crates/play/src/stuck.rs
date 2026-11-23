@@ -91,6 +91,16 @@ pub(crate) struct Watch {
     pub(crate) said: Vec<Verdict>,
 }
 
+impl Watch {
+    /// Spider `i` taken out of the list (a spawned one gone, D-177's addition): its clock goes and
+    /// those after it move up one.
+    pub(crate) fn spider_gone(&mut self, i: usize) {
+        if i < self.spiders.len() {
+            self.spiders.remove(i);
+        }
+    }
+}
+
 const SAID: usize = 256;
 
 impl Game {

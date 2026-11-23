@@ -151,6 +151,39 @@ impl Game {
         self.event_unheard("berserk", at, json!({"obj": obj, "on": on}));
     }
 
+    /// Spider `i` berserk at someone on foot (spawned by a spell, D-177's addition): its eyes told
+    /// hot to every page now and again while it lasts, as at a car (D-187).
+    pub(crate) fn berserk_eyes(&mut self, i: usize) {
+        let told = self.spiders[i].rage.eyes_told;
+        if told == 0 || self.tick >= told + (EYES_AGAIN / DT) as u64 {
+            self.tell_eyes(i, true);
+        }
+    }
+
+    /// The car spider `i`, spawned and berserk (D-177's addition), goes for: the one the nearest
+    /// player outside the hospital's refuge sits in, with someone in it, however far and however
+    /// fast it goes (D-182's berserk wants a car moving near it).
+    fn berserk_car(&self, i: usize, pos: Vec3) -> Option<usize> {
+        if !self.spiders[i].berserk(self.tick) {
+            return None;
+        }
+        let refuge = self.refuge();
+        let k = (0..self.players.len())
+            .filter_map(|k| self.player_spot(k).map(|p| (k, p)))
+            .filter(|(_, p)| !refuge.is_some_and(|r| r.has(*p)))
+            .min_by(|a, b| {
+                (a.1 - pos)
+                    .with_y(0.0)
+                    .length()
+                    .total_cmp(&(b.1 - pos).with_y(0.0).length())
+            })
+            .map(|(k, _)| k)?;
+        match self.aboard(k) {
+            Some(crate::seats::Car::Jolt(slot)) if self.peopled(slot) => Some(slot),
+            _ => None,
+        }
+    }
+
     /// The point of whoever sits in car `slot` its fangs go for through the opening `pane` left: on
     /// the body that stands for them on their seat (D-171), its face toward the opening, nearest a
     /// point `REACH_LOW` m under the opening's middle and along it no nearer its ends than its head's
@@ -300,7 +333,9 @@ impl Game {
                 let d = (c - pos).with_y(0.0).length();
                 (d < FROM && v.with_y(0.0).length() > MOVING).then_some((slot, d))
             })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            // (or, spawned and berserk, the car the nearest player sits in, D-177's addition)
+            .or_else(|| self.berserk_car(i, pos).map(|slot| (slot, 0.0)));
         let r = &mut self.spiders[i].rage;
         match (near, r.car) {
             (Some((slot, _)), Some(c)) if slot == c => r.until = tick + (FOR / DT) as u64,
@@ -316,9 +351,11 @@ impl Game {
             }
             _ => {}
         }
+        let slot = self.spiders[i].rage.car?;
+        // (spawned and berserk, a car left empty is let go at once: it goes for whoever is nearest)
+        let left = slot < self.vehs.len() && self.spiders[i].berserk(tick) && !self.peopled(slot);
         let r = &mut self.spiders[i].rage;
-        let slot = r.car?;
-        if tick >= r.until || slot >= self.vehs.len() {
+        if tick >= r.until || slot >= self.vehs.len() || left {
             r.car = None;
             r.strike = None;
             r.reach_in = None;

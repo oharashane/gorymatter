@@ -157,11 +157,27 @@ fn every_row_of_the_spawn_list_comes_out() {
     for (f, _) in crate::spells::NOT_SPAWNED {
         assert!(!vehicles.contains(&f), "{f} left out");
     }
+    // (the creatures at the end, D-177's addition: made and set berserk, they run off, so
+    // `tests/spawnzs.rs` measures them)
+    let creatures: Vec<&str> = g
+        .spells
+        .list
+        .iter()
+        .filter(|s| matches!(s.kind, Kind::Zombie | Kind::Spider))
+        .map(|s| s.file)
+        .collect();
+    println!("SPELLS the creatures: {creatures:?}");
+    for f in ["city-zombie", "city-zombie-strong", "spider"] {
+        assert!(creatures.contains(&f), "{f} in the list");
+    }
     stand_at(&mut g, 0, AT);
     let n = g.spells.list.len();
     let mut bad = Vec::new();
     for i in 0..n {
         let s = g.spells.list[i].clone();
+        if matches!(s.kind, Kind::Zombie | Kind::Spider) {
+            continue;
+        }
         // (each on a fresh patch of the floor, 60 m apart, cast 12 m ahead)
         let me = AT
             + Vec3::new(
@@ -199,7 +215,7 @@ fn every_row_of_the_spawn_list_comes_out() {
                     up_of(&g, ch),
                 )
             }
-            None => (false, Vec3::ZERO, 0.0),
+            _ => (false, Vec3::ZERO, 0.0),
         };
         let off = (at - spot).with_y(0.0).length();
         println!(

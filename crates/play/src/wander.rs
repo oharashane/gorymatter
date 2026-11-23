@@ -161,6 +161,9 @@ impl Game {
                     .iter()
                     .any(|p| (*p - at).with_y(0.0).length() < near)
                 || (playing && z.wits.heard.is_some())
+                // (spawned by a spell: berserk at whoever plays, wherever they are, D-177's
+                // addition)
+                || (playing && z.berserk_at.is_some())
                 || windows.get(zi).copied().flatten().is_some()
                 || z.leave != 0
                 || (town && wanderers[zi]);

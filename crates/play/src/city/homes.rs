@@ -638,7 +638,9 @@ impl Gen {
         // door to the kerb)
         let (at, heading) = pick.unwrap_or_else(|| {
             let z = self.c.streets[1] + STREET / 2.0 - SIDEWALK - KERB_GAP - BUS_HALF;
-            (Vec3::new(-10.0, 0.0, z), 90.0)
+            // (where the middle block's site set it, the town's turn with it, D-180's stage 4)
+            let town = self.c.sites.middle;
+            (town.point(Vec3::new(-10.0, 0.0, z)), town.heading(90.0))
         });
         self.c.homes.push(Home {
             model: "bus",
@@ -660,9 +662,10 @@ impl Gen {
         }
         let n = (blocks.len() as f64).sqrt().round() as usize;
         let middle = |k: usize| (k / n, k % n) == (n / 2, n / 2);
-        let shop = |b: &[f32; 4]| {
-            (b[0] - PLACES_BLOCK[0]).abs() < 0.01 && (b[1] - PLACES_BLOCK[1]).abs() < 0.01
-        };
+        // (where the town's turn set the places' block, D-180's stage 4b)
+        let places = self.c.sites.town_site().rect(PLACES_BLOCK);
+        let shop =
+            |b: &[f32; 4]| (b[0] - places[0]).abs() < 0.01 && (b[1] - places[1]).abs() < 0.01;
         // the tallest: each footprint's highest box
         let town = if self.c.town_parts == 0 {
             self.c.parts.len()

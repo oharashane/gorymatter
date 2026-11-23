@@ -1473,6 +1473,9 @@ struct Game {
     home_cars: Vec<Option<usize>>,
     /// The spiders (D-38), and what they know of the town: how lit it is, their alleys (D-100).
     spiders: Vec<spider::Hunter>,
+    /// How many spiders were ever made: each one's collision group and its number for the spells
+    /// (D-177's addition), never used twice though a spawned one is taken away.
+    spiders_made: u32,
     den: prowl::Den,
     /// Who has not moved, for the rule that kills the stuck (D-61).
     watch: stuck::Watch,
@@ -1829,6 +1832,10 @@ struct Zombie {
     bleeds: Option<(u64, Option<u32>)>,
     /// Cut in two at the trunk: it writhes where it lies until it bleeds out.
     writhes: bool,
+    /// Made by the spawn spell (D-177's addition): from this tick it is berserk, running at the
+    /// nearest player wherever they are (`spells::BERSERK_AFTER` after it was cast); none for the
+    /// town's own.
+    berserk_at: Option<u64>,
 }
 
 /// How one zombie differs from another of its kind and walk (D-87): `size` times its kind's
@@ -2170,8 +2177,15 @@ fn pose(world: &PhysicsWorld, body: BodyId) -> Option<(Vec3, Quat)> {
 
 impl Game {
     fn new(seed: u32, root: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        if hills_high() > 0.0 {
-            return Self::new_layout(seed, city::layouts::Layout::Grid, root);
+        // (`PLAY_TOWN_TURN=1..3`: the grid turned inside the ring, D-180's stage 4b, so any test
+        // can be run in a turned town)
+        let turn = std::env::var("PLAY_TOWN_TURN")
+            .ok()
+            .and_then(|v| v.trim().parse::<u8>().ok())
+            .unwrap_or(0)
+            % 4;
+        if hills_high() > 0.0 || turn > 0 {
+            return Self::new_town(seed, city::layouts::Layout::Grid, turn, root);
         }
         Self::with_city(seed, root, city::generate(seed))
     }
@@ -2182,7 +2196,22 @@ impl Game {
         layout: city::layouts::Layout,
         root: &Path,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        Self::with_city(seed, root, city::generate_town(seed, layout, hills_high()))
+        Self::new_town(seed, layout, 0, root)
+    }
+
+    /// The game in the town of `seed` as `layout`, turned `turn` quarter turns inside the ring
+    /// (D-180's stage 4b).
+    fn new_town(
+        seed: u32,
+        layout: city::layouts::Layout,
+        turn: u8,
+        root: &Path,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::with_city(
+            seed,
+            root,
+            city::generate_town_turned(seed, layout, turn, hills_high()),
+        )
     }
 
     /// The game in `city` (the city of `seed`, made some other way: a test's level corners).
@@ -2452,6 +2481,7 @@ impl Game {
             dealer_limo: None,
             lot: Vec::new(),
             spiders: Vec::new(),
+            spiders_made: 0,
             den,
             watch: stuck::Watch::default(),
             barrels: Vec::new(),
@@ -2871,6 +2901,9 @@ impl Game {
                 eprintln!("play: no {model} zombie: {e}");
             }
         }
+        // the spawn spell's creatures, each kind the town has and the spider (D-177's addition)
+        let kinds: Vec<String> = game.kits.iter().map(|k| k.model.clone()).collect();
+        game.spells.add_creatures(&kinds);
         // the players' body, its meshes in the table every welcome carries
         let spec = h::Spec::from_name("bodies/lq-player.gmbd")?;
         let walk = lab::motion::Clip::Data(Arc::new(lab::motion::DataClip::load(
@@ -3486,6 +3519,7 @@ impl Game {
             eyes: eyes::Eyes::default(),
             bleeds: None,
             writhes: false,
+            berserk_at: None,
         });
         Ok(())
     }
@@ -3967,11 +4001,15 @@ impl Game {
                             Some(refuge::Steer::Way(w)) => w,
                             _ => go,
                         };
-                        // a runner charges inside `RUN_NEAR` m and keeps on to `RUN_FAR` (D-63)
+                        // a runner charges inside `RUN_NEAR` m and keeps on to `RUN_FAR` (D-63);
+                        // one spawned by a spell, berserk, runs at them from anywhere (D-177's
+                        // addition)
                         let gap = d.length();
-                        let charge = z.runner
-                            && (gap < self.run_near
-                                || (br.want == Gait::Run && gap < self.run_far));
+                        let berserk = z.berserk_at.is_some_and(|t| self.tick >= t);
+                        let charge = berserk
+                            || (z.runner
+                                && (gap < self.run_near
+                                    || (br.want == Gait::Run && gap < self.run_far)));
                         if smart.is_some_and(|s| !s.1) {
                             br.ask(Gait::Idle);
                         } else {
@@ -11097,8 +11135,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .and_then(|v| city::layouts::Layout::named(&v)),
         daily::kept_plan().as_ref(),
     );
+    // (and its turn inside the ring, D-180's stage 4b: `PLAY_TOWN_TURN` a scene's)
+    let turn = daily::turn_to_start(
+        seed,
+        frozen.is_some(),
+        std::env::var("PLAY_TOWN_TURN")
+            .ok()
+            .and_then(|v| v.trim().parse::<u8>().ok()),
+        daily::kept_plan().as_ref(),
+    );
     println!(
-        "play: the town of seed {town_seed} as the {}",
+        "play: the town of seed {town_seed} as the {}, turned {turn}",
         layout.name()
     );
     // (`PLAY_DRIVE_DEMO`: a film's town of one road piece and a learned driver on it, D-201)
@@ -11107,7 +11154,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (g, d) = gym::Demo::game(town_seed, piece, model, policy)?;
             (g, Some(d))
         }
-        None => (Game::new_layout(town_seed, layout, &root)?, None),
+        None => (Game::new_town(town_seed, layout, turn, &root)?, None),
     };
     // deaths by name, kept across sessions and builds (D-72)
     game.stats = stats::Stats::open(stats::path_from_env());
@@ -11902,6 +11949,7 @@ mod tests {
     mod roadkill;
     mod roadster;
     mod robot;
+    mod robotrun;
     mod semi;
     mod shows;
     mod sightlines;
@@ -11910,6 +11958,7 @@ mod tests {
     pub(crate) mod smart;
     mod smarter;
     mod softcar;
+    mod spawnzs;
     mod spells;
     mod spiders2;
     mod spiders3;

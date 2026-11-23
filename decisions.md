@@ -20254,6 +20254,18 @@ The owner, 2026-11-14: spells yes, "spawning, despawning, dark-magic editing (LL
 - **Pictures** (headless Chromium, first person, `train/runs/spells/scenes.sh` and `film.js` tracked, gm-name `film`, the MP4s and stills gitignored, no page errors): `list.mp4` (6 picked, the list up, the wheel going down to the sofa and on to the sedan, 6 again to despawn and back to spawn, the list fading; stills `list/list-spawn.png`, `list-sofa.png`, `list-sedan.png`, `list-despawn.png`, `list-faded.png`), `crate.mp4` (a crate spawned on the street 6 m ahead: `crate/crate-puff.png`, `crate-made.png`, `crate-side.png`), `sedan.mp4` (a sedan 11 m ahead: `sedan/sedan-puff.png`, `sedan-made.png`, `sedan-side.png`), `despawn.mp4` (a sedan parked by the e-bikes' rack despawned: `despawn/despawn-before.png`, `despawn-puff.png`, `despawn-after.png`). In daylight the trail's sparks are faint; the puff's bubble of light shows.
 - **For the owner to feel or decide**: whether zombies (and spiders) belong in the spawn list; whether despawning another player's spawned thing should be allowed (it is, for good); whether the list should stay up while 6 is out rather than fade; the reach (30 m) and the ten each.
 
+**D-177's addition (2026-11-23): zombies and spiders in the spawn list, berserk two seconds after they are cast; at most 20 spawned zombies and 4 spawned spiders in the world, from what each costs a step; despawn takes them away.** The owner, 2026-11-15 (Q99): "zombies and spiders should be spawnable, and they should be in berserk/run mode quickly / eventually is fine". On 2026-11-23, from a list of things not yet built, he said to proceed. Built in `crates/play/src/spells.rs` (the rows, the casts, the room, the caps, despawn), `main.rs` (`Zombie::berserk_at`, the charge, `Game::spiders_made`), `eyes.rs` (the berserk zombie's knowing), `wander.rs` (it does not sleep while anyone plays), `spider.rs` (`Hunter::serial`, `Hunter::berserk_at`, the berserk hunt, `forget_spider`), `prowl.rs` (`berserk_way`), `rage.rs` (`berserk_car`, `berserk_eyes`), `fire.rs` (`fire_spider_gone`), `stuck.rs` (`Watch::spider_gone`), `eraser.rs` and `daily.rs` (a spawned spider erased is gone for good), the page (the puff's size, the help's wheel line) and play's `tests/spawnzs.rs` (new).
+
+- **The list** ends with each kind of zombie the town has, in the kits' order (city zombie, strong zombie), then the spider (`Spells::add_creatures`); the wheel wraps, so from the crate they are four notches up. Each is made where you look as a thing is, facing you, only where it stands in nothing (`zombie_room`: a box the strong zombie's size from 5 cm over its feet to over its head meets no body that moves, the static world no deeper than 2 cm, no player; `spider_room`: an upright cylinder as wide as the town's spider stands with its legs spread at rest, from 0.2 m over the ground to over its back, the same rules), never in the hospital's refuge ("never in the hospital"), a spider on the ground only ("a spider goes on the ground"). They count among the caster's ten (`SPAWN_MOST`): an eleventh spawn takes the caster's oldest, a creature or a thing.
+- **Berserk** `BERSERK_AFTER` (2 s) after the cast: before that a zombie stands up and looks about as any does (not a runner whatever its draw), a spider stands where it was set down. Then a zombie knows where the nearest player outside the refuge is, however far and whatever it sees (`eyes.rs`: D-179's sight and hearing do not apply to it), and runs at them (its brain's run, as a runner charges, from any distance); it does not fall asleep while anyone plays. A spider goes for the nearest player outside the refuge however far: if they sit in a car with someone in it, berserk at that car as D-182's and D-187's spider is (parked or not; a car left empty is let go at once); on foot, at them along its route with no account of the light (no waiting in the dark, no flanking, no backing off when shot at), coming on as its hunt does (0.4 of its top speed near, full from 10 m), its eyes told hot to every page as at a car (D-187). Everyone sees them (they are ordinary bodies, on every page) and each goes for whoever is nearest at that moment.
+- **Despawn** takes anyone's spawned creature, alive or dead, for good, with a puff ("vanished", a spider's puff 1.8 times a thing's, a zombie's 1.2); the town's own zombies and spiders are still "not a creature". A spawned creature dead is off its caster's list (its remains lie as the town's do); a spawned spider dead lies the world's `spider_again` (60 s) and is then taken away, never standing again elsewhere; the eraser and a plot re-made take a spawned spider away for good too. **Spiders taken out of the list**: until now none ever was. `forget_spider` lets go of whatever holds a part of it, takes out every constraint on its bodies, its drawn parts and bodies, its webs, and moves up one place every spider kept by its place in the list (the webs' spider, the fires' entries, the stuck rule's clocks, the wand's current); each spider's collision group is its number from `Game::spiders_made`, never one a spider taken away had (the same numbers as before while none is taken away).
+- **The caps** (play's `spawnzs_step_cost`, ignored, one run each, seed 1987's town with its horde and its two spiders, one player in the street, the creatures set down 30 to 48 m round them, berserk 2 s on, measured over the 10 s from 2.5 s; the machine shared, its load 18 to 21): the process's CPU a step (all its threads) and the wall time, and what a page is sent: none 8.42 ms CPU (9.60 ms wall), 157.5 kB/s; 5 zombies 9.10 (9.98), 225.9 kB/s; 10 zombies 9.73 (10.69), 287.3; 20 zombies 11.17 (12.00), 402.7; 30 zombies 13.18 (14.00), 524.4; 1 spider 8.67 (9.46), 182.6; 2 spiders 9.52 (10.36), 206.7; 4 spiders 10.27 (10.24), 261.7; 6 spiders 11.18 (8.32), 300.7. So each zombie about 0.16 ms of CPU a step and 12 kB/s to each page, each spider about 0.46 ms and 24 kB/s. A step is 16.7 ms: `ZOMBIES_MOST` 20 (+3.2 ms) and `SPIDERS_MOST` 4 (+1.9 ms) keep the town's step under 14 ms of CPU with both full, as measured on this loaded machine (not measured together). The caps are the world's, whoever cast them (zombies living, spiders living or lying dead); a cast past either fizzles and the list says why ("20 spawned zombies at most: that many are out", "4 spawned spiders at most: that many are out").
+- **Measured** (play's `tests::spawnzs`, the far floor east of the town, one run each): *a zombie* cast 12 m ahead of a player standing still: the city zombie ran from 2.00 s (its moment), took hold at 6.13 s and bit at 7.33 s; the strong zombie ran from 2.00 s, took hold at 7.62 s, bit at 8.82 s (the bar: neither runs before its moment, a bite within 15 s). *A spider* 12 m ahead: standing until 2.00 s, then after the player, its eyes told hot at 2.00 s, bit at 8.45 s (the bar: nothing before its moment, its eyes told hot, a bite within 25 s). *At a car*: the player at the wheel of a parked sedan, a spider cast 16 m off: berserk at the sedan from the tick of its moment. *The caps*: two players cast 10 city zombies each at once, all 20 made; a third's cast "20 spawned zombies at most: that many are out", still 20; four spiders made, the fifth "4 spawned spiders at most: that many are out". *Despawn*: two spiders and a zombie despawned one by one (the first spider's place taken by the second, still berserk 2 s later), no part of them left drawn and every body of theirs gone (7,853 bodies before, 7,922 with them, 7,856 after: three sheets of metal the town made meanwhile), nothing on the list; a town zombie "not a creature". *A dead spawned spider* (`spider_again` set to 5 s): lay 4.98 s, gone at 5.00 s, no new one, off the list.
+- **Tests**: new, play's `tests/spawnzs.rs`: `a_spawned_zombie_runs_at_you_and_bites`, `a_spawned_spider_goes_berserk_and_bites`, `a_spawned_spider_goes_for_the_car_you_sit_in`, `the_creature_caps_hold`, `despawn_takes_spawned_creatures_away`, `a_dead_spawned_spider_is_taken_away`; the measure `spawnzs_step_cost` ignored. Changed: `every_row_of_the_spawn_list_comes_out` asserts the three creature rows are in the list and leaves them to `tests/spawnzs.rs` (berserk, they run off the spot it measures); no bar was moved.
+- **Pictures** (`train/runs/spawnzs/`, its scripts `scenes.sh` and `film.js` tracked; gm-name `film`; no page errors): each in both views at once, a frame of each in turn: the caster's eye (`zombie-fp.mp4`, `spider-fp.mp4`) and a camera off to the side (`zombie-side.mp4`, `spider-side.mp4`), stills `fp-`/`side-` `puff`, `berserk`, `caught` in each scene's folder. A city zombie cast 11 m ahead: the puff, it stands, runs at the caster and bites (7.6 s after the film's start); a spider 13 m ahead: it stands, its eyes go hot, it comes on and bites (11.2 s).
+- **Departures**: a berserk zombie knows where the nearest player is without seeing or hearing them (D-179 holds for every other zombie): "berserk/run mode" read as going for you wherever you are. The caps are the world's, not a player's. The town's own zombies and spiders are not despawned.
+- **For the owner** (one word each): whether spawned zombies should know where you are without seeing you ("yes"/"no"); whether 20 spawned zombies and 4 spawned spiders at once are enough ("good"/"more"/"fewer"); whether despawn should take the town's own zombies and spiders too ("yes"/"no").
+
 ## D-176 — A town that changes every day: the seven generated blocks cut into 28 plots, two re-made from new seeds at 4 am, the whole town new in 14 days; the spawn, the hospital, the places, the streets, the highway, the track and its records stay (2026-11-15)
 
 The owner, 2026-11-14: "i just want the city to be different each day". His answers, as the
@@ -20895,6 +20907,168 @@ measured in `city::layouts`'s tests and play's `tests/streets.rs` and `tests/lay
 - **For the owner to feel or decide**: B with the court house north of the plaza and the corner
   building east of it, as his sketch had them; whether C should move its court house too (its ring
   would then go round the middle block whole).
+
+### Stage 4(b, c): the town turned inside the ring; two more layouts, the diagonal and the quarter (2026-11-23)
+
+The owner, 2026-11-14: "i just want the city to be different each day", the method kept (the factory
+near the track and the dealership, the hospital near spawn); 2026-11-15: "the track, spawn, hospital,
+highway can have variations as well, i just want to make sure they are close by, like the factory to
+the track garages", "don't change the track itself, but you can rotate it, and adjust things around
+it", "let's keep the time records constant"; Q123's rotation as above; 2026-11-23: "proceed with
+both". The owner on the first stills of the new layouts, 2026-11-23: "cities look great". The coordinator, on the plan below: "Agreed. Turn the town inside the fixed ring, a quarter at
+a time. Keep step 1 small ... Spend most of the effort on step 2: new layouts with real character.
+Not always a grid; different shapes, orientations and buildings, which is what the owner asked for.
+Splitting spawn and hospital into their own site stays a later idea; record it as open." Built in
+`city/sites.rs` (the turn, `Gen::turn_town`), `city.rs` (`generate_layout_turned`,
+`generate_town_turned`), `city/layouts.rs` (the two plans), `city/daily.rs` (two kinds of plot, each
+layout's mix, `regen_turn`, `Plan::turn`), `city/raised.rs`, `city/homes.rs`, `city/alleys.rs`,
+`city/billboard.rs`, `city/north.rs`, `daily.rs` and `main.rs`; measured in `city::layouts`'s tests
+and play's `tests/layouts.rs` and `tests/streets.rs`.
+
+- **Why the town turns, not the track.** Since D-140 one side of the ring holds the bridge, the pits
+  and the track's garage, the factory with the robots' base and the range round the north-east
+  corner, the junk yard, the dealership and the north district with the spawn and the hospital,
+  together as the owner asked ("move the factory, warehouse, car lot dealership and auto shop all
+  that same area / the hospital should be there too"); the other sides hold the freight and works
+  yards and the off-road ground. Turned alone, the track and its bridge would put the garage where
+  those stand, and the factory, the base and the dealership would have to follow into them. So the
+  ring and everything on it is one rigid site, and what turns is the town inside it: the same as
+  turning the ring round the town a quarter the other way (only the sun's way differs), and nothing
+  that reads the ring, the track, the factory, the hospital or the roads beyond the town changes.
+  Every nearness rule holds by construction. Open, for the owner: the spawn and the hospital as a
+  site of their own (their distance from the factory would then change, D-176's "city blocks can
+  move, so the hospital-to-factory distance and orientation change").
+- **The turn** (`Sites::town`, quarter turns about the world's origin): the town is made as it
+  always is, then everything made before the highway that stands in the town's square is turned
+  whole (`Gen::turn_town`: its parts, lights, things, cars, barrels, posts, plots' frames, lots,
+  blocks, plan, the spell circle and the start in the street), and the places' sites carry it
+  (`Site::then`: the court house's block and the middle block where their layout sets them, then
+  turned), so what is made after (the billboard, the corner building, the court house, the hospital's
+  old paving, the alleys, the raised places, the homes) stands where the turned town has it. The
+  town's square is the same at every turn (its edge streets and the crossings the roads beyond it
+  join at are symmetric), so the highway's ramps, the north district's streets and every road joins
+  where it did. Turn 0 is the town as it was, to the bit (`the_town_is_as_it_was`,
+  `the_props_come_out_as_they_were` with master's prints). Fixed in passing so the places follow
+  their sites: the billboard's tries in the middle block's frame (and every 4 m along each side
+  after the old tries, so a turned corner's signal does not leave it nowhere), the raised places'
+  and the spiders' alleys' ground on the places' blocks where their sites set them (it was where
+  they stood before the crescent moved them), the bus's home when no stop is clear, the
+  north-district move of the cars in the start street's lanes found in the town's frame; a layout
+  side a hair off square no longer counts as square (its far end must stand on the same line).
+- **A full regeneration turns the town on** (`regen_turn`): one, two or three quarters from the turn
+  it had, by the new seed, never the same; kept in `town.json` (`Plan::turn`), so a restart makes it
+  again. The world's first town (the grid of its seed) is turn 0. `PLAY_TOWN_TURN=1..3` turns a
+  server's town or any test's (`Game::new`).
+- **Measured: every layout fits the ring at every turn** (`layout_every_layout_turns_inside_the_ring`,
+  the town of 1987): the track's parts, start line, timing line, checkpoints and lap the same as at
+  turn 0 (the records stand); the highway's first 200 parts the same; every box of the town turned
+  turn 0's to a millimetre (1,108 of the grid's, 330 of the avenue's, 289 of the crescent's, 284 of
+  the old town's); the hospital's doors 22.5 m from the start, the factory's middle 129.4 m from the
+  pits' pad, the dealership's middle 199.6 m from the factory's at every turn.
+- **Measured: the drivers reach everything at every turn**
+  (`streets_every_layout_reaches_everything_at_every_turn`, every layout at turns 1 to 3, the towns
+  of 1987 and 7): the whole town's roads one piece, the trash trucks' and the factory's too; every
+  lane clear of the sidewalks by 1.50 m at the nearest; nothing solid in a layout's lanes but the
+  cars; the kerb homes, cab ranks and manholes on the roads, all of them (18; 17 in the grid of 1987
+  turned 2 and 3, one fewer made there, not looked into).
+- **Layout D, the diagonal** (`layouts::diagonal`): the edge streets and the streets round the
+  places at home kept; two families of straight streets turned about 45 degrees off the edges (each
+  45 ± 6 degrees from the seed, so the two are never quite square to each other), 74 ± 5 and
+  78 ± 5 m apart, their phase from the seed; each clipped to the edge streets and kept out of the
+  places' blocks (T-junctions there), an end within 14 m of a crossing of the edge streets or round
+  the places drawn onto it, a piece under 30 m left out; the street of the first family nearest the
+  middle a boulevard (4 m wider). Blocks are diamonds, triangles and cut diamonds; every plot on them
+  turned with its street, so the whole town stands about 45 degrees off the ring. Its plots lean to
+  towers and slabs (a business district: towers 22 in 100, turned slabs 14, pairs 11, a **high
+  block** 8: a new kind, a stepped tower of 10 to 24 storeys over as much of its plot as its
+  set-backs leave). After the first stills the coordinator asked it filled more; the owner, on
+  them: "cities look great", and the coordinator then: "Keep the diagonal fill-in modest: a few
+  more buildings in the empty corners, without changing its character". So its plots are tried
+  every metre along a street (2 m elsewhere) and what the rows leave is filled in from the inside;
+  and what the plots leave of a block, its triangles' corners among it, takes low **corner
+  buildings** (squares 9 to 14 m a side turned with the block's longest street, a metre in from its
+  outline and clear of the plots, two to six storeys; the block's own, never re-made by a day).
+- **Layout E, the quarter** (`layouts::quarter`, `sites`): the court house's block and the middle
+  block moved 82 m north side by side onto the band along the north edge, with a square block of
+  the grid's beside them in the north-east corner (the spiders' alleys want square ground); the rest
+  a patchwork: a scatter of points at least 52 m apart over the open ground, each block the ground
+  nearer its point than any other (a Voronoi diagram: each pair's bisector clipped to the town and by
+  every other point's nearer half), pieces under 14 m drawn to their middles as one crossing, ends
+  within 12 m of a crossing drawn onto it. Its streets meet in threes at all angles, its blocks
+  four to six sided. Its plots lean to two new kinds: **houses** (two to four small ones along the
+  street, one or two storeys under a pitched roof of two slabs on a ridge along the street, the gable
+  filled in steps, a front garden with a low fence and a gap for the path, a door, a porch light now
+  and then, a tree behind) 26 in 100, and **terraces** (a row of narrow houses wall to wall, 5 to
+  7 m wide, two to four storeys, each its own colour, height and cornice, small yards behind) 20 in
+  100; shops 10, a park 8. The other four layouts' mixes are as they were (the new kinds 0 in them).
+- **Measured: the diagonal builds** (`the_diagonal_builds`, six towns, the final build): its plan one
+  piece through every grid crossing the roads beyond join at, 52 to 62 pieces of street; 10 to 13
+  blocks of 14,744 to 16,881 m²; 16 to 21 plots, 7 to 17 of them turned off square, covering 44 to
+  56% of its blocks (the corner buildings beyond them); 1 to 4 islands; 2 alleys; 6 to 13 raised
+  places; 6 to 18 street cars. The test asks 15 plots, 10 blocks, 6 raised places.
+- **Measured: the quarter builds** (`the_quarter_builds`, six towns): 32 to 38 pieces of street; 9 to
+  11 blocks of 20,340 to 22,757 m²; 28 to 35 plots, 11 to 16 turned off square, covering 60 to 71%;
+  no islands; 2 alleys; 11 to 18 raised places; 11 to 19 street cars. The test asks 26 plots, 9
+  blocks, 11 raised places.
+- **Measured: the drivers reach everything** (`streets_the_diagonal_…`, `streets_the_quarter_…`, six
+  towns each): the diagonal's whole roads 184 to 189 nodes and 214 to 224 edges, one piece, 2,007 to
+  2,277 points along its streets; the quarter's 173 to 178 nodes and 194 to 201 edges, one piece,
+  1,914 to 2,136 points; each lane clear of every sidewalk by 1.50 m at the nearest; nothing solid in
+  a lane but the cars; the 18 homes, ranks and manholes on the roads.
+- **Measured: plots and the rotation.** The diagonal of 1987 at day 0: 19 plots made, all turned,
+  93 bodies, still within 4.0 s; the quarter's 29 plots, all turned, 441 bodies (the houses' fences,
+  roofs and gables), still within 4.6 s; a plot made again stood its new town in the same frame. The
+  full regeneration goes round six: the grid of 1987, the avenue of 6,732,849 turned 2, the crescent
+  of 3,480,133 turned 3, the old town of 1,033,681 turned 0, the diagonal of 7,705,610 turned 2, the
+  quarter of 6,060,804 turned 1, the grid of 11,791,987 turned 3.
+- **Measured: the cost** (`layout_cost`, the town of 1987, each layout at each turn: the city
+  generated, the game made with its plots, a step's mean over 200 with nobody on; this machine shared
+  with other agents' runs, so twice). The final build: the city generated in 26 to 318 ms, the game
+  made in 0.88 to 2.8 s; a step 10.6 to 14.5 ms in the grid, 23.0 to 29.2 in the avenue, 18.0 to
+  23.0 in the crescent, 16.1 to 18.5 in the old town, 11.0 to 19.5 in the diagonal, 17.3 to 21.0 in
+  the quarter. An earlier run on a quieter machine (the diagonal before its corner buildings): the
+  city in 21 to 116 ms, the game in 0.66 to 1.9 s, a step 7.6 to 8.2 ms in the grid, 11.7 to 13.1
+  in the avenue, 10.7 to 11.9 in the crescent, 10.3 to 11.3 in the old town, 8.7 to 9.5 in the
+  diagonal, 7.8 to 9.0 in the quarter. A turn changes neither by more than the machine's noise.
+- **Tests and checks.** New: `layout_every_layout_turns_inside_the_ring`,
+  `streets_every_layout_reaches_everything_at_every_turn`, `the_diagonal_builds`,
+  `the_quarter_builds`, `streets_the_diagonal_…`, `streets_the_quarter_…`,
+  `layout_the_diagonal_plots_…`, `layout_the_quarter_plots_…`, `layout_cost` (a measure); the
+  rotation test goes on through the diagonal and the quarter and checks each turn differs from the
+  last; `a_town_plot_stands_on_its_plot` checks the houses, terraces and high blocks on the grid's
+  plots as the quarter and the diagonal draw them, under the same checks as every other kind (the
+  grid's own kinds as the grid draws them: drawn as the quarter does, a turned slab of seed
+  2,065,264,328 on plot 18 stood 0.82 m from its street, where 0.85 is asked, a finding in the old
+  kind, left as it is). The cab tests and the cabs' downtown and court house stops (`cab::place_at`,
+  the screens' map's labels) read where the places stand; the second e-bike rack stays across the
+  street from the middle block, turned with it. Play's tests filtered by dually, comeback,
+  sheet_bonnet, jeep, town_, cab, race and robot (turn 0): 127 passed, 1 failed (that plot test
+  before the change above), 57 ignored. `PLAY_TOWN_TURN=1..3` with cab, race::, rival, trash, tow::,
+  robot and police: the cab and rack tests (`cabs::`, `ebike`, `rack`) pass at every turn (45 each);
+  the race and the robot racer pass at every turn; what fails in a turned town is set up by the grid
+  of 1987's numbers: the trash trucks' and robot drivers' street (`on_south_street`, "a burnt-out
+  wreck in the street" at turn 1, ten tests), the car parked on a corner at a fixed point (turns 1 to
+  3), the bubble tow and the robot's bail (turns 1 and 2), the broadcast's seven city screens (turn
+  2). The multiplayer check at turn 0 and turn 1: 49 passed, 0 failed, 0 waived each. The page check
+  on the quarter turned 1 and the diagonal turned 2: 40 snapshots, no errors. The full suites on
+  this branch: gmat 64 passed, 0 failed, 11 ignored; play 948 passed, 1 failed, 429 ignored, the one
+  `the_props_come_out_as_they_were` (seed 2's grid had a second alley: the alleys' second search,
+  meant for the quarter, ran in the grid too); the second search now runs in a layout only, and the
+  prints, the build tests and the alley tests again: 22 passed, 0 failed, 3 ignored. The wiki
+  (`cargo test -p lab --release --bin wiki`, `--check`): no problems.
+- **Pictures** (`train/runs/citysites/`, `turns.sh` tracked; `train/runs/city2/`, `LAYOUT=diagonal`
+  and `LAYOUT=quarter bash train/runs/city2/scenes.sh`, gm-name `film`, no page errors): the whole
+  world from above at each of the town's four turns for the grid, the diagonal and the quarter, drawn
+  in the town's frame so the ring is seen turned round it
+  (`overhead-grid-turn1-townframe-day00.png` …: at turn 1 the pits and the stand's bay on the town's
+  east); the diagonal's and the quarter's town overheads of days 0, 7 and 14
+  (`overhead-diagonal-day00.png` …); from the street: the diagonal from high, up a diagonal street,
+  over a diamond's turned buildings, its boulevard (`diagonal-high.png`, `-street`, `-block`,
+  `-boulevard`); the quarter from high, its places side by side, a crooked street of houses, its
+  roofs (`quarter-high.png`, `-places`, `-street`, `-roofs`).
+- **For the owner to feel or decide**: the diagonal's and the quarter's look (the diagonal's plots
+  cover 44 to 56% of its blocks, the corner buildings some of the rest); the houses and terraces; whether the town turning inside the
+  ring is variation enough, or the spawn and the hospital should become a site of their own.
 
 ## D-181 — Bats: small black bats hanging asleep in the dark under the bridge and on the dark alleys' walls, a few inside the junk yard's hulks and some abandoned cars; out all night near players, most while the moon is down, swooping round the lamps; home under the sun; a burst squeaks loud enough for zombies to hear; a body that flies on its two wings' forces and dies of a blow (2026-11-15)
 
@@ -21600,6 +21774,29 @@ The owner, 2026-11-18: "i'm concerned how much the robots are falling over. bein
 - **Cost**: two torques a robot a tick.
 - **Checks** (this branch from master b0e5e5e): play's tests filtered by troopers (7 passed, 3 ignored), base (10, 8), police (14, 6), robot (29, 4) and balance (1, 2), all passed; dually (12, 12), comeback (8), sheet_bonnet (3) and jeep (25, 5) passed on the build before march's bias came out (which changes robots alone). The multiplayer check three times: 47 passed, 0 failed, 0 waived each. The page check: 40 snapshots, no errors. The wiki's tests and its check: 0 problems.
 - **For the owner**: pistol rounds no longer push a robot over (a rifle's and a shotgun's still do, and a car at 15 mph): keep? The remaining falls are mostly guards crowding round a zombie at the gate and turning on the spot.
+
+**Addition (robotrun): robots run in termination, and a walk's tune put on once after a zap or a lost limb.** The owner, 2026-11-14: termination is triggered "if you ever kill a black robot (not the Trump dummies) or escape jail"; robots are "slow, diligent, tough and stable" and the walk "very picky: zero flailing, controlled, still physical". Q178: "slow walking robots. maybe in terminator mode they could run". On 2026-11-23 he told the coordinator to go ahead. D-189's robots4 addition had tried a run (`Style::RUN` on march's tune) and it fell from 1.6 m/s asked, so termination kept march asked 1.6 m/s, 0.75 m/s (1.7 mph). Built in `crates/lab/src/march.rs` (the run, the gait change, the assist on lab courses), `crates/play/src/trooper.rs`, `base.rs` (when a robot runs, the zap's tune), `balance.rs` (its torque now lab's), play's `tests/robotrun.rs` (new), `train/runs/robotrun/films.sh` (new) and `train/runs/robots/film.js` (`ROBOT=last`).
+
+- **What held the old run back** (lab, `MARCH_TRACE`). With D-197's assist on a lab course (`MARCH_ASSIST=1`, `lab::march::Assist`: the game's `Strong`, the same `tilt_torque` play's `balance.rs` now calls), the old run stayed up but went no faster than about 1.5 m/s whatever it was asked (asked 2.5: 1.50 m/s; asked 3.5 at 0.76 m hips: fell). Its feet landed 0.16 to 0.26 m behind its pelvis, which should speed it up, but the assist's pitch torque averaged a few hundred N·m back against the forward lean, a brake. Leaning the pelvis too (`Style::pitch`), a bigger capture-point offset (`kb` 1.5 to 2.1) and Raibert's pace feedback (`Tune::pace_k`) each gave up to 1.85 m/s on the flat, then a fall at quarter turns and kerbs.
+- **The run** (`Style::RUN`, `Tune::for_style("run")`, nothing learned: a hand-written controller picking joint targets, D-03). It is a heavy jog: 0.30 s steps (0.305 with its tune), a twelfth of each step on both feet, hips 0.85 m up, the trunk leant 0.17 rad and the pelvis 0.2 rad at full pace, arms bent and pumping. Its tune came from `MARCH_ASSIST=1 MARCH_FULL=1 MARCH_HILLS=1 MARCH_ROUNDS=6 lab march-search run 300 bodies/trooper-cyborg.gmbd`. The search scored first by staying up in every one of its 16 trials (the walks' 11 flat ones; the lab's course and the town's sloped-kerb course; the town's 1 m hills at 2.3% up, down and across), then by speed on the straight flat ones. Judged by its worst trial, as the walks are, the searches picked the slowest tune that never fell (0.93 m/s). The run also:
+  - **slows to a kerb** (`Style::rough_pace`, 1 m/s): with a rise of more than 2 cm between two looks 0.1 m apart within 3 m along its way (`Walker::rough_ahead`, every 0.1 s);
+  - **slows into turns** (`Style::turn_slow`, a quarter of its pace with its way 1 rad or more off its feet);
+  - **brakes three times as fast as it speeds up** (`RUN_BRAKE`).
+- **In the lab** (with the assist): on its feet in all 16 trials, plus the town's kerb 0.12 m high and come at 0.3 rad aslant. Flat: 2.06 m/s (4.6 mph) asked 2.5, 2.28 m/s asked 3.0. Walking turns of 0.8, 1.2, 2.0 and 2.8 rad either way at full pace: up in every one.
+- **In the game** (`Trooper::running`, set by the base for a robot after someone to terminate). The walker changes to the run as its next step starts and back to the robot's own walk afterwards (`Walker::switch_to`, `Trooper::walk`). Within `RUN_NEAR` 5 m of someone standing still or nearly (under 0.7 m/s) it walks the last metres and runs again past `RUN_FAR` 7 m. Running all the way, one robot 4 m from a player standing still killed them 30.8 s on against 6.0 walking (it came too fast to stop and swing); after anyone moving it runs all the way. `PLAY_ROBOT_RUN=0` is the old walk, for a measure. Measured on the far floor (play's `robot_run_measured`):
+  - top speed 2.12 m/s (4.7 mph) over the last 20 m of 60, 60 m in 31.5 s (it takes about 6 s to reach speed);
+  - falls a minute: six robots each 120 s round a 12 m square, turning at each corner: running 0 falls in 12.0 robot-minutes, 1,123 m; walking 0 in 12.0, 477 m;
+  - against a player fleeing from 6 m, 20 s (the robot at 2.13 m/s): sneaking (1.8 m/s, 4.0 mph), the gap 6.0 to 5.8 m; walking (4.5 m/s, 10.1 mph), it loses 2.68 m/s (6.0 mph); running (8.0 m/s, 17.9 mph), it loses 6.19 m/s (13.8 mph); on an e-bike at 25 km/h (15.5 mph), it loses 5.13 m/s (11.5 mph). A player walking still gets away.
+  - In the town on dev's hills (play's `balance_course` with `COURSE_RUN=1`, 180 s; four of the town's own kerbs up and down, the zigzag and two robots meeting head on): 0 falls running, 0 walking. Running covered 140 to 175 m a lane against 81 to 97 m walking.
+  - Termination (`termination_measured`, a player standing still 4 m or 12 m off, one robot or three): with this build, termination's old walk (`PLAY_ROBOT_RUN=0`) / the run with the last metres walked: dead at 20.9 / 20.9 s (one robot 4 m off: both walk from there), 12.6 / 12.6 s (three robots 4 m), 31.9 / 25.7 s (one robot 12 m), 25.8 / 19.0 s (three robots 12 m). Robots walking at their own pace: 6.0, 15.0, 21.3 and 18.4 s. D-189's numbers (5.5, 9.0, 14.7 and 14.7 s) were from before D-197's assist.
+  - Stairs (`robot_stairs_measured`, six risers of 0.18 m with 0.3 m treads as the hospital's has them, up to a 2 m landing and down, 60 m wide, three tries each): neither the walk nor the run climbs it. Walking, all three fell (at 17.9, 33.9 and 53.3 s, the pelvis at most 1.70 to 2.38 m up). Running (slowed to 1 m/s there), all three fell (at 18.0, 22.6 and 22.9 s). A flight 3 m wide each one walked round, steering past it as past a wall. No robot walk holds on stairs yet. The base has none; a targeted player up a stairwell is out of their reach on foot.
+  - D-197's census (600 s, the town as dev has it) ran the same with the run as without, fall for fall: the player targeted at 400 s is let go from a bubble beside the robot, standing, so it walks the last metres and never runs.
+- **The films** (`train/runs/robotrun/films.sh`, `PLAY_BASE_DEMO=run`: a base robot made 18 m south of a player standing by the hospital, the player targeted 4 s on): `run-side.mp4` from its side and `run-low.mp4` from low ahead of it. In both it runs at them upright, arms pumping, kills them with one blow and walks back. Afterwards it zapped once on its way back (stuck against the fountain's rim). The owner on the film, 2026-11-23: "termination looks good for now".
+- **Found and fixed: a zap or a lost limb put a robot's walk tune on twice.** `zap_trooper` and `trooper_loses` called `set_tune` on a walker that already had its tune. After a zap or a lost arm, a march robot stood with its hips 0.928 m up on 0.94 m legs instead of 0.894, with longer time on both feet and more lean. Now its own walk goes back on as made, once (`Trooper::walk`; `PLAY_TUNE_TWICE=1` is the old way, for a measure). Measured both ways (play's `retune_measured`, six robots each zapped upright after a shove or with a forearm torn off, then 120 s round an 8 m square): 0 falls either way, 12.0 robot-minutes each; hips asked 0.894 m against 0.928. D-197's census with the old walk in termination: 7 falls in 0.946 robot-hours (7.4 a robot-hour) before, 8 in 0.776 (10.3) after, none of them just after a zap either way. That difference is within the census's run-to-run spread (D-197: 12.6 and 11.7 on two runs of one build). No test bar changed.
+- **Tests.** New in play's `tests::robotrun`: `a_terminating_robot_runs_and_closes_on_a_fleeing_player` (fleeing at 1.3 m/s from 6 m: caught at 12.98 s, the robot at 1.99 m/s), `a_running_robot_stays_up_on_flat_ground_for_a_minute` (a 20 m square, 60 s, 102.5 m round), `the_walk_is_unchanged_outside_termination` (wanted, it walks on march as made at its own pace; targeted, it runs; the target dead, march again). New measures (ignored): `robot_run_measured`, `robot_stairs_measured`, `retune_measured`; `balance_course` takes `COURSE_RUN=1`.
+- **Cost**: in the run, 93 rays every 0.1 s a robot (the rough look).
+- **Checks** (this branch from master f151c911): play's whole suite 944 passed, 0 failed, 431 ignored. Filtered first: dually (12 passed, 12 ignored), comeback (8), sheet_bonnet (3), jeep (25, 5), troopers (7, 3), base (11, 10), balance (1, 2), police (15, 6), robot (36, 7), bubble (10, 2): all passed. lab's 44 (2 ignored); gmat's 64 (11 ignored); the wiki's 7 tests and its check, 0 problems. The page check: 40 snapshots, no errors. `mp.js`: 49 passed, 0 failed, 0 waived.
+- **For the owner**: robots now run at about 4.7 mph in termination (the old walk was 1.7). That catches a player who sneaks, but anyone walking (10 mph) gets away. Faster? ("yes"/"no")
 
 ## D-198 — Rounds that fly: each round a falling segment stepped every tick at its gun's real speed, its sights zeroed at one distance, glancing off steel, a car's metal, concrete and asphalt at shallow angles; the recoil from what leaves the gun; behind the `flying_rounds` setting, on (2026-11-19)
 
