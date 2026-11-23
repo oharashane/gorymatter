@@ -81,6 +81,25 @@ pub(crate) const PULL_LOW: f32 = 0.2;
 /// middle), it bit 2 of the 10 players it bit 6 of, and fell in 9 of the 10: the player pulled
 /// into it shoved it over, as D-88 found.
 pub(crate) const PULL_IN: f32 = 0.55;
+/// Its arms' pull (N), on by default (`PLAY_ARM_PULL=0` turns it off, another number sets it):
+/// while its hands hold someone after its head has held them and come off, on its feet, until its
+/// chest is within `ARM_PULL_TO` (m) of the spot (bite5).
+pub(crate) const ARM_PULL: f32 = 120.0;
+pub(crate) const ARM_PULL_TO: f32 = 0.3;
+/// A player's character's mass (kg, `CharacterSettings::mass` in `Game::join`).
+const PLAYER_MASS: f32 = 75.0;
+
+/// The arms' pull (`PLAY_ARM_PULL`: unset or 1 `ARM_PULL`, 0 none, else N).
+pub(crate) fn arm_pull() -> f32 {
+    match std::env::var("PLAY_ARM_PULL")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+    {
+        Some(v) if v == 1.0 => ARM_PULL,
+        Some(v) if v >= 0.0 => v,
+        _ => ARM_PULL,
+    }
+}
 /// At someone in a vehicle a zombie lunges from this many times the world's `grab_range` (its head
 /// outside a car's window stood about 0.9 m from its driver's shoulder, past the 0.75 m reach).
 const SEATED_REACH: f32 = 2.0;
@@ -130,6 +149,9 @@ pub(crate) struct Bites {
     /// one it holds to (m), when set; else `LUNGE_BEND` and `PULL_IN`.
     pub(crate) bend: Option<f32>,
     pub(crate) pull: Option<f32>,
+    /// Its arms' pull while its hands hold someone and its head is not on them (N, bite5; 0 none,
+    /// `arm_pull`).
+    pub(crate) arm_pull: f32,
     /// The learned bite (D-185's night, `lab::bite`), when switched on (`PLAY_BITE_POLICY`, a GMPL
     /// path under the repo; off by default until a policy is good): the brains of whole zombies
     /// made from then on hand their bodies to it near whoever they are after.
@@ -137,7 +159,7 @@ pub(crate) struct Bites {
     /// Zombies shaken off (struck, or run from): their pelvis and the tick they may hold again.
     pub(crate) shaken: Vec<(BodyId, u64)>,
     /// Each held player running from it, and for how long (s).
-    breaking: Vec<(u32, f32)>,
+    pub(crate) breaking: Vec<(u32, f32)>,
     /// Each bite, for the tests: the tick, the player, the zombie, its head's gap to them at the
     /// bite (m), the hold (s), from low (its head under their hips).
     #[cfg(test)]
@@ -299,7 +321,10 @@ impl Game {
         let lunge = self.settings.get(settings::K::GrabRange);
         let refuge = self.refuge();
         let tick = self.tick;
-        self.bite.shaken.retain(|s| s.1 > tick);
+        // (with its arms pulling, through the tick `SHAKEN` s after: one struck was held again on
+        // the very tick its shake ended, bite5)
+        let late = u64::from(self.bite.arm_pull > 0.0);
+        self.bite.shaken.retain(|s| s.1 + late > tick);
         // who can be bitten: a body of theirs, not in the refuge (D-86)
         let open: Vec<usize> = (0..self.players.len())
             .filter(|&j| {
@@ -324,7 +349,11 @@ impl Game {
             };
             // (shaken off, struck or run from: it holds nobody a moment)
             let key = z.body.parts[h::PELVIS];
-            let shaken = self.bite.shaken.iter().any(|s| s.0 == key && s.1 > tick);
+            let shaken = self
+                .bite
+                .shaken
+                .iter()
+                .any(|s| s.0 == key && s.1 + late > tick);
             for &j in open.iter().filter(|_| !shaken) {
                 let g = self.head_gap(zi, j);
                 #[cfg(test)]
@@ -539,6 +568,61 @@ impl Game {
         }
         self.bite.holds = holds;
         self.bite.grips = grips;
+        // its arms pull (bite5, `PLAY_ARM_PULL`, on by default): a zombie whose hands are
+        // on someone while its head is not draws its chest toward the spot it bites and them toward
+        // it, as an arm pull would, `Bites::arm_pull` N each way (the coordinator's ask, as D-189's
+        // robot grip draws a player in), until its chest is within `ARM_PULL_TO` of the spot
+        if self.bite.arm_pull > 0.0 {
+            for &(zi, j, head) in &gripping {
+                if touching.iter().any(|t| t.0 == zi && t.1 == j) {
+                    continue;
+                }
+                // (only to bring its head back: once its head has held them and come off, and on
+                // its feet; pulling from its hands' first touch pitched it over before its head
+                // got there, and pulling as it got up dragged its get-up, gore's
+                // `a_bite_leaves_blood_and_the_body_keeps_it`)
+                let (pid, key) = (self.players[j].id, self.zombies[zi].body.parts[h::PELVIS]);
+                let head_came_off = self
+                    .bite
+                    .holds
+                    .iter()
+                    .any(|x| x.player == pid && x.zombie == key && x.head_off > 0.0);
+                let up = self.zombies[zi]
+                    .brain
+                    .as_ref()
+                    .is_some_and(|b| b.now == brain::Now::Skill && b.want != Gait::Crawl);
+                if !head_came_off || !up {
+                    continue;
+                }
+                let spot = self.bite_spot(j, head).0;
+                let chest_body = self.zombies[zi].body.parts[h::CHEST];
+                let Some((chest, _)) = pose(&self.world, chest_body) else {
+                    continue;
+                };
+                let to = (spot - chest).with_y(0.0);
+                if to.length() <= ARM_PULL_TO {
+                    continue;
+                }
+                let f = to.normalize_or_zero() * self.bite.arm_pull;
+                if let Ok(mut b) = self.world.body_mut(chest_body) {
+                    let _ = b.add_force(f.into());
+                }
+                // (the player, their character's mass, the other way)
+                if self.players[j].character.is_some() {
+                    self.players[j].vel -= f / PLAYER_MASS * DT;
+                }
+                #[cfg(test)]
+                if std::env::var_os("BITE_TRACE").is_some() && tick.is_multiple_of(15) {
+                    eprintln!(
+                        "ARMPULL {:.2} s zombie {zi} player {j}: its chest {:.2} m from the spot across the ground, pulled toward ({:.2}, {:.2})",
+                        tick as f32 * DT,
+                        to.length(),
+                        f.x,
+                        f.z
+                    );
+                }
+            }
+        }
         // the lunges: each on its feet with its hands or its head on someone, and how long each
         // has been at it
         let held: Vec<(u32, BodyId)> = self.bite.grips.iter().map(|g| (g.0, g.1)).collect();

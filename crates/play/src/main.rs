@@ -2430,7 +2430,10 @@ impl Game {
             strokes: slice::Strokes::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
-            bite: bite::Bites::default(),
+            bite: bite::Bites {
+                arm_pull: bite::arm_pull(),
+                ..Default::default()
+            },
             bite_demo: bite::BiteDemo::default(),
             windows: windows::Windows::default(),
             tyres: roadkill::Tyres::default(),
