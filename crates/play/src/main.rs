@@ -52,6 +52,7 @@ mod gore;
 mod grapple;
 mod grow;
 mod guns;
+mod gym;
 mod hands;
 mod hear;
 mod heli;
@@ -2186,7 +2187,17 @@ impl Game {
         root: &Path,
         city: city::City,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let mut world = vehicle::new_world(4)?;
+        Self::with_city_on(seed, root, city, 4)
+    }
+
+    /// `with_city`, Jolt stepping on `workers` threads (the driving gym's games one each, D-201).
+    fn with_city_on(
+        seed: u32,
+        root: &Path,
+        city: city::City,
+        workers: u32,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut world = vehicle::new_world(workers)?;
         // (a vehicle meets flesh as if heavier, D-93)
         let flesh_contacts = Arc::new(roadkill::FleshContacts::default());
         world.set_contact_listener(Some(flesh_contacts.clone()));
@@ -11028,6 +11039,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 seed = Some(args[i + 1].parse()?);
                 i += 1;
             }
+            // (the driving gym's environment server for the trainer, D-201: its replies on fd 3)
+            "--drive-env" => return gym::serve(),
+            "--drive-bench" => return gym::bench(),
             other => return Err(format!("play: unknown argument {other:?}").into()),
         }
         i += 1;
@@ -11064,7 +11078,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "play: the town of seed {town_seed} as the {}",
         layout.name()
     );
-    let mut game = Game::new_layout(town_seed, layout, &root)?;
+    // (`PLAY_DRIVE_DEMO`: a film's town of one road piece and a learned driver on it, D-201)
+    let (mut game, mut drive_demo) = match gym::demo_spec() {
+        Some((piece, model, policy)) => {
+            let (g, d) = gym::Demo::game(town_seed, piece, model, policy)?;
+            (g, Some(d))
+        }
+        None => (Game::new_layout(town_seed, layout, &root)?, None),
+    };
     // deaths by name, kept across sessions and builds (D-72)
     game.stats = stats::Stats::open(stats::path_from_env());
     // (written by a thread of its own, D-159)
@@ -11091,9 +11112,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )> = None;
     {
         let t0 = Instant::now();
-        game.town_begin(frozen, frozen.is_none().then(daily::today));
-        // (the rotation's week counted from now, if it had not begun, D-180)
-        game.town_since(seed, daily::now_secs());
+        if drive_demo.is_none() {
+            game.town_begin(frozen, frozen.is_none().then(daily::today));
+            // (the rotation's week counted from now, if it had not begun, D-180)
+            game.town_since(seed, daily::now_secs());
+        }
         println!(
             "play: the town's day {}{}, {} plots re-made, in {:.0} ms; next due: {}",
             game.town.plan.day,
@@ -11259,6 +11282,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         // the commands waiting and each page's latest input (D-159)
         game.take_commands(&cmd_rx);
+        if let Some(d) = drive_demo.as_mut() {
+            d.tick(&mut game);
+        }
         let t0 = Instant::now();
         game.step();
         stepping += t0.elapsed();

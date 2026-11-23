@@ -32,21 +32,24 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_BIN = os.path.join(ROOT, "target", "release", "env")
 LAB_BIN = os.path.join(ROOT, "target", "release", "lab")
 TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5, "spider": 6, "trooper": 7,
-         "spiderclimb": 9}
+         "spiderclimb": 9, "drive": 10}
+PLAY_BIN = os.path.join(ROOT, "target", "release", "play")
 # Tasks of bodies other than the humanoid: no shove ladder for them (`lab policy` tests the
 # humanoid), and the policy names its body (D-29: the spider, `lab::spider`; D-187's addition: its
 # climb onto a wall, `lab::spider_wall`, on the town's build `spider-town`).
-NOT_HUMAN = {"spider", "trooper", "spiderclimb"}
+NOT_HUMAN = {"spider", "trooper", "spiderclimb", "drive"}
 MODES = {"targets": 0, "residual": 1, "track": 2}
 
 
 class EnvServer:
     """N environments behind the lab's `env` binary, over a pipe (see its header comment)."""
 
-    def __init__(self, envs, task, repeat, mode, seed):
+    def __init__(self, envs, task, repeat, mode, seed, cmd=None):
         self.n = envs
+        # (a command of its own: the driving gym, D-201, is play's `--drive-env`, its replies on
+        # fd 3 and the game's own printing kept out of the pipe)
         self.p = subprocess.Popen(
-            [ENV_BIN], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0
+            cmd if cmd else [ENV_BIN], shell=bool(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0
         )
         self._write(struct.pack("<IIIIQ", envs, TASKS[task], repeat, MODES[mode], seed))
         self.obs_len, self.act_len = struct.unpack("<II", self._read(8))
@@ -220,7 +223,10 @@ def main():
     ap.add_argument("--run", default=None, help="run directory (default: a new one)")
     args = ap.parse_args()
 
-    if not os.path.exists(ENV_BIN):
+    if args.task == "drive":
+        if not os.path.exists(PLAY_BIN):
+            sys.exit(f"{PLAY_BIN} is missing: cargo build --release -p play")
+    elif not os.path.exists(ENV_BIN):
         sys.exit(f"{ENV_BIN} is missing: cargo build --release -p lab --bins")
     if args.motion:
         if not os.path.exists(os.path.join(ROOT, args.motion)):
@@ -235,12 +241,15 @@ def main():
         args.eval_every = 0
         if not args.body:
             args.body = "spider-town" if args.task == "spiderclimb" else args.task
+        # (the driving gym's policy names no body: "drive", its vehicles the gym's own, D-201)
         # (the spider's build by name, `lab::spider::Build::from_name`: `spider` is spider3's,
         # `spider-gait` the one gmgof's walk runs on, D-48; in track mode the policy corrects
         # that walk by --share of each joint's travel. The black robots, D-183: --body is the
         # walk's style, `lab::march::Style`, the body every look shares, `bodies/trooper.gmbd`;
         # the policy corrects `march::Walker` by --share)
-        if args.task == "trooper":
+        if args.task == "drive":
+            pass
+        elif args.task == "trooper":
             if args.body == "trooper":
                 args.body = "march"
             os.environ["LAB_ROBOT_STYLE"] = args.body
@@ -256,7 +265,10 @@ def main():
     latest = os.path.join(run_dir, "latest.gmpl")
     best_path = os.path.join(run_dir, "best.gmpl")
 
-    env = EnvServer(args.envs, args.task, args.repeat, args.mode, args.seed * 1000)
+    env_cmd = None
+    if args.task == "drive":
+        env_cmd = f"exec '{PLAY_BIN}' --drive-env 3>&1 1>>'{os.path.join(run_dir, 'env.log')}' 2>&1"
+    env = EnvServer(args.envs, args.task, args.repeat, args.mode, args.seed * 1000, env_cmd)
     obs_len, act_len = env.obs_len, env.act_len
     agent = Agent(obs_len, act_len, args.hidden, -0.5 if args.log_std is None else args.log_std).to(device)
     opt = torch.optim.Adam(agent.parameters(), lr=args.lr, eps=1e-5)
