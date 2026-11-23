@@ -11879,6 +11879,7 @@ mod tests {
     mod roadkill;
     mod roadster;
     mod robot;
+    mod robotrun;
     mod semi;
     mod shows;
     mod sightlines;

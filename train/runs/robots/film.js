@@ -2,7 +2,7 @@
 // VIEW side|front|three (the camera beside it, ahead of it looking back, or ahead at its
 // three-quarter), DIST metres off (5.5), UP eye height over its pelvis (0.4), ROBOT which robot
 // (0: the first the server made), DUR seconds (28), SUN=1 the sun pinned up. The camera follows the
-// robot's pelvis, its heading smoothed, so a turn swings the view round with it. Frames
+// robot's pelvis (ROBOT=last: the newest, made after it began looking), its heading smoothed, so a turn swings the view round with it. Frames
 // OUTDIR/f*.png and times.txt (each frame's server second from the first), for encode.sh.
 const fs = require('fs');
 const path = require('path');
@@ -23,9 +23,11 @@ const ROBOT = Number(process.env.ROBOT || 0), DUR = Number(process.env.DUR || 28
   await page.waitForFunction(() => window.__play && window.__play.baked && window.__play.snaps() > 10, null, { timeout: 600000 });
   await page.evaluate((sun) => { document.getElementById('lock').hidden = true; window.__play.moon(0.3); window.__play.sunPin(sun ? 1 : 0); }, SUN);
   // the robots' pelvises: the objects whose part is a robot's pelvis
-  let pelvis = null;
+  // (ROBOT=last: the robot made after the page began looking, the newest; robotrun's scene)
+  const LAST = process.env.ROBOT === 'last';
+  let pelvis = null, first = null;
   for (let tries = 0; tries < 200 && pelvis == null; tries++) {
-    pelvis = await page.evaluate((want) => {
+    const found = await page.evaluate(() => {
       const found = [];
       for (let id = 0; id < 20000; id++) {
         const info = window.__play.objInfo(id);
@@ -34,8 +36,12 @@ const ROBOT = Number(process.env.ROBOT || 0), DUR = Number(process.env.DUR || 28
         if (c && c.robot != null && c.part === 'pelvis') found.push([c.robot, id]);
       }
       found.sort((a, b) => a[0] - b[0]);
-      return found.length > want ? found[want][1] : null;
-    }, ROBOT);
+      return found;
+    });
+    if (LAST) {
+      if (first == null) first = found.length;
+      else if (found.length > first) pelvis = found[found.length - 1][1];
+    } else if (found.length > ROBOT) pelvis = found[ROBOT][1];
     if (pelvis == null) await sleep(250);
   }
   if (pelvis == null) { console.log('FAILED no robot'); await browser.close(); process.exit(1); }

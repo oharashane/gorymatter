@@ -267,6 +267,11 @@ fn lane_robot(g: &mut Game, lane: &mut Lane) {
     tr.lap = true;
     tr.spot_turn = lane.spot_turn;
     tr.start_at = g.tick + 60;
+    // (`COURSE_RUN=1`: the lanes run, as robots in termination do, robotrun)
+    if std::env::var_os("COURSE_RUN").is_some() {
+        tr.running = true;
+        tr.pace = Some(crate::base::run_pace());
+    }
     lane.robot = Some(t);
     lane.down_at = None;
 }

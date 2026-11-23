@@ -118,8 +118,8 @@ impl Assist {
 pub(crate) const DEFAULT: Assist = Assist::Strong;
 
 /// The tilt spring (N·m a radian) and its damping (N·m a radian a second), each of the two parts.
-pub(crate) const TILT_K: f32 = 1500.0;
-pub(crate) const TILT_D: f32 = 150.0;
+pub(crate) const TILT_K: f32 = lab::march::ASSIST_K;
+pub(crate) const TILT_D: f32 = lab::march::ASSIST_D;
 
 /// `TILT_K` and `TILT_D`, or `PLAY_BALANCE_KD=k,d` for a measure.
 fn gains() -> (f32, f32) {
@@ -158,7 +158,7 @@ fn dead() -> [f32; 2] {
 /// The torque's cap on each part (N·m): 200 kg with its centre of mass about 1 m up topples with
 /// about 1960 N·m a radian, so `UPRIGHT_CAP` on both holds a lean of about 0.3 rad at most.
 pub(crate) const UPRIGHT_CAP: f32 = 300.0;
-pub(crate) const STRONG_CAP: f32 = 900.0;
+pub(crate) const STRONG_CAP: f32 = lab::march::ASSIST_CAP;
 pub(crate) const LIGHT_CAP: f32 = 150.0;
 pub(crate) const FIRM_CAP: f32 = 1500.0;
 pub(crate) const FIRM_TILT: f32 = 0.8;
@@ -169,9 +169,9 @@ pub(crate) const HOLD_MARGIN: f32 = 0.2;
 pub(crate) const HOLD_CAP: f32 = 330.0;
 /// A knock: its trunk jolted past this in a tick (m/s), or its chest tipped past this (rad); the
 /// assist is off this long after (s).
-pub(crate) const GATE_JOLT: f32 = 2.5;
-pub(crate) const GATE_TILT: f32 = 0.6;
-pub(crate) const GATE_SECS: f32 = 3.0;
+pub(crate) const GATE_JOLT: f32 = lab::march::ASSIST_GATE_JOLT;
+pub(crate) const GATE_TILT: f32 = lab::march::ASSIST_GATE_TILT;
+pub(crate) const GATE_SECS: f32 = lab::march::ASSIST_GATE_SECS;
 
 /// The torque turning a part at `rot` (spinning at `ang`) toward the tilt of `want`, not its yaw,
 /// less its steady tilt off it (`bias`, followed here over `BIAS_SECS` and at most `BIAS_MOST`):
@@ -186,41 +186,26 @@ fn tilt_torque(
     bias: &mut Vec3,
     secs: f32,
 ) -> Vec3 {
-    let up = rot * Vec3::Y;
-    let up_want = want * Vec3::Y;
-    let axis = up.cross(up_want);
-    let angle = axis.length().atan2(up.dot(up_want));
-    let e = axis.normalize_or_zero() * angle;
-    if secs > 0.0 {
-        *bias += (e - *bias) * (DT / secs).min(1.0);
-        let most = bias_most();
-        if bias.length() > most {
-            *bias = bias.normalize() * most;
-        }
-    }
-    let e = e - *bias;
-    let over = (e.length() - dead).max(0.0);
-    if over <= 0.0 {
-        return Vec3::ZERO;
-    }
-    let e = e.normalize_or_zero() * over;
-    let ease = if dead > 0.0 {
-        (over / dead).min(1.0)
-    } else {
-        1.0
-    };
-    let spin = ang - Vec3::Y * ang.y;
-    let (k, d) = gains();
-    let tau = e * k - spin * (d * ease);
-    let n = tau.length();
-    if n > cap { tau * (cap / n) } else { tau }
+    // (the lab's, so its courses have the same assist)
+    lab::march::tilt_torque(
+        rot,
+        want,
+        ang,
+        cap,
+        dead,
+        bias,
+        secs,
+        bias_most(),
+        gains(),
+        DT,
+    )
 }
 
 /// How long the steady tilt is followed over (s; `PLAY_BALANCE_BIAS` for a measure, 0 none), and
 /// the most it may be (rad). March, every robot's walk in the game, has none: with none it went up
 /// and down the hills as fast as alone and never fell on the course's kerbs, while with the bias
 /// over 1.5 s one kerb's robot fell 10 times in 180 s; the other walks have it, or the tilt's
-/// spring slowed them on the hills (D-197).
+/// spring slowed them on the hills (D-197). The run (termination's) has none either, as march.
 pub(crate) const BIAS_SECS: f32 = 1.5;
 pub(crate) const BIAS_MOST: f32 = 0.15;
 
@@ -241,7 +226,11 @@ fn bias_secs(walk: &str) -> f32 {
             .ok()
             .and_then(|v| v.parse().ok())
     });
-    set.unwrap_or(if walk == "march" { 0.0 } else { BIAS_SECS })
+    set.unwrap_or(if walk == "march" || walk == "run" {
+        0.0
+    } else {
+        BIAS_SECS
+    })
 }
 
 /// A robot's fall, and why.
