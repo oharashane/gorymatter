@@ -163,8 +163,13 @@ impl Gen {
         // (a second search a little less dark if the first found fewer than two: the quarter's
         // lit square block, D-180's stage 4 addition; a town that found two is as it was)
         let mut chosen: Vec<Place> = Vec::new();
-        for dark in [crate::dark::DARK, crate::dark::DARK * 1.6] {
-            if chosen.len() == 2 {
+        // (the grid's town as it always was, its prints standing: one search)
+        let layout = !self.c.layout_blocks.is_empty();
+        for (pass, dark) in [crate::dark::DARK, crate::dark::DARK * 1.6]
+            .into_iter()
+            .enumerate()
+        {
+            if chosen.len() == 2 || (pass > 0 && !layout) {
                 break;
             }
             let mut place = |a: Vec3, b: Vec3, out: Vec3, pair: bool| -> Option<Place> {
@@ -264,7 +269,7 @@ impl Gen {
                     .iter()
                     .any(|q| ((q.ends[0] + q.ends[1]) * 0.5).distance(m) >= APART)
             });
-            if places.len() < 2 || !apart {
+            if places.len() < 2 || (!apart && layout) {
                 for k in blocks {
                     for along in [Vec3::X, Vec3::Z] {
                         let out = Vec3::new(along.z, 0.0, along.x);
