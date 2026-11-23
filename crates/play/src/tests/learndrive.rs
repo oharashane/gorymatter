@@ -367,20 +367,31 @@ pub(super) fn drive_piece(g: &mut Game, p: &Piece, cell: usize, model: &str) -> 
         super::crash::launch(g, slot, u * p.start_speed);
     }
     let lane_end = *p.lane(p.keep).last().unwrap() + at;
+    // (`LEARNDRIVE_PLANNED=1`: the road driver with the planner, D-201's phase 3: a dead end turned
+    // round in, a kerb stop backed into between the cars)
+    let planned = std::env::var("LEARNDRIVE_PLANNED").is_ok_and(|v| v == "1");
     let goal = match p.kerb_stop {
         Some(k) => {
             let (lo, hi) = g.vehs[slot].bounds;
             let half_w = lo.x.abs().max(hi.x.abs());
             let spot = k.mid + roadgen::right_of(k.way) * (k.half - half_w - 0.35) + at;
-            Goal::Stop {
-                at: spot,
-                way: k.way,
+            if planned {
+                Goal::Park {
+                    at: spot,
+                    way: k.way,
+                }
+            } else {
+                Goal::Stop {
+                    at: spot,
+                    way: k.way,
+                }
             }
         }
+        None if planned && p.kind == Kind::UTurn => Goal::Round { then: lane_end },
         None => Goal::To(lane_end),
     };
     let spot = match &goal {
-        Goal::Stop { at, .. } => Some(*at),
+        Goal::Stop { at, .. } | Goal::Park { at, .. } => Some(*at),
         _ => None,
     };
     let mut d = driver_for(g, model, slot, goal, 5 + cell as u32);
@@ -425,6 +436,7 @@ pub(super) fn drive_piece(g: &mut Game, p: &Piece, cell: usize, model: &str) -> 
     let (mut sq, mut n_err) = (0.0f32, 0u32);
     let mut on_kerb = false;
     let mut still = 0.0f32;
+    let mut turned = 0.0f32;
     let mut last = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
     let mut outcome = "stuck";
     while t < limit {
@@ -521,7 +533,8 @@ pub(super) fn drive_piece(g: &mut Game, p: &Piece, cell: usize, model: &str) -> 
                 }
             }
             Kind::Kerb => {
-                if (d.arrived || d.left < 0.6) && still > 1.0 {
+                let parked_goal = matches!(d.goal, Goal::Park { .. });
+                if (d.arrived || (d.left < 0.6 && !parked_goal)) && still > 1.0 {
                     let k = p.kerb_stop.unwrap();
                     let off = xz(pos - spot.unwrap());
                     run.miss = Vec2::new(off.dot(xz(k.way)), off.dot(xz(roadgen::right_of(k.way))));
@@ -539,6 +552,26 @@ pub(super) fn drive_piece(g: &mut Game, p: &Piece, cell: usize, model: &str) -> 
                     } else {
                         "parked off"
                     };
+                    break;
+                }
+            }
+            Kind::UTurn => {
+                // (facing back within 20 degrees in the lane back, within 1.5 m of it, going on
+                // along it at 1.5 m/s or more for a second, as the gym judges a turn round)
+                let back: Vec<Vec3> = {
+                    let full: Vec<Vec3> = p.lane(d.keep).into_iter().map(|q| q + at).collect();
+                    full[full.len().saturating_sub(3)..].to_vec()
+                };
+                let (dist, s_back, _) = roadgen::nearest_on(&back, pos);
+                let (_, u) = roadgen::along(&back, s_back);
+                let f = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+                if f.dot(u) > 0.94 && dist < 1.5 && vel.dot(u) > 1.5 {
+                    turned += DT;
+                } else {
+                    turned = 0.0;
+                }
+                if turned >= 1.0 {
+                    outcome = "done";
                     break;
                 }
             }

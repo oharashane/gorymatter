@@ -68,6 +68,7 @@ mod lot;
 mod loud;
 mod lowrider;
 mod manhole;
+mod manoeuvre;
 mod map;
 mod meshcar;
 mod monster;
