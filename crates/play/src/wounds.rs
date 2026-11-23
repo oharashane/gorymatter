@@ -707,6 +707,10 @@ impl Game {
     /// (D-101): only a point of them with nothing of the car between it and the zombie's head
     /// counts, so an intact pane or the body keeps them out.
     pub(crate) fn open_bites(&mut self) {
+        // (since D-185 the bite is contact wherever they are: `bite::contact_bites`)
+        if !self.bite.today {
+            return;
+        }
         let grab = self.settings.get(settings::K::GrabRange);
         let after = self.settings.get(settings::K::BiteAfter);
         let heads: Vec<Vec3> = self
@@ -897,7 +901,7 @@ impl Game {
     }
 
     /// Where player `j`'s feet are (their body's, in a car).
-    fn body_at_feet(&self, j: usize) -> Vec3 {
+    pub(crate) fn body_at_feet(&self, j: usize) -> Vec3 {
         self.players[j]
             .character
             .and_then(|c| self.world.character(c).ok())

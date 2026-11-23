@@ -158,6 +158,12 @@ fn bent(want: Quat, local: Vec3, most: f32) -> Quat {
 /// the arms reaching either side of it. Each part's own axis is read from the body as it stands
 /// (the chest's line to the head, an arm's toward its hand), so no bind pose is assumed.
 pub(crate) fn lean(want: &mut [Quat], s: &State, spot: Vec3, share: f32) {
+    lean_by(want, s, spot, share, BEND_MOST, BEND_FROM);
+}
+
+/// `lean`, the trunk bending at most `most` degrees, all of it from `from` m away across the
+/// ground (D-185's lunge at a body it holds: `bite::LUNGE_BEND`, `bite::LUNGE_FROM`).
+pub(crate) fn lean_by(want: &mut [Quat], s: &State, spot: Vec3, share: f32, most: f32, from: f32) {
     let k = share.clamp(0.0, 1.0);
     if k <= 0.0 || want.len() < h::PART_COUNT {
         return;
@@ -165,14 +171,8 @@ pub(crate) fn lean(want: &mut [Quat], s: &State, spot: Vec3, share: f32) {
     // (the trunk bends only as far as the head has to go: none with the spot under its chin,
     // all of `BEND_MOST` from `BEND_FROM` m away across the ground)
     let gap = (spot - s.pos[h::HEAD]).with_y(0.0).length();
-    let need = ((gap - BEND_NONE) / (BEND_FROM - BEND_NONE)).clamp(0.0, 1.0);
-    let (lc, lw, la, lh, bend) = (
-        LEAN_CHEST,
-        LEAN_WAIST,
-        LEAN_ARMS,
-        LEAN_FACE,
-        BEND_MOST * need,
-    );
+    let need = ((gap - BEND_NONE) / (from - BEND_NONE).max(0.01)).clamp(0.0, 1.0);
+    let (lc, lw, la, lh, bend) = (LEAN_CHEST, LEAN_WAIST, LEAN_ARMS, LEAN_FACE, most * need);
     let local = |part: usize, d: Vec3| (s.rot[part].inverse() * d).normalize_or_zero();
     let up_chest = local(h::CHEST, s.pos[h::HEAD] - s.pos[h::CHEST]);
     want[h::CHEST] = bent(
@@ -499,10 +499,13 @@ impl Game {
     /// A zombie's bite on player `j`: blood sprays from the spot its head is nearest (out of the
     /// wound, toward the zombie and up), and that part is bloody.
     pub(crate) fn chomp(&mut self, j: usize) {
-        let head = self
-            .holder(j, LET_GO)
-            .map(|h| h.1)
-            .or(self.players[j].grabber);
+        // (the zombie whose head is on them, D-185; before, the nearest within reach)
+        let head = if self.bite.today {
+            self.holder(j, LET_GO).map(|h| h.1)
+        } else {
+            self.biter(j).map(|h| h.1)
+        }
+        .or(self.players[j].grabber);
         let Some(head) = head else {
             return;
         };
@@ -545,7 +548,42 @@ impl Game {
         let after = self.settings.get(settings::K::BiteAfter).max(DT);
         // what each zombie holding someone is after: which zombie, the spot, how far in
         let mut aims: Vec<(usize, Vec3, f32)> = Vec::new();
+        // (D-185: each zombie lunging at someone, eased in over `bite::LUNGE_IN`, and each whose
+        // head is on someone, all the way, toward the nearest part of them)
+        let lunges = if self.bite.today {
+            Vec::new()
+        } else {
+            self.bite.lunges.clone()
+        };
+        for (key, pid, t) in lunges {
+            let (Some(z), Some(j)) = (
+                self.zombies
+                    .iter()
+                    .position(|z| z.body.parts[h::PELVIS] == key),
+                self.players.iter().position(|p| p.id == pid),
+            ) else {
+                continue;
+            };
+            let Some((head, _)) = pose(&self.world, self.zombies[z].body.parts[h::HEAD]) else {
+                continue;
+            };
+            let on = self
+                .bite
+                .holds
+                .iter()
+                .any(|h| h.zombie == key && h.player == pid)
+                || self.bite.grips.iter().any(|g| g.1 == key && g.0 == pid);
+            let share = if on {
+                1.0
+            } else {
+                (t / bite::LUNGE_IN).min(1.0)
+            };
+            aims.push((z, self.bite_spot(j, head).0, share));
+        }
         for j in 0..self.players.len() {
+            if !self.bite.today {
+                break;
+            }
             let held = if self.players[j].grabber.is_some() {
                 self.players[j].grabbed
             } else if self.aboard(j).is_some() {
@@ -592,7 +630,12 @@ impl Game {
             else {
                 continue;
             };
-            lean(&mut want, &state, spot, share);
+            if self.bite.today {
+                lean(&mut want, &state, spot, share);
+            } else {
+                let most = self.bite.bend.unwrap_or(bite::LUNGE_BEND);
+                lean_by(&mut want, &state, spot, share, most, bite::LUNGE_FROM);
+            }
             if let Err(e) = control::drive(&mut self.world, &self.zombies[z].body, &state, &want) {
                 eprintln!("play: a zombie's bite: {e}");
             }

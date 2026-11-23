@@ -17,6 +17,7 @@ mod bats;
 mod battery;
 mod beamcar;
 mod beamtools;
+mod bite;
 mod breakables;
 mod bubble;
 mod bus;
@@ -1409,6 +1410,10 @@ struct Game {
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
     gore: gore::Gore,
+    /// The zombies' bites by contact (D-185).
+    bite: bite::Bites,
+    /// The bite's picture (D-185).
+    bite_demo: bite::BiteDemo,
     /// Zombies at car windows, and the blows each window has taken (D-101).
     windows: windows::Windows,
     /// The tyres' press on flesh this tick, and the world's listener scaling a vehicle
@@ -2425,6 +2430,8 @@ impl Game {
             strokes: slice::Strokes::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
+            bite: bite::Bites::default(),
+            bite_demo: bite::BiteDemo::default(),
             windows: windows::Windows::default(),
             tyres: roadkill::Tyres::default(),
             flesh_contacts,
@@ -2951,6 +2958,8 @@ impl Game {
             tris,
             stand_chest,
         });
+        // (the learned bite, off until a policy is good, D-185)
+        game.bite.learned = bite::learned(root);
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
         // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
         // each, a walk named being given to that kind for the run, `!part` after it for one
@@ -3468,7 +3477,8 @@ impl Game {
         let (mw, mr) = self.zombie_rates(&self.kits[kind].model.clone());
         let brain = brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)
             .with_rates(var.walk_rate * mw, var.run_rate * mr)
-            .with_step(step);
+            .with_step(step)
+            .with_bite(self.bite.learned);
         self.zombies.push(Zombie {
             serial,
             body,
@@ -3855,6 +3865,8 @@ impl Game {
         self.naps(aggro, &at_windows);
         let tune = self.smart_tune;
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
+        // (the learned bite's targets, D-185: none while it is off)
+        let lunges = self.lunge_aims();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3, bool)> = Vec::new();
         for (zi, z) in self.zombies.iter_mut().enumerate() {
@@ -4130,6 +4142,21 @@ impl Game {
                 br.wish = if flip { way } else { -way };
             }
             let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]) * z.var.size;
+            // (the learned bite takes the body near whoever it is after, and gives it back once
+            // they are away; after the bite, `contact_bites` gives it back, D-185)
+            match lunges.get(zi).copied().flatten() {
+                Some(l) => {
+                    if !br.biting() && l.dist <= bite::HAND_OVER {
+                        br.start_bite();
+                    }
+                    if br.biting() && l.dist > bite::HAND_BACK {
+                        br.stop_bite();
+                    } else if br.biting() {
+                        br.set_lunge(l.dir, l.speed, &l.extra);
+                    }
+                }
+                None => br.stop_bite(),
+            }
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
         }
         for (kind, at, heard) in voices {
@@ -5148,8 +5175,18 @@ impl Game {
         }
     }
 
-    /// Zombies take hold of players they reach, and bite the ones they have held long enough.
+    /// Zombies bite those their heads are on long enough (D-185: contact, `bite::contact_bites`);
+    /// before, they took hold of players they reached, and bit the ones held long enough.
     fn bites(&mut self) {
+        if !self.bite.today {
+            self.contact_bites();
+            // (a zombie at you leans its head in, D-88, D-185)
+            self.lean_in();
+            // (and one at a car's window beats on it, D-101)
+            self.window_demo();
+            self.bang();
+            return;
+        }
         let bite_after = self.settings.get(settings::K::BiteAfter);
         let grab_range = self.settings.get(settings::K::GrabRange);
         // (by its head: a zombie is dangerous at its mouth, not at its feet, D-28)
@@ -7009,6 +7046,8 @@ impl Game {
         self.crash_demo();
         // (for pictures, a run off a pillar, D-175)
         self.fall_demo();
+        // (for pictures, a zombie's bite by contact, D-185)
+        self.bite_demo();
         // (for pictures, a sneak past a zombie and a door slammed, D-179)
         self.ears_demo();
         // (the black robots' pictures, D-183)
@@ -7522,7 +7561,18 @@ impl Game {
             if let Ok(c) = self.world.character(cid) {
                 let to = (z - Vec3::from(c.position())).with_y(0.0);
                 // (not into it, D-88: walked into it, you shoved it over)
-                if to.length() > gore::PULL_STANDS_OFF || self.gore.pull_all {
+                // (D-185: drawn in to its head, which bites by touching your body: held off 0.55 m
+                // a standing one's head never reached a player facing it; to a head low at your
+                // feet, a crawler's, your feet go nearly onto it, its mouth at your legs)
+                let feet_y = Vec3::from(c.position()).y;
+                let off = if self.bite.today {
+                    gore::PULL_STANDS_OFF
+                } else if z.y < feet_y + bite::LOW_HEAD {
+                    bite::PULL_LOW
+                } else {
+                    self.bite.pull.unwrap_or(bite::PULL_IN)
+                };
+                if to.length() > off || self.gore.pull_all {
                     wish += to.normalize_or_zero() * 1.2;
                 }
             }
@@ -7639,12 +7689,14 @@ impl Game {
             b.activate();
             let _ = b.add_impulse_at_point(impulse.into(), v3(at));
         }
+        // (zombies' heads go into the capsule, to your body as drawn, D-185)
+        let heads = self.heads();
         let _ = self.world.update_character(
             cid,
             DT,
             oxijolt::Vec3::new(0.0, -foot.gravity, 0.0),
             &ExtendedUpdateSettings::default(),
-            &QueryFilter::new(),
+            &QueryFilter::new().exclude_bodies(&heads),
         );
         let Ok(c) = self.world.character(cid) else {
             return;
@@ -9120,6 +9172,8 @@ impl Game {
         }
         // (a wreck's or one of the dead's clock starts again, D-130)
         self.tidy.hit(body);
+        // (a zombie struck lets go of whoever it holds, D-185)
+        self.shake_off(body);
         if let Some((z, part)) = self.zombies.iter().enumerate().find_map(|(z, zb)| {
             zb.body
                 .parts
@@ -11832,6 +11886,7 @@ mod tests {
     mod base;
     mod bats;
     mod beamfix;
+    mod bite;
     mod blocks;
     mod breakables;
     mod bubble;

@@ -43,6 +43,11 @@ pub enum Task {
     /// (and the head over `crawl_low`, when set), and nothing ends it early. How it goes is the policy's own; on a cut body
     /// (`Spec::cut`) it has only what is left.
     Crawl,
+    /// D-185's bite: the steerable walk told toward a player (`bite::Scene`: standing, in an
+    /// open jeep, on an e-bike, behind a sedan's broken window, lying down), the command's way
+    /// theirs and its speed falling to nothing as it arrives; paid for its head on their body,
+    /// the game's contact, and for each bite (the head on them through the game's hold).
+    Bite,
 }
 
 /// A steering command: where to go and how fast, as a share of the clip's own speed.
@@ -82,6 +87,7 @@ impl Task {
             3 => Some(Task::Steer),
             4 => Some(Task::GetUp),
             5 => Some(Task::Crawl),
+            11 => Some(Task::Bite),
             _ => None,
         }
     }
@@ -94,6 +100,7 @@ impl Task {
             "steer" => Some(Task::Steer),
             "getup" => Some(Task::GetUp),
             "crawl" => Some(Task::Crawl),
+            "bite" => Some(Task::Bite),
             _ => None,
         }
     }
@@ -101,7 +108,7 @@ impl Task {
     /// The reference motion a tracking policy corrects on this task.
     pub fn clip(self) -> Clip {
         match self {
-            Task::Walk | Task::Steer => motion::default_walk(),
+            Task::Walk | Task::Steer | Task::Bite => motion::default_walk(),
             // A clip given to the process (an idle, a get-up) is the reference here too;
             // the stand otherwise. Before 2026-10-28 these tasks tracked the stand whatever
             // `LAB_CLIP` said: two idle standers trained one night were the same run twice.
@@ -197,6 +204,9 @@ const STAND_POSE_K: f32 = 8.0;
 const POSE_SHARE: f32 = 0.5;
 const VEL_K: f32 = 4.0;
 const SIDEWAYS: f32 = 0.2;
+/// The bite task (D-185): a bite's lump of pay (a tick's is at most about 1.9; the rest of its
+/// terms are `bite::close_k`, `touch_pay` and `pose_share`).
+const BITE_BONUS: f32 = 20.0;
 
 /// How far the joints are past their limits, radians summed over every joint axis
 /// (`humanoid::joint_kind`, the child against its parent, bind zero).
@@ -305,6 +315,8 @@ pub struct Env {
     /// A get-up from across an edge (`edge_share`): its step's height and the height the body
     /// stood at before it fell (0 before the face, the step's on it).
     edge: Option<(f32, f32)>,
+    /// The bite task's target (D-185), and whether the last tick bit.
+    bite: Option<crate::bite::Scene>,
 }
 
 /// What the rate penalty is multiplied by (`LAB_RATE`, 1 when unset): a heavier, slower
@@ -921,7 +933,10 @@ impl Env {
             floor(&mut world).expect("a floor")
         }];
         let step_height = match (task, fixed_step) {
-            (Task::Stand | Task::Walk | Task::Steer | Task::GetUp | Task::Crawl, _) => 0.0,
+            (
+                Task::Stand | Task::Walk | Task::Steer | Task::GetUp | Task::Crawl | Task::Bite,
+                _,
+            ) => 0.0,
             (Task::Climb, Some(height)) => height,
             (Task::Climb, None) => match step_heights() {
                 Some((low, span)) => low + xorshift(&mut rng) * span,
@@ -1092,7 +1107,22 @@ impl Env {
             aim: Vec3::Z,
             start: Vec3::ZERO,
             edge,
+            bite: None,
         };
+        if task == Task::Bite {
+            let r = [
+                env.next_f32(),
+                env.next_f32(),
+                env.next_f32(),
+                env.next_f32(),
+                env.next_f32(),
+            ];
+            let scene = crate::bite::Scene::build(&mut env.world, &mut env.ground, r);
+            let (dir, speed) = scene.command(Vec3::ZERO);
+            env.command = Command { dir, speed };
+            env.command_until = 0;
+            env.bite = Some(scene);
+        }
         if task == Task::Steer {
             // The first command faces the body's own way, give or take, so the policy
             // meets the turn after it has its feet; the speed is any of the three.
@@ -1511,7 +1541,7 @@ impl Env {
             Task::Climb if self.climbed => Vec3::ZERO,
             Task::Climb | Task::Walk => Vec3::Z,
             Task::Crawl => self.aim,
-            Task::Steer => self.command.dir * self.command.speed,
+            Task::Steer | Task::Bite => self.command.dir * self.command.speed,
         }
     }
 
@@ -1530,7 +1560,7 @@ impl Env {
 
     /// The clip's phase runs at the commanded speed and its pose fades to the stand with it.
     fn apply_command(&mut self) {
-        if self.task != Task::Steer {
+        if !matches!(self.task, Task::Steer | Task::Bite) {
             return;
         }
         if let Some(t) = self.tracker.as_mut() {
@@ -1577,6 +1607,9 @@ impl Env {
         let mut obs = learn::observe(&self.world, &self.body, &state, &self.ground, self.wish());
         if let Some(t) = &self.tracker {
             t.extend(&mut obs);
+        }
+        if let Some(b) = &self.bite {
+            b.extend(&mut obs, &state, control::heading(&state).inverse());
         }
         obs
     }
@@ -1756,6 +1789,32 @@ impl Env {
                 - press
                 - CRAWL_RATE * rate;
         }
+        if let Some(b) = self.bite.as_ref() {
+            // (D-185: toward them at the command's speed, the head nearer their body, and
+            // most for its head on them; nearness to the walk a smaller share than the walk's)
+            let v = state.com_velocity();
+            let clip_speed = self
+                .tracker
+                .as_ref()
+                .map(|t| t.clip.speed())
+                .unwrap_or(Clip::Walk.speed());
+            let wanted = clip_speed * self.command.speed;
+            let along = v.dot(self.command.dir);
+            let speed = (-VEL_K * (along - wanted) * (along - wanted)).exp();
+            let close = (-crate::bite::close_k() * b.gap.max(0.0)).exp();
+            let touch = if b.gap <= crate::bite::CONTACT {
+                crate::bite::touch_pay()
+            } else {
+                0.0
+            };
+            let task = 0.25 * speed + 0.5 * close + touch + 0.15 * up.max(0.0);
+            let share = crate::bite::pose_share();
+            let blended = match pose {
+                Some(p) => share * p + (1.0 - share) * task,
+                None => task,
+            };
+            return blended - effort - press - RATE * rate;
+        }
         if self.task == Task::Steer {
             // The walk's terms turned to the command: speed along it, nothing across it,
             // and the body facing it when it has somewhere to go.
@@ -1828,9 +1887,24 @@ impl Env {
             if let Some(r) = rec.as_deref_mut() {
                 r.capture(&self.world);
             }
+            if let Some(b) = self.bite.as_mut() {
+                b.before_tick(&mut self.world, &self.body);
+            }
             let _ = self.world.step(DT).expect("a step");
             self.tick += 1;
             ticks += 1;
+            // (the bite's gap and hold, a bite paid, and the command turned to the target)
+            if let Some(b) = self.bite.as_mut() {
+                if b.after_tick(&self.world, &self.body, self.tick) {
+                    reward += BITE_BONUS;
+                }
+                let pelvis = State::read(&self.world, &self.body).pos[h::PELVIS];
+                let (dir, speed) = b.command(pelvis);
+                self.command = Command { dir, speed };
+            }
+            if self.bite.is_some() {
+                self.apply_command();
+            }
             if self.task == Task::Steer && self.command_until > 0 && self.tick >= self.command_until
             {
                 self.redraw_command();
@@ -1863,8 +1937,10 @@ impl Env {
                 self.climbed = on(h::FOOT_L) && on(h::FOOT_R) && up > 0.8;
             }
             // Getting up starts fallen: only a fall after reaching the feet is one.
-            let fallen = (tall < FALLEN_HEIGHT || up < FALLEN_UP)
-                && self.task != Task::Crawl
+            let fallen = match &self.bite {
+                Some(b) => b.fallen(tall, up, FALLEN_HEIGHT, FALLEN_UP),
+                None => tall < FALLEN_HEIGHT || up < FALLEN_UP,
+            } && self.task != Task::Crawl
                 && (self.task != Task::GetUp || (self.got_up && self.tick > self.got_up_at + 30));
             if fallen {
                 reward -= FALL;
@@ -1927,6 +2003,16 @@ impl Env {
 
     pub fn obs_len(&self) -> usize {
         self.mode.obs_len()
+            + if self.task == Task::Bite {
+                crate::bite::TARGET_OBS
+            } else {
+                0
+            }
+    }
+
+    /// The bite task's target this episode (D-185).
+    pub fn bite_scene(&self) -> Option<&crate::bite::Scene> {
+        self.bite.as_ref()
     }
 
     pub const fn act_len(&self) -> usize {
