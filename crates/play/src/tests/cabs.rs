@@ -124,9 +124,10 @@ pub(crate) fn ride(
     most: f32,
 ) -> (bool, f32, f32, f32, f32, Vec<Vec3>) {
     let slot = g.cabs.cabs[n].slot.expect("a cab");
-    let p = &crate::cab::PLACES[i];
+    // (where it stands in this town, D-180's stage 4)
+    let (p_at, p_way) = crate::cab::place_at(&g.city, i);
     g.cabs.cabs[n].job = crate::cab::Job::Told;
-    g.cabs.cabs[n].driver.set(crate::cab::stop(p.at, p.way));
+    g.cabs.cabs[n].driver.set(crate::cab::stop(p_at, p_way));
     let mut t = 0.0;
     let mut top: f32 = 0.0;
     let mut path = Vec::new();
@@ -147,8 +148,8 @@ pub(crate) fn ride(
         }
     }
     let (pos, _) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
-    let at = Vec3::from(p.at);
-    let way = Vec3::from(p.way);
+    let at = Vec3::from(p_at);
+    let way = Vec3::from(p_way);
     let off = (pos - at).with_y(0.0);
     let across = off.dot(crate::autodrive::right_of(way));
     (
@@ -186,7 +187,7 @@ fn cab_routes() {
             if all > 0 {
                 g = town(1.0);
             }
-            let (at, way) = crate::cab::RANKS[r];
+            let (at, way) = crate::cab::ranks(&g.city)[r];
             g.place_cab(0, Vec3::from(at), way[0].atan2(way[2]).to_degrees())
                 .expect("a cab");
             steps(&mut g, 1.0);
@@ -759,7 +760,7 @@ fn no_cabs_with_the_setting_at_0() {
     assert_eq!(none, 0);
     assert_eq!(two.len(), 2);
     for (k, p) in two.iter().enumerate() {
-        let r = Vec3::from(crate::cab::RANKS[k].0);
+        let r = Vec3::from(crate::cab::ranks(&g.city)[k].0);
         assert!((*p - r).with_y(0.0).length() < 0.5, "cab {k} at {p:?}");
     }
     assert_eq!(after, 0);
@@ -856,10 +857,16 @@ fn the_whole_towns_roads_reach_every_place() {
 fn the_stops_and_ranks_stand_clear() {
     let mut g = town(0.0);
     steps(&mut g, 1.0);
+    // (where they stand in this town, D-180's stage 4: the town's places' on their sites)
+    let ranks = crate::cab::ranks(&g.city);
     let stops: Vec<(&str, [f32; 3], [f32; 3])> = crate::cab::PLACES
         .iter()
-        .map(|p| (p.name, p.at, p.way))
-        .chain(crate::cab::RANKS.iter().map(|r| ("a rank", r.0, r.1)))
+        .enumerate()
+        .map(|(i, p)| {
+            let (at, way) = crate::cab::place_at(&g.city, i);
+            (p.name, at, way)
+        })
+        .chain(ranks.iter().map(|r| ("a rank", r.0, r.1)))
         .collect();
     let mut bad = Vec::new();
     for (name, at, way) in stops {

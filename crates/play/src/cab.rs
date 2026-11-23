@@ -193,6 +193,19 @@ pub(crate) fn ranks(c: &city::City) -> [([f32; 3], [f32; 3]); 4] {
     r
 }
 
+/// Place `i`'s kerb stop as it stands (D-180's stage 4): downtown's and the court house's set down
+/// with the middle block and the court house's block where their sites (and the town's turn) took
+/// them; the rest beyond the town, where they always stood.
+pub(crate) fn place_at(c: &city::City, i: usize) -> ([f32; 3], [f32; 3]) {
+    let p = &PLACES[i];
+    let site = match p.key {
+        "8" => c.sites.middle,
+        "9" => c.sites.court,
+        _ => return (p.at, p.way),
+    };
+    (site.at(p.at), site.way(Vec3::from(p.way)).into())
+}
+
 /// A rider's pick from a cab's screen, as the page sends it (`{"cab": "3"}`, or `"stop"`).
 #[derive(Deserialize)]
 pub(crate) struct Pick {
@@ -633,9 +646,10 @@ impl Game {
         let Some(i) = place_of(place) else {
             return;
         };
+        let (at, way) = place_at(&self.city, i);
         let c = &mut self.cabs.cabs[n];
         c.job = Job::Ride(i);
-        c.driver.set(stop(PLACES[i].at, PLACES[i].way));
+        c.driver.set(stop(at, way));
         c.driver.replan();
         c.bad = None;
         println!(
@@ -1562,7 +1576,10 @@ impl Game {
     /// Where cab `n` is taking its rider (x, z), while it is.
     pub(crate) fn cab_dest(&self, n: usize) -> Option<[f32; 2]> {
         match self.cabs.cabs.get(n)?.job {
-            Job::Ride(i) => Some([PLACES[i].at[0], PLACES[i].at[2]]),
+            Job::Ride(i) => {
+                let (at, _) = place_at(&self.city, i);
+                Some([at[0], at[2]])
+            }
             _ => None,
         }
     }

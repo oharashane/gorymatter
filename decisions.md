@@ -20908,6 +20908,168 @@ measured in `city::layouts`'s tests and play's `tests/streets.rs` and `tests/lay
   building east of it, as his sketch had them; whether C should move its court house too (its ring
   would then go round the middle block whole).
 
+### Stage 4(b, c): the town turned inside the ring; two more layouts, the diagonal and the quarter (2026-11-23)
+
+The owner, 2026-11-14: "i just want the city to be different each day", the method kept (the factory
+near the track and the dealership, the hospital near spawn); 2026-11-15: "the track, spawn, hospital,
+highway can have variations as well, i just want to make sure they are close by, like the factory to
+the track garages", "don't change the track itself, but you can rotate it, and adjust things around
+it", "let's keep the time records constant"; Q123's rotation as above; 2026-11-23: "proceed with
+both". The owner on the first stills of the new layouts, 2026-11-23: "cities look great". The coordinator, on the plan below: "Agreed. Turn the town inside the fixed ring, a quarter at
+a time. Keep step 1 small ... Spend most of the effort on step 2: new layouts with real character.
+Not always a grid; different shapes, orientations and buildings, which is what the owner asked for.
+Splitting spawn and hospital into their own site stays a later idea; record it as open." Built in
+`city/sites.rs` (the turn, `Gen::turn_town`), `city.rs` (`generate_layout_turned`,
+`generate_town_turned`), `city/layouts.rs` (the two plans), `city/daily.rs` (two kinds of plot, each
+layout's mix, `regen_turn`, `Plan::turn`), `city/raised.rs`, `city/homes.rs`, `city/alleys.rs`,
+`city/billboard.rs`, `city/north.rs`, `daily.rs` and `main.rs`; measured in `city::layouts`'s tests
+and play's `tests/layouts.rs` and `tests/streets.rs`.
+
+- **Why the town turns, not the track.** Since D-140 one side of the ring holds the bridge, the pits
+  and the track's garage, the factory with the robots' base and the range round the north-east
+  corner, the junk yard, the dealership and the north district with the spawn and the hospital,
+  together as the owner asked ("move the factory, warehouse, car lot dealership and auto shop all
+  that same area / the hospital should be there too"); the other sides hold the freight and works
+  yards and the off-road ground. Turned alone, the track and its bridge would put the garage where
+  those stand, and the factory, the base and the dealership would have to follow into them. So the
+  ring and everything on it is one rigid site, and what turns is the town inside it: the same as
+  turning the ring round the town a quarter the other way (only the sun's way differs), and nothing
+  that reads the ring, the track, the factory, the hospital or the roads beyond the town changes.
+  Every nearness rule holds by construction. Open, for the owner: the spawn and the hospital as a
+  site of their own (their distance from the factory would then change, D-176's "city blocks can
+  move, so the hospital-to-factory distance and orientation change").
+- **The turn** (`Sites::town`, quarter turns about the world's origin): the town is made as it
+  always is, then everything made before the highway that stands in the town's square is turned
+  whole (`Gen::turn_town`: its parts, lights, things, cars, barrels, posts, plots' frames, lots,
+  blocks, plan, the spell circle and the start in the street), and the places' sites carry it
+  (`Site::then`: the court house's block and the middle block where their layout sets them, then
+  turned), so what is made after (the billboard, the corner building, the court house, the hospital's
+  old paving, the alleys, the raised places, the homes) stands where the turned town has it. The
+  town's square is the same at every turn (its edge streets and the crossings the roads beyond it
+  join at are symmetric), so the highway's ramps, the north district's streets and every road joins
+  where it did. Turn 0 is the town as it was, to the bit (`the_town_is_as_it_was`,
+  `the_props_come_out_as_they_were` with master's prints). Fixed in passing so the places follow
+  their sites: the billboard's tries in the middle block's frame (and every 4 m along each side
+  after the old tries, so a turned corner's signal does not leave it nowhere), the raised places'
+  and the spiders' alleys' ground on the places' blocks where their sites set them (it was where
+  they stood before the crescent moved them), the bus's home when no stop is clear, the
+  north-district move of the cars in the start street's lanes found in the town's frame; a layout
+  side a hair off square no longer counts as square (its far end must stand on the same line).
+- **A full regeneration turns the town on** (`regen_turn`): one, two or three quarters from the turn
+  it had, by the new seed, never the same; kept in `town.json` (`Plan::turn`), so a restart makes it
+  again. The world's first town (the grid of its seed) is turn 0. `PLAY_TOWN_TURN=1..3` turns a
+  server's town or any test's (`Game::new`).
+- **Measured: every layout fits the ring at every turn** (`layout_every_layout_turns_inside_the_ring`,
+  the town of 1987): the track's parts, start line, timing line, checkpoints and lap the same as at
+  turn 0 (the records stand); the highway's first 200 parts the same; every box of the town turned
+  turn 0's to a millimetre (1,108 of the grid's, 330 of the avenue's, 289 of the crescent's, 284 of
+  the old town's); the hospital's doors 22.5 m from the start, the factory's middle 129.4 m from the
+  pits' pad, the dealership's middle 199.6 m from the factory's at every turn.
+- **Measured: the drivers reach everything at every turn**
+  (`streets_every_layout_reaches_everything_at_every_turn`, every layout at turns 1 to 3, the towns
+  of 1987 and 7): the whole town's roads one piece, the trash trucks' and the factory's too; every
+  lane clear of the sidewalks by 1.50 m at the nearest; nothing solid in a layout's lanes but the
+  cars; the kerb homes, cab ranks and manholes on the roads, all of them (18; 17 in the grid of 1987
+  turned 2 and 3, one fewer made there, not looked into).
+- **Layout D, the diagonal** (`layouts::diagonal`): the edge streets and the streets round the
+  places at home kept; two families of straight streets turned about 45 degrees off the edges (each
+  45 ± 6 degrees from the seed, so the two are never quite square to each other), 74 ± 5 and
+  78 ± 5 m apart, their phase from the seed; each clipped to the edge streets and kept out of the
+  places' blocks (T-junctions there), an end within 14 m of a crossing of the edge streets or round
+  the places drawn onto it, a piece under 30 m left out; the street of the first family nearest the
+  middle a boulevard (4 m wider). Blocks are diamonds, triangles and cut diamonds; every plot on them
+  turned with its street, so the whole town stands about 45 degrees off the ring. Its plots lean to
+  towers and slabs (a business district: towers 22 in 100, turned slabs 14, pairs 11, a **high
+  block** 8: a new kind, a stepped tower of 10 to 24 storeys over as much of its plot as its
+  set-backs leave). After the first stills the coordinator asked it filled more; the owner, on
+  them: "cities look great", and the coordinator then: "Keep the diagonal fill-in modest: a few
+  more buildings in the empty corners, without changing its character". So its plots are tried
+  every metre along a street (2 m elsewhere) and what the rows leave is filled in from the inside;
+  and what the plots leave of a block, its triangles' corners among it, takes low **corner
+  buildings** (squares 9 to 14 m a side turned with the block's longest street, a metre in from its
+  outline and clear of the plots, two to six storeys; the block's own, never re-made by a day).
+- **Layout E, the quarter** (`layouts::quarter`, `sites`): the court house's block and the middle
+  block moved 82 m north side by side onto the band along the north edge, with a square block of
+  the grid's beside them in the north-east corner (the spiders' alleys want square ground); the rest
+  a patchwork: a scatter of points at least 52 m apart over the open ground, each block the ground
+  nearer its point than any other (a Voronoi diagram: each pair's bisector clipped to the town and by
+  every other point's nearer half), pieces under 14 m drawn to their middles as one crossing, ends
+  within 12 m of a crossing drawn onto it. Its streets meet in threes at all angles, its blocks
+  four to six sided. Its plots lean to two new kinds: **houses** (two to four small ones along the
+  street, one or two storeys under a pitched roof of two slabs on a ridge along the street, the gable
+  filled in steps, a front garden with a low fence and a gap for the path, a door, a porch light now
+  and then, a tree behind) 26 in 100, and **terraces** (a row of narrow houses wall to wall, 5 to
+  7 m wide, two to four storeys, each its own colour, height and cornice, small yards behind) 20 in
+  100; shops 10, a park 8. The other four layouts' mixes are as they were (the new kinds 0 in them).
+- **Measured: the diagonal builds** (`the_diagonal_builds`, six towns, the final build): its plan one
+  piece through every grid crossing the roads beyond join at, 52 to 62 pieces of street; 10 to 13
+  blocks of 14,744 to 16,881 m²; 16 to 21 plots, 7 to 17 of them turned off square, covering 44 to
+  56% of its blocks (the corner buildings beyond them); 1 to 4 islands; 2 alleys; 6 to 13 raised
+  places; 6 to 18 street cars. The test asks 15 plots, 10 blocks, 6 raised places.
+- **Measured: the quarter builds** (`the_quarter_builds`, six towns): 32 to 38 pieces of street; 9 to
+  11 blocks of 20,340 to 22,757 m²; 28 to 35 plots, 11 to 16 turned off square, covering 60 to 71%;
+  no islands; 2 alleys; 11 to 18 raised places; 11 to 19 street cars. The test asks 26 plots, 9
+  blocks, 11 raised places.
+- **Measured: the drivers reach everything** (`streets_the_diagonal_…`, `streets_the_quarter_…`, six
+  towns each): the diagonal's whole roads 184 to 189 nodes and 214 to 224 edges, one piece, 2,007 to
+  2,277 points along its streets; the quarter's 173 to 178 nodes and 194 to 201 edges, one piece,
+  1,914 to 2,136 points; each lane clear of every sidewalk by 1.50 m at the nearest; nothing solid in
+  a lane but the cars; the 18 homes, ranks and manholes on the roads.
+- **Measured: plots and the rotation.** The diagonal of 1987 at day 0: 19 plots made, all turned,
+  93 bodies, still within 4.0 s; the quarter's 29 plots, all turned, 441 bodies (the houses' fences,
+  roofs and gables), still within 4.6 s; a plot made again stood its new town in the same frame. The
+  full regeneration goes round six: the grid of 1987, the avenue of 6,732,849 turned 2, the crescent
+  of 3,480,133 turned 3, the old town of 1,033,681 turned 0, the diagonal of 7,705,610 turned 2, the
+  quarter of 6,060,804 turned 1, the grid of 11,791,987 turned 3.
+- **Measured: the cost** (`layout_cost`, the town of 1987, each layout at each turn: the city
+  generated, the game made with its plots, a step's mean over 200 with nobody on; this machine shared
+  with other agents' runs, so twice). The final build: the city generated in 26 to 318 ms, the game
+  made in 0.88 to 2.8 s; a step 10.6 to 14.5 ms in the grid, 23.0 to 29.2 in the avenue, 18.0 to
+  23.0 in the crescent, 16.1 to 18.5 in the old town, 11.0 to 19.5 in the diagonal, 17.3 to 21.0 in
+  the quarter. An earlier run on a quieter machine (the diagonal before its corner buildings): the
+  city in 21 to 116 ms, the game in 0.66 to 1.9 s, a step 7.6 to 8.2 ms in the grid, 11.7 to 13.1
+  in the avenue, 10.7 to 11.9 in the crescent, 10.3 to 11.3 in the old town, 8.7 to 9.5 in the
+  diagonal, 7.8 to 9.0 in the quarter. A turn changes neither by more than the machine's noise.
+- **Tests and checks.** New: `layout_every_layout_turns_inside_the_ring`,
+  `streets_every_layout_reaches_everything_at_every_turn`, `the_diagonal_builds`,
+  `the_quarter_builds`, `streets_the_diagonal_…`, `streets_the_quarter_…`,
+  `layout_the_diagonal_plots_…`, `layout_the_quarter_plots_…`, `layout_cost` (a measure); the
+  rotation test goes on through the diagonal and the quarter and checks each turn differs from the
+  last; `a_town_plot_stands_on_its_plot` checks the houses, terraces and high blocks on the grid's
+  plots as the quarter and the diagonal draw them, under the same checks as every other kind (the
+  grid's own kinds as the grid draws them: drawn as the quarter does, a turned slab of seed
+  2,065,264,328 on plot 18 stood 0.82 m from its street, where 0.85 is asked, a finding in the old
+  kind, left as it is). The cab tests and the cabs' downtown and court house stops (`cab::place_at`,
+  the screens' map's labels) read where the places stand; the second e-bike rack stays across the
+  street from the middle block, turned with it. Play's tests filtered by dually, comeback,
+  sheet_bonnet, jeep, town_, cab, race and robot (turn 0): 127 passed, 1 failed (that plot test
+  before the change above), 57 ignored. `PLAY_TOWN_TURN=1..3` with cab, race::, rival, trash, tow::,
+  robot and police: the cab and rack tests (`cabs::`, `ebike`, `rack`) pass at every turn (45 each);
+  the race and the robot racer pass at every turn; what fails in a turned town is set up by the grid
+  of 1987's numbers: the trash trucks' and robot drivers' street (`on_south_street`, "a burnt-out
+  wreck in the street" at turn 1, ten tests), the car parked on a corner at a fixed point (turns 1 to
+  3), the bubble tow and the robot's bail (turns 1 and 2), the broadcast's seven city screens (turn
+  2). The multiplayer check at turn 0 and turn 1: 49 passed, 0 failed, 0 waived each. The page check
+  on the quarter turned 1 and the diagonal turned 2: 40 snapshots, no errors. The full suites on
+  this branch: gmat 64 passed, 0 failed, 11 ignored; play 948 passed, 1 failed, 429 ignored, the one
+  `the_props_come_out_as_they_were` (seed 2's grid had a second alley: the alleys' second search,
+  meant for the quarter, ran in the grid too); the second search now runs in a layout only, and the
+  prints, the build tests and the alley tests again: 22 passed, 0 failed, 3 ignored. The wiki
+  (`cargo test -p lab --release --bin wiki`, `--check`): no problems.
+- **Pictures** (`train/runs/citysites/`, `turns.sh` tracked; `train/runs/city2/`, `LAYOUT=diagonal`
+  and `LAYOUT=quarter bash train/runs/city2/scenes.sh`, gm-name `film`, no page errors): the whole
+  world from above at each of the town's four turns for the grid, the diagonal and the quarter, drawn
+  in the town's frame so the ring is seen turned round it
+  (`overhead-grid-turn1-townframe-day00.png` …: at turn 1 the pits and the stand's bay on the town's
+  east); the diagonal's and the quarter's town overheads of days 0, 7 and 14
+  (`overhead-diagonal-day00.png` …); from the street: the diagonal from high, up a diagonal street,
+  over a diamond's turned buildings, its boulevard (`diagonal-high.png`, `-street`, `-block`,
+  `-boulevard`); the quarter from high, its places side by side, a crooked street of houses, its
+  roofs (`quarter-high.png`, `-places`, `-street`, `-roofs`).
+- **For the owner to feel or decide**: the diagonal's and the quarter's look (the diagonal's plots
+  cover 44 to 56% of its blocks, the corner buildings some of the rest); the houses and terraces; whether the town turning inside the
+  ring is variation enough, or the spawn and the hospital should become a site of their own.
+
 ## D-181 — Bats: small black bats hanging asleep in the dark under the bridge and on the dark alleys' walls, a few inside the junk yard's hulks and some abandoned cars; out all night near players, most while the moon is down, swooping round the lamps; home under the sun; a burst squeaks loud enough for zombies to hear; a body that flies on its two wings' forces and dies of a blow (2026-11-15)
 
 The owner, 2026-11-14: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." Bats are harmless; spiders will spin webs to catch and eat them (spiders v2, later). Asked whether they should fly only while the moon is down, the owner (2026-11-15): "bats should be out all night, maybe most active during darkest part of the night, and go away during sun". Shown the first cost, he second-guessed them, "they probably serve no purpose other than wasting cpu and network", and then: "keep the bats for now, but let's keep a close eye on impact". Built in `crates/play/src/bats.rs` and `crates/play/src/bats/flight.rs` (new), the page (`index.html`: the bats instanced, their wings beating, their eyes, their sounds; a flying bat drawn between the snapshots that carried it), `hear.rs` (the bats hear what the zombies hear, and the zombies hear a burst), `loud.rs` (the burst's loudness), `guns.rs` (a knock on a bat), `daily.rs` (the day's plots), play's `main.rs` (made, stepped, the blade, a bat sent every other snapshot); measured in play's `tests/bats.rs` (new); pictures by `train/runs/bats/`.

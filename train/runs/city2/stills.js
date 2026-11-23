@@ -52,6 +52,26 @@ const [, , port, out] = process.argv;
       // high over the south-east, looking north-west over the town
       high: [190, 110, -190, 0, 0, 0],
     },
+    diagonal: {
+      // high over the south-west, looking north-east across the diagonal streets
+      high: [-190, 110, -190, 0, 0, 0],
+      // from the south edge street up a diagonal, eye high
+      street: [-60, 5, -118, 0, 2, -60],
+      // over a diamond block's turned buildings from a crossing
+      block: [40, 14, -60, 80, 4, -100],
+      // the boulevard, low
+      boulevard: [-100, 6, -100, -60, 2, -60],
+    },
+    quarter: {
+      // high over the south-east, looking north-west over the patchwork
+      high: [190, 110, -190, 0, 0, 0],
+      // the court house and the middle block side by side along the north edge, from the south
+      places: [0, 8, 0, 0, 4, 82],
+      // a crooked street of houses, eye high, from the south edge street
+      street: [-60, 4, -118, -40, 2, -60],
+      // over the rooftops from the east
+      roofs: [118, 18, -40, 40, 2, -60],
+    },
   }[layout];
   for (const [name, c] of Object.entries(views)) {
     await p.evaluate((c) => window.__play.cam(c), c);
