@@ -21807,3 +21807,13 @@ The proposal (`docs/technology-2026-11.md` section 7) and its questions, answere
 - **Why the later snapshots were no better** (28 to 29 of 35): the run made only 1.79 million decisions, its rate falling from 480 a second to about 40 over the night, because a game reused episode after episode kept growing.
 - **Films**: in the game's page (`train/runs/learndrive2/films/`, page check clean every time): round-2 and turn-2 at their best; uturn-5 and kerb-2 at their worst. Top-down: `sheet-learned-sedan.mp4` and `sheet-learned-all.png`.
 - **Mended for a second run**: an environment's game made afresh every 20 episodes; the dead end closed by a kerb at both ends, the driver starting 40 m in; a kerb stop paid for each metre nearer its spot. Nothing replaces the road driver in the game until the owner has seen these numbers.
+
+**D-201's third addition (2026-11-22): run two's numbers.** `gm-learndrive2-train` ran 14:06 to 20:36 on cores 8 and 9 with the three mends, at 285 to 375 decisions a second all through (7.39 million decisions, four times night one's). Its pick (it001500) on the 35 pieces, the sedan:
+- Bends 5/5, 22 mph, lane 0.36 m rms; turns 5/5, no kerb touched; stopping 5/5, standing 6.2 to 7.2 m short; slides 5/5, 27 mph.
+- Going round: 0/5, every one a hit. No snapshot from it000200 to the end went round. Night one's it000100 went round 5/5, and why run two never learned it is not known yet.
+- Kerb stops: 0/5, standing 1 to 4 m out.
+- Turning round: "turned" 5/5 but none clean, each touching the kerb line once or twice. The few lines alone also "turn" 5/5 on the new kerbed dead ends, by grinding round against the far kerb for 13 to 17 s. So the measure's "turned" is too loose, and only a clean turn (no kerb touched) counts: 0/5 for every driver.
+- The cab: 22 of 35 by the measure's count.
+- In all, clean: 20 of 35 for run two's pick, 25 for night one's it000100, 24 for the road driver.
+- Night one's it000100 stays the best learned driver. Nothing replaces the road driver in the game.
+- The road driver on the new dead ends: 0/5, ending on the kerb each time.
