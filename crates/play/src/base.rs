@@ -448,6 +448,30 @@ pub(crate) fn terminate_pace() -> f32 {
     })
 }
 
+/// A robot running after someone to kill walks once they are within `RUN_NEAR` m, and runs again
+/// once they are further than `RUN_FAR` m (robotrun).
+pub(crate) const RUN_NEAR: f32 = 5.0;
+pub(crate) const RUN_FAR: f32 = 7.0;
+/// ... only if they are slower than this, m/s (else it runs all the way).
+pub(crate) const RUN_SLOW: f32 = 0.7;
+
+/// Whether robots after someone to kill run (robotrun): yes unless `PLAY_ROBOT_RUN=0`.
+pub(crate) fn robots_run() -> bool {
+    static ONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| std::env::var("PLAY_ROBOT_RUN").map_or(true, |v| v.trim() != "0"))
+}
+
+/// The run's pace asked (m/s): the run's own (`Style::RUN`), or `PLAY_RUN_PACE` for a measure.
+pub(crate) fn run_pace() -> f32 {
+    static ONCE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| {
+        std::env::var("PLAY_RUN_PACE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(Style::RUN.speed)
+    })
+}
+
 /// `GUARD_STEP`, or `GUARD_STEP=` for a measure's comparison.
 fn guard_step() -> f32 {
     static ONCE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
@@ -1969,15 +1993,23 @@ impl Game {
     /// heard as the page plays it (`robot_zap`).
     fn zap_trooper(&mut self, t: usize, spot: Vec3, toward: Vec3, why: &str) {
         let tick = self.tick;
-        let (kind, style_name, tune, from, pace) = {
+        let (kind, walk, from, pace, running) = {
             let tr = &self.troopers.list[t];
             (
                 tr.kind,
-                tr.walker.style.name,
-                tr.walker.tune,
+                tr.walk,
                 self.body_at(tr.body.parts[h::PELVIS]),
                 tr.pace,
+                tr.running,
             )
+        };
+        // (`PLAY_TUNE_TWICE=1`, for a measure: as before the robotrun fix, the walker it stood in
+        // with its tune's scales put on it a second time)
+        let (style_name, tune) = if crate::trooper::tune_twice() {
+            let w = &self.troopers.list[t].walker;
+            (w.style.name, w.tune)
+        } else {
+            (walk.0.name, walk.1)
         };
         let d = (toward - spot).with_y(0.0);
         let yaw = if d.length() > 0.1 {
@@ -2042,7 +2074,18 @@ impl Game {
             return;
         };
         let mut fresh = self.troopers.list.remove(nt);
-        fresh.walker.set_tune(tune);
+        if crate::trooper::tune_twice() {
+            fresh.walker.set_tune(tune);
+        } else {
+            // (its walk's tune on its walk as made: the walker it was spawned with has its kind's
+            // tune on it already, and `set_tune` on that put the scales on twice, its hips 0.928 m
+            // up on legs of 0.94 rather than 0.894; a run it goes back to as its next step starts)
+            let mut w = lab::march::Walker::new(&self.world, &fresh.body, walk.0);
+            w.set_tune(tune);
+            fresh.walker = w;
+        }
+        fresh.walk = walk;
+        fresh.running = running;
         // (it stands still until it is made again, and a moment after before it walks on: from a
         // standstill straight into a stride it fell)
         fresh.start_at = fresh.start_at.max(tick + ((dur + ZAP_SETTLE) / DT) as u64);
@@ -3243,12 +3286,36 @@ impl Game {
             } else {
                 Mood::Calm
             };
+            // (how far off whoever it is after is, flat, m, if they are slower than `RUN_SLOW`)
+            let off = match b.task {
+                Task::Terminate { who } => self.player_index(who).and_then(|k| {
+                    let p = self.base_player_at(k)?;
+                    let me = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+                    (self.players[k].vel.with_y(0.0).length() < RUN_SLOW)
+                        .then(|| (p - me).with_y(0.0).length())
+                }),
+                _ => None,
+            };
             if self.troopers.list[t].mood != mood {
                 self.set_trooper_mood(t, mood);
             }
-            // (after someone to kill, its fastest walk that holds, D-189's addition)
-            let pace = (mood == Mood::Berserk && !self.base.no_run).then_some(terminate_pace());
-            self.troopers.list[t].pace = pace;
+            // (after someone to kill it runs, D-197's addition (robotrun); `PLAY_ROBOT_RUN=0` its
+            // fastest walk that holds, as D-189's addition had it, for a measure)
+            // (it runs to close in and walks the last few metres to one standing still or nearly,
+            // to strike: arriving at a run it was going too fast to stop and swing, and one robot
+            // 4 m from a player standing still killed them 30.8 s on against 6.0 walking;
+            // `RUN_NEAR`, `RUN_FAR`, `RUN_SLOW`; after one getting away it keeps running)
+            let hunting = mood == Mood::Berserk && !self.base.no_run;
+            let was = self.troopers.list[t].running;
+            let far = off.is_none_or(|d| d > if was { RUN_NEAR } else { RUN_FAR });
+            let run = hunting && robots_run() && far;
+            let tr = &mut self.troopers.list[t];
+            tr.running = run;
+            tr.pace = if run {
+                Some(run_pace())
+            } else {
+                hunting.then_some(terminate_pace())
+            };
         }
     }
 }
@@ -3320,6 +3387,55 @@ impl Game {
                 self.jail(0, 0, &b);
             }
             "doom" => self.doom(id, "the base's demo"),
+            // (robotrun: a base robot made `PLAY_RUN_FROM=dx,dz` m from the first player (0,22 unless
+            // given), facing them, guarding there; the player targeted `PLAY_RUN_AFTER` s on (4
+            // unless given, no more than `PLAY_BASE_AT`): it runs at them)
+            "run" => {
+                let num = |k: &str, d: f32| -> f32 {
+                    std::env::var(k)
+                        .ok()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(d)
+                };
+                if self.base.demo_stage == 0 {
+                    let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
+                    let off: Vec<f32> = std::env::var("PLAY_RUN_FROM")
+                        .unwrap_or_default()
+                        .split(',')
+                        .filter_map(|x| x.trim().parse().ok())
+                        .collect();
+                    let off = match off[..] {
+                        [dx, dz] => Vec3::new(dx, 0.0, dz),
+                        _ => Vec3::Z * 22.0,
+                    };
+                    let at = me + off;
+                    let at = at.with_y(self.floor_at(at.x, at.z, me.y + 3.0));
+                    let yaw = (-off.x).atan2(-off.z);
+                    match self.spawn_trooper_with(
+                        at,
+                        yaw,
+                        Style::MARCH,
+                        crate::trooper::Kind::Trooper,
+                        ARMS,
+                    ) {
+                        Ok(t) => {
+                            self.troopers.list[t].brain =
+                                Some(Box::new(Brain::new(Duty::Guard { at, facing: yaw })));
+                            println!(
+                                "play: the base's demo: a robot at {:.1}, {:.1}, {:.1} to run at the player",
+                                at.x, at.y, at.z
+                            );
+                        }
+                        Err(e) => eprintln!("play: the base's demo: {e}"),
+                    }
+                    self.base.demo_stage = 1;
+                    self.base.demo_done = false;
+                    let wait = (secs - num("PLAY_RUN_AFTER", 4.0)).max(0.0);
+                    self.base.demo_join = Some(self.tick.saturating_sub((wait / DT) as u64));
+                } else {
+                    self.doom(id, "the base's demo");
+                }
+            }
             // (a zap up onto a ledge, the factory's loading dock 1.2 m high: first the base robot
             // nearest the first player brought to the yard before the dock, out of the picture;
             // 5 s on, zapped as a stuck one would be toward the dock's top, the puddle fading out and
@@ -3453,7 +3569,7 @@ impl Game {
                 }
             }
             _ => eprintln!(
-                "play: PLAY_BASE_DEMO is zombie, caught, breakout, doom, zap, zapnear, zapfar, zapwall or zapledge"
+                "play: PLAY_BASE_DEMO is zombie, caught, breakout, doom, run, zap, zapnear, zapfar, zapwall or zapledge"
             ),
         }
     }

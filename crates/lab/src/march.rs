@@ -70,6 +70,15 @@ pub struct Style {
     pub head_pitch: f32,
     /// How far the feet may turn a step, rad.
     pub turn_step: f32,
+    /// The pelvis's own forward pitch, rad (the walks' 0: held level; the run leans its hips into
+    /// it too, so the balance assist does not hold the whole body back, D-197's addition, robotrun).
+    pub pitch: f32,
+    /// Turning, its pace cut to this share of the command's with the way 1 rad or more off its
+    /// feet (1: never; the walks'), and on rough ground ahead (a kerb, a step, a bar within
+    /// `ROUGH_AHEAD` m along the way) to `rough_pace` m/s at most (0: never; the walks'). The run
+    /// slows into turns and to kerbs as a machine would (D-197's addition, robotrun).
+    pub turn_slow: f32,
+    pub rough_pace: f32,
 }
 
 impl Style {
@@ -101,6 +110,9 @@ impl Style {
         scan_period: 1.0,
         head_pitch: 0.04,
         turn_step: 0.45,
+        pitch: 0.0,
+        turn_slow: 1.0,
+        rough_pace: 0.0,
     };
 
     /// Knees bent, the feet skimming the ground, the arms still at its sides: the pelvis runs level.
@@ -122,6 +134,9 @@ impl Style {
         scan_period: 1.0,
         head_pitch: 0.0,
         turn_step: 0.45,
+        pitch: 0.0,
+        turn_slow: 1.0,
+        rough_pace: 0.0,
     };
 
     /// Slow, long and heavy: each foot lifted high and put down flat, the arms bent forward.
@@ -143,6 +158,9 @@ impl Style {
         scan_period: 1.0,
         head_pitch: 0.08,
         turn_step: 0.4,
+        pitch: 0.0,
+        turn_slow: 1.0,
+        rough_pace: 0.0,
     };
 
     /// Short careful steps, long on both feet, looking down and about, the arms a little out.
@@ -164,6 +182,9 @@ impl Style {
         scan_period: 3.0,
         head_pitch: 0.28,
         turn_step: 0.35,
+        pitch: 0.0,
+        turn_slow: 1.0,
+        rough_pace: 0.0,
     };
 
     /// A steady patrol: the hands behind its back, the head turning slowly side to side.
@@ -185,6 +206,9 @@ impl Style {
         scan_period: 6.0,
         head_pitch: 0.05,
         turn_step: 0.45,
+        pitch: 0.0,
+        turn_slow: 1.0,
+        rough_pace: 0.0,
     };
 
     /// A run (D-189's addition, termination only): march's body with shorter, quicker steps, little
@@ -192,14 +216,14 @@ impl Style {
     /// tune's; tried, not searched.
     pub const RUN: Style = Style {
         name: "run",
-        speed: 2.2,
-        step: 0.38,
+        speed: 2.5,
+        step: 0.30,
         double: 0.08,
         lift: 0.12,
         boxy: 3.0,
-        height: 0.84,
+        height: 0.80,
         width: 0.07,
-        lean: 0.12,
+        lean: 0.25,
         arm_swing: 0.45,
         arm_fwd: 0.05,
         arm_hang: 1.35,
@@ -208,10 +232,27 @@ impl Style {
         scan_period: 1.0,
         head_pitch: 0.02,
         turn_step: 0.35,
+        pitch: 0.2,
+        turn_slow: 0.25,
+        rough_pace: 1.0,
     };
 
     pub fn named(name: &str) -> Option<Style> {
-        Style::ALL.iter().copied().find(|s| s.name == name)
+        Style::ALL
+            .iter()
+            .chain(std::iter::once(&Style::RUN))
+            .copied()
+            .find(|s| s.name == name)
+    }
+
+    /// This style with `tune`'s scales applied (its step, its time on both feet, its height and
+    /// its lean), as `Walker::set_tune` applies them.
+    pub fn tuned(mut self, tune: &Tune) -> Style {
+        self.step *= tune.step;
+        self.double = (self.double * tune.double).clamp(0.05, 0.6);
+        self.height += tune.height;
+        self.lean += tune.lean;
+        self
     }
 }
 
@@ -271,6 +312,10 @@ pub struct Tune {
     /// Slower than the pace (after a kerb's landing): the pelvis sent on ahead by this many m per
     /// m/s lacking, at most `PUSH_MAX`, so the standing leg pushes the body over the foot.
     pub push: f32,
+    /// The next foot moved on by this many seconds of the speed it has over its pace (back when
+    /// slower), as Raibert's: what holds the run at its pace (0 in the walks; with the capture
+    /// point's offset alone a run fast enough ran away and fell, D-197's addition, robotrun).
+    pub pace_k: f32,
 }
 
 impl Default for Tune {
@@ -301,6 +346,7 @@ impl Default for Tune {
             height: -0.036141355,
             drop: 0.0,
             push: 0.0,
+            pace_k: 0.0,
         }
     }
 }
@@ -393,6 +439,16 @@ const SLOPE_MAX: f32 = 0.45;
 const GENTLE: f32 = 0.1;
 /// The tick the height's path assumes (the game's and the lab's 60 a second).
 const DT_GUESS: f32 = 1.0 / 60.0;
+
+/// How far along its way the run looks for rough ground (m), and the rise between two looks 0.1 m
+/// apart that is rough (m: the hills' steepest, 4.5%, rises 0.0045; a kerb's slope, 0.15 m over
+/// 0.4 m, 0.0375).
+const ROUGH_AHEAD: f32 = 3.0;
+const ROUGH_RISE: f32 = 0.02;
+/// The run looks for rough ground ahead this often (s).
+const ROUGH_EVERY: f32 = 0.1;
+/// The run's pace drops this many times as fast as it rises (`Tune::ramp`).
+const RUN_BRAKE: f32 = 3.0;
 
 /// Standing, a capture point this far from the middle of the feet (m) sets it stepping to catch
 /// itself (the feet reach 0.18 m ahead of their ankles, 0.08 behind, 0.075 to each side).
@@ -520,6 +576,10 @@ pub struct Walker {
     pub pelvis_target: std::cell::Cell<Vec3>,
     /// The pelvis's height as the path has it (0 before the first tick).
     y_ref: std::cell::Cell<f32>,
+    /// A gait to change to as the next step starts (`switch_to`), its tune's scales applied.
+    next_gait: Option<(Style, Tune)>,
+    /// When it next looks for rough ground ahead (its clock, s), and whether it found any.
+    rough: (f32, bool),
 }
 
 impl Walker {
@@ -556,6 +616,8 @@ impl Walker {
             swing_target: std::cell::Cell::new(Vec3::ZERO),
             pelvis_target: std::cell::Cell::new(Vec3::ZERO),
             y_ref: std::cell::Cell::new(0.0),
+            next_gait: None,
+            rough: (0.0, false),
         };
         for k in 0..2 {
             let a = w.ankle(&s, k);
@@ -577,11 +639,27 @@ impl Walker {
 
     /// Takes `tune`, its scales applied to the style.
     pub fn set_tune(&mut self, tune: Tune) {
-        self.style.step *= tune.step;
-        self.style.double = (self.style.double * tune.double).clamp(0.05, 0.6);
-        self.style.height += tune.height;
-        self.style.lean += tune.lean;
+        self.style = self.style.tuned(&tune);
         self.tune = tune;
+    }
+
+    /// Changes to walking `style` with `tune` (the run in termination and back, D-197's addition, robotrun):
+    /// at once standing, else as its next step starts, so no step changes its clock or its shape
+    /// part way. Where it stands, its pace and its feet are kept.
+    pub fn switch_to(&mut self, style: Style, tune: Tune) {
+        let st = style.tuned(&tune);
+        if self.mode == Mode::Stand {
+            self.style = st;
+            self.tune = tune;
+            self.next_gait = None;
+        } else {
+            self.next_gait = Some((st, tune));
+        }
+    }
+
+    /// The gait it is changing to at its next step, if any (its name).
+    pub fn switching_to(&self) -> Option<&'static str> {
+        self.next_gait.map(|g| g.0.name)
     }
 
     /// Ankle `k` in the world.
@@ -611,6 +689,10 @@ impl Walker {
 
     /// Plans the step that starts now: the swinging foot's yaw at touchdown.
     fn begin_step(&mut self, s: &State, cmd: &Command) {
+        if let Some((st, tune)) = self.next_gait.take() {
+            self.style = st;
+            self.tune = tune;
+        }
         let sw = 1 - self.stance;
         self.t = 0.0;
         self.from = self.ankle(s, sw);
@@ -688,7 +770,10 @@ impl Walker {
             let grow = (omega * st.step).exp();
             let b0 = self.tune.kb * self.pace * st.step / (grow - 1.0);
             let c0 = self.tune.kc * 2.0 * st.width / (grow + 1.0);
-            xi_end - f * b0 + l * (sign(sw) * c0)
+            // (the pace held: the foot on ahead by the speed it has over the pace, back by what it
+            // lacks)
+            let over = flat(v).dot(f) - self.pace;
+            xi_end - f * b0 + l * (sign(sw) * c0) + f * (self.tune.pace_k * over).clamp(-0.3, 0.3)
                 - forward(self.hold_yaw) * (0.5 * (self.geo.toe - self.geo.heel))
         } else {
             let xi_plan = self.plan_xi(s, com);
@@ -823,6 +908,32 @@ impl Walker {
         spot
     }
 
+    /// Whether the ground along `heading` from its feet out to `ROUGH_AHEAD` m is uneven: heights
+    /// every 0.1 m on its line and either side by its feet's spacing differing by more than
+    /// `ROUGH_RISE` m from one look to the next (a kerb's face or slope, a step, a bar), or
+    /// nothing under it to stand on.
+    pub fn rough_ahead(&self, world: &PhysicsWorld, s: &State, heading: f32) -> bool {
+        let f = forward(heading);
+        let l = left(heading);
+        let base = (self.ankle(s, 0) + self.ankle(s, 1)) * 0.5;
+        let top = self.planted[0].max(self.planted[1]) + 0.8;
+        let n = (ROUGH_AHEAD / 0.1) as usize;
+        for side in [-0.15f32, 0.0, 0.15] {
+            let mut was: Option<f32> = None;
+            for i in 0..=n {
+                let p = base + f * (0.1 * i as f32) + l * side;
+                let Some(y) = ground(world, p, top) else {
+                    return true;
+                };
+                if was.is_some_and(|w| (y - w).abs() > ROUGH_RISE) {
+                    return true;
+                }
+                was = Some(y);
+            }
+        }
+        false
+    }
+
     /// The way its feet face, between the two (rad): what it counts itself turned to.
     pub fn feet_facing(&self) -> f32 {
         self.feet_yaw[0] + 0.5 * angle_diff(self.feet_yaw[1], self.feet_yaw[0])
@@ -871,9 +982,31 @@ impl Walker {
             1.0
         };
         self.vel += (v - self.vel) * k;
-        // (the pace follows the command at most 1.5 m/s each second)
+        // (the pace follows the command at most 1.5 m/s each second; the run slower turning and
+        // with rough ground ahead)
         let target = cmd.speed.clamp(0.0, st.speed.max(cmd.speed));
-        let dv = (target - self.pace).clamp(-self.tune.ramp * dt, self.tune.ramp * dt);
+        let target = if st.turn_slow < 1.0 {
+            let off = angle_diff(cmd.heading, self.feet_facing()).abs().min(1.0);
+            target * (1.0 - (1.0 - st.turn_slow) * off)
+        } else {
+            target
+        };
+        // (looked for every `ROUGH_EVERY` s: 93 rays a look)
+        if st.rough_pace > 0.0 && self.clock >= self.rough.0 {
+            self.rough = (
+                self.clock + ROUGH_EVERY,
+                self.rough_ahead(world, s, cmd.heading),
+            );
+        }
+        let target = if st.rough_pace > 0.0 && self.rough.1 {
+            target.min(st.rough_pace)
+        } else {
+            target
+        };
+        // (the run brakes `RUN_BRAKE` times as fast as it speeds up: into a turn or to a kerb it
+        // must be slow by the time it gets there)
+        let brake = if st.turn_slow < 1.0 { RUN_BRAKE } else { 1.0 };
+        let dv = (target - self.pace).clamp(-self.tune.ramp * brake * dt, self.tune.ramp * dt);
         self.pace += dv;
         let feet_yaw = self.feet_yaw[0] + 0.5 * angle_diff(self.feet_yaw[1], self.feet_yaw[0]);
         let turning = angle_diff(cmd.heading, feet_yaw).abs() > 0.12;
@@ -1021,7 +1154,9 @@ impl Walker {
         let mid_yaw =
             self.feet_yaw[self.stance] + 0.5 * angle_diff(yaw_sw_now, self.feet_yaw[self.stance]);
         let yaw_p = mid_yaw + (angle_diff(cmd.heading, mid_yaw) * 0.3).clamp(-0.12, 0.12);
-        let r_p = Quat::from_rotation_y(yaw_p);
+        // (pitched forward by the style's `pitch` as it goes at its pace, level standing)
+        let r_p = Quat::from_rotation_y(yaw_p)
+            * Quat::from_rotation_x(st.pitch * (self.pace / st.speed.max(0.1)).clamp(0.0, 1.0));
         // where the pelvis should be: its height over the stance foot's ground, pushed along by
         // the speed it lacks; standing (and on both feet), the centre of mass over the feet
         let up_from = |k: usize| self.planted[k] + g.sole + st.height - g.hip[k].y;
@@ -1211,6 +1346,147 @@ impl Walker {
     }
 }
 
+/// The robots' self-balancing assist (D-197), as the game has it (play's `balance.rs` uses these and
+/// `tilt_torque`): a torque on the pelvis and on the chest toward the tilt the walk wants each at, a
+/// spring of `ASSIST_K` N·m a radian and damping of `ASSIST_D` N·m a radian a second, capped at
+/// `ASSIST_CAP` N·m a part; a knock (the trunk jolted past `ASSIST_GATE_JOLT` m/s in a tick, or the
+/// chest tipped past `ASSIST_GATE_TILT` rad) lets it go for `ASSIST_GATE_SECS` s.
+pub const ASSIST_K: f32 = 1500.0;
+pub const ASSIST_D: f32 = 150.0;
+pub const ASSIST_CAP: f32 = 900.0;
+pub const ASSIST_GATE_JOLT: f32 = 2.5;
+pub const ASSIST_GATE_TILT: f32 = 0.6;
+pub const ASSIST_GATE_SECS: f32 = 3.0;
+
+/// The assist's torque on a part at `rot` (spinning at `ang`) toward the tilt of `want`, not its
+/// yaw, less its steady tilt off it (`bias`, followed over `secs` and at most `most`; `secs` 0 none):
+/// nothing within `dead` (rad), past that a spring of `k` on the excess and damping `d` of its
+/// tipping, capped at `cap` (D-197; moved here from play so the lab's courses can have it).
+#[allow(clippy::too_many_arguments)]
+pub fn tilt_torque(
+    rot: Quat,
+    want: Quat,
+    ang: Vec3,
+    cap: f32,
+    dead: f32,
+    bias: &mut Vec3,
+    secs: f32,
+    most: f32,
+    (k, d): (f32, f32),
+    dt: f32,
+) -> Vec3 {
+    let up = rot * Vec3::Y;
+    let up_want = want * Vec3::Y;
+    let axis = up.cross(up_want);
+    let angle = axis.length().atan2(up.dot(up_want));
+    let e = axis.normalize_or_zero() * angle;
+    if secs > 0.0 {
+        *bias += (e - *bias) * (dt / secs).min(1.0);
+        if bias.length() > most {
+            *bias = bias.normalize() * most;
+        }
+    }
+    let e = e - *bias;
+    let over = (e.length() - dead).max(0.0);
+    if over <= 0.0 {
+        return Vec3::ZERO;
+    }
+    let e = e.normalize_or_zero() * over;
+    let ease = if dead > 0.0 {
+        (over / dead).min(1.0)
+    } else {
+        1.0
+    };
+    let spin = ang - Vec3::Y * ang.y;
+    let tau = e * k - spin * (d * ease);
+    let n = tau.length();
+    if n > cap { tau * (cap / n) } else { tau }
+}
+
+/// The game's assist on a lab course (`MARCH_ASSIST=1`, or `course_assisted`): its `Strong`, with no
+/// bias (march's and the run's in the game).
+#[derive(Clone, Debug, Default)]
+pub struct Assist {
+    /// The trunk's speeds last tick, for the jolt.
+    last: Vec<Vec3>,
+    /// Seconds it stays let go (a knock).
+    off_for: f32,
+    bias: [Vec3; 2],
+    /// Its torques last tick, pelvis and chest (for a trace; N·m, world frame).
+    pub torque: [Vec3; 2],
+}
+
+impl Assist {
+    /// This tick's torques on `body`'s pelvis and chest, read `s`, the walk wanting `desired`.
+    pub fn apply(
+        &mut self,
+        world: &mut PhysicsWorld,
+        body: &Body,
+        s: &State,
+        desired: &[Quat],
+        dt: f32,
+    ) {
+        let trunk = [h::PELVIS, h::ABDOMEN, h::CHEST];
+        let now: Vec<Vec3> = trunk.iter().map(|&i| s.vel[i]).collect();
+        let jolt = if self.last.len() == now.len() {
+            now.iter()
+                .zip(&self.last)
+                .map(|(a, b)| (*a - *b - Vec3::new(0.0, -9.81 * dt, 0.0)).length())
+                .fold(0.0f32, f32::max)
+        } else {
+            0.0
+        };
+        self.last = now;
+        let tilt = (s.rot[h::CHEST] * Vec3::Y).y.clamp(-1.0, 1.0).acos();
+        if jolt > ASSIST_GATE_JOLT || tilt > ASSIST_GATE_TILT {
+            self.off_for = ASSIST_GATE_SECS;
+            self.bias = [Vec3::ZERO; 2];
+        }
+        if self.off_for > 0.0 {
+            self.off_for -= dt;
+            return;
+        }
+        for (k, i) in [h::PELVIS, h::CHEST].into_iter().enumerate() {
+            let tau = tilt_torque(
+                s.rot[i],
+                desired[i],
+                s.ang[i],
+                ASSIST_CAP,
+                0.0,
+                &mut self.bias[k],
+                assist_bias(),
+                0.15,
+                (ASSIST_K, ASSIST_D),
+                dt,
+            );
+            self.torque[k] = tau;
+            if tau != Vec3::ZERO
+                && let Ok(mut b) = world.body_mut(body.parts[i])
+            {
+                let _ = b.add_torque(tau.into());
+            }
+        }
+    }
+}
+
+/// The assist's bias on a lab course (s, `MARCH_ASSIST_BIAS`; 0, none, the game's for march and the
+/// run), at most 0.15 rad as the game's.
+fn assist_bias() -> f32 {
+    static ONCE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| {
+        std::env::var("MARCH_ASSIST_BIAS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0)
+    })
+}
+
+/// Whether the lab's courses have the game's assist (`MARCH_ASSIST=1`).
+fn assisted() -> bool {
+    static ONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| std::env::var("MARCH_ASSIST").is_ok_and(|v| v.trim() == "1"))
+}
+
 /// What a walk did on the lab's course (`course`).
 #[derive(Clone, Debug, Default)]
 pub struct Course {
@@ -1370,6 +1646,7 @@ pub fn course_with(
     let mut stood: Option<f32> = None;
     let mut sway: Vec<Vec3> = Vec::new();
     let mut turn_at: Option<(f32, Vec3)> = None;
+    let mut assist = Assist::default();
     while t < 40.0 {
         let s = State::read(&world, &body);
         let pelvis = s.pos[h::PELVIS];
@@ -1492,6 +1769,14 @@ pub fn course_with(
         }
         if trace() && (t * 60.0).round() as i64 % trace_every() == 0 {
             let fa = [w.ankle(&s, 0), w.ankle(&s, 1)];
+            if assisted() {
+                let side = left(yaw_of(s.rot[h::PELVIS]));
+                println!(
+                    "assist pitch torque pelvis {:.0} chest {:.0} N·m",
+                    assist.torque[0].dot(side),
+                    assist.torque[1].dot(side)
+                );
+            }
             println!(
                 "t {t:5.2} {:?} st {} pelvis {:.2} {:.2} {:.2} com {:.2} {:.2} v {:.2} {:.2} up {:.2} feet L {:.2} {:.2} {:.2} R {:.2} {:.2} {:.2} hold {:.2} {:.2} {:.2} tgt {:.2} {:.2} {:.2} P* {:.2} {:.2} {:.2} rollL {:.3} rollR {:.3} pelroll {:.3}",
                 w.mode,
@@ -1533,7 +1818,13 @@ pub fn course_with(
                 }
                 crate::march_env::drive(&mut world, &body, &s, &mut w, &cmd, &act, p.share);
             }
-            None => w.tick(&mut world, &body, &cmd, DT)?,
+            None => {
+                let desired = w.decide(&world, &s, &cmd, DT);
+                control::drive(&mut world, &body, &s, &desired)?;
+                if assisted() {
+                    assist.apply(&mut world, &body, &s, &desired, DT);
+                }
+            }
         }
         ticks += 1;
         let _ = world.step(DT)?;
@@ -1611,21 +1902,18 @@ pub fn run(style: Option<&str>, body: Option<&str>) -> Result<(), Box<dyn std::e
                 .unwrap_or(0.0)
         };
         let slope = num("MARCH_SLOPE");
+        let st = style_from_env(st);
         let trial = Trial {
             town,
             speed,
             slope,
-            flat: slope != 0.0,
+            flat: slope != 0.0 || num("MARCH_TURN") != 0.0,
             yaw: num("MARCH_YAW"),
+            turn: num("MARCH_TURN"),
             ..Trial::default()
         };
-        let c = course(
-            spec.clone(),
-            st,
-            Tune::for_style(st.name),
-            trial,
-            |_, _, _| {},
-        )?;
+        let tune = tune_from_env(Tune::for_style(st.name))?;
+        let c = course(spec.clone(), st, tune, trial, |_, _, _| {})?;
         println!(
             "{:<9} fell {:<16} flat {:.2} m/s  bob {:.3} m  head pitch sd {:.3} roll sd {:.3}  arms {:.2} rad/s  kerb up {} down {}  bar {}  stop {:.2} s {:.2} m  sway {:.3} m  turn {:.2} s drift {:.2} m  steps {}",
             st.name,
@@ -1649,6 +1937,63 @@ pub fn run(style: Option<&str>, body: Option<&str>) -> Result<(), Box<dyn std::e
         );
     }
     Ok(())
+}
+
+/// `st` with the knobs `MARCH_HEIGHT`, `MARCH_STEP`, `MARCH_DOUBLE`, `MARCH_LEAN`, `MARCH_PITCH`,
+/// `MARCH_TURN_SLOW`, `MARCH_ROUGH_PACE` and `MARCH_SPEED_STYLE` set in place of its own, to try a
+/// style (`lab march`, `lab march-search`).
+pub fn style_from_env(mut st: Style) -> Style {
+    for (k, v) in [
+        ("MARCH_HEIGHT", &mut st.height),
+        ("MARCH_STEP", &mut st.step),
+        ("MARCH_DOUBLE", &mut st.double),
+        ("MARCH_LEAN", &mut st.lean),
+        ("MARCH_PITCH", &mut st.pitch),
+        ("MARCH_TURN_SLOW", &mut st.turn_slow),
+        ("MARCH_ROUGH_PACE", &mut st.rough_pace),
+        ("MARCH_SPEED_STYLE", &mut st.speed),
+    ] {
+        if let Some(x) = std::env::var(k).ok().and_then(|x| x.parse().ok()) {
+            *v = x;
+        }
+    }
+    st
+}
+
+/// `tune` with the knobs `MARCH_TUNE=knob=x,knob=x` names changed, to try one (`lab march`, and the
+/// first of `lab march-search`'s pool).
+pub fn tune_from_env(mut tune: Tune) -> Result<Tune, Box<dyn std::error::Error>> {
+    for kv in std::env::var("MARCH_TUNE").unwrap_or_default().split(',') {
+        let Some((k, v)) = kv.split_once('=') else {
+            continue;
+        };
+        let v: f32 = v.trim().parse()?;
+        match k.trim() {
+            "kb" => tune.kb = v,
+            "kc" => tune.kc = v,
+            "lead" => tune.lead = v,
+            "push" => tune.push = v,
+            "ramp" => tune.ramp = v,
+            "consistent" => tune.consistent = v,
+            "track_max" => tune.track_max = v,
+            "kv" => tune.kv = v,
+            "ankle" => tune.ankle = v,
+            "step" => tune.step = v,
+            "double" => tune.double = v,
+            "height" => tune.height = v,
+            "sync" => tune.sync = v,
+            "swing_damp" => tune.swing_damp = v,
+            "gap" => tune.gap = v,
+            "lean" => tune.lean = v,
+            "pace_k" => tune.pace_k = v,
+            "replan" => tune.replan = v,
+            "ease" => tune.ease = v,
+            "vel_lag" => tune.vel_lag = v,
+            "drop" => tune.drop = v,
+            other => return Err(format!("no knob {other}").into()),
+        }
+    }
+    Ok(tune)
 }
 
 /// `lab march-policy FILE [STYLE]`: a robot walk with the learned correction in FILE (`""`: the
@@ -1804,7 +2149,10 @@ impl Course {
 /// course, the best ten printed with their numbers.
 pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
     let spec = h::Spec::from_name(body.unwrap_or("bodies/trooper.gmbd"))?;
-    let st = Style::named(style).ok_or(format!("no walk {style}"))?;
+    let st = style_from_env(Style::named(style).ok_or(format!("no walk {style}"))?);
+    // (the run, D-197's addition, robotrun: its standing leg's lead and the pelvis's push searched too, the
+    // knobs a faster gait needs, which the walks' searches held at 0)
+    let run = st.name == "run";
     let mut rng = 0x9e37_79b9u32 ^ (n as u32);
     let mut draw = move || {
         rng ^= rng << 13;
@@ -1822,7 +2170,8 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
             },
             Trial {
                 flat: true,
-                speed: Some(1.0),
+                // (the run's slower trial: three fifths of its pace, as it slows into a turn)
+                speed: Some(if run { 0.6 * st.speed } else { 1.0 }),
                 ..Trial::default()
             },
             Trial {
@@ -1882,7 +2231,9 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
             });
             // (`MARCH_HILLS=1`: the hills' steepest, 4.5%, up, down and across)
             if std::env::var_os("MARCH_HILLS").is_some() {
-                for (slope, yaw) in [(0.045f32, 0.0f32), (-0.045, 0.0), (0.045, 1.2)] {
+                // (the run on the town's hills as dev has them, 1 m: 2.3% at the steepest)
+                let g = if run { 0.023 } else { 0.045 };
+                for (slope, yaw) in [(g, 0.0f32), (-g, 0.0), (g, 1.2)] {
                     v.push(Trial {
                         flat: true,
                         slope,
@@ -1910,14 +2261,27 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
     let judge = |tune: &Tune| -> (f32, Vec<Course>) {
         let mut worst = f32::MAX;
         let mut all = Vec::new();
+        // (the run: every trial it stays up on first, then its speed: 12 points a fall, 4 a m/s of
+        // its mean speed on the straight flat trials it finished; judged by its worst trial, as the
+        // walks are, a run took the slowest that never fell, 0.93 m/s)
+        let (mut falls, mut speeds) = (0u32, Vec::new());
         for tr in trials(std::env::var("MARCH_FULL").is_ok()) {
             match course(spec.clone(), st, *tune, tr, |_, _, _| {}) {
                 Ok(c) => {
                     worst = worst.min(c.score(&st, &tr));
+                    if c.fell.is_some() {
+                        falls += 1;
+                    } else if tr.flat && tr.turn == 0.0 && tr.slope == 0.0 {
+                        speeds.push(c.flat_speed);
+                    }
                     all.push(c);
                 }
                 Err(_) => worst = f32::MIN,
             }
+        }
+        if run && worst > f32::MIN {
+            let mean = speeds.iter().sum::<f32>() / speeds.len().max(1) as f32;
+            worst = 4.0 * mean - 12.0 * falls as f32;
         }
         (worst, all)
     };
@@ -1950,13 +2314,40 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
         height: r(-0.03, 0.03, draw()),
         drop: 0.0,
         push: 0.0,
+        pace_k: 0.0,
+    };
+    let random = |draw: &mut dyn FnMut() -> f32| {
+        let mut t = random(draw);
+        if run {
+            t.lead = if draw() < 0.5 {
+                0.0
+            } else {
+                r(0.0, 1.0, draw())
+            };
+            t.push = if draw() < 0.5 {
+                0.0
+            } else {
+                r(0.0, 0.3, draw())
+            };
+            t.step = r(0.8, 1.3, draw());
+            t.kb = r(1.0, 2.2, draw());
+            t.pace_k = if draw() < 0.3 {
+                0.0
+            } else {
+                r(0.0, 0.3, draw())
+            };
+            t.height = r(-0.08, 0.04, draw());
+            t.lean = r(-0.1, 0.1, draw());
+            t.double = r(0.6, 2.0, draw());
+        }
+        t
     };
     // (a random start, then rounds that nudge the best ten)
     let rounds: usize = std::env::var("MARCH_ROUNDS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(4);
-    let mut pool: Vec<Tune> = vec![Tune::for_style(style), Tune::default()];
+    let mut pool: Vec<Tune> = vec![tune_from_env(Tune::for_style(style))?, Tune::default()];
     for _ in 1..n {
         pool.push(random(&mut draw));
     }
@@ -2008,9 +2399,17 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
                 j(&mut x.lean, -0.08, 0.15);
                 j(&mut x.step, 0.7, 1.2);
                 j(&mut x.double, 0.5, 1.8);
-                j(&mut x.height, -0.04, 0.04);
+                if run {
+                    j(&mut x.height, -0.1, 0.05);
+                } else {
+                    j(&mut x.height, -0.04, 0.04);
+                }
                 j(&mut x.drop, 0.0, 1.0);
                 j(&mut x.push, 0.0, 0.3);
+                if run {
+                    j(&mut x.lead, 0.0, 1.0);
+                    j(&mut x.pace_k, 0.0, 0.4);
+                }
                 pool.push(x);
             }
         }
@@ -2159,6 +2558,7 @@ impl Tune {
                 height: 0.03401282,
                 drop: 0.0,
                 push: 0.0,
+                pace_k: 0.0,
             },
             "glide" => Tune {
                 kb: 1.2226219,
@@ -2184,6 +2584,7 @@ impl Tune {
                 height: -0.003886742,
                 drop: 0.0,
                 push: 0.0,
+                pace_k: 0.0,
             },
             "stomp" => Tune {
                 kb: 1.6623071,
@@ -2209,6 +2610,7 @@ impl Tune {
                 height: 0.021700965,
                 drop: 0.08638823,
                 push: 0.01885495,
+                pace_k: 0.0,
             },
             "cautious" => Tune {
                 kb: 1.2589742,
@@ -2234,6 +2636,7 @@ impl Tune {
                 height: -0.031250954,
                 drop: 0.0,
                 push: 0.0,
+                pace_k: 0.0,
             },
             "patrol" => Tune {
                 kb: 0.97806346,
@@ -2259,6 +2662,36 @@ impl Tune {
                 height: 0.0020837623,
                 drop: 0.0,
                 push: 0.0,
+                pace_k: 0.0,
+            },
+            // (the run, D-197's addition, robotrun: the best of `MARCH_ASSIST=1 MARCH_FULL=1 MARCH_HILLS=1
+            // MARCH_ROUNDS=6 lab march-search run 300 bodies/trooper-cyborg.gmbd`, judged first by
+            // every trial on its feet, then its speed on the straight flat ones)
+            "run" => Tune {
+                kb: 0.9862623,
+                kc: 2.696391,
+                swing_damp: 0.06992099,
+                replan: 0.73171073,
+                ease: 0.76655835,
+                gap: 0.12076484,
+                vel_lag: 0.07080484,
+                ankle: 0.91556317,
+                kv: 1.4140147,
+                lean: -0.08,
+                lead: 0.0,
+                consistent: 0.0,
+                ramp: 0.3885864,
+                sync: 2.4239,
+                track_max: 0.251932,
+                stand_kp: 0.8,
+                stand_kd: 0.15,
+                stand_max: 0.06,
+                step: 1.016152,
+                double: 1.2965928,
+                height: 0.05,
+                drop: 0.0,
+                push: 0.22812338,
+                pace_k: 0.030032402,
             },
             _ => Tune::default(),
         }

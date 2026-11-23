@@ -1052,4 +1052,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (a glanced one carries less). The town's static surfaces a round meets are looked up by place
   (`Game::surface_of`, the parts' surface names through `Surface::of_town`), found again when a plot
   is re-made. `End::Thing` carries the face's normal.
+- The robots' run (D-197's addition, robotrun) is `lab::march::Style::RUN` with `Tune::for_style("run")`,
+  a searched tune of the hand-written walk, used while `Trooper::running` (base robots after someone
+  to terminate): the walker changes gait as its next step starts (`Walker::switch_to`), slows to
+  `rough_pace` with a kerb or step within 3 m ahead (`Walker::rough_ahead`) and into turns
+  (`turn_slow`), and walks the last 5 m to someone standing still. The lab's courses have the game's
+  balance assist only with `MARCH_ASSIST=1` (`lab::march::Assist`, the one `tilt_torque` play's
+  `balance.rs` uses); a run tune judged without it is not the game's. A tune's scales go on a style
+  once (`Style::tuned`): a walker made by `spawn_trooper` has its kind's tune on already.
 - `cargo fmt` before committing.
