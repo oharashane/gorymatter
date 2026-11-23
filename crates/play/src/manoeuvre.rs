@@ -908,3 +908,49 @@ impl Game {
         self.pedals(slot, d, want, speed, back, s_in)
     }
 }
+
+/// The stretch of driver `d`'s manoeuvre under way, from rear-axle pose `q` on (backing or not, the
+/// rear axle's poses every 0.25 m): what it is driving to now. A kerb stop drawing up: its line in;
+/// a turn round: what is left of its plan, the move under way and the next ones the same way. None
+/// when there is none (done, or not a manoeuvre).
+pub(crate) fn live_stretch(d: &Driver, q: Pose) -> Option<(bool, Vec<Pose>)> {
+    let run = &d.man;
+    match d.goal {
+        Goal::Park { .. } if !run.at_start => {
+            let pts = d.approach.as_ref()?;
+            let mut out = Vec::new();
+            for w in pts.windows(2) {
+                let (a, b) = (Vec2::new(w[0].x, w[0].z), Vec2::new(w[1].x, w[1].z));
+                let u = (b - a).normalize_or_zero();
+                let h = u.x.atan2(u.y);
+                let n = ((b - a).length() / 0.25).ceil().max(1.0) as usize;
+                for i in 0..=n {
+                    out.push(Pose {
+                        p: a + (b - a) * (i as f32 / n as f32),
+                        h,
+                    });
+                }
+            }
+            (out.len() >= 2).then_some((false, out))
+        }
+        Goal::Park { .. } => {
+            let (back, pts) = run.stretch.get(run.si)?;
+            let from = run.idx.min(pts.len().saturating_sub(2));
+            Some((*back, pts[from..].to_vec()))
+        }
+        Goal::Round { .. } => {
+            let mut rest: Vec<Seg> = run.segs.get(run.k..)?.to_vec();
+            let first = rest.first_mut()?;
+            first.len = (first.len - run.gone).max(0.25);
+            stretches(q, &rest).into_iter().next()
+        }
+        _ => None,
+    }
+}
+
+impl Game {
+    /// Vehicle `slot`'s rear-axle pose (for `live_stretch`).
+    pub(crate) fn rear_axle_pose(&self, slot: usize) -> Option<Pose> {
+        self.axle_pose(slot)
+    }
+}

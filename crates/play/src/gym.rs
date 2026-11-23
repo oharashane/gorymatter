@@ -20,7 +20,7 @@ use std::io::{Read, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 /// The observation's width and the action's.
-pub(crate) const OBS_LEN: usize = 105;
+pub(crate) const OBS_LEN: usize = 107;
 pub(crate) const ACT_LEN: usize = 3;
 /// The env server's task code for driving (`ppo.py`'s `TASKS`).
 pub(crate) const TASK: u32 = 10;
@@ -461,6 +461,15 @@ pub(crate) struct Episode {
     on_kerb: bool,
     pub(crate) end: Option<End>,
     pub(crate) tally: Tally,
+    /// A planned target (`GYM_PLANNED=1`, D-201's phase 3: a turn round's or a kerb stop's plan
+    /// from `manoeuvre.rs`): its stretches, each the chassis's middle every 0.25 m and backing or
+    /// not, and which one is under way (the line is that stretch's).
+    plan: Vec<(bool, Vec<Vec3>)>,
+    si: usize,
+    /// The road driver with the planner (`GYM_PLANNED=1`, a turn round's or a kerb stop's piece),
+    /// and the line the episode falls back to (the lane back, or the lane).
+    drv: Option<(crate::autodrive::Driver, crate::autodrive::Roads)>,
+    lane_back: Vec<Vec3>,
     last_pos: Vec3,
     pub(crate) repeat: u32,
 }
@@ -567,7 +576,10 @@ impl Episode {
         } else {
             full
         };
+        // (planned: the first stretch of the plan is the line; `plan_for`)
+        let plan: Vec<(bool, Vec<Vec3>)> = Vec::new();
         let (line, cum) = dense(&target);
+        let lane_back = line.clone();
         let finish_s = roadgen::nearest_on(&line, p.finish + at).1;
         let kerbs: Vec<(Vec2, Vec2)> = p
             .kerbs
@@ -592,7 +604,11 @@ impl Episode {
             .flatten()
             .map(|b| roadgen::nearest_on(&line, Vec3::new(b.c.x, 0.0, b.c.y)).1);
         let total = *cum.last().unwrap_or(&1.0);
-        let limit = if p.kind == Kind::UTurn {
+        let limit = if !plan.is_empty() {
+            // (a plan's every stretch at a crawl, and time to change way at each)
+            let len: f32 = plan.iter().map(|(_, pts)| roadgen::length(pts)).sum();
+            len / 1.2 + 6.0 * plan.len() as f32 + 20.0
+        } else if p.kind == Kind::UTurn {
             60.0
         } else {
             total / 2.5 + 25.0
@@ -624,7 +640,17 @@ impl Episode {
             tally: Tally::default(),
             last_pos,
             repeat,
+            plan,
+            si: 0,
+            drv: None,
+            lane_back,
         };
+        // (planned: the road driver with the planner at the wheel, the policy's numbers added to
+        // its own; its live stretch the line)
+        if planned() && matches!(e.piece.kind, Kind::UTurn | Kind::Kerb) {
+            e.drv = Some(road_driver(&e));
+            e.refresh_line();
+        }
         e.s = e.progress(true);
         e.last_align = e.align();
         e
@@ -661,7 +687,7 @@ impl Episode {
     fn progress(&self, any: bool) -> f32 {
         let (pos, _) = self.pose();
         let q = xz(pos);
-        let any = any || self.piece.kind == Kind::UTurn;
+        let any = any || (self.piece.kind == Kind::UTurn && self.plan.is_empty());
         let mut best = (f32::INFINITY, self.s);
         for k in 0..self.line.len().saturating_sub(1) {
             if !any && (self.cum[k + 1] < self.s - 8.0 || self.cum[k] > self.s + 15.0) {
@@ -709,11 +735,29 @@ impl Episode {
         let (_, rot) = self.pose();
         let f = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
         let (_, u) = self.at_s(self.s);
-        f.dot(u)
+        f.dot(u) * self.dir()
+    }
+
+    /// The way it is to go along its line: -1 on a planned stretch that backs, else 1.
+    fn dir(&self) -> f32 {
+        match self.plan.get(self.si) {
+            Some((true, _)) => -1.0,
+            _ => 1.0,
+        }
+    }
+
+    /// How far to the end of the planned stretch under way (m; none unplanned).
+    fn to_go(&self) -> Option<f32> {
+        (!self.plan.is_empty()).then(|| (self.cum.last().copied().unwrap_or(0.0) - self.s).max(0.0))
     }
 
     /// The speed for the bend ahead (m/s): the sharpest turn of its line over the next 30 m.
     fn bend_speed(&self) -> f32 {
+        // (a planned stretch: a crawl, stopping at its end; the last, a turn round's way back, at
+        // a turn round's speed)
+        if let Some(to) = self.to_go() {
+            return 1.5f32.min((2.0 * 1.0 * to).sqrt());
+        }
         if self.piece.kind == Kind::UTurn {
             return TURN_ROUND;
         }
@@ -867,11 +911,74 @@ impl Episode {
             _ => 0.0,
         };
         o.push((to / 50.0).clamp(-2.0, 2.0));
+        // (a planned stretch: the way it goes, -1 backing, and how far to its end, /10)
+        o.push(self.dir());
+        o.push(self.to_go().map_or(0.0, |t| (t / 10.0).min(3.0)));
         debug_assert_eq!(o.len(), OBS_LEN);
         o
     }
 
     /// The command for actions `a` (the wheel, the pedal, forward or reverse asked).
+    /// The few lines a residual policy corrects, for observation `o`: `base_action`'s; nothing on
+    /// a planned manoeuvre, where the road driver drives each tick and the policy's numbers are
+    /// added to its wheel and pedal (`step`).
+    pub(crate) fn base(&self, o: &[f32]) -> [f32; 3] {
+        if self.drv.is_some() {
+            return [0.0, 0.0, 0.0];
+        }
+        base_action(o)
+    }
+
+    /// One tick of a planned manoeuvre: the road driver's command with the residual `a` (the
+    /// wheel and the pedal) added. False if there is no road driver.
+    pub(crate) fn drive_tick(&mut self, a: &[f32]) -> bool {
+        let Some((mut d, roads)) = self.drv.take() else {
+            return false;
+        };
+        let mut c = self.g.auto_drive(self.slot, &mut d, &roads);
+        c.s = (c.s + a.first().copied().unwrap_or(0.0)).clamp(-1.0, 1.0);
+        c.f = (c.f + a.get(1).copied().unwrap_or(0.0)).clamp(-1.0, 1.0);
+        self.g.auto_command(self.slot, c);
+        self.drv = Some((d, roads));
+        true
+    }
+
+    /// A planned manoeuvre's line now: the stretch the road driver is driving, as the chassis's
+    /// middle every 0.25 m (none: the lane back, for a turn round done).
+    fn refresh_line(&mut self) {
+        let Some((d, _)) = &self.drv else {
+            return;
+        };
+        let Some(q) = self.g.rear_axle_pose(self.slot) else {
+            return;
+        };
+        let w = &self.g.vehs[self.slot].file.wheels;
+        let rear = -w.wheelbase.max(0.5) / 2.0 + w.offset;
+        let y = self.pose().0.y;
+        match crate::manoeuvre::live_stretch(d, q) {
+            Some((back, poses)) if poses.len() >= 2 => {
+                let mids: Vec<Vec3> = poses
+                    .iter()
+                    .map(|p| {
+                        let f = Vec2::new(p.h.sin(), p.h.cos());
+                        let m = p.p - f * rear;
+                        Vec3::new(m.x, y, m.y)
+                    })
+                    .collect();
+                self.plan = vec![(back, mids.clone())];
+                let (line, cum) = with_cum(mids);
+                self.line = line;
+                self.cum = cum;
+            }
+            _ => {
+                self.plan.clear();
+                self.line = self.lane_back.clone();
+                self.cum = with_cum(self.lane_back.clone()).1;
+            }
+        }
+        self.s = self.progress(true);
+    }
+
     pub(crate) fn command(&self, a: &[f32]) -> crate::autodrive::Command {
         let v = &self.g.vehs[self.slot];
         let (vel, _) = self.vel();
@@ -918,7 +1025,9 @@ impl Episode {
         let c = self.command(a);
         let s0 = self.s;
         for _ in 0..self.repeat {
-            self.g.auto_command(self.slot, c);
+            if !self.drive_tick(a) {
+                self.g.auto_command(self.slot, c);
+            }
             self.g.step();
             self.t += DT;
             self.watch();
@@ -961,7 +1070,14 @@ impl Episode {
                     q.0 < 3.0 && q.1 - self.s > -10.0 && q.1 - self.s < 25.0
                 });
         let w_lat = if near_thing { 0.15 } else { 1.0 };
-        if kind == Kind::UTurn {
+        let planned = !self.plan.is_empty();
+        if planned {
+            // (a planned stretch: along it as it goes, on it, facing as it plans; each stretch
+            // finished, stopped at its end, pays 1 and the next one is the line)
+            r += 0.1 * ds;
+            r -= 0.04 * lat.abs().min(3.0).powi(2);
+            r -= 0.1 * (1.0 - align.clamp(-1.0, 1.0));
+        } else if kind == Kind::UTurn {
             r += 2.0 * (align - self.last_align);
             if align > 0.7 {
                 r += 0.1 * ds.max(0.0) - 0.02 * lat.abs().min(3.0).powi(2);
@@ -1024,6 +1140,7 @@ impl Episode {
             self.tally.secs = self.t;
             return (r, true);
         }
+        self.refresh_line();
         (r, false)
     }
 
@@ -1135,7 +1252,9 @@ impl Episode {
                 // (facing back along the lane back, in it, going on along it a second)
                 let (vel, _) = self.vel();
                 let (_, u) = self.at_s(self.s);
-                if align > 0.94 && lat.abs() < 1.5 && vel.dot(u) > 1.5 {
+                // (planned: only once on its last stretch, the way back)
+                let on_last = self.plan.is_empty();
+                if on_last && align > 0.94 && lat.abs() < 1.5 && vel.dot(u) > 1.5 {
                     self.turned += DT * self.repeat as f32;
                 } else {
                     self.turned = 0.0;
@@ -1165,6 +1284,16 @@ impl Episode {
 /// line's point 14 m on, the pedal toward the bend's speed, forward. A residual policy
 /// (`Mode::Residual`) adds its wheel and pedal to these; its forward or reverse is its own.
 pub(crate) fn base_action(o: &[f32]) -> [f32; 3] {
+    // (a planned stretch, which backs or ends close by: the wheel toward its point 2 m on, the
+    // way it goes, the pedal toward its crawl the way it goes, the gear for its way)
+    let (dir, to_go) = (o[105], o[106]);
+    if dir < 0.0 || to_go > 0.0 {
+        let (x, z) = (o[8 + 4] * 20.0, o[8 + 5] * 50.0);
+        let steer = (-2.0 * x.atan2(z.abs().max(0.3))).clamp(-1.0, 1.0);
+        let (v, cap) = (o[0] * 10.0 * dir, o[92] * 10.0);
+        let pedal = ((cap - v) * 0.6).clamp(-1.0, 1.0);
+        return [steer, pedal, if dir < 0.0 { 1.0 } else { -1.0 }];
+    }
     let (x, z) = (o[8 + 16] * 20.0, o[8 + 17] * 50.0);
     let steer = (-2.0 * x.atan2(z.max(0.5))).clamp(-1.0, 1.0);
     let (v, cap) = (o[0] * 10.0, o[92] * 10.0);
@@ -1174,14 +1303,14 @@ pub(crate) fn base_action(o: &[f32]) -> [f32; 3] {
 
 /// What the car is told for a policy's numbers `a` on observation `o`: outright, or (`residual`)
 /// added to `base_action`'s wheel and pedal.
-pub(crate) fn actions(o: &[f32], a: &[f32], residual: bool) -> [f32; 3] {
+pub(crate) fn actions(b: [f32; 3], a: &[f32], residual: bool) -> [f32; 3] {
     let g = |k: usize| a.get(k).copied().unwrap_or(0.0);
     if residual {
-        let b = base_action(o);
         [
             (b[0] + g(0)).clamp(-1.0, 1.0),
             (b[1] + g(1)).clamp(-1.0, 1.0),
-            g(2),
+            // (its gear the few lines' unless it asks outright)
+            if g(2).abs() > 0.5 { g(2) } else { b[2] },
         ]
     } else {
         [g(0), g(1), g(2)]
@@ -1198,6 +1327,59 @@ pub(crate) fn kerb_band() -> (f32, f32) {
             Some((a.trim().parse().ok()?, c.trim().parse().ok()?))
         })
         .unwrap_or((1.5, 0.6))
+}
+
+/// Whether episodes take a planned target (`GYM_PLANNED=1`, D-201's phase 3).
+pub(crate) fn planned() -> bool {
+    std::env::var("GYM_PLANNED").is_ok_and(|v| v == "1")
+}
+
+fn with_cum(pts: Vec<Vec3>) -> (Vec<Vec3>, Vec<f32>) {
+    let mut cum = Vec::with_capacity(pts.len());
+    let mut run = 0.0;
+    for (k, p) in pts.iter().enumerate() {
+        if k > 0 {
+            run += (*p - pts[k - 1]).with_y(0.0).length();
+        }
+        cum.push(run);
+    }
+    (pts, cum)
+}
+
+/// The road driver with the planner for episode `e`'s piece: its roads, a turn round
+/// (`Goal::Round`) or a kerb stop (`Goal::Park`), the cabs' whole-town driver as the measure gives
+/// the sedan and the cab.
+fn road_driver(e: &Episode) -> (crate::autodrive::Driver, crate::autodrive::Roads) {
+    use crate::autodrive::{Driver, Goal, Roads};
+    let at = e.laid.at;
+    let p = &e.piece;
+    let mut r = Roads::default();
+    for &n in &p.nodes {
+        r.node(n + at);
+    }
+    for (ed, h) in p.edges.iter().zip(&p.half) {
+        r.join(ed[0], ed[1], *h);
+    }
+    r.patrolled = r.nodes.len();
+    r.hilly = true;
+    let lane_end = *p.lane(p.keep).last().unwrap() + at;
+    let goal = match (p.kind, e.spot) {
+        (Kind::Kerb, Some((spot, way))) => Goal::Park { at: spot, way },
+        (Kind::UTurn, _) => Goal::Round { then: lane_end },
+        _ => Goal::To(lane_end),
+    };
+    let mut d = Driver::whole(
+        goal,
+        crate::cab::CRUISE,
+        crate::cab::TOP,
+        crate::cab::KEEP_RIGHT,
+        crate::cab::CORNER,
+        5,
+    );
+    let w = &e.g.vehs[e.slot].file.wheels;
+    d.stop_short = ((w.wheelbase.max(0.5) / 2.0 - w.offset).abs() - 0.3).max(0.0);
+    d.kerb_in = 1.3;
+    (d, r)
 }
 
 /// The kinds an episode is drawn from, with their shares.
@@ -1312,7 +1494,8 @@ impl DriveEnv {
     pub(crate) fn step(&mut self, a: &[f32]) -> (Vec<f32>, f32, bool) {
         let residual = self.residual;
         let ep = self.ep();
-        let act = actions(&ep.observe(), a, residual);
+        let o = ep.observe();
+        let act = actions(ep.base(&o), a, residual);
         let (r, done) = ep.step(&act);
         if done {
             self.next();
@@ -1339,7 +1522,7 @@ pub(crate) fn evaluate(
     let residual = policy.mode == lab::policy::Mode::Residual;
     loop {
         let o = e.observe();
-        let a = actions(&o, &policy.act(&o), residual);
+        let a = actions(e.base(&o), &policy.act(&o), residual);
         let (_, done) = e.step(&a);
         if done {
             break;
@@ -1636,7 +1819,8 @@ pub(crate) fn bench() -> Result<(), Box<dyn std::error::Error>> {
                 let mut total = 0.0;
                 loop {
                     let o = e.observe();
-                    let (r, done) = e.step(&base_action(&o));
+                    let b = e.base(&o);
+                    let (r, done) = e.step(&b);
                     total += r;
                     if done {
                         break;
@@ -1966,7 +2150,7 @@ impl Demo {
                 [0.0, 0.0, 0.0]
             } else {
                 let o = self.ep.observe();
-                actions(&o, &self.policy.act(&o), self.residual)
+                actions(self.ep.base(&o), &self.policy.act(&o), self.residual)
             };
             self.last = Some((a, self.ep.s));
             if self.road.is_none() || self.ep.end.is_some() {
@@ -1991,7 +2175,10 @@ impl Demo {
                 self.ep.t
             );
         }
-        self.ep.g.auto_command(self.ep.slot, self.command);
+        let residual = self.last.map_or([0.0; 3], |l| l.0);
+        if self.ep.end.is_some() || !self.ep.drive_tick(&residual) {
+            self.ep.g.auto_command(self.ep.slot, self.command);
+        }
         self.ep.t += DT;
         self.ticks += 1;
         std::mem::swap(g, &mut self.ep.g);
