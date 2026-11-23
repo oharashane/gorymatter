@@ -21817,3 +21817,12 @@ The proposal (`docs/technology-2026-11.md` section 7) and its questions, answere
 - In all, clean: 20 of 35 for run two's pick, 25 for night one's it000100, 24 for the road driver.
 - Night one's it000100 stays the best learned driver. Nothing replaces the road driver in the game.
 - The road driver on the new dead ends: 0/5, ending on the kerb each time.
+
+**D-201's fourth addition (2026-11-23): run three's numbers.** The coordinator's go, 2026-11-22: "Make all three changes: (1) strict turn round: any kerb touch ends the episode, and the measure counts only clean turns; (2) kerb stops trained as their own stage, with the success band widened at first; (3) two seeds side by side, 8 environments each, so we can tell luck from a real cause on going round." `gm-learndrive3-train` ran 20:50 to 02:50 on cores 8 and 9 (`train/runs/learndrive/launch3.sh`). Seeds A (11) and B (12) ran side by side, each first 90 minutes on kerb stops alone with the band widened to 3 m along and 1.5 m across, then 270 minutes on every kind, resumed from that stage (3.86 million decisions each). Clean counts only, on the 35 pieces:
+- **Both seeds' every snapshot measured: 20 of 35** in the sedan, 20 in the cab. Bends, turns, stops and slides 5/5 each; going round 0/5, every one a hit; kerb stops 0/5; turning round 0/5 (each creeping round at about 2 mph until it touches a kerb).
+- **Going round, luck or cause**: neither seed learned it, and neither did run two. Night one's it000100, measured again with this build, still goes round 5 of 5, so nothing in the pieces or the measure changed. It was one run of four, and what let it learn that is not known.
+- **Kerb stops**: the stage of their own did not teach pulling in. Its last snapshot, measured with its own wide band, parked 1 of 5.
+- **Turning round, strictly**: no driver turns round cleanly. Night one's it000100 0/5, both seeds 0/5, the road driver 0/5, the few lines alone 0/5.
+- **Totals**: night one's it000100 25 of 35 clean (bends, turns, going round, stops, slides), run three's seeds 20 and 20, the road driver 24, the few lines alone 20.
+- **Films** in the game's page (`train/runs/learndrive4/films/`, page check clean both times): seed A at its best (turn-3, a 114 degree turn) and its worst (round-1, into the car in its lane at 20 s).
+- Nothing replaces the road driver in the game.
