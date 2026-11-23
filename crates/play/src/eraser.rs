@@ -396,6 +396,12 @@ impl Game {
                 self.erase_body(body, objs);
             }
             Erasable::Vehicle(slot) => self.erase_vehicle(slot),
+            // (one a spell spawned is gone for good, D-177's addition)
+            Erasable::Spider(i) if self.spiders[i].berserk_at.is_some() => {
+                let at = self.spiders[i].spider.torso_state(&self.world).0;
+                self.event("erased", at, json!({"what": "spider"}));
+                self.forget_spider(i);
+            }
             Erasable::Spider(i) => {
                 if self.spiders[i].dead.is_none() {
                     self.spider_dies(i, Vec3::ZERO, 0.0, json!(by));
