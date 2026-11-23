@@ -1478,7 +1478,8 @@ impl Game {
             && if d.bail {
                 t < quit_at
             } else {
-                along < d.face - 2.24 - 3.0
+                // (`PLAY_CRASH_HOLD_TO` m short, 3 unless set: a slow tap held to its touch)
+                along < d.face - 2.24 - num("PLAY_CRASH_HOLD_TO", 3.0)
             };
         if hold {
             let v = d.way * kmh / 3.6;

@@ -209,8 +209,8 @@ mass = 24
 breaks = 55000
 # (a sprung bumper, D-202, sized to 7 mph, stopping the car from 9.4 within its stroke: back out from a knock at 77.5 kN over 20 cm, then crushing at 34 kN, its own crush 34 kN before)
 crush = [0.25, 34000]
-crush_held = true
-slide = { axis = [0.0, 0.0, 1.0], limits = [-0.2, 0.0], motor = { force = 77500, speed = 0.15 } }
+# (the owner, 2026-11-22: "springy bumpers are good, but only the bumper should be springy not the whole front, so only a few inches": 7 cm of spring, and past it a crush piece as every file's, not held, D-202's addition)
+slide = { axis = [0.0, 0.0, 1.0], limits = [-0.07, 0.0], motor = { force = 77500, speed = 0.15 } }
 colour = "steel"
 
 # (a full-width grille, recessed, the lamps at its ends)
@@ -329,8 +329,8 @@ mass = 22
 breaks = 45000
 # (a sprung bumper, D-202, sized to 7 mph, stopping the car from 9.4 within its stroke: back out from a knock at 77.5 kN over 20 cm, then crushing at 28 kN, its own crush 28 kN before)
 crush = [0.15, 28000]
-crush_held = true
-slide = { axis = [0.0, 0.0, 1.0], limits = [0.0, 0.2], motor = { force = 77500, speed = 0.15 } }
+# (the owner, 2026-11-22: "springy bumpers are good, but only the bumper should be springy not the whole front, so only a few inches": 7 cm of spring, and past it a crush piece as every file's, not held, D-202's addition)
+slide = { axis = [0.0, 0.0, 1.0], limits = [0.0, 0.07], motor = { force = 77500, speed = 0.15 } }
 colour = "steel"
 
 # (the tail lamps one band across it)

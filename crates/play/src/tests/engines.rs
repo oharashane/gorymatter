@@ -898,6 +898,7 @@ fn a_hard_crash_stalls_it() {
 /// moment and runs on), only once it has gone on so `TIP_FOR` or slowed under `TIP_STILL`. Rolled
 /// 90° and 180°, running, set down still and sent sliding at 20 m/s: when it cut out, how it lay.
 #[test]
+#[ignore = "owner 2026-11-22: trapped in a wreck is an edge case, later; see D-202"]
 fn on_its_side_or_roof_it_cuts_out_after_lying_so() {
     use crate::ignition::{TIP_FOR, TIP_STILL};
     for model in ["sedan", "jeep4", "cyber"] {

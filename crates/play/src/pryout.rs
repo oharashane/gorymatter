@@ -963,6 +963,73 @@ impl Game {
                 println!("play: the pry demo: the sedan at {p:.2?}, slot {slot}");
                 self.pry.demo = Some((tick, slot, 1));
             }
+            1 if tick >= from + 90 && std::env::var_os("PLAY_PRY_SIDE").is_some() => {
+                // (for pictures, D-202's addition: the cut-out test's scene, `PLAY_PRY_SIDE`: turned
+                // onto its side about its middle, lifted 0.3 m, with `PLAY_PRY_CLEAR` lifted on clear
+                // of the ground, and sent sliding along at 20 m/s)
+                let v = &self.vehs[slot];
+                let Some((c, r)) = pose(&self.world, v.built.chassis) else {
+                    return;
+                };
+                let q = Quat::from_axis_angle(r * Vec3::Z, std::f32::consts::FRAC_PI_2);
+                let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+                    .chain(
+                        v.built
+                            .panels
+                            .iter()
+                            .filter(|p| p.weld.is_some())
+                            .map(|p| p.body),
+                    )
+                    .chain(v.seat.as_ref().map(|s| s.body))
+                    .collect();
+                let mut moved: Vec<(BodyId, Vec3, Quat)> = bodies
+                    .iter()
+                    .filter_map(|&b| {
+                        pose(&self.world, b)
+                            .map(|(p, rb)| (b, c + Vec3::Y * 0.3 + q * (p - c), q * rb))
+                    })
+                    .collect();
+                for &(b, p, rb) in &moved {
+                    if let Ok(mut body) = self.world.body_mut(b) {
+                        let _ = body.set_position_and_rotation(
+                            v3(p),
+                            rb.into(),
+                            oxijolt::Activation::Activate,
+                        );
+                    }
+                }
+                if std::env::var_os("PLAY_PRY_CLEAR").is_some() {
+                    let ground = self.floor_at(c.x, c.z, c.y + 0.5);
+                    let lowest = bodies
+                        .iter()
+                        .filter_map(|&b| self.world.body(b).ok().and_then(|b| b.world_bounds()))
+                        .map(|(lo, _)| lo.y)
+                        .fold(f32::MAX, f32::min);
+                    let lift = (ground + 0.02 - lowest).max(0.0);
+                    println!("play: the pry demo: on its side, lifted {lift:.2} m clear");
+                    for m in moved.iter_mut() {
+                        m.1 += Vec3::Y * lift;
+                    }
+                    for &(b, p, rb) in &moved {
+                        if let Ok(mut body) = self.world.body_mut(b) {
+                            let _ = body.set_position_and_rotation(
+                                v3(p),
+                                rb.into(),
+                                oxijolt::Activation::Activate,
+                            );
+                        }
+                    }
+                }
+                let ahead = (r * Vec3::Z).with_y(0.0).normalize_or_zero() * 20.0;
+                for b in bodies {
+                    if let Ok(mut body) = self.world.body_mut(b) {
+                        let _ = body.set_linear_velocity(ahead.into());
+                        let _ = body.set_angular_velocity(oxijolt::Vec3::ZERO);
+                    }
+                }
+                println!("play: the pry demo: on its side, sliding along {ahead:.2?}");
+                self.pry.demo = Some((tick, slot, 2));
+            }
             1 if tick >= from + 90 => {
                 let v = &self.vehs[slot];
                 let Some((c, _)) = pose(&self.world, v.built.chassis) else {

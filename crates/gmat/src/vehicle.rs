@@ -1991,9 +1991,8 @@ pub fn panel_problems(panels: &[Panel]) -> Vec<String> {
             }
         }
         if let Some(sl) = &p.slide {
-            // (a slide with a crush behind it is a sprung bumper, held between crushes: softcar
-            // lab, D-202)
-            if p.hinge.is_some() || (p.crush.is_some() && !p.crush_held) || p.bend.is_some() {
+            // (a slide with a crush behind it is a sprung bumper: softcar lab, D-202)
+            if p.hinge.is_some() || p.bend.is_some() {
                 errors.push(format!(
                     "panel {}: a slide, bend, hinge or crush, one only",
                     p.id
