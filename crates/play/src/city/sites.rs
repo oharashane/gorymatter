@@ -33,6 +33,33 @@ impl Site {
         }
     }
 
+    /// A site turned `turn` quarter turns about the world's origin, unshifted (the town's turn,
+    /// D-180's stage 4b).
+    pub fn turned(turn: u8) -> Site {
+        Site {
+            turn: turn % 4,
+            shift: Vec3::ZERO,
+        }
+    }
+
+    /// This site, then `outer` after it: a place set down here and the whole then set down on
+    /// `outer` (a layout's place on its site, the town turned under it).
+    pub fn then(&self, outer: Site) -> Site {
+        Site {
+            turn: (self.turn + outer.turn) % 4,
+            shift: outer.way(self.shift) + outer.shift,
+        }
+    }
+
+    /// The site that undoes this one.
+    pub fn undo(&self) -> Site {
+        let back = Site::turned((4 - self.turn % 4) % 4);
+        Site {
+            turn: back.turn,
+            shift: -back.way(self.shift),
+        }
+    }
+
     /// Whether it leaves the place where it was built.
     pub fn is_home(&self) -> bool {
         self.turn % 4 == 0 && self.shift == Vec3::ZERO
@@ -444,6 +471,58 @@ impl Gen {
     }
 }
 
+impl Gen {
+    /// The town made since `from` turned whole on `town` (D-180's stage 4b): everything standing in
+    /// the town's square (not what its places made out in the district in the town's order: the
+    /// auto shop, the car lot at the dealership), and what the town keeps of itself besides: its
+    /// blocks, lots, plots, plan, start and spell circle.
+    pub(super) fn turn_town(&mut self, from: &Since, town: Site) {
+        let h = self.c.half;
+        self.move_since(from, Some([-h, -h, h, h]), town);
+        if let Some(d) = self.c.diner.as_mut() {
+            d.moved(town);
+        }
+        let c = &mut self.c;
+        c.spawn = town.at(c.spawn);
+        c.start = town.at(c.start);
+        c.crystal = c.crystal.map(|p| town.at(p));
+        if let Some(t) = c.tour.as_mut() {
+            let m = town.point(Vec3::new(t.c[0], 0.0, t.c[1]));
+            t.c = [m.x, m.z];
+        }
+        let poly = |v: &mut Vec<[f32; 2]>| {
+            for p in v.iter_mut() {
+                let w = town.point(Vec3::new(p[0], 0.0, p[1]));
+                *p = [w.x, w.z];
+            }
+        };
+        for b in c.gen_blocks.iter_mut() {
+            *b = town.rect(*b);
+        }
+        for l in c.lots.iter_mut() {
+            l.rect = town.rect(l.rect);
+            l.block = town.rect(l.block);
+        }
+        c.layout_blocks.iter_mut().for_each(poly);
+        c.layout_islands.iter_mut().for_each(poly);
+        for p in c.layout_plots.iter_mut() {
+            // (a plot's rect and block are in its frame; a square plot's frame is the world's)
+            if p.is_square() {
+                p.block = town.rect(p.block);
+                p.rect = town.rect(p.rect);
+            } else {
+                p.origin = town.point(p.origin);
+                p.turn += town.angle();
+            }
+        }
+        if let Some(g) = c.layout_graph.as_mut() {
+            for n in g.nodes.iter_mut() {
+                *n = town.point(*n);
+            }
+        }
+    }
+}
+
 /// Where each place that may move stands (D-180's stage 4).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sites {
@@ -451,4 +530,17 @@ pub struct Sites {
     pub court: Site,
     /// The middle block: the corner building, the billboard, the paving where the hospital stood.
     pub middle: Site,
+    /// The town's quarter turns inside the ring (D-180's stage 4b): its plan, its blocks and its
+    /// places turned about the world's origin under the highway, the race track and its pits, the
+    /// north district with the spawn and the hospital, the factory, the dealership and the
+    /// outskirts, which stand as one site where they always stood. `court` and `middle` above
+    /// carry it.
+    pub town: u8,
+}
+
+impl Sites {
+    /// The town's turn as a site.
+    pub fn town_site(&self) -> Site {
+        Site::turned(self.town)
+    }
 }

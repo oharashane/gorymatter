@@ -310,12 +310,31 @@ fn town_overhead() {
         .ok()
         .and_then(|v| city::layouts::Layout::named(&v))
         .unwrap_or_default();
+    // (`TOWN_TURN=1` the town turned a quarter inside the ring, D-180's stage 4b; its name then
+    // says so)
+    let turn: u8 = std::env::var("TOWN_TURN")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     for day in days {
-        let mut g = Game::new_layout(1987, layout, &repo_root()).expect("a game");
+        let mut g = Game::new_town(1987, layout, turn, &repo_root()).expect("a game");
         g.step();
         g.town_begin(Some(day), None);
         let img = overhead(&g, day);
-        let path = out.join(format!("overhead-{}-day{day:02}.ppm", layout.name()));
+        let turned = if turn > 0 {
+            format!("-turn{turn}")
+        } else {
+            String::new()
+        };
+        let frame = if std::env::var_os("TOWN_FRAME").is_some() {
+            "-townframe"
+        } else {
+            ""
+        };
+        let path = out.join(format!(
+            "overhead-{}{turned}{frame}-day{day:02}.ppm",
+            layout.name()
+        ));
         std::fs::write(&path, img).unwrap();
         println!(
             "TOWN OVERHEAD day {day}: {} plots re-made, kinds {:?} -> {}",
@@ -338,7 +357,19 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
     let PX: f32 = if wide.is_some() { 2.0 } else { 4.0 };
     let n = (2.0 * SPAN * PX) as usize;
     let mut img = vec![[34u8, 34, 38]; n * n];
-    let to_px = |x: f32, z: f32| ((x + SPAN) * PX, (SPAN - z) * PX);
+    // (`TOWN_FRAME=1`: drawn in the town's own frame, D-180's stage 4b: the town as at turn 0, the
+    // ring round it turned the other way, so a picture shows where the track and the district
+    // stand from the town)
+    let frame = if std::env::var_os("TOWN_FRAME").is_some() {
+        g.city.sites.town_site()
+    } else {
+        city::sites::Site::HOME
+    };
+    let undo = frame.undo();
+    let to_px = |x: f32, z: f32| {
+        let p = undo.point(Vec3::new(x, 0.0, z));
+        ((p.x + SPAN) * PX, (SPAN - p.z) * PX)
+    };
     // what stands, lowest first, each its footprint filled
     struct Fp {
         pts: Vec<(f32, f32)>,
@@ -545,7 +576,10 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
     // the hills (D-186): up warmer, down bluer, and a line every quarter metre of height (up gold,
     // down blue), every metre brighter (none at the level it always had)
     if let Some(hills) = &g.city.hills {
-        let world = |px: usize, py: usize| (px as f32 / PX - SPAN, SPAN - py as f32 / PX);
+        let world = |px: usize, py: usize| {
+            let p = frame.point(Vec3::new(px as f32 / PX - SPAN, 0.0, SPAN - py as f32 / PX));
+            (p.x, p.z)
+        };
         for py in 0..n {
             for px in 0..n {
                 let (x, z) = world(px, py);
@@ -612,7 +646,12 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
         let r = rects[k];
         let (a, b) = (to_px(r[0] + 0.3, r[3] - 0.3), to_px(r[2] - 0.3, r[1] + 0.3));
         let tick = (3.0 * PX) as usize;
-        let (ax, ay, bx, by) = (a.0 as usize, a.1 as usize, b.0 as usize, b.1 as usize);
+        let (ax, ay, bx, by) = (
+            a.0.min(b.0).max(0.0) as usize,
+            a.1.min(b.1).max(0.0) as usize,
+            a.0.max(b.0).max(tick as f32) as usize,
+            a.1.max(b.1).max(tick as f32) as usize,
+        );
         for t in 0..tick {
             for w in 0..2 {
                 for (px, py) in [

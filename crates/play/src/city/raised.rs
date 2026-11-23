@@ -356,7 +356,10 @@ fn layout_sides(c: &City) -> Vec<Side> {
             // (outward: to the right of an anticlockwise outline)
             let out_way = Vec3::new(along.z, 0.0, -along.x);
             let line = if along.x != 0.0 { a.z } else { a.x };
-            if !on_grid(line) {
+            // (both its ends on the line: a side a hair off square, one end on the grid, would
+            // set its places off it; the quarter's streets ended on a crossing, D-180's stage 4)
+            let line_b = if along.x != 0.0 { b.z } else { b.x };
+            if !on_grid(line) || (line - line_b).abs() > 1e-3 {
                 continue;
             }
             // (its corners in order along +x or +z, the first on the grid)
@@ -411,13 +414,21 @@ impl Gen {
         let n = (blocks.len() as f64).sqrt().round() as usize;
         // (a layout's blocks but the places' two are its plan's, D-180: their square sides below)
         let layout = !self.c.layout_blocks.is_empty();
-        let gone = move |k: usize| layout && k != 1 && k != n + 1;
-        let skip = |k: usize, b: &[f32; 4]| {
-            if gone(k) {
+        // (the places' blocks where their sites set them, the town's turn with them, D-180's
+        // stage 4: `blocks` are the grid's places, and what stood on block k stands where its site
+        // took it)
+        let (court, middle) = (self.c.sites.court, self.c.sites.middle);
+        let same = |a: [f32; 4], b: [f32; 4]| (0..4).all(|i| (a[i] - b[i]).abs() < 0.01);
+        let kept = [court.rect(blocks[1]), middle.rect(blocks[n + 1])];
+        let gone = move |b: &[f32; 4]| layout && !kept.iter().any(|k| same(*k, *b));
+        let skip = |_k: usize, b: &[f32; 4]| {
+            if gone(b) {
                 return true;
             }
             let inside = |q: [f32; 4]| q[0] >= b[0] && q[2] <= b[2] && q[1] >= b[1] && q[3] <= b[3];
-            inside(PLACES_BLOCK) || inside(CAR_LOT) || inside(HOSPITAL)
+            inside(court.rect(PLACES_BLOCK))
+                || inside(middle.rect(CAR_LOT))
+                || inside(middle.rect(HOSPITAL))
         };
         let mut marks: Vec<RaisedMark> = Vec::new();
 

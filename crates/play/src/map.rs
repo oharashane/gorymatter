@@ -123,9 +123,12 @@ impl Game {
         // the places, by the names the cybercabs give them (no "THE"), and the track by its line
         let mut labels: Vec<Value> = crate::cab::PLACES
             .iter()
-            .map(|p| {
+            .enumerate()
+            .map(|(i, p)| {
                 let name = p.name.strip_prefix("THE ").unwrap_or(p.name);
-                json!([p.at[0], p.at[2], name])
+                // (where the town's places stand, D-180's stage 4)
+                let (at, _) = crate::cab::place_at(&self.city, i);
+                json!([at[0], at[2], name])
             })
             .collect();
         if let Some(t) = &self.city.track {
