@@ -3114,7 +3114,14 @@ fn softcar_cage_town() {
             Vec3::new(-30.0 * MPH / 3.6, 0.0, 0.0),
             Vec3::ZERO,
         );
+        let spent0 = g.sleep.cages_spent;
         let crash = time(&mut g, 120);
+        if caged {
+            println!(
+                "CAGETOWN the crash's 120 ticks: the cages' own hooks {:.3} ms a tick (of {crash:.3})",
+                (g.sleep.cages_spent - spent0).as_secs_f64() * 1000.0 / 120.0
+            );
+        }
         let _ = settled;
         (n, standing, settled, crash)
     };

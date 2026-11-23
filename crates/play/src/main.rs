@@ -7264,12 +7264,22 @@ impl Game {
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
         self.meshes_before();
+        #[cfg(test)]
+        let cages_from = Instant::now();
         self.cages_before();
+        #[cfg(test)]
+        let cages_before = cages_from.elapsed();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
+        #[cfg(test)]
+        let cages_from = Instant::now();
         // (the mesh cars' meshes after their chassis's step, D-202's addition)
         self.meshes_after();
+        #[cfg(test)]
+        {
+            self.sleep.cages_spent += cages_before + cages_from.elapsed();
+        }
         // (what hit the robots' bubbles or the robots holding them: a friend's rescue, D-194)
         self.bubble_after();
         let mut snapped = Vec::new();

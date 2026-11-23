@@ -379,6 +379,9 @@ pub struct BeamBody {
     /// If set, of what moves its points meet only these (D-202 step two, a cabin cage: other
     /// vehicles' parts, the static world always; the rest meets the cabin's panels).
     pub only: Option<std::sync::Arc<HashSet<BodyId>>>,
+    /// Whether it looks once round all its points first and, finding nothing it may meet there,
+    /// looks no further this tick (D-202 step two, a cabin cage; off as built).
+    pub look_first: bool,
     /// Layers its points meet (all if empty).
     pub layers: Vec<ObjectLayer>,
     /// Layers its wheels stand on (all if empty; the game leaves out flesh, which a tyre
@@ -748,6 +751,7 @@ impl Builder {
             spheres: HashMap::new(),
             ignore: Vec::new(),
             only: None,
+            look_first: false,
             layers: Vec::new(),
             wheel_layers: Vec::new(),
             soft: HashSet::new(),
@@ -1095,6 +1099,51 @@ impl BeamBody {
         let ignore = self.ignore.clone();
         let only = self.only.clone();
         let mut found = Vec::new();
+        // (a body that looks first (`look_first`): one box round its points that collide, as far as
+        // the fastest of them goes in a tick and a half; nothing it may meet in it, no point or edge
+        // is looked at. D-202 step two: a cabin cage in the town, its sixty queries a tick most of
+        // what it cost)
+        if self.look_first {
+            let mut lo = Vec3::splat(f32::INFINITY);
+            let mut hi = Vec3::splat(f32::NEG_INFINITY);
+            let mut fastest = 0.0f32;
+            for n in self.nodes.iter().filter(|n| n.r > 0.0 && n.x.is_finite()) {
+                lo = lo.min(n.x - Vec3::splat(n.r));
+                hi = hi.max(n.x + Vec3::splat(n.r));
+                fastest = fastest.max(n.v.length());
+            }
+            if lo.x.is_finite() {
+                let pad = (fastest * dt * 1.5 + 0.03).min(3.0);
+                let half = (hi - lo) / 2.0 + Vec3::splat(pad);
+                let mid = (hi + lo) / 2.0;
+                let near = Shape::new_box(half.max(Vec3::splat(0.05)).into())
+                    .ok()
+                    .and_then(|b| {
+                        let q = CollideShape::new(&b, rv(mid), Quat::IDENTITY.into());
+                        let filter = if layers.is_empty() {
+                            QueryFilter::new()
+                        } else {
+                            QueryFilter::new().object_layers(&layers)
+                        };
+                        world.collide_shape(&q, &filter).ok()
+                    })
+                    .is_none_or(|hits| {
+                        hits.iter().any(|h| {
+                            !ignore.contains(&h.body)
+                                && only.as_ref().is_none_or(|o| {
+                                    o.contains(&h.body)
+                                        || world
+                                            .body(h.body)
+                                            .is_ok_and(|b| b.motion_type() == MotionType::Static)
+                                })
+                        })
+                    });
+                if !near {
+                    self.touches.clear();
+                    return;
+                }
+            }
+        }
         for i in 0..self.nodes.len() {
             let n = self.nodes[i];
             if n.r <= 0.0 || !n.x.is_finite() {

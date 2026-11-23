@@ -193,6 +193,9 @@ pub(crate) struct Sleep {
     pub(crate) spent: std::time::Duration,
     #[cfg(test)]
     pub(crate) beams_spent: std::time::Duration,
+    /// The cabin cages' time in the step, before Jolt's step and after (tests, D-202 step two).
+    #[cfg(test)]
+    pub(crate) cages_spent: std::time::Duration,
     /// Who is in the town this tick (`town_tick`).
     pub(crate) town: Town,
     /// For a comparison: the zombies, the beam cars and the dead with a part cut off as before

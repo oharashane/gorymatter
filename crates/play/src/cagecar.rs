@@ -69,6 +69,10 @@ const WOKEN: f32 = 0.03;
 const OFF: f32 = 0.002;
 /// The least push a cage hands its chassis (N·s): about 2% of its weight a tick; less is a tremble.
 const CARRY_LEAST: f32 = 0.5;
+/// A free point's tremble against its chassis slower than this (m/s) is damped by `QUIET_SHARE`
+/// a tick.
+const QUIET_SPEED: f32 = 0.3;
+const QUIET_SHARE: f32 = 0.5;
 
 /// How a panel's frame body is moved: kinematic (posed each tick, infinitely stiff within it), or
 /// (`PLAY_CAGE_MODE=spring`) a light body of its own pulled by a stiff spring to a kinematic body
@@ -582,6 +586,7 @@ impl Game {
             oxijolt::ObjectLayer::MOVING,
             vehicle::PANEL,
         ];
+        body.look_first = true;
         let pts: Vec<Vec3> = body.nodes.iter().map(|n| n.x).collect();
         let built: Vec<Vec3> = pts.iter().map(|p| cr.inverse() * (*p - cp)).collect();
         let dynamic = mode() == Mode::Spring;
@@ -685,8 +690,9 @@ impl Game {
                 let way = cr.inverse() * (pr * axis);
                 let out = if way.dot(away) >= 0.0 { axis } else { -axis };
                 self.vehs[slot].built.panels[k].bears = Some(out);
-                // (the roof both ways: those inside thrown up against it press it on its rails)
-                self.vehs[slot].built.panels[k].bears_both = id == "roof";
+                // (not the roof both ways, tried: those inside thrown up against it would press it
+                // on its rails, but so would a hand prying it up from inside, and the pried roof
+                // never let go, D-196)
             }
             // (it and what rides on it on the cabin's layer: people, zombies and loose things meet
             // them, other vehicles and the static world meet the cage)
@@ -764,6 +770,9 @@ impl Game {
         }
         let mut carry = meshcar::Carry::new(&body, &self.world, chassis);
         carry.least = CARRY_LEAST;
+        // (its chassis carries it from the start: a car made again, a kit fitted, weighs at once
+        // what it will)
+        meshcar::install(self, slot, &mut carry);
         self.cagecars.push(CageCar {
             slot,
             chassis,
@@ -894,7 +903,6 @@ impl Game {
             for f in self.cagecars[i].frames.iter_mut() {
                 for (j, &k) in f.group.iter().enumerate() {
                     let p = &self.vehs[slot].built.panels[k];
-                    f.began[j] = speeds(&self.world, p.body);
                     // (torn off, it is a loose panel again: back on the panels' layer, meeting the
                     // ground and the cars)
                     let off =
@@ -1125,6 +1133,14 @@ impl Game {
             }
             let c = &mut self.cagecars[i];
             c.body.pulls = pulls;
+            // (its panels' speeds as this step left them: the next step's start, so what pushes
+            // them between steps, a hand's pull, a blow's impulse, counts as what met them; taken
+            // as the next step began, a hand prying at the roof was never felt by its seam)
+            for f in c.frames.iter_mut() {
+                for (j, &k) in f.group.iter().enumerate() {
+                    f.began[j] = speeds(&self.world, self.vehs[slot].built.panels[k].body);
+                }
+            }
             let ignore: Vec<BodyId> = std::iter::once(ch)
                 .chain(self.vehs[slot].built.panels.iter().map(|p| p.body))
                 .chain(self.vehs[slot].seat.as_ref().map(|s| s.body))
@@ -1151,6 +1167,28 @@ impl Game {
             let host = c.body.host.expect("a host");
             c.carry.hand(&mut self.world, c.chassis, &c.body, host);
             self.cagecars[i].left = moving(&self.world, self.cagecars[i].chassis);
+            // (its points' tremble against its chassis damped away: slower than `QUIET_SPEED`
+            // against it, a point keeps `1 - QUIET_SHARE` of that a tick. Undamped, its stiff beams
+            // rang at about 48 Hz, above what a tick can follow, and the frames posed from them
+            // shook a door hung open on its hinge at 16 rad/s; faster, it is a crash's give and
+            // left alone)
+            if let Some(m) = self.cagecars[i].left {
+                let held: Vec<u32> = self.cagecars[i]
+                    .body
+                    .anchors
+                    .iter()
+                    .map(|a| a.node)
+                    .collect();
+                for (k, n) in self.cagecars[i].body.nodes.iter_mut().enumerate() {
+                    if held.contains(&(k as u32)) {
+                        continue;
+                    }
+                    let rel = n.v - (m.v + m.w.cross(n.x - m.p));
+                    if rel.length() < QUIET_SPEED {
+                        n.v -= rel * QUIET_SHARE;
+                    }
+                }
+            }
         }
     }
 
