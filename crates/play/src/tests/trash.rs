@@ -1666,3 +1666,101 @@ fn the_depot_stands_on_open_ground() {
     );
     assert!(hits.is_empty(), "{hits:?}");
 }
+
+/// D-202's addition: a trash truck stopped past a junction, its line turning across the end of a car
+/// parked on the corner (where the town of 1987 parks a police car, and where a truck on its round
+/// stood for good), pulls straight on, then turns, never touching the car: the car set down at
+/// five places over ±0.5 m and turned two ways.
+#[test]
+fn a_trash_truck_pulls_on_past_a_car_parked_on_its_corner() {
+    // (the place as the truck on its round met it: the car north-south at its corner, the truck
+    // beside it facing north, its line the lanes it had then, north to the corner and west)
+    const CAR: Vec3 = Vec3::new(-39.0, 0.0, -42.3);
+    const TRUCK: Vec3 = Vec3::new(-35.15, 0.0, -42.6);
+    let line = vec![
+        Vec3::new(-45.0, 0.0, -123.0),
+        Vec3::new(-45.0, 0.0, -45.0),
+        Vec3::new(-119.0, 0.0, -45.0),
+    ];
+    // (how near two footprints come, m: a corner of either inside the other is 0)
+    let footprint = |g: &Game, k: usize| {
+        let (p, q) = pose(&g.world, g.vehs[k].built.chassis).unwrap();
+        let (lo, hi) = g.vehs[k].bounds;
+        (p.with_y(0.0), q, lo, hi)
+    };
+    let gap = |a: (Vec3, Quat, Vec3, Vec3), b: (Vec3, Quat, Vec3, Vec3)| {
+        let corners = |(p, q, lo, hi): (Vec3, Quat, Vec3, Vec3)| {
+            [(lo.x, lo.z), (lo.x, hi.z), (hi.x, lo.z), (hi.x, hi.z)]
+                .map(|(x, z)| (p + q * Vec3::new(x, 0.0, z)).with_y(0.0))
+        };
+        let to = |c: Vec3, (p, q, lo, hi): (Vec3, Quat, Vec3, Vec3)| {
+            let l = q.inverse() * (c - p);
+            let dx = (lo.x - l.x).max(l.x - hi.x).max(0.0);
+            let dz = (lo.z - l.z).max(l.z - hi.z).max(0.0);
+            (dx * dx + dz * dz).sqrt()
+        };
+        let ab = corners(a)
+            .iter()
+            .map(|&c| to(c, b))
+            .fold(f32::MAX, f32::min);
+        let ba = corners(b)
+            .iter()
+            .map(|&c| to(c, a))
+            .fold(f32::MAX, f32::min);
+        ab.min(ba)
+    };
+    let mut fails = Vec::new();
+    for turn in [0.0f32, 12.0] {
+        for (dx, dz) in [
+            (-0.5, -0.5),
+            (-0.25, 0.25),
+            (0.0, 0.0),
+            (0.25, -0.25),
+            (0.5, 0.5),
+        ] {
+            let mut g = town(1.0);
+            only(&mut g, FRONT);
+            let car = (0..g.vehs.len())
+                .find(|&k| {
+                    pose(&g.world, g.vehs[k].built.chassis)
+                        .is_some_and(|(p, _)| p.with_y(0.0).distance(CAR) < 2.0)
+                })
+                .expect("the car parked on the corner");
+            let (model, group) = (g.vehs[car].model, g.vehs[car].group);
+            let file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+            let at = CAR + Vec3::new(dx, 0.0, dz);
+            let y = g.floor_at(at.x, at.z, 3.0);
+            let car = g
+                .spawn_vehicle(model, file, group, at.with_y(y), turn, false, None)
+                .unwrap();
+            let slot = g.place_truck(FRONT, TRUCK, 10.0).unwrap();
+            // (held where it is set down while the car settles)
+            g.trash.trucks[FRONT].job = Job::Told;
+            g.trash.trucks[FRONT].driver.set(Goal::Halt);
+            steps(&mut g, 2.0);
+            g.trash.trucks[FRONT].driver.set(Goal::Follow {
+                points: line.clone(),
+                reverse: false,
+            });
+            let (mut nearest, mut past) = (f32::MAX, None);
+            for i in 0..(60.0 / DT) as usize {
+                g.step();
+                nearest = nearest.min(gap(footprint(&g, slot), footprint(&g, car)));
+                let (p, _) = frame(&g, slot);
+                if p.x < CAR.x - 12.0 {
+                    past = Some(i as f32 * DT);
+                    break;
+                }
+            }
+            let (p, _) = frame(&g, slot);
+            println!(
+                "TRASH CORNER car {dx:+.2}/{dz:+.2} m turned {turn:.0}°: past it {past:?} s, the truck at ({:.1}, {:.1}); the footprints came within {nearest:.2} m",
+                p.x, p.z
+            );
+            if past.is_none() || nearest <= 0.0 {
+                fails.push(format!("{dx:+.2}/{dz:+.2} {turn:.0}°"));
+            }
+        }
+    }
+    assert!(fails.is_empty(), "not past the car untouched: {fails:?}");
+}

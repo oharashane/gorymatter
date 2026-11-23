@@ -417,6 +417,47 @@ pub struct BeamBody {
     /// which nothing meets.
     pub marks: Vec<Mark>,
     pub decals: Vec<Face>,
+    /// Points held to a rigid body that moves them, and that body this tick (softcar lab, D-202);
+    /// what the beams pushed on those points through the tick (N·s) and its turn about the body's
+    /// place (N·m·s), for the game to hand that body.
+    pub anchors: Vec<Anchor>,
+    pub host: Option<Host>,
+    pub anchor_imp: Vec3,
+    pub anchor_turn: Vec3,
+    /// That turn about where the host was at the tick's start, `Host::p` (N·m·s).
+    pub anchor_turn_p: Vec3,
+    /// No air on its points (softcar lab, D-202: a frame inside a car's shell, which the rigid
+    /// car's own air does not push either).
+    pub still_air: bool,
+    /// Jolt's linear damping on its points instead (per second; 0 as built): a frame standing in
+    /// for a car's panels slows as their bodies did (Jolt's 0.05 on 137 kg of the sedan's shell
+    /// held its top at 90.6 mph; without it 99.4).
+    pub damping: f32,
+    /// Its substeps a tick ([`SUBSTEPS`] unless set; D-202's addition: the softcar lab's mesh
+    /// sedan, its beams governed to what fewer substeps hold).
+    pub substeps: u32,
+    /// Whether `govern` softens a beam's bending and breaking forces as it softens its spring, so
+    /// it yields at the same stretch (D-202's addition, the mesh sedan: softened 100 times and
+    /// yielding at its old force, a panel was jelly that never kept a dent).
+    pub govern_yield: bool,
+}
+
+/// A point held to a rigid body (softcar lab, D-202): a beam frame inside a Jolt car's shell, its
+/// feet on the chassis. `local` is where on the body, in its frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Anchor {
+    pub node: u32,
+    pub local: Vec3,
+}
+
+/// The rigid body anchored points follow through a tick (softcar lab, D-202): its place,
+/// rotation, velocity and spin at the tick's start.
+#[derive(Clone, Copy, Debug)]
+pub struct Host {
+    pub p: Vec3,
+    pub r: Quat,
+    pub v: Vec3,
+    pub w: Vec3,
 }
 
 /// Builds a [`BeamBody`] by name.
@@ -732,6 +773,15 @@ impl Builder {
                 })
                 .collect(),
             marks: self.marks,
+            anchors: Vec::new(),
+            host: None,
+            anchor_imp: Vec3::ZERO,
+            anchor_turn: Vec3::ZERO,
+            anchor_turn_p: Vec3::ZERO,
+            still_air: false,
+            damping: 0.0,
+            substeps: SUBSTEPS,
+            govern_yield: false,
         };
         body.govern(1.0 / 60.0);
         body.tris = body.faces.iter().map(|f| f.n).collect();
@@ -926,14 +976,22 @@ impl BeamBody {
             k[b.a as usize] += w;
             k[b.b as usize] += w;
         }
-        k.iter().fold(0.0f32, |a, &w| a.max(w.sqrt())) * dt / SUBSTEPS as f32
+        k.iter().fold(0.0f32, |a, &w| a.max(w.sqrt())) * dt / self.substeps.max(1) as f32
     }
 
     /// Softens any beam too stiff for its points' masses to be stepped at a tick of `dt`
     /// (each point's ω·h kept to [`STEADY`]; past 2 the step runs away: short beams on light
     /// points rang at 44 m/s). Returns how many were softened.
+    /// Its own triangles kept from nothing of its own (D-202's addition: the softcar lab's mesh
+    /// sedan, whose thousands of points against its own thousands of triangles were most of its
+    /// step); other bodies' points still kept off them... none, it keeps none.
+    pub fn no_self_pinch(&mut self) {
+        self.tris.clear();
+        self.rest_near.clear();
+    }
+
     pub fn govern(&mut self, dt: f32) -> usize {
-        let h = dt / SUBSTEPS as f32;
+        let h = dt / self.substeps.max(1) as f32;
         let mut w = vec![0.0f32; self.nodes.len()];
         for b in &self.beams {
             let k = b.k * (1.0 / self.nodes[b.a as usize].m + 1.0 / self.nodes[b.b as usize].m);
@@ -950,6 +1008,10 @@ impl BeamBody {
             if f < 1.0 {
                 b.k *= f;
                 b.c *= f.sqrt();
+                if self.govern_yield {
+                    b.deform *= f;
+                    b.breaks *= f;
+                }
                 n += 1;
             }
         }
@@ -1705,8 +1767,10 @@ impl BeamBody {
         let driven = self.wheels.iter().filter(|w| w.driven).count().max(1) as f32;
         let brake = self.controls.brake.clamp(0.0, 1.0) * self.drive.brake;
         let hand = self.controls.hand.clamp(0.0, 1.0) * self.drive.hand_brake;
+        let air = if self.still_air { 0.0 } else { AIR };
+        let damping = self.damping;
         for n in &mut self.nodes {
-            n.f = G * n.m - n.v * n.v.length() * AIR * (n.m / total);
+            n.f = G * n.m - n.v * n.v.length() * air * (n.m / total) - n.v * (n.m * damping);
         }
         for &(i, f) in &self.pulls {
             if let Some(n) = self.nodes.get_mut(i as usize) {
@@ -1817,6 +1881,17 @@ impl BeamBody {
                 w.spin - stop * w.spin.signum()
             };
         }
+        // (points held to a rigid body: what the beams push on them goes to that body)
+        if let Some(hst) = self.host {
+            let at = hst.p + hst.v * (since - h);
+            for a in &self.anchors {
+                let n = &nodes[a.node as usize];
+                let f = n.f - G * n.m;
+                self.anchor_imp += f * h;
+                self.anchor_turn += (n.x - at).cross(f) * h;
+                self.anchor_turn_p += (n.x - hst.p).cross(f) * h;
+            }
+        }
         let (mean, fastest) = (self.mean_v, FASTEST_POINT);
         for n in nodes.iter_mut() {
             n.v += n.f / n.m * h;
@@ -1827,6 +1902,14 @@ impl BeamBody {
                 self.clamped += 1;
             }
             n.x += n.v * h;
+        }
+        if let Some(hst) = self.host {
+            for a in &self.anchors {
+                let rr = hst.r * a.local;
+                let n = &mut nodes[a.node as usize];
+                n.v = hst.v + hst.w.cross(rr);
+                n.x = hst.p + hst.v * since + rr + hst.w.cross(rr) * since;
+            }
         }
         // what they touch: a plane each, moving with its body; a body that moves when pushed
         // takes its share of each push by its mass, and its surface moves on with what it has
@@ -1995,8 +2078,14 @@ pub fn step_all(bodies: &mut [&mut BeamBody], world: &mut PhysicsWorld, dt: f32)
         bodies.iter_mut().map(|b| b.begin(world, dt)).collect();
     let engines: Vec<f32> = bodies.iter().map(|b| b.engine()).collect();
     let pinches = pinches(bodies, dt);
-    let h = dt / SUBSTEPS as f32;
-    for s in 0..SUBSTEPS {
+    let n = bodies
+        .iter()
+        .map(|b| b.substeps)
+        .max()
+        .unwrap_or(SUBSTEPS)
+        .max(1);
+    let h = dt / n as f32;
+    for s in 0..n {
         for (i, b) in bodies.iter_mut().enumerate() {
             b.substep(h, (s + 1) as f32 * h, &axes[i], engines[i]);
         }

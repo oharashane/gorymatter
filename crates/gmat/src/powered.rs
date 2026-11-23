@@ -189,7 +189,29 @@ pub struct PoweredSlide {
     /// its limits).
     target: f32,
     asked: Option<(f32, f32)>,
+    /// A sprung bumper's (D-202's addition): it holds against any motion with its force, so a knock's
+    /// energy goes into it and is not given back, and only once it has stood still `CREEP_AFTER`
+    /// ticks does it creep back out at this speed (m/s). None for every other slide.
+    pub creep: Option<f32>,
+    /// A sprung bumper's travel to its stop (m): it holds with `BUMPER_FIRST` of its force at
+    /// first and the whole of it at its stop, rising as it is pushed in.
+    pub stroke: f32,
+    last: Option<f32>,
+    still: u32,
+    stepped: bool,
 }
+
+/// A sprung bumper moving slower than this against its car (m/s) is still.
+pub const CREEP_STILL: f32 = 0.01;
+/// The share of its force a sprung bumper holds with as it starts to go in (all of it). Tried at
+/// 0.15, rising to all of it at its stop, so a light knock would move it and be taken there: at
+/// 10 mph a car covers 7.5 cm a tick, and the bumper was 6.4 cm in after one tick and past its 10 cm
+/// before its force came up; the rebound off the post at 3 and 5 mph did not change.
+pub const BUMPER_FIRST: f32 = 1.0;
+/// The share of its force it holds with on average over its travel.
+pub const BUMPER_MEAN: f32 = (1.0 + BUMPER_FIRST) / 2.0;
+/// Ticks a sprung bumper stands still before it creeps back out.
+pub const CREEP_AFTER: u32 = 30;
 
 impl PoweredSlide {
     /// `joint` driven by `motor`, asked to hold where it stands when built (0).
@@ -199,12 +221,23 @@ impl PoweredSlide {
             motor,
             target: 0.0,
             asked: None,
+            creep: None,
+            stroke: 0.0,
+            last: None,
+            still: 0,
+            stepped: false,
         }
     }
 
     /// Run to `at` (m) and hold there.
     pub fn aim(&mut self, at: f32) {
         self.target = at;
+    }
+
+    /// What a sprung bumper holds with, in by `at` m (N).
+    pub fn held_at(&self, at: f32) -> f32 {
+        let share = (at.abs() / self.stroke.max(1e-3)).min(1.0);
+        self.motor.force * (BUMPER_FIRST + (1.0 - BUMPER_FIRST) * share)
     }
 
     /// Where it is asked to stand (m).
@@ -227,10 +260,49 @@ impl PoweredSlide {
             return false;
         };
         let speed = self.motor.speed;
-        let want = (
+        let mut want = (
             ((self.target - at) * GAIN).clamp(-speed, speed),
             self.motor.force,
         );
+        if let Some(creep) = self.creep {
+            // (pushed in or moving, it holds where it is: what moves it is taken, not given back;
+            // still a while, it creeps out)
+            let v = self.last.map_or(0.0, |l| (at - l) / lab::world::DT);
+            self.last = Some(at);
+            // (its own creep, out towards where it rests at no more than the creep's speed, is not
+            // a push: counted so, it crept one tick in thirty-one and kept a dent it should not)
+            let creeping = self.still >= CREEP_AFTER
+                && v * (self.target - at).signum() > 0.0
+                && v.abs() <= creep * 1.5;
+            self.still = if v.abs() < CREEP_STILL || creeping {
+                self.still + 1
+            } else {
+                0
+            };
+            want.0 = if self.still >= CREEP_AFTER {
+                ((self.target - at) * GAIN).clamp(-creep, creep)
+            } else {
+                0.0
+            };
+            if (self.target - at).abs() < 0.001 {
+                want.0 = 0.0;
+            }
+            if self.stroke > 0.0 {
+                want.1 = self.held_at(at);
+            }
+            // (its island solved harder, D-202's addition: a light body between what it meets and
+            // its heavy car, which the world's 20 velocity steps did not bring to its motor's hold.
+            // Always so, from its first tick: raised only while pushed, the steps came a tick after
+            // a parked car asleep was struck and woken, and the same crash broke other glass asleep
+            // than awake)
+            if !self.stepped {
+                if let Ok(mut c) = world.constraint_mut(self.joint) {
+                    let (sv, sp) = crate::vehicle::bumper_steps();
+                    c.set_solver_steps(sv, sp);
+                }
+                self.stepped = true;
+            }
+        }
         if self.asked.is_some_and(|(v, f)| {
             (v - want.0).abs() <= ASK_SPEED && (f - want.1).abs() <= ASK_TORQUE
         }) {
@@ -239,7 +311,10 @@ impl PoweredSlide {
         let Ok(mut c) = world.constraint_mut(self.joint) else {
             return false;
         };
-        let _ = c.set_motor_settings(MotorSettings::default().force_limits(-want.1, want.1));
+        let set = c.set_motor_settings(MotorSettings::default().force_limits(-want.1, want.1));
+        if std::env::var_os("SLIDE_TRACE").is_some() && self.creep.is_some() {
+            eprintln!("  slide motor {want:?} at {at:.3}: {set:?}");
+        }
         let _ = c.set_target_velocity(want.0);
         c.set_motor_state(MotorState::Velocity);
         self.asked = Some(want);

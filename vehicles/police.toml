@@ -205,7 +205,10 @@ at = [0, -0.08, 2.18]
 size = [1.75, 0.24, 0.12]
 mass = 20
 breaks = 80000
-crush = [0.45, 66000]
+# (a sprung bumper, D-202, sized to 7 mph, stopping the car from 7.3 within its stroke: back out from a knock at 66.0 kN over 10 cm, then crushing at 66 kN, its own crush 66 kN before)
+crush = [0.35, 66000]
+# (the owner, 2026-11-22: "springy bumpers are good, but only the bumper should be springy not the whole front, so only a few inches": 7 cm of spring, and past it a crush piece as every file's, not held, D-202's addition)
+slide = { axis = [0.0, 0.0, 1.0], limits = [-0.07, 0.0], motor = { force = 66000, speed = 0.15 } }
 colour = "steel"
 
 [[panel]]
@@ -315,7 +318,10 @@ at = [0, -0.05, -2.18]
 size = [1.75, 0.18, 0.12]
 mass = 18
 breaks = 64000
-crush = [0.35, 55000]
+# (a sprung bumper, D-202, sized to 7 mph, stopping the car from 6.7 within its stroke: back out from a knock at 55.0 kN over 10 cm, then crushing at 55 kN, its own crush 55 kN before)
+crush = [0.25, 55000]
+# (the owner, 2026-11-22: "springy bumpers are good, but only the bumper should be springy not the whole front, so only a few inches": 7 cm of spring, and past it a crush piece as every file's, not held, D-202's addition)
+slide = { axis = [0.0, 0.0, 1.0], limits = [0.0, 0.07], motor = { force = 55000, speed = 0.15 } }
 colour = "steel"
 
 [[panel]]

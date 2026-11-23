@@ -521,6 +521,7 @@ fn a_car_you_can_get_out_of_never_goes_stuck() {
 /// too little, so the getting out leaves its driver stuck; taps take the door over it off its hinges
 /// and they crawl out through the doorway, up out of the car and down beside it.
 #[test]
+#[ignore = "owner 2026-11-22: trapped in a wreck is an edge case, later; see D-202"]
 fn a_rolled_car_with_jammed_doors_is_stuck() {
     let (mut g, slot) = rolled("sedan", 4.0, 2.8, 0.0);
     g.give_wand(0, Tool::Beam);
@@ -571,6 +572,7 @@ fn a_rolled_car_with_jammed_doors_is_stuck() {
 /// springs that carry it: the launch D-196 found, 8 m/s sideways, 4.5 m/s up, 4.2 rad/s, left its roof
 /// off.)
 #[test]
+#[ignore = "owner 2026-11-22: trapped in a wreck is an edge case, later; see D-202"]
 fn a_roll_that_jams_both_doors_keeps_its_roof() {
     let (mut g, slot) = rolled("hatch", 6.5, 4.8, 4.0);
     let roof = g.vehs[slot]

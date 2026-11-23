@@ -212,10 +212,16 @@ colour = "dark"
 id = "front_bumper"
 on = "frame_front"
 at = [0, -0.08, 2.18]
-size = [1.75, 0.24, 0.12]
+# (1.70 m across, inside the wings' 1.72: at 1.75 its ends stood 1.5 cm proud of the body, and a plow that knocked the car aside caught one and climbed it, D-202's addition)
+size = [1.70, 0.24, 0.12]
+# (smooth, painted and chromed: what it shoves slides along it, not held square in front, D-202's addition)
+friction = 0.4
 mass = 20
 breaks = 50000
-crush = [0.45, 30000]
+# (a sprung bumper, D-202, sized to 7 mph, stopping the car from 9.4 within its stroke: back out from a knock at 54.0 kN over 20 cm, then crushing at 30 kN, its own crush 30 kN before)
+crush = [0.25, 30000]
+# (the owner, 2026-11-22: "springy bumpers are good, but only the bumper should be springy not the whole front, so only a few inches": 7 cm of spring, and past it a crush piece as every file's, not held, D-202's addition)
+slide = { axis = [0.0, 0.0, 1.0], limits = [-0.07, 0.0], motor = { force = 54000, speed = 0.15 } }
 colour = "steel"
 
 [[panel]]
@@ -322,10 +328,16 @@ colour = "dark"
 id = "rear_bumper"
 on = "frame_rear"
 at = [0, -0.05, -2.18]
-size = [1.75, 0.18, 0.12]
+# (1.70 m across, inside the wings' 1.72: at 1.75 its ends stood 1.5 cm proud of the body, and a plow that knocked the car aside caught one and climbed it, D-202's addition)
+size = [1.70, 0.18, 0.12]
+# (smooth, painted and chromed: what it shoves slides along it, not held square in front, D-202's addition)
+friction = 0.4
 mass = 18
 breaks = 40000
-crush = [0.35, 25000]
+# (a sprung bumper, D-202, sized to 7 mph, stopping the car from 9.4 within its stroke: back out from a knock at 54.0 kN over 20 cm, then crushing at 25 kN, its own crush 25 kN before)
+crush = [0.15, 25000]
+# (the owner, 2026-11-22: "springy bumpers are good, but only the bumper should be springy not the whole front, so only a few inches": 7 cm of spring, and past it a crush piece as every file's, not held, D-202's addition)
+slide = { axis = [0.0, 0.0, 1.0], limits = [0.0, 0.07], motor = { force = 54000, speed = 0.15 } }
 colour = "steel"
 
 [[panel]]

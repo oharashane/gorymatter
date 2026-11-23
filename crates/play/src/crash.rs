@@ -1456,11 +1456,30 @@ impl Game {
             return;
         };
         let along = (cp - d.start).dot(d.way);
+        if std::env::var_os("PLAY_CRASH_TRACE").is_some() && self.tick % 6 == 0 {
+            let (_, cr) =
+                pose(&self.world, self.vehs[d.slot].built.chassis).unwrap_or((cp, Quat::IDENTITY));
+            let fwd = (cr * Vec3::Z).with_y(0.0).normalize_or_zero();
+            let side = Vec3::new(d.way.z, 0.0, -d.way.x);
+            let v = self
+                .world
+                .body(self.vehs[d.slot].built.chassis)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            println!(
+                "play: crash trace t {:.2} along {along:.2} aside {:+.4} yaw {:+.3} deg v_aside {:+.3} height {:.3}",
+                (self.tick - d.from) as f32 * DT,
+                (cp - d.start).dot(side),
+                fwd.cross(d.way).y.atan2(fwd.dot(d.way)).to_degrees(),
+                v.dot(side),
+                cp.y
+            );
+        }
         let hold = at_wheel
             && if d.bail {
                 t < quit_at
             } else {
-                along < d.face - 2.24 - 3.0
+                // (`PLAY_CRASH_HOLD_TO` m short, 3 unless set: a slow tap held to its touch)
+                along < d.face - 2.24 - num("PLAY_CRASH_HOLD_TO", 3.0)
             };
         if hold {
             let v = d.way * kmh / 3.6;
@@ -1527,6 +1546,54 @@ impl Game {
             (Vec3::new(face - 2.24 - run, 0.0, z), Vec3::X, run + 2.24)
         };
         let start = start.with_y(self.floor_at(start.x, start.z, 3.0));
+        // (into a pole instead, `PLAY_CRASH_POLE` m short of the wall on its line, D-202's
+        // addition: a 0.24 m post, 3 m tall, the softcar lab's)
+        let pole = std::env::var("PLAY_CRASH_POLE")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|_| !bail);
+        // (or into a parked sedan's tail there, `PLAY_CRASH_CAR` m short of the wall, D-202's
+        // addition: the mesh car's car-into-car)
+        let parked = std::env::var("PLAY_CRASH_CAR")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|_| !bail);
+        let face = match parked {
+            Some(short) => {
+                let tail = start + way * (face - short);
+                let at = tail + way * 2.3;
+                let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
+                if let Ok(mut f) = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))) {
+                    tune(&mut f);
+                    let group = self.vehs.len() as u32 + 1;
+                    let heading = way.x.atan2(way.z).to_degrees();
+                    let _ = self.spawn_vehicle("sedan", f, group, at, heading, false, None);
+                }
+                face - short
+            }
+            None => face,
+        };
+        let face = match pole {
+            Some(short) => {
+                let at = start + way * (face - short);
+                let at = at.with_y(self.floor_at(at.x, at.z, 3.0) + 1.5);
+                if let Ok(b) = self.world.create_body(
+                    &Shape::new_cylinder(1.5, 0.12).expect("a post"),
+                    &BodySettings::new_static().position(v3(at)).friction(0.8),
+                ) {
+                    let vis = Vis {
+                        kind: "cyl",
+                        dims: [1.5, 0.12, 0.12],
+                        at: Vec3::ZERO,
+                        rot: Quat::IDENTITY,
+                        colour: json!({"hex": "#8f8a80"}),
+                    };
+                    self.add_obj(Some(b), None, vec![vis]);
+                }
+                face - short
+            }
+            None => face,
+        };
         let slot = self
             .vehs
             .iter()
@@ -1539,11 +1606,28 @@ impl Game {
         let group = self.vehs[slot].group;
         let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).ok()?;
         tune(&mut file);
+        // (a mesh car, `PLAY_CRASH_MESH`, D-202's addition: its drawn panels the mesh's)
+        let mesh = std::env::var_os("PLAY_CRASH_MESH").is_some();
+        let full = if mesh {
+            let mut f = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).ok()?;
+            tune(&mut f);
+            Some(f)
+        } else {
+            None
+        };
+        let file = if mesh {
+            crate::meshcar::stripped(file)
+        } else {
+            file
+        };
         self.despawn_vehicle(slot);
         let heading = way.x.atan2(way.z).to_degrees();
         let slot = self
             .spawn_vehicle("sedan", file, group, start, heading, false, None)
             .ok()?;
+        if let Some(full) = full {
+            self.add_mesh_car(slot, &full);
+        }
         self.enter_vehicle(k, slot).ok()?;
         self.vehs[slot].ign.run = ignition::Run::On;
         let file = &self.vehs[slot].file;
@@ -1578,7 +1662,11 @@ impl Game {
             if bail {
                 "out by Q".to_string()
             } else {
-                format!("the wall's face {:.1} m ahead", run + 2.24)
+                format!(
+                    "the wall's face {:.1} m ahead{}",
+                    face,
+                    if pole.is_some() { " (a post)" } else { "" }
+                )
             }
         );
         Some(Demo {

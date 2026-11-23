@@ -956,6 +956,21 @@ pub struct Panel {
     pub twist_arm: Option<f32>,
     #[serde(default)]
     pub crush: Option<[f32; 2]>,
+    /// The way a crush panel gives, in the chassis's frame (softcar lab, D-202): a door carrier
+    /// pushed in, a roof pushed down. Along the vehicle's length toward its middle if none (every
+    /// file's).
+    #[serde(default)]
+    pub crush_way: Option<[f32; 3]>,
+    /// A crush piece welded until a blow along its way passes its rating, while its car moves
+    /// too, and welded again where a crush stops (softcar lab, D-202). Every file's slide while
+    /// their car moves (D-32's addition), where the solver's corrections of position slid a light
+    /// piece past its friction: a 10 kg bumper carrier rated 90 kN crushed 3 cm at 3 mph.
+    #[serde(default)]
+    pub crush_held: bool,
+    /// More holds than its mount (softcar lab, D-202): plastic joints to earlier panels or the
+    /// chassis, closing a frame's loops (a roof on four pillars).
+    #[serde(default)]
+    pub joints: Vec<Joint>,
     #[serde(default)]
     pub on: Option<String>,
     /// Turned from the chassis's own frame, degrees about x, then y, then z (a crowned
@@ -1094,6 +1109,20 @@ pub struct Pin {
     pub breaks: f32,
     #[serde(default)]
     pub sprung: Option<[f32; 2]>,
+}
+
+/// A plastic joint (softcar lab, D-202): a point `at` (against the chassis's centre) of a panel
+/// held to the earlier panel or the chassis `to`, welded until the torque on it passes `bends`
+/// N·m, then turning under that much friction within `limits` (degrees about the length, up and
+/// down, side to side, as a `Bend`) and welded again where it stops; it tears past `breaks` N.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Joint {
+    pub to: String,
+    pub at: [f32; 3],
+    pub limits: [f32; 3],
+    pub bends: f32,
+    pub breaks: f32,
 }
 
 fn car() -> String {
@@ -1962,7 +1991,8 @@ pub fn panel_problems(panels: &[Panel]) -> Vec<String> {
             }
         }
         if let Some(sl) = &p.slide {
-            if p.hinge.is_some() || p.crush.is_some() || p.bend.is_some() {
+            // (a slide with a crush behind it is a sprung bumper: softcar lab, D-202)
+            if p.hinge.is_some() || p.bend.is_some() {
                 errors.push(format!(
                     "panel {}: a slide, bend, hinge or crush, one only",
                     p.id
@@ -2161,9 +2191,13 @@ pub struct PanelBody {
     pub crush_still: u32,
     /// Crushed in fast since its slider was last set (a crash, not a creep).
     pub crush_fast: bool,
+    /// Welded between crushes whether its car moves or not (`Panel::crush_held`).
+    pub crush_held: bool,
     /// A bending mount (a frame's end): welded until the torque on it passes its rating,
     /// then bending under friction, welded again where it stopped (D-32).
     pub bend_hold: Option<BendHold>,
+    /// Its plastic joints besides its mount (softcar lab, D-202).
+    pub joints: Vec<JointHold>,
     /// Its box's half extents, and the air on it (D-45): its `air`, and its broadest face in
     /// its own frame (the normal, the two ways along it, their half lengths).
     pub half: Vec3,
@@ -2228,6 +2262,20 @@ pub struct BendHold {
     steps: (u32, u32),
     /// Ticks it has been still while bending.
     still: u32,
+}
+
+/// A plastic joint's state (softcar lab, D-202): what it holds to, its bend's settings, how its
+/// panel sat against that body as built, what it is now (welded or bending), its rating, its
+/// last loads, and how often it has given.
+pub struct JointHold {
+    pub to: BodyId,
+    hold: BendHold,
+    rest: Quat,
+    pub weld: Option<ConstraintId<FixedConstraint>>,
+    pub bend: Option<ConstraintId<SixDofConstraint>>,
+    breaks: f32,
+    recent: std::collections::VecDeque<(f32, f32)>,
+    pub gives: u32,
 }
 
 /// Bending, still (slower than this against what holds it, rad/s) for `BEND_SETTLES`
@@ -2306,6 +2354,30 @@ pub const CRUSH_MOVING: f32 = 1.0;
 pub const CRUSH_FAST: f32 = 0.5;
 pub const CRUSH_GIVE: f32 = 0.003;
 pub const CRUSH_STOPPED: f32 = 0.1;
+/// How fast a sprung bumper creeps back out once its car has stood still a moment (m/s, D-202's
+/// addition): it takes a knock and does not give it back. (0.05 at first; 20 cm out at 0.10 is two
+/// seconds.)
+pub const BUMPER_CREEP: f32 = 0.10;
+/// A sprung bumper pushed across its slide past this share of its crush's rating gives way to its
+/// crush where it stands (D-202's addition): its mounts give sideways too.
+pub const BUMPER_SIDE: f32 = 1.0;
+/// The solver's velocity and position steps for a sprung bumper's slider and so its car's island
+/// while awake (D-202's addition): at the world's 20 and 4 the sedan's bumper was 14 cm in at a
+/// 10 mph post whatever its force (147 or 294 kN), at 80 and 8 it held with none kept; at 30 the
+/// hatch and the muscle car still kept 14 and 10 cm; at 60 the pickup lost its lamps in a 31 mph
+/// wall (its welds felt the harder stop); 40 and 4 hold both.
+pub const BUMPER_STEPS: (u32, u32) = (40, 4);
+
+/// `BUMPER_STEPS`, or `GMAT_BUMPER_STEPS=v,p` for a measure.
+pub fn bumper_steps() -> (u32, u32) {
+    std::env::var("GMAT_BUMPER_STEPS")
+        .ok()
+        .and_then(|s| {
+            let (v, p) = s.split_once(',')?;
+            Some((v.trim().parse().ok()?, p.trim().parse().ok()?))
+        })
+        .unwrap_or(BUMPER_STEPS)
+}
 
 /// A crush piece's slider from where it stands now, with the travel it has left.
 fn crush_slider(world: &mut PhysicsWorld, p: &PanelBody) -> Option<ConstraintId<SliderConstraint>> {
@@ -2322,6 +2394,15 @@ fn crush_slider(world: &mut PhysicsWorld, p: &PanelBody) -> Option<ConstraintId<
 }
 
 impl PanelBody {
+    /// Its body's mass (kg).
+    pub fn mass_of(&self, world: &PhysicsWorld) -> f32 {
+        world
+            .body(self.body)
+            .ok()
+            .and_then(|b| b.mass())
+            .unwrap_or(0.0)
+    }
+
     /// Lets it go: its mount, latch and pin all come off.
     pub fn detach(&mut self, world: &mut PhysicsWorld) {
         let _ = match self.weld.take() {
@@ -2335,6 +2416,14 @@ impl PanelBody {
         self.latch = None;
         if let Some(p) = self.pin.take() {
             let _ = world.remove_constraint(p.joint);
+        }
+        for j in self.joints.drain(..) {
+            if let Some(w) = j.weld {
+                let _ = world.remove_constraint(w);
+            }
+            if let Some(b) = j.bend {
+                let _ = world.remove_constraint(b);
+            }
         }
         // (and awake, with what it hung on: taking a weld away wakes nothing in Jolt, and a
         // panel let go of a sleeping car would hang where it was, D-168)
@@ -2684,6 +2773,8 @@ pub struct Built {
     pub cruise: Option<f32>,
     /// The redline its throttle is cut at, when its engine can turn past it (D-47).
     pub limiter: Option<f32>,
+    /// Its mass as built, chassis and panels (kg): what a sprung bumper stops (D-202's addition).
+    pub mass: f32,
     pub start: Vec3,
     pub start_rot: Quat,
     /// Its sheets of metal (D-32), its collision group (the sheets' too), its age in ticks.
@@ -3264,12 +3355,29 @@ pub fn spawn(
                 .map_or(chassis, |q| q.body);
         let fixed =
             || FixedConstraintSettings::new(point, (rot * Vec3::X).into(), (rot * Vec3::Y).into());
+        // (a weld to a small panel far from this one's middle is refused for its lever arm, a
+        // softcar lab roof on a pillar, D-202: then it holds at that panel's middle; every file's
+        // welds are made as before)
+        let base_point = world.body(base).map(|b| b.position()).unwrap_or(point);
+        let weld_to = |world: &mut PhysicsWorld| {
+            world.create_constraint(base, body, &fixed()).or_else(|_| {
+                world.create_constraint(
+                    base,
+                    body,
+                    &FixedConstraintSettings::new(
+                        base_point,
+                        (rot * Vec3::X).into(),
+                        (rot * Vec3::Y).into(),
+                    ),
+                )
+            })
+        };
         let latched = p.hinge.as_ref().is_some_and(|h| h.latch.is_some());
         let mut powered = None;
         let mut slide = None;
         let weld = match (&p.hinge, p.crush) {
             // a bend: welded until it bends (see `BendHold`)
-            _ if p.bend.is_some() => Mount::Weld(world.create_constraint(base, body, &fixed())?),
+            _ if p.bend.is_some() => Mount::Weld(weld_to(world)?),
             // a powered slide (D-143's second addition) through its centre
             _ if p.slide.is_some() => {
                 let sl = p.slide.as_ref().expect("a slide");
@@ -3285,7 +3393,13 @@ pub fn spawn(
                     )
                     .limits(sl.limits[0], sl.limits[1]),
                 )?;
-                slide = Some(crate::powered::PoweredSlide::new(id, sl.motor));
+                let mut ps = crate::powered::PoweredSlide::new(id, sl.motor);
+                // (a sprung bumper takes a knock and creeps back out, D-202's addition)
+                if p.crush.is_some() {
+                    ps.creep = Some(BUMPER_CREEP);
+                    ps.stroke = sl.limits[0].abs().max(sl.limits[1].abs());
+                }
+                slide = Some(ps);
                 Mount::Slide(id)
             }
             (Some(_), _) if latched => {
@@ -3328,7 +3442,7 @@ pub fn spawn(
                 }
                 Mount::Hinge(id)
             }
-            (None, None) => Mount::Weld(world.create_constraint(base, body, &fixed())?),
+            (None, None) => Mount::Weld(weld_to(world)?),
             // A nose gives backwards, a tail forwards (toward the middle either way): welded
             // until a crash pushes it past its rating, then sliding (see `crush_limits`).
             (None, Some(_)) => Mount::Weld(world.create_constraint(base, body, &fixed())?),
@@ -3384,6 +3498,57 @@ pub fn spawn(
             None => None,
         };
         rec.rigid(body, Kind::Box, half.into(), colour(&p.colour));
+        // (the length's way, X its normal, for every file's crush piece; a lab's own way else)
+        let crush_way = p
+            .crush_way
+            .map_or(Vec3::Z, |w| Vec3::from(w).normalize_or(Vec3::Z));
+        let crush_normal = if p.crush_way.is_some() {
+            crush_way.any_orthonormal_vector()
+        } else {
+            Vec3::X
+        };
+        let mut joints = Vec::new();
+        for j in &p.joints {
+            let to = match j.to.as_str() {
+                "chassis" => chassis,
+                id => match panels.iter().find(|q: &&PanelBody| q.id == id) {
+                    Some(q) => q.body,
+                    None => continue,
+                },
+            };
+            let at = centre + rot * Vec3::from(j.at);
+            let (tp, tr) = {
+                let b = world.body(to)?;
+                (Vec3::from(b.position()), Quat::from(b.rotation()))
+            };
+            let weld = world.create_constraint(
+                to,
+                body,
+                &FixedConstraintSettings::new(
+                    RVec3::new(at.x, at.y, at.z),
+                    (rot * Vec3::X).into(),
+                    (rot * Vec3::Y).into(),
+                ),
+            )?;
+            joints.push(JointHold {
+                to,
+                hold: BendHold {
+                    at: tr.inverse() * (at - tp),
+                    along: tr.inverse() * (rot * Vec3::Z),
+                    up: tr.inverse() * (rot * Vec3::Y),
+                    limits: j.limits.map(|d| d.to_radians().max(1e-3)),
+                    bends: j.bends,
+                    steps: (0, 0),
+                    still: 0,
+                },
+                rest: tr.inverse() * own,
+                weld: Some(weld),
+                bend: None,
+                breaks: j.breaks,
+                recent: std::collections::VecDeque::new(),
+                gives: 0,
+            });
+        }
         panels.push(PanelBody {
             id: p.id.clone(),
             body,
@@ -3409,22 +3574,25 @@ pub fn spawn(
             slide,
             pin,
             crush_limits: match p.crush {
+                Some([travel, _]) if p.crush_way.is_some() => (0.0, travel),
                 Some([travel, _]) if p.at[2] >= 0.0 => (-travel, 0.0),
                 Some([travel, _]) => (0.0, travel),
                 None => (0.0, 0.0),
             },
             crush_axis: world
                 .body(base)
-                .map(|b| Quat::from(b.rotation()).inverse() * (rot * Vec3::Z))
-                .unwrap_or(Vec3::Z),
+                .map(|b| Quat::from(b.rotation()).inverse() * (rot * crush_way))
+                .unwrap_or(crush_way),
             crush_normal: world
                 .body(base)
-                .map(|b| Quat::from(b.rotation()).inverse() * (rot * Vec3::X))
+                .map(|b| Quat::from(b.rotation()).inverse() * (rot * crush_normal))
                 .unwrap_or(Vec3::X),
+            joints,
             crush_force: p.crush.map_or(0.0, |c| c[1]),
             crush_base: 0.0,
             crush_still: 0,
             crush_fast: false,
+            crush_held: p.crush_held,
             bend_hold: p.bend.as_ref().and_then(|b| {
                 let br = Quat::from(world.body(base).ok()?.rotation());
                 let bp = Vec3::from(world.body(base).ok()?.position());
@@ -3478,7 +3646,13 @@ pub fn spawn(
         wheelbase: w.wheelbase,
         max_steer: w.steer.to_radians(),
     });
+    let mass = file.chassis.mass
+        + panels
+            .iter()
+            .map(|q: &PanelBody| q.mass_of(world))
+            .sum::<f32>();
     Ok(Built {
+        mass,
         chassis,
         vehicle,
         rider,
@@ -4142,6 +4316,119 @@ impl Built {
 
     /// Tears off every panel whose weld carried more than it is rated for in the last step;
     /// returns each torn panel's id and the force or torque that did it.
+    /// The panels' plastic joints (softcar lab, D-202), each tick: one to a panel that has come
+    /// off goes; welded, past its rating in torque it bends on its friction joint; bending and
+    /// still, it is welded again where it is; past its `breaks` it tears.
+    fn tend_joints(&mut self, world: &mut PhysicsWorld) {
+        if self.panels.iter().all(|p| p.joints.is_empty()) {
+            return;
+        }
+        let gone: Vec<BodyId> = self
+            .panels
+            .iter()
+            .filter(|p| p.weld.is_none())
+            .map(|p| p.body)
+            .collect();
+        for p in self.panels.iter_mut() {
+            if p.weld.is_none() {
+                continue;
+            }
+            let window = p.window;
+            let body = p.body;
+            p.joints.retain_mut(|j| {
+                let remove = |world: &mut PhysicsWorld, j: &mut JointHold| {
+                    if let Some(w) = j.weld.take() {
+                        let _ = world.remove_constraint(w);
+                    }
+                    if let Some(b) = j.bend.take() {
+                        let _ = world.remove_constraint(b);
+                    }
+                };
+                if gone.contains(&j.to) {
+                    remove(world, j);
+                    return false;
+                }
+                let now = if let Some(w) = j.weld {
+                    world.constraint(w).map_or((0.0, 0.0), |c| {
+                        (
+                            glam::Vec3::from(c.total_lambda_position()).length() / DT,
+                            glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
+                        )
+                    })
+                } else if let Some(b) = j.bend {
+                    world.constraint(b).map_or((0.0, 0.0), |c| {
+                        (
+                            glam::Vec3::from(c.total_lambda_position()).length() / DT,
+                            glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
+                        )
+                    })
+                } else {
+                    return false;
+                };
+                j.recent.push_back(now);
+                if j.recent.len() > window {
+                    j.recent.pop_front();
+                }
+                let n = window as f32;
+                let force = j.recent.iter().map(|r| r.0).sum::<f32>() / n;
+                let torque = j.recent.iter().map(|r| r.1).sum::<f32>() / n;
+                if force > j.breaks {
+                    remove(world, j);
+                    if let Ok(mut b) = world.body_mut(body) {
+                        b.activate();
+                    }
+                    return false;
+                }
+                if let Some(w) = j.weld {
+                    if torque > j.hold.bends {
+                        if let Some(s) = bend_joint(world, j.to, body, j.rest, &j.hold) {
+                            if let Ok(c) = world.create_constraint(j.to, body, &s) {
+                                let _ = world.remove_constraint(w);
+                                j.weld = None;
+                                j.bend = Some(c);
+                                j.hold.still = 0;
+                                j.gives += 1;
+                                j.recent.clear();
+                            }
+                        }
+                    }
+                } else if let Some(b) = j.bend {
+                    let spin = match (world.body(j.to), world.body(body)) {
+                        (Ok(a), Ok(c)) => (Vec3::from(c.angular_velocity())
+                            - Vec3::from(a.angular_velocity()))
+                        .length(),
+                        _ => f32::MAX,
+                    };
+                    j.hold.still = if spin < BEND_STILL {
+                        j.hold.still + 1
+                    } else {
+                        0
+                    };
+                    if j.hold.still >= BEND_SETTLES {
+                        let (tp, tr) = world
+                            .body(j.to)
+                            .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
+                            .unwrap_or((Vec3::ZERO, Quat::IDENTITY));
+                        let at = tp + tr * j.hold.at;
+                        let w = FixedConstraintSettings::new(
+                            RVec3::new(at.x, at.y, at.z),
+                            (tr * j.hold.along.cross(j.hold.up)).into(),
+                            (tr * j.hold.up).into(),
+                        );
+                        if let Ok(weld) = world.create_constraint(j.to, body, &w) {
+                            let _ = world.remove_constraint(b);
+                            j.weld = Some(weld);
+                            j.bend = None;
+                            j.hold.still = 0;
+                            j.recent.clear();
+                        }
+                    }
+                }
+                true
+            });
+        }
+    }
+
     pub fn break_welds(&mut self, world: &mut PhysicsWorld) -> Vec<(String, String)> {
         // crushed metal stays crushed, and a parked car's does not creep: a crush piece slides
         // on its slider while its car moves, locked where it stopped after each crush; once
@@ -4155,7 +4442,7 @@ impl Built {
                 continue;
             }
             match p.weld {
-                Some(Mount::Weld(weld)) if moving => {
+                Some(Mount::Weld(weld)) if moving && !p.crush_held => {
                     if let Some(c) = crush_slider(world, p) {
                         let _ = world.remove_constraint(weld);
                         p.weld = Some(Mount::Crush(c));
@@ -4194,7 +4481,7 @@ impl Built {
                     if !settle && !lock {
                         continue;
                     }
-                    let mount = if settle {
+                    let mount = if settle || p.crush_held {
                         let at = Vec3::from(own.position());
                         world
                             .create_constraint(
@@ -4243,6 +4530,7 @@ impl Built {
                 _ => {}
             }
         }
+        self.tend_joints(world);
         // how far each panel with a sprung hold has been folded up (D-45), read while it lies
         // still against its car: what a crash left, not the crash's own flap
         if let Ok(c) = world.body(self.chassis) {
@@ -4300,6 +4588,7 @@ impl Built {
             }
         }
         let mut torn = Vec::new();
+        let car_mass = self.mass;
         let up = world
             .body(self.chassis)
             .map_or(Vec3::Y, |b| Quat::from(b.rotation()) * Vec3::Y);
@@ -4368,6 +4657,79 @@ impl Built {
                         format!("{:.1} kN", now / 1000.0)
                     };
                     torn.push((format!("{}:pin", p.id), why));
+                }
+            }
+            // a sprung bumper (softcar lab, D-202): a powered slide (its spring back) with a crush
+            // behind it; its stop carrying more than the crush's rating, the slide gives way to the
+            // crush, from where it stands, and it is a crush piece from then on
+            if let (Mount::Slide(sl), true) = (mount, p.crush_force > 0.0) {
+                let at_stop = world
+                    .constraint(sl)
+                    .map_or(0.0, |c| c.total_lambda_position_limits().abs() / DT);
+                // (or about to reach its stop within the tick, still going in: a slider's stop is
+                // met only once it is passed, a tick late, D-202's addition)
+                let reaching = match (world.constraint(sl), world.body(p.base), world.body(p.body))
+                {
+                    (Ok(c), Ok(base), Ok(own)) => {
+                        let axis = Quat::from(base.rotation()) * p.crush_axis;
+                        let rel =
+                            Vec3::from(own.linear_velocity()) - Vec3::from(base.linear_velocity());
+                        let pos = c.current_position();
+                        let (lo, hi) = c.limits().unwrap_or((0.0, 0.0));
+                        let v = rel.dot(axis);
+                        // (a nose's stop is its low limit, a tail's its high)
+                        let (room, inward) = if p.crush_limits.0 < 0.0 {
+                            (pos - lo, -v)
+                        } else {
+                            (hi - pos, v)
+                        };
+                        // (it reaches its stop if the spring, at its force, cannot stop the car in
+                        // the room it has left, and the stop comes within the tick)
+                        // (what it holds with on average from here to its stop)
+                        let force = p
+                            .slide
+                            .as_ref()
+                            .map_or(f32::MAX, |s| (s.held_at(pos) + s.motor.force) / 2.0);
+                        let stops_in = inward * inward * car_mass / (2.0 * force);
+                        inward > CRUSH_FAST && room <= inward * DT && stops_in > room
+                    }
+                    _ => false,
+                };
+                if std::env::var_os("CRUSH_TRACE").is_some() {
+                    if let Ok(c) = world.constraint(sl) {
+                        eprintln!(
+                            "  sprung {} at {:.3} stop load {:.0} N reaching {reaching}",
+                            p.id,
+                            c.current_position(),
+                            at_stop
+                        );
+                    }
+                }
+                // (or pushed across its slide past its crush's rating: a real bumper's mounts give
+                // sideways as well as back, and from there it is a crush piece, where the knock
+                // left it, as every file's crush piece is under a moving car, D-32's addition)
+                let across = world.constraint(sl).map_or(0.0, |c| {
+                    let [a, b] = c.total_lambda_position();
+                    (a * a + b * b).sqrt() / DT
+                });
+                if std::env::var_os("CRUSH_TRACE").is_some() && across > 0.3 * p.crush_force {
+                    eprintln!("  sprung {} across {:.0} N", p.id, across);
+                }
+                if at_stop > p.crush_force || reaching || across > BUMPER_SIDE * p.crush_force {
+                    // (it is in by its spring's travel already: counted in its crush)
+                    let sprung = world
+                        .constraint(sl)
+                        .map_or(0.0, |c| c.current_position().abs());
+                    if let Some(c) = crush_slider(world, p) {
+                        p.crush_base = sprung;
+                        let _ = world.remove_constraint(sl);
+                        p.weld = Some(Mount::Crush(c));
+                        p.slide = None;
+                        p.crush_still = 0;
+                        p.crush_fast = false;
+                        p.recent.clear();
+                        continue;
+                    }
                 }
             }
             // a crush piece welded between crushes: pushed along its way past its rating, it
@@ -4764,6 +5126,8 @@ mod tests {
             for _ in 0..(s / DT).round() as u32 {
                 b.set_input(world, input);
                 b.ride(world);
+                // (as the game does before each step: a sprung bumper's motor holds it, D-202)
+                b.tend_motors(world);
                 let _ = world.step(DT).unwrap();
                 b.break_welds(world);
             }
@@ -4813,8 +5177,13 @@ mod tests {
             // at 0.372 m on them) and their tyres pushing at their treads' middles; they were
             // [35.70166, 0.0011166926, 0.39996797, -324.65778], [46.950443, 2.230425, 0.41983804,
             // -314.0381] and [34.039257, 6.9151525, 0.5599149, -322.0032])
-            ("sedan", [35.43241, 0.05799357, 0.3718185, -324.74573]),
-            ("police", [48.235363, 3.0736961, 0.38398746, -312.31366]),
+            // (the sedan taken again on D-204's springs with D-202's 20 cm sprung bumpers, the two
+            // merged; it was [35.43241, 0.05799357, 0.3718185, -324.74573] on the springs alone)
+            // (and again with its bumpers 1.70 m across, inside its wings; it was [35.725716,
+            // 0.05853788, 0.37183347, -324.84003])
+            ("sedan", [35.84335, 0.06303649, 0.3719012, -324.3394]),
+            // (the police car the same; it was [48.235363, 3.0736961, 0.38398746, -312.31366])
+            ("police", [47.893875, 2.8338218, 0.38394558, -312.62805]),
             // (the jeep measured again for D-153, its targa roof taken off and its 8 kg put back on
             // its chassis, balanced where it was; it was [32.4868, 1.0568004, 0.57455134, -324.1425])
             // (and both jeeps taken again for D-160 on this build, after D-153's; they were
@@ -5048,6 +5417,7 @@ mod tests {
         let tick = |world: &mut PhysicsWorld, b: &mut Built, input: DriverInput| {
             b.set_input(world, input);
             b.ride(world);
+            b.tend_motors(world);
             let _ = world.step(DT).unwrap();
             b.break_welds(world);
         };
@@ -5144,26 +5514,34 @@ mod tests {
                 // (taken again for D-204; it was [9.7919655, 17.880861, 75.31848, -5.0251003e-09,
                 // 17.688293, 4367.5146])
                 "vehicles/sedan.toml",
+                // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [9.7919655, 17.880861, 75.31848, -5.0251003e-9, 17.688293, 4367.5146])
+                // (and on D-204's springs with D-202's bumpers, merged; it was [9.856671, 17.971817,
+                // 76.3103, -0.0009275208, 17.60608, 4433.5605] on the springs alone)
+                // (and again with its bumpers 1.70 m across; it was [9.950659, 17.646519, 75.82904,
+                // -0.00082133635, 17.298584, 4545.4053])
                 [
-                    9.856671,
-                    17.971817,
-                    76.3103,
-                    -0.0009275208,
-                    17.60608,
-                    4433.5605,
+                    9.788873,
+                    17.663414,
+                    75.638245,
+                    -0.00085213775,
+                    17.300842,
+                    4591.409,
                 ],
             ),
             (
                 // (taken again for D-204; it was [13.23177, 23.630907, 103.92023, 0.0043956023,
                 // 29.437988, 5461.156])
                 "vehicles/police.toml",
+                // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [13.23177, 23.630907, 103.92023, 0.0043956023, 29.437988, 5461.156])
+                // (and on D-204's springs with D-202's bumpers, merged; it was [13.398149, 23.734255,
+                // 104.798645, 0.006067879, 29.6875, 5500.0] on the springs alone)
                 [
-                    13.398149,
-                    23.734255,
-                    104.798645,
-                    0.006067879,
-                    29.6875,
-                    5500.0,
+                    13.335024,
+                    22.496918,
+                    104.210205,
+                    0.000551091,
+                    26.107788,
+                    4672.541,
                 ],
             ),
             (

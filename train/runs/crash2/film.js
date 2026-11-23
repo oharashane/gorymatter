@@ -55,7 +55,17 @@ fs.mkdirSync(out, { recursive: true });
       // (the cabin where it stops: its middle 2.4 m short of the wall's face, its seats over it)
       const look = [w[0] - way[0] * 2.6, w[1] + 0.8, w[2] - way[2] * 2.6];
       const far = Number(process.env.FAR || 4.2);
-      await P((cam) => window.__play.cam(cam), [look[0] + left[0] * far - way[0] * 1.2, look[1] + 1.0, look[2] + left[2] * far - way[2] * 1.2, look[0], look[1] - 0.1, look[2]]);
+      if (process.env.VIEW === 'low') {
+        // (a low front quarter, the driver's side: the nose round the post from in front)
+        const nose = [w[0] - way[0] * 0.8, w[1] + 0.5, w[2] - way[2] * 0.8];
+        await P((cam) => window.__play.cam(cam), [w[0] + way[0] * 2.8 + left[0] * 2.6, w[1] + 0.9, w[2] + way[2] * 2.8 + left[2] * 2.6, nose[0], nose[1], nose[2]]);
+      } else if (process.env.VIEW === 'top') {
+        // (from above the post, a little ahead of it and to the driver's side: the nose round it)
+        const nose = [w[0] - way[0] * 0.6, w[1] + 0.4, w[2] - way[2] * 0.6];
+        await P((cam) => window.__play.cam(cam), [w[0] + way[0] * 1.6 + left[0] * 1.4, w[1] + 3.4, w[2] + way[2] * 1.6 + left[2] * 1.4, nose[0], nose[1], nose[2]]);
+      } else {
+        await P((cam) => window.__play.cam(cam), [look[0] + left[0] * far - way[0] * 1.2, look[1] + 1.0, look[2] + left[2] * far - way[2] * 1.2, look[0], look[1] - 0.1, look[2]]);
+      }
     }
     await page.screenshot({ path: path.join(out, `f${String(n).padStart(4, '0')}.png`) });
     const t = (Date.now() - t0) / 1000;

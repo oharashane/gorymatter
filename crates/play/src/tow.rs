@@ -116,6 +116,10 @@ const PASS_BY: f32 = 3.8;
 const STOP_PAST: f32 = 14.0;
 const HOOK_ALONG: f32 = 0.45;
 const HOOK_ACROSS: f32 = 0.6;
+/// Pressed home short of the hook's place: within this much more (m), the car going back with the
+/// crossbar faster than this (m/s) (D-202's addition).
+const PRESSED: f32 = 0.3;
+const PRESSED_GOING: f32 = 0.2;
 /// A wrecked or stuck one is replaced at home this long after (s); stuck means this long (s); a
 /// job taking longer than this (s) is given up.
 pub(crate) const AGAIN: f32 = 60.0;
@@ -212,6 +216,8 @@ pub(crate) struct Truck {
     pub(crate) target: Option<usize>,
     pub(crate) hook: Option<(ConstraintId<PointConstraint>, usize)>,
     pulls: VecDeque<f32>,
+    /// The car its lift was pressed home against, short of the hook's place (D-202's addition).
+    pressed: Option<usize>,
     /// The yard's drop it is bringing its car to (an index into `junk::DROPS`).
     pub(crate) drop: Option<usize>,
     /// Where its kerb stop short of a car was set (planned once, not again as the car is nudged).
@@ -294,6 +300,7 @@ impl Game {
                 target: None,
                 hook: None,
                 pulls: VecDeque::new(),
+                pressed: None,
                 drop: None,
                 heading_to: None,
                 backed: Vec::new(),
@@ -548,6 +555,7 @@ impl Game {
         t.since = tick;
         t.target = None;
         t.heading_to = None;
+        t.pressed = None;
         t.driver.ignore.clear();
         t.driver.set(Goal::Patrol);
         t.driver.replan();
@@ -652,6 +660,7 @@ impl Game {
         };
         self.tow.trucks[n].hook = Some((j, car));
         self.tow.trucks[n].pulls.clear();
+        self.tow.trucks[n].pressed = None;
         if let Some(a) = self.vehs[slot].built.powered(LIFT) {
             a.aim(LIFT_UP.to_radians());
         }
@@ -1190,7 +1199,20 @@ impl Game {
                         .world
                         .body(self.vehs[slot].built.chassis)
                         .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
-                    if along < HOOK_ALONG && across < HOOK_ACROSS && f.dot(a.w) > 0.9 {
+                    // (or pressed home: its lift against the car's end and the car going back
+                    // with it, a little short of the hook's place, D-202's addition: a sprung
+                    // bumper holds where a crushing one gave the last few centimetres, and the
+                    // truck backed a sedan along the street 80 m)
+                    let car_going = self
+                        .world
+                        .body(self.vehs[a.car].built.chassis)
+                        .is_ok_and(|b| Vec3::from(b.linear_velocity()).dot(-a.w) > PRESSED_GOING);
+                    if along < HOOK_ALONG + PRESSED && car_going {
+                        self.tow.trucks[n].pressed = Some(a.car);
+                    }
+                    let pressed = self.tow.trucks[n].pressed == Some(a.car);
+                    let home = along < HOOK_ALONG || (along < HOOK_ALONG + PRESSED && pressed);
+                    if home && across < HOOK_ACROSS && f.dot(a.w) > 0.9 {
                         // there: stop, take hold, lift
                         let t = &mut self.tow.trucks[n];
                         t.driver.set(Goal::Halt);

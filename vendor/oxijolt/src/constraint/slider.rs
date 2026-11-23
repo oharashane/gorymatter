@@ -8,7 +8,7 @@ use super::lever::check_spring;
 use super::rotational::{check_friction, check_motor};
 use super::world::{sealed, ConstraintSettings};
 use super::{
-    constraint_base, non_negative, point_anchors, validate_frame, within, ConstraintSpace,
+    non_negative, point_anchors, validate_frame, within, ConstraintSpace,
     MotorSettings, SpringSettings, FRICTION_RULE, TARGET_VELOCITY_RULE,
 };
 use crate::limits;
@@ -59,6 +59,7 @@ pub struct SliderConstraintSettings {
     limits_spring: SpringSettings,
     max_friction_force: f32,
     motor: MotorSettings,
+    steps: (u32, u32),
 }
 
 impl Default for SliderConstraintSettings {
@@ -88,7 +89,18 @@ impl SliderConstraintSettings {
             limits_spring: SpringSettings::default(),
             max_friction_force: 0.0,
             motor: MotorSettings::default(),
+            steps: (0, 0),
         }
+    }
+
+    /// The solver's velocity and position iterations for this slider's island, at least (Jolt's
+    /// per-constraint overrides; the island runs the most any of its constraints asks for, 0 the
+    /// world's). Default 0 and 0. A gorymatter addition (D-202's addition: a sprung bumper's light
+    /// body between what it meets and its heavy car).
+    #[must_use]
+    pub fn solver_steps(mut self, velocity: u32, position: u32) -> Self {
+        self.steps = (velocity, position);
+        self
     }
 
     /// The space the frames are given in. Default [`ConstraintSpace::WorldSpace`].
@@ -192,7 +204,7 @@ impl sealed::Settings for SliderConstraintSettings {
     ) -> *mut JPH_Constraint {
         let (min, max) = self.limits.unwrap_or(NO_SLIDER_LIMITS);
         let settings = JPH_SliderConstraintSettings {
-            base: constraint_base(),
+            base: super::constraint_base_steps(self.steps.0, self.steps.1),
             space: self.space.to_jph(),
             autoDetectPoint: self.auto_detect_point,
             point1: self.point1.to_jph(),
@@ -295,6 +307,18 @@ impl ConstraintRef<'_, SliderConstraint> {
 }
 
 impl ConstraintMut<'_, SliderConstraint> {
+    /// Sets the solver's velocity and position iterations for this slider's island while it is
+    /// in it, at least (Jolt's per-constraint overrides; 0 the world's). A gorymatter addition
+    /// (D-202's addition: a sprung bumper's slider, raised only while it is being pushed in).
+    pub fn set_solver_steps(&mut self, velocity: u32, position: u32) {
+        // SAFETY: the world is borrowed mutably through this view and owns the constraint; no
+        // step runs. A slider is a constraint (joltc's casts are the C++ upcast).
+        unsafe {
+            JPH_Constraint_SetNumVelocityStepsOverride(self.ptr(), velocity);
+            JPH_Constraint_SetNumPositionStepsOverride(self.ptr(), position);
+        }
+    }
+
     /// Switches the motor and wakes the constraint's bodies.
     pub fn set_motor_state(&mut self, state: MotorState) {
         // SAFETY: the world is borrowed mutably through this view and owns the constraint; no

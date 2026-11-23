@@ -51,6 +51,32 @@ const CORNER: [(f32, f32); 2] = [(35.0, 3.5), (12.0, 6.0)];
 const PASS_CREATURE: f32 = 5.0;
 const PASS_VEHICLE: f32 = 3.0;
 const PASS_THING: f32 = 1.0;
+/// A working truck whose turn a still thing blocks, with no way past it to the side: how far
+/// straight on it tries before turning (m, in steps of `PULL_STEP`), and how fast it pulls on
+/// (m/s) (D-202's addition: a trash truck stopped past a junction beside a car parked on its
+/// corner, its turn across the car's end, stood there for good; a driver pulls forward, then
+/// turns).
+const PULL_MOST: f32 = 5.0;
+const PULL_STEP: f32 = 0.5;
+const PULL_SPEED: f32 = 1.5;
+/// A working truck turning more than this (°) off the way it faces, slower than this (m/s),
+/// minds its own sweep: its pursuit of its line followed in steps of `SWEEP_STEP` m for
+/// `SWEEP_LEN` m (aiming `PULL_AIM` m on, no tighter than its lock), its footprint `SWEEP_MARGIN`
+/// m wider each side, against the other vehicles standing still; what it pulled on past its look
+/// looks past for `PULL_PAST` m.
+const PULL_TURN: f32 = 15.0;
+const PULL_SLOW: f32 = 3.0;
+const PULL_AIM: f32 = 6.0;
+const SWEEP_STEP: f32 = 0.5;
+const SWEEP_LEN: f32 = 16.0;
+const SWEEP_MARGIN: f32 = 0.3;
+const PULL_PAST: f32 = 30.0;
+
+/// Whose drivers pull on so: the town's working trucks, the trash trucks and the tow truck,
+/// whatever they are sent to (the cars' and the whole-town driver as they were).
+fn pulls_on(model: &str) -> bool {
+    crate::trash::is_truck(model) || model == crate::tow::MODEL
+}
 /// Stopped this long with nothing in the way, it counts as stuck (s).
 const STUCK_AFTER: f32 = 6.0;
 /// On hilly roads, a point this far over or under a road (m) is not on it: the bridge's deck is
@@ -643,6 +669,37 @@ pub(crate) fn right_of(u: Vec3) -> Vec3 {
     Vec3::new(-u.z, 0.0, u.x)
 }
 
+/// The point `reach` m on along `path` from the nearest to `q` of its segments from `seg` a few on
+/// (D-202's addition: a truck's sweep's aim, as its pursuit's).
+fn line_ahead(path: &[Vec3], seg: usize, q: Vec3, reach: f32) -> Vec3 {
+    if path.len() < 2 {
+        return q;
+    }
+    let last = path.len() - 1;
+    let first = seg.min(last - 1);
+    let (mut best, mut k, mut t) = (f32::INFINITY, first, 0.0);
+    for j in first..(seg + 6).min(last) {
+        let (a, b) = (path[j].with_y(0.0), path[j + 1].with_y(0.0));
+        let ab = b - a;
+        let tt = ((q - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+        let dd = (a + ab * tt).distance(q);
+        if dd < best {
+            (best, k, t) = (dd, j, tt * ab.length());
+        }
+    }
+    let mut s = reach;
+    loop {
+        let (a, b) = (path[k].with_y(0.0), path[k + 1].with_y(0.0));
+        let l = (b - a).length();
+        if t + s <= l || k + 1 >= last {
+            return a + (b - a).normalize_or_zero() * (t + s);
+        }
+        s -= l - t;
+        t = 0.0;
+        k += 1;
+    }
+}
+
 /// Where a driver is going.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum Goal {
@@ -683,6 +740,9 @@ pub(crate) struct Ahead {
     pub(crate) what: What,
     pub(crate) moving: bool,
     pub(crate) at: Vec3,
+    /// The body it is (a vehicle's chassis, a solid, the dead's part), when known: what a working
+    /// truck pulls on past (D-202's addition).
+    pub(crate) body: Option<BodyId>,
 }
 
 /// The inputs for one tick, as a player's keys give them: `f` the gas (+) or the brake (−), `s`
@@ -723,6 +783,14 @@ pub(crate) struct Driver {
     pass_to: f32,
     pass_limit: f32,
     passing: Option<Vec3>,
+    /// A working truck pulling straight on before its turn (D-202's addition): from where, along
+    /// what, how far (m).
+    pull_on: Option<(Vec3, Vec3, f32)>,
+    /// What it pulled on past and where along its line it was then: its sweep found its turn clear
+    /// of it, so its look looks past it until `PULL_PAST` m on; and whether what blocks it now is
+    /// what its sweep met (no way past to the side tried: it pulls on).
+    pull_past: Vec<(BodyId, f32)>,
+    swept_block: bool,
     pub(crate) ahead: Option<Ahead>,
     looked: Option<(u64, Vec3)>,
     blocked: f32,
@@ -789,6 +857,9 @@ impl Driver {
             pass_to: 0.0,
             pass_limit: 0.0,
             passing: None,
+            pull_on: None,
+            pull_past: Vec::new(),
+            swept_block: false,
             ahead: None,
             looked: None,
             blocked: 0.0,
@@ -849,6 +920,8 @@ impl Driver {
             self.arrived = false;
             self.stuck = 0.0;
             self.offset = 0.0;
+            self.pull_on = None;
+            self.pull_past.clear();
         }
     }
 
@@ -1435,18 +1508,42 @@ impl Game {
             } else {
                 way
             };
+            let mut past = d.ignore.clone();
+            past.extend(d.pull_past.iter().map(|p| p.0));
             d.ahead = self.look_ahead_on(
                 slot,
                 bumper,
                 look_way,
                 len,
                 half_w + 0.4,
-                &d.ignore,
+                &past,
                 !d.through_dead,
                 d.passing,
                 d.whole && roads.hilly,
                 hi.y,
             );
+            // (a working truck turning hard and slow minds what its own sweep through the turn
+            // meets, D-202's addition: from beside a car parked on the corner its inner side cut in
+            // over the car, its back swung out over it, short of where its look from the bumper
+            // begins)
+            d.swept_block = false;
+            if d.ahead.is_none_or(|a| a.dist > 0.0)
+                && !reverse
+                && !d.whole
+                && pulls_on(self.vehs[slot].model)
+                && speed.abs() < PULL_SLOW
+                && look_way.dot(way) < PULL_TURN.to_radians().cos()
+                && let Err((b, at)) = self.swept(slot, d, seg, r_axle, way, 0.0, &past)
+            {
+                d.ahead = Some(Ahead {
+                    dist: 0.0,
+                    what: What::Vehicle,
+                    moving: false,
+                    at,
+                    body: Some(b),
+                });
+                d.swept_block = true;
+            }
             // (the whole-town driver minds only what stands on its line ahead, as wide as it is:
             // just round a corner, its nose still out over the street's middle, a tow truck's look
             // fell on a car abandoned in the other lane, and it stood behind it for good)
@@ -1520,12 +1617,26 @@ impl Game {
                 (f, pos)
             };
             if d.blocked >= wait
+                && !d.swept_block
                 && let Some(off) = self.way_past(slot, d, roads, a, half_w, pass_f, pass_at, hi.y)
             {
                 d.offset = off;
                 d.pass_to = done_dist + a.dist + (hi.z - lo.z) + 6.0;
                 d.pass_limit = d.pass_to + PASS_MOST;
                 d.passing = Some(a.at);
+                d.blocked = 0.0;
+                d.looked = None;
+            } else if d.blocked >= wait.min(PASS_THING)
+                && !d.whole
+                && !a.moving
+                && d.pull_on.is_none()
+                && pulls_on(self.vehs[slot].model)
+                && let Some(go) = self.pull_on_past(slot, d, seg, f, bumper, r_axle, half_w, hi.y)
+            {
+                d.pull_on = Some((pos.with_y(0.0), f.with_y(0.0).normalize_or_zero(), go));
+                if let Some(b) = a.body {
+                    d.pull_past.push((b, done_dist));
+                }
                 d.blocked = 0.0;
                 d.looked = None;
             }
@@ -1582,6 +1693,41 @@ impl Game {
             }
         }
         let _ = STUCK_AFTER;
+        // (pulling straight on before its turn: the wheel straight along the way it faced, slowly,
+        // stopping for anything that comes into that way; there, it looks and turns afresh)
+        // (what it pulled on past is looked past again once it is well round)
+        d.pull_past.retain(|&(_, at)| done_dist < at + PULL_PAST);
+        let (want, s_in) = match d.pull_on {
+            Some((from, u, go)) if !reverse => {
+                let gone = (pos.with_y(0.0) - from).dot(u);
+                if gone >= go {
+                    d.pull_on = None;
+                    d.looked = None;
+                    d.blocked = 0.0;
+                    (want, s_in)
+                } else {
+                    let clear = self
+                        .look_ahead_on(
+                            slot,
+                            bumper,
+                            u,
+                            go - gone + 0.5,
+                            half_w + 0.3,
+                            &d.ignore,
+                            !d.through_dead,
+                            None,
+                            false,
+                            hi.y,
+                        )
+                        .is_none();
+                    d.blocked = 0.0;
+                    let off = f.cross(u).y.atan2(f.dot(u));
+                    let steer = (-(off / lock) * 2.0).clamp(-1.0, 1.0);
+                    (if clear { PULL_SPEED } else { 0.0 }, steer)
+                }
+            }
+            _ => (want, s_in),
+        };
         self.pedals(slot, d, want, speed, reverse, s_in)
     }
 
@@ -1707,7 +1853,7 @@ impl Game {
         // what it minds is looked for from 0.45 m over it, D-148 with D-149's low cars)
         let ground = self.floor_at(from.x, from.z, from.y + 0.5);
         let mut best: Option<Ahead> = None;
-        let mut consider = |p: Vec3, r: f32, what: What, moving: bool| {
+        let mut consider = |p: Vec3, r: f32, what: What, moving: bool, body: Option<BodyId>| {
             if !moving && skip.is_some_and(|s| s.with_y(0.0).distance(p.with_y(0.0)) < 2.5) {
                 return;
             }
@@ -1727,6 +1873,7 @@ impl Game {
                     what,
                     moving,
                     at: p,
+                    body,
                 });
             }
         };
@@ -1740,7 +1887,7 @@ impl Game {
                 continue;
             }
             if z.brain.is_none() && dead && !z.body.parts.iter().any(|b| ignore.contains(b)) {
-                consider(at, 0.3, What::Dead, false);
+                consider(at, 0.3, What::Dead, false, Some(z.body.parts[h::PELVIS]));
             }
         }
         for b in self.pieces.iter().chain(self.corpses.iter()) {
@@ -1750,7 +1897,7 @@ impl Game {
             if let Some(&first) = b.parts.first() {
                 let at = self.body_at(first);
                 if at.y < ground + 1.0 {
-                    consider(at, 0.3, What::Dead, false);
+                    consider(at, 0.3, What::Dead, false, Some(first));
                 }
             }
         }
@@ -1782,6 +1929,7 @@ impl Game {
                     if hills { 0.6 } else { 0.0 },
                     What::Vehicle,
                     moving,
+                    Some(o.built.chassis),
                 );
             }
         }
@@ -1856,7 +2004,13 @@ impl Game {
                             Vec3::from(hit.point_on_body)
                         );
                     }
-                    consider(Vec3::from(hit.point_on_body), 0.0, What::Thing, false);
+                    consider(
+                        Vec3::from(hit.point_on_body),
+                        0.0,
+                        What::Thing,
+                        false,
+                        Some(hit.body),
+                    );
                 }
             }
         }
@@ -1883,6 +2037,125 @@ impl Game {
     /// A way to one side to pass `a`, if its way is clear there and stays on the road: the offset
     /// right of its line (m), clearing `a` by the vehicle's half width and more, on the side away
     /// from it first.
+    /// A working truck's way past a still thing across its turn (D-202's addition): straight on
+    /// 0 to `PULL_MOST` m first, in steps of `PULL_STEP`, then round its turn as its pursuit takes
+    /// it (`swept`), the way straight on looked along with its look's box. The first distance
+    /// whose sweep is clear and the next step's too, and a step more; none if no distance is.
+    #[allow(clippy::too_many_arguments)]
+    fn pull_on_past(
+        &self,
+        slot: usize,
+        d: &Driver,
+        seg: usize,
+        f: Vec3,
+        bumper: Vec3,
+        r_axle: Vec3,
+        half_w: f32,
+        roof_up: f32,
+    ) -> Option<f32> {
+        let u = f.with_y(0.0).normalize_or_zero();
+        let past: Vec<BodyId> = d
+            .ignore
+            .iter()
+            .copied()
+            .chain(d.pull_past.iter().map(|p| p.0))
+            .collect();
+        let clear = |s: f32| self.swept(slot, d, seg, r_axle, u, s, &past).is_ok();
+        let steps = (PULL_MOST / PULL_STEP).round() as usize;
+        let s = (0..=steps)
+            .map(|k| k as f32 * PULL_STEP)
+            .find(|&s| clear(s) && clear(s + PULL_STEP))?;
+        let go = s + 2.0 * PULL_STEP;
+        // (and the way straight on clear that far)
+        self.look_ahead_on(
+            slot,
+            bumper,
+            u,
+            go + 0.5,
+            half_w + 0.3,
+            &past,
+            !d.through_dead,
+            None,
+            false,
+            roof_up,
+        )
+        .is_none()
+        .then_some(go)
+    }
+
+    /// Where vehicle `slot` would sweep (D-202's addition): from its rear axle at `r_axle` facing
+    /// `f`, straight on `straight` m, then its pursuit of its line (aiming `PULL_AIM` m on, no
+    /// tighter than its lock) for `SWEEP_LEN` m, in steps of `SWEEP_STEP`; its footprint at each,
+    /// `SWEEP_MARGIN` m wider each side and from 0.45 m over the ground up, against the bodies of
+    /// the other vehicles standing still. The first it meets and where.
+    #[allow(clippy::too_many_arguments)]
+    fn swept(
+        &self,
+        slot: usize,
+        d: &Driver,
+        seg: usize,
+        r_axle: Vec3,
+        f: Vec3,
+        straight: f32,
+        ignore: &[BodyId],
+    ) -> Result<(), (BodyId, Vec3)> {
+        let v = &self.vehs[slot];
+        let w = &v.file.wheels;
+        let base = w.wheelbase.max(0.5);
+        let rear_axle = -base / 2.0 + w.offset;
+        let most = w.steer.to_radians().max(0.05).tan() / base;
+        let (lo, hi) = v.bounds;
+        let half_w = lo.x.abs().max(hi.x.abs()) + SWEEP_MARGIN;
+        let half_l = (hi.z - lo.z) / 2.0 + SWEEP_MARGIN;
+        let mid = (hi.z + lo.z) / 2.0 - rear_axle;
+        let ground = self.floor_at(r_axle.x, r_axle.z, r_axle.y + 1.0);
+        let tall = (hi.y + 0.3).clamp(1.2, 2.15) / 2.0;
+        let mine: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(v.built.panels.iter().map(|p| p.body))
+            .chain(ignore.iter().copied())
+            .collect();
+        let layers = [oxijolt::ObjectLayer::MOVING];
+        let filter = QueryFilter::new()
+            .object_layers(&layers)
+            .exclude_bodies(&mine);
+        let Ok(shape) = Shape::new_box(oxijolt::Vec3::new(half_w, tall, half_l)) else {
+            return Ok(());
+        };
+        let theirs = |b: BodyId| {
+            self.vehs.iter().enumerate().any(|(k, o)| {
+                k != slot && (o.built.chassis == b || o.built.panels.iter().any(|p| p.body == b))
+            })
+        };
+        let (mut p, mut h) = (r_axle.with_y(0.0), f.with_y(0.0).normalize_or_zero());
+        let n = ((straight + SWEEP_LEN) / SWEEP_STEP).ceil() as usize;
+        for i in 1..=n {
+            if i as f32 * SWEEP_STEP > straight {
+                let aim = line_ahead(&d.path, seg, p, PULL_AIM);
+                let to = (aim - p).with_y(0.0).normalize_or_zero();
+                let alpha = h.cross(to).y.atan2(h.dot(to));
+                let kappa = (2.0 * alpha.sin() / PULL_AIM).clamp(-most, most);
+                h = Quat::from_rotation_y(kappa * SWEEP_STEP) * h;
+            }
+            p += h * SWEEP_STEP;
+            let c = p + h * mid;
+            let q = oxijolt::CollideShape::new(
+                &shape,
+                v3(c.with_y(ground + 0.45 + tall)),
+                Quat::from_rotation_arc(Vec3::Z, h).into(),
+            );
+            for hit in self.world.collide_shape(&q, &filter).unwrap_or_default() {
+                let still = self
+                    .world
+                    .body(hit.body)
+                    .is_ok_and(|b| Vec3::from(b.linear_velocity()).length() < 0.5);
+                if still && theirs(hit.body) {
+                    return Err((hit.body, Vec3::from(hit.point_on_body)));
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn way_past(
         &self,
         slot: usize,
