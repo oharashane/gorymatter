@@ -498,6 +498,16 @@ impl<'a> Brain<'a> {
         self.lunge.2.extend_from_slice(extra);
     }
 
+    /// Whether the learned bite's target is behind a window or lying down and its head is within
+    /// `lab::bite::REACH_FALL` of their body (the numbers `set_lunge` was given: the gap fourth,
+    /// the kind's one-hot last, `lab::bite::target_obs`).
+    fn lunge_reaching(&self) -> bool {
+        let x = &self.lunge.2;
+        x.len() >= lab::bite::TARGET_OBS
+            && (x[9] > 0.5 || x[10] > 0.5)
+            && x[3] <= lab::bite::REACH_FALL
+    }
+
     /// Hands the body to the learned bite, fresh, as its training started it from the walk.
     /// False, and nothing changes, when it cannot (`can_bite`).
     pub fn start_bite(&mut self) -> bool {
@@ -742,12 +752,18 @@ impl<'a> Brain<'a> {
         match self.now {
             Now::Skill if self.driving == Mode::Crawl => {}
             Now::Skill => {
-                if state.upright() < TIP_UPRIGHT {
+                // (bite5: the learned bite folded over a window's sill or down over someone
+                // lying, its head within `lab::bite::REACH_FALL` of them, has not fallen: it is
+                // reaching them, its motors on, as its training let it)
+                let reaching = self.biting && self.lunge_reaching();
+                if state.upright() < TIP_UPRIGHT && !reaching {
                     self.held_for += DT;
                 } else {
                     self.held_for = 0.0;
                 }
-                if state.pos[h::HEAD].y < DOWN_HEAD * head_up {
+                if reaching {
+                    self.down_for = 0.0;
+                } else if state.pos[h::HEAD].y < DOWN_HEAD * head_up {
                     self.down_for += DT;
                 } else {
                     self.down_for = 0.0;

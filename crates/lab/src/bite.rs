@@ -56,6 +56,21 @@ pub fn pose_share() -> f32 {
     knob("LAB_BITE_POSE", 0.1)
 }
 
+/// Within this of the body of a player behind a window or lying down (m, the head's gap), the
+/// chest bowed past the walk's fall is no fall (bite5's round three; the game's brain too).
+pub const REACH_FALL: f32 = 0.35;
+/// `REACH_FALL`, or `LAB_BITE_REACH_FALL` (0: round two's rule, a fall wherever it is).
+pub fn reach_fall() -> f32 {
+    static K: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *K.get_or_init(|| knob("LAB_BITE_REACH_FALL", REACH_FALL))
+}
+/// The chest's up under which the zombie has fallen, at least (`LAB_BITE_FALL_UP`; the lab's
+/// 0.3 unset, the game's brain tips at 0.5).
+pub fn fall_up() -> f32 {
+    static K: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *K.get_or_init(|| knob("LAB_BITE_FALL_UP", 0.0))
+}
+
 fn knob(name: &str, or: f32) -> f32 {
     std::env::var(name)
         .ok()
@@ -111,13 +126,29 @@ impl Kind {
         {
             return k;
         }
-        match r {
-            r if r < 0.25 => Kind::Standing,
-            r if r < 0.50 => Kind::Window,
-            r if r < 0.65 => Kind::Jeep,
-            r if r < 0.80 => Kind::Bike,
-            _ => Kind::Lying,
+        // (`LAB_BITE_DRAW`: five shares, standing, the window, the jeep, the bike and lying, as
+        // round three's night draws them, bite5)
+        let shares: Vec<f32> = std::env::var("LAB_BITE_DRAW")
+            .ok()
+            .map(|s| s.split(',').filter_map(|v| v.trim().parse().ok()).collect())
+            .filter(|v: &Vec<f32>| v.len() == 5 && v.iter().sum::<f32>() > 0.0)
+            .unwrap_or_else(|| vec![0.25, 0.25, 0.15, 0.15, 0.2]);
+        let total: f32 = shares.iter().sum();
+        let order = [
+            Kind::Standing,
+            Kind::Window,
+            Kind::Jeep,
+            Kind::Bike,
+            Kind::Lying,
+        ];
+        let mut upto = 0.0;
+        for (k, share) in order.iter().zip(&shares) {
+            upto += share / total;
+            if r < upto {
+                return *k;
+            }
         }
+        Kind::Lying
     }
 
     pub fn parse(s: &str) -> Option<Self> {
@@ -585,6 +616,19 @@ impl Scene {
     /// Whether a fall ends the episode for this target: at a player lying down the zombie may
     /// kneel and go down to them, so only its chest turned over is one.
     pub fn fallen(&self, tall: f32, up: f32, fallen_height: f32, fallen_up: f32) -> bool {
+        // (`LAB_BITE_NOFALL`, a probe's: no fall ends the episode, bite5's reach probe)
+        static NOFALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *NOFALL.get_or_init(|| std::env::var_os("LAB_BITE_NOFALL").is_some()) {
+            return false;
+        }
+        // (bite5, round three: at a window or a player lying down the head reaches them only
+        // with the chest bowed past what the walk calls a fall, folded over the sill or down
+        // over them, so within `reach_fall` of their body nothing is a fall; the game's brain
+        // lets it be the same way, `REACH_FALL`)
+        if matches!(self.kind, Kind::Window | Kind::Lying) && self.gap <= reach_fall() {
+            return false;
+        }
+        let fallen_up = fallen_up.max(fall_up());
         match self.kind {
             Kind::Lying => up < fallen_up,
             _ => tall < fallen_height || up < fallen_up,
@@ -695,5 +739,116 @@ mod tests {
             p.distance(Vec3::ZERO) < 1e-5 && q.distance(Vec3::Y) < 1e-5,
             "{p} {q}"
         );
+    }
+
+    /// Bite5's reach probe (window and lying, 0 of 20 in round two's lab): the round-two pick
+    /// walks up to the target, then a bow is laid over its correction (hips flexed, the
+    /// abdomen, chest and neck bent one way or the other, the knees bent or not), eased in over
+    /// a second and held; no fall ends the episode (`LAB_BITE_NOFALL`). Per pattern: in how many
+    /// of 20 its head touched, the least gap before the training's fall rule would have ended
+    /// it, and the least gap at all, with the chest's up and the pelvis's height there.
+    /// `BITE_PROBE_POLICY` (default `policies/city-zombie/bite-r2a.gmpl`), `LAB_BITE_KIND`.
+    #[test]
+    #[ignore = "a probe: LAB_BITE_NOFALL=1 LAB_BITE_KIND=window cargo test -p lab --release bite_reach_probe -- --ignored --nocapture"]
+    fn bite_reach_probe() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let file = std::env::var("BITE_PROBE_POLICY")
+            .unwrap_or_else(|_| "policies/city-zombie/bite-r2a.gmpl".into());
+        let policy = crate::policy::Policy::load(&root.join(&file)).expect("the policy");
+        let seconds: f32 = knob("BITE_PROBE_AT", 3.5);
+        // (abdomen X, chest X, head X; thighs X; shins)
+        let mut patterns = Vec::new();
+        for s in [1.0f32, -1.0, 0.0] {
+            for hips in [-1.0f32, -0.5, 0.0] {
+                for knees in [0.0f32, -1.0] {
+                    patterns.push((s, hips, knees));
+                }
+            }
+        }
+        for &(s, hips, knees) in &patterns {
+            let mut touched = 0;
+            let mut fell = 0;
+            let (mut ok_least, mut least) = (Vec::new(), Vec::new());
+            let mut at_least = Vec::new();
+            for i in 0..20u64 {
+                let mut env = Env::new(10_000 + i, Task::Bite, policy.repeat);
+                if let Ok(b) = policy.body_handle() {
+                    env.set_body(b);
+                }
+                env.set_mode(policy.mode);
+                if let Ok(Some(c)) = policy.clip_handle() {
+                    env.set_clip(c);
+                }
+                env.set_share(policy.share);
+                let mut pilot = crate::learn::Pilot::for_env(&policy, 1.0);
+                let mut obs = env.observe();
+                let (mut t, mut ruled, mut ok, mut all) = (0.0f32, false, f32::MAX, f32::MAX);
+                let mut there = (0.0f32, 0.0f32);
+                let mut hit = false;
+                loop {
+                    let mut a = pilot.decide(&obs).to_vec();
+                    let w = ((t - seconds) / 1.0).clamp(0.0, 1.0);
+                    if w > 0.0 {
+                        for (k, v) in [
+                            (0, s),
+                            (3, s),
+                            (6, s),
+                            (17, hips),
+                            (24, hips),
+                            (20, knees),
+                            (27, knees),
+                        ] {
+                            a[k] = (a[k] * (1.0 - w) + v * w).clamp(-1.0, 1.0);
+                        }
+                    }
+                    let st = env.step(&a);
+                    t += policy.repeat as f32 * crate::world::DT;
+                    let (tall, up) = env.posture_now();
+                    let scene = env.bite_scene().expect("a target");
+                    let rule = match scene.kind {
+                        Kind::Lying => up < 0.3,
+                        _ => tall < 0.5 || up < 0.3,
+                    };
+                    ruled |= rule;
+                    if t >= seconds {
+                        if !ruled {
+                            ok = ok.min(scene.gap);
+                        }
+                        if scene.gap < all {
+                            all = scene.gap;
+                            there = (up, tall);
+                        }
+                        hit |= scene.gap <= CONTACT;
+                    }
+                    if st.done || t > 9.0 {
+                        break;
+                    }
+                    obs = st.obs;
+                }
+                touched += u32::from(hit);
+                fell += u32::from(ruled);
+                ok_least.push(ok);
+                least.push(all);
+                at_least.push(there);
+            }
+            let mean = |v: &[f32]| {
+                let f: Vec<f32> = v.iter().copied().filter(|x| *x < 10.0).collect();
+                if f.is_empty() {
+                    f32::NAN
+                } else {
+                    f.iter().sum::<f32>() / f.len() as f32
+                }
+            };
+            let lo = |v: &[f32]| v.iter().copied().fold(f32::MAX, f32::min);
+            eprintln!(
+                "REACH bend {s:+.1} hips {hips:+.1} knees {knees:+.1}: touched {touched}/20, the fall rule met in {fell}; before it least {:.2} (mean {:.2}); at all least {:.2} (mean {:.2}), chest up there {:.2}, pelvis {:.2}",
+                lo(&ok_least),
+                mean(&ok_least),
+                lo(&least),
+                mean(&least),
+                at_least.iter().map(|p| p.0).sum::<f32>() / 20.0,
+                at_least.iter().map(|p| p.1).sum::<f32>() / 20.0,
+            );
+        }
     }
 }

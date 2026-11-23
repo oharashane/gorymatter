@@ -886,26 +886,52 @@ fn geometry_half(g: &h::Geometry) -> f32 {
 pub(crate) struct BiteDemo {
     first_in: Option<u64>,
     made: bool,
+    /// (bite5) The bitten player's index, the jeep's slot and when it was set down (its zombie
+    /// comes a second later), and when a held player started running off.
+    who: Option<usize>,
+    jeep: Option<(usize, u64)>,
+    ran: Option<u64>,
+}
+
+/// What `PLAY_BITE_DEMO` asks for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum DemoKind {
+    Lunge,
+    Crawl,
+    Jeep,
+    Run,
 }
 
 impl Game {
-    /// For pictures (D-185), `PLAY_BITE_DEMO=secs,lunge|crawl[,m]`: `secs` s after the first player
-    /// is in (the page that films it), on the race track's straight, a player of the server's own
-    /// ("bitten") standing, and a zombie `m` (3) m in front of them facing them (`crawl`: with a
-    /// leg off, 2 m off, so it crawls). Says where.
+    /// For pictures (D-185), `PLAY_BITE_DEMO=secs,lunge|crawl|jeep|run[,m]`: `secs` s after the
+    /// first player is in (the page that films it), on the race track's straight, a player of the
+    /// server's own ("bitten") standing, and a zombie `m` (3) m in front of them facing them
+    /// (`crawl`: with a leg off, 2 m off, so it crawls; `jeep`: the player at the wheel of an open
+    /// jeep set down there, the zombie `m` (0.9) m off its driver's side a second later; `run`:
+    /// once its head has held them 0.6 s the player runs straight away from it for 2 s, as the
+    /// run key does). Says where.
     pub(crate) fn bite_demo(&mut self) {
-        static ASKED: std::sync::OnceLock<Option<(f32, bool, Option<f32>)>> =
+        static ASKED: std::sync::OnceLock<Option<(f32, DemoKind, Option<f32>)>> =
             std::sync::OnceLock::new();
-        let Some((secs, crawl, off)) = *ASKED.get_or_init(|| {
+        let Some((secs, kind, off)) = *ASKED.get_or_init(|| {
             let v = std::env::var("PLAY_BITE_DEMO").ok()?;
             let mut f = v.split(',').map(str::trim);
             let secs = f.next()?.parse().ok()?;
-            let crawl = f.next() == Some("crawl");
-            Some((secs, crawl, f.next().and_then(|d| d.parse().ok())))
+            let kind = match f.next() {
+                Some("crawl") => DemoKind::Crawl,
+                Some("jeep") => DemoKind::Jeep,
+                Some("run") => DemoKind::Run,
+                _ => DemoKind::Lunge,
+            };
+            Some((secs, kind, f.next().and_then(|d| d.parse().ok())))
         }) else {
             return;
         };
-        if self.players.is_empty() || self.bite_demo.made {
+        if self.bite_demo.made {
+            self.bite_demo_after(kind, off);
+            return;
+        }
+        if self.players.is_empty() {
             return;
         }
         let first = *self.bite_demo.first_in.get_or_insert(self.tick);
@@ -925,14 +951,30 @@ impl Game {
         std::mem::forget(rx);
         let id = self.join(tx);
         self.set_name(id, "bitten", None);
-        if let Some(k) = self.players.iter().position(|p| p.id == id)
+        let k = self.players.iter().position(|p| p.id == id);
+        self.bite_demo.who = k;
+        if let Some(k) = k
             && let Some(c) = self.players[k].character
             && let Ok(mut ch) = self.world.character_mut(c)
         {
             let _ = ch.set_position(v3(at.with_y(at.y + 0.05)));
             self.players[k].input.yaw = (-way.x).atan2(-way.z);
         }
-        let zat = at + way * off.unwrap_or(if crawl { 2.0 } else { 3.0 });
+        if kind == DemoKind::Jeep {
+            // (the jeep across the way, its driver's side toward the camera's)
+            let Ok(file) = vehicle::load(&self.root.join(vehicle::model_path("jeep2"))) else {
+                println!("play: the bite demo has no jeep");
+                return;
+            };
+            let group = self.vehs.len() as u32 + 1;
+            let heading = (-way.x).atan2(-way.z).to_degrees() + 90.0;
+            match self.spawn_vehicle("jeep2", file, group, at, heading, false, None) {
+                Ok(slot) => self.bite_demo.jeep = Some((slot, self.tick)),
+                Err(e) => println!("play: the bite demo's jeep: {e}"),
+            }
+            return;
+        }
+        let zat = at + way * off.unwrap_or(if kind == DemoKind::Crawl { 2.0 } else { 3.0 });
         let yaw = (-way.x).atan2(-way.z);
         if self
             .spawn_zombie_as(0, 0, Variant::default(), false, zat, yaw)
@@ -941,12 +983,16 @@ impl Game {
             return;
         }
         let z = self.zombies.len() - 1;
-        if crawl {
+        if kind == DemoKind::Crawl {
             let _ = self.cut_zombie(z, h::THIGH_L);
         }
         println!(
             "play: bite demo ({}): player {id} at ({:.2}, {:.2}, {:.2}), the zombie at ({:.2}, {:.2}), along ({:.3}, {:.3})",
-            if crawl { "crawl" } else { "lunge" },
+            match kind {
+                DemoKind::Crawl => "crawl",
+                DemoKind::Run => "run",
+                _ => "lunge",
+            },
             at.x,
             at.y,
             at.z,
@@ -955,5 +1001,76 @@ impl Game {
             way.x,
             way.z
         );
+    }
+
+    /// The demo's later steps (bite5): the jeep's driver in and their zombie set down; the run
+    /// from a hold.
+    fn bite_demo_after(&mut self, kind: DemoKind, off: Option<f32>) {
+        let Some(k) = self.bite_demo.who.filter(|&k| k < self.players.len()) else {
+            return;
+        };
+        match kind {
+            DemoKind::Jeep => {
+                let Some((slot, since)) = self.bite_demo.jeep else {
+                    return;
+                };
+                let t = self.tick - since;
+                if t == 30 {
+                    if let Err(e) = self.enter_vehicle(k, slot) {
+                        println!("play: the bite demo's driver did not get in: {e}");
+                    }
+                    self.vehs[slot].ign.run = crate::ignition::Run::On;
+                }
+                if t == 90 {
+                    let Some(chest) = self.players[k].stride.pose.as_ref().map(|p| p[h::CHEST].0)
+                    else {
+                        return;
+                    };
+                    let Some((p, r)) = self.aboard(k).and_then(|car| self.car_pose(car)) else {
+                        return;
+                    };
+                    let side = (chest - p).dot(r * Vec3::X).signum();
+                    let zat = chest.with_y(0.0) + r * Vec3::X * side * off.unwrap_or(0.9);
+                    let zat = zat.with_y(self.floor_at(zat.x, zat.z, chest.y));
+                    let to = (chest - zat).with_y(0.0).normalize_or(Vec3::Z);
+                    let yaw = (-to.x).atan2(-to.z);
+                    if self
+                        .spawn_zombie_as(0, 0, Variant::default(), false, zat, yaw)
+                        .is_err()
+                    {
+                        return;
+                    }
+                    let way = to;
+                    println!(
+                        "play: bite demo (jeep): player {} at ({:.2}, {:.2}, {:.2}), the zombie at ({:.2}, {:.2}), along ({:.3}, {:.3})",
+                        self.players[k].id,
+                        chest.x,
+                        chest.y - 1.25,
+                        chest.z,
+                        zat.x,
+                        zat.z,
+                        -way.x,
+                        -way.z
+                    );
+                }
+            }
+            DemoKind::Run => {
+                let p = &mut self.players[k];
+                if self.bite_demo.ran.is_none() && p.grabbed >= 0.6 {
+                    self.bite_demo.ran = Some(self.tick);
+                    println!("play: bite demo: held {:.2} s, runs off", p.grabbed);
+                }
+                if let Some(t0) = self.bite_demo.ran {
+                    let away = ((self.tick - t0) as f32) < 2.0 / DT;
+                    // (facing it is `input.yaw`; away is that turned half round)
+                    if self.tick == t0 {
+                        p.input.yaw += std::f32::consts::PI;
+                    }
+                    p.input.f = if away { 1.0 } else { 0.0 };
+                    p.input.run = away;
+                }
+            }
+            _ => {}
+        }
     }
 }
