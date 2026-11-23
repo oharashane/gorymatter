@@ -395,6 +395,9 @@ pub(crate) enum End {
     Hit,
     Rolled,
     Off,
+    /// Turning round, it touched a kerb: the turn is over (D-201's third run: only a clean turn
+    /// counts).
+    Kerbed,
     Stuck,
     Time,
 }
@@ -409,6 +412,7 @@ impl End {
             (End::Hit, _) => "hit",
             (End::Rolled, _) => "rolled",
             (End::Off, _) => "off",
+            (End::Kerbed, _) => "kerbed",
             (End::Stuck, _) | (End::Time, _) => "stuck",
         }
     }
@@ -1013,7 +1017,7 @@ impl Episode {
                     _ => 10.0,
                 },
                 End::Hit | End::Rolled => -10.0,
-                End::Off => -10.0,
+                End::Off | End::Kerbed => -10.0,
                 End::Stuck => -5.0,
                 End::Time => 0.0,
             };
@@ -1052,6 +1056,9 @@ impl Episode {
             });
             if touching && !self.on_kerb {
                 self.tally.kerb_hits += 1;
+            }
+            if touching && self.piece.kind == Kind::UTurn {
+                self.end = Some(End::Kerbed);
             }
             if touching {
                 self.tally.kerb_secs += 3.0 * DT;
@@ -1116,7 +1123,8 @@ impl Episode {
                     if off.length() < 8.0 {
                         self.tally.miss =
                             Vec2::new(off.dot(xz(way)), off.dot(xz(roadgen::right_of(way))));
-                        if self.tally.miss.x.abs() < 1.5 && self.tally.miss.y.abs() < 0.6 {
+                        let (along, across) = kerb_band();
+                        if self.tally.miss.x.abs() < along && self.tally.miss.y.abs() < across {
                             self.end = Some(End::Done);
                             return;
                         }
@@ -1178,6 +1186,18 @@ pub(crate) fn actions(o: &[f32], a: &[f32], residual: bool) -> [f32; 3] {
     } else {
         [g(0), g(1), g(2)]
     }
+}
+
+/// A kerb stop's band, along and across (m): 1.5 and 0.6, the baseline's; `GYM_KERB_BAND=A,C`
+/// widens it for a first stage (D-201's third run).
+pub(crate) fn kerb_band() -> (f32, f32) {
+    std::env::var("GYM_KERB_BAND")
+        .ok()
+        .and_then(|v| {
+            let (a, c) = v.split_once(',')?;
+            Some((a.trim().parse().ok()?, c.trim().parse().ok()?))
+        })
+        .unwrap_or((1.5, 0.6))
 }
 
 /// The kinds an episode is drawn from, with their shares.

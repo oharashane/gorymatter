@@ -550,6 +550,10 @@ pub(super) fn drive_piece(g: &mut Game, p: &Piece, cell: usize, model: &str) -> 
             }
         }
     }
+    // (turning round counts only clean, D-201's third run: a kerb touched, the turn is not one)
+    if p.kind == Kind::UTurn && outcome == "done" && run.kerb_hits > 0 {
+        outcome = "kerbed";
+    }
     run.outcome = outcome;
     run.secs = t;
     run.mph = dist / t.max(1e-3) * 2.23694;
