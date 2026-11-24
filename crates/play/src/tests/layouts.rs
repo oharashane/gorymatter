@@ -98,6 +98,18 @@ fn layout_the_old_town_plots_stand_in_their_frames_and_change() {
     plots_stand(Layout::OldTown);
 }
 
+/// D-180's stage 4 addition: the same of the diagonal's, every plot turned off square.
+#[test]
+fn layout_the_diagonal_plots_stand_in_their_frames_and_change() {
+    plots_stand(Layout::Diagonal);
+}
+
+/// D-180's stage 4 addition: the same of the quarter's, its houses and terraces among them.
+#[test]
+fn layout_the_quarter_plots_stand_in_their_frames_and_change() {
+    plots_stand(Layout::Quarter);
+}
+
 fn plots_stand(layout: Layout) {
     let mut g = Game::new_layout(1987, layout, &repo_root()).expect("a game");
     g.step();
@@ -259,21 +271,182 @@ fn layout_a_full_regen_makes_the_next_layout_and_keeps_the_records() {
         (b.city.seed, Layout::Avenue)
     );
     // then the crescent, the old town, and round to the grid, each from another fresh seed
+    let mut turns = vec![b.city.sites.town];
     let c = b.regenerated(t + 16 * DAY).expect("the next town");
+    turns.push(c.city.sites.town);
     assert_eq!(c.city.layout, Layout::Crescent);
     assert!(c.city.seed != 1987 && c.city.seed != kept.town);
     assert_eq!(c.town.log.len(), c.plots().len(), "its plots made");
     let crescent = c.city.seed;
     let o = c.regenerated(t + 24 * DAY).expect("the next town");
+    turns.push(o.city.sites.town);
     assert_eq!(o.city.layout, Layout::OldTown);
     assert_eq!(o.town.log.len(), o.plots().len(), "its plots made");
     let old = o.city.seed;
-    let d = o.regenerated(t + 32 * DAY).expect("the next town");
+    // (then the diagonal and the quarter, D-180's stage 4 addition; each town turned on inside the
+    // ring from the last, never as it stood, stage 4b)
+    let di = o.regenerated(t + 32 * DAY).expect("the next town");
+    turns.push(di.city.sites.town);
+    assert_eq!(di.city.layout, Layout::Diagonal);
+    assert_eq!(di.town.log.len(), di.plots().len(), "its plots made");
+    let dia = di.city.seed;
+    let q = di.regenerated(t + 40 * DAY).expect("the next town");
+    turns.push(q.city.sites.town);
+    assert_eq!(q.city.layout, Layout::Quarter);
+    assert_eq!(q.town.log.len(), q.plots().len(), "its plots made");
+    assert!(turns.windows(2).all(|w| w[0] != w[1]), "turns {turns:?}");
+    assert_ne!(
+        turns[0], 0,
+        "the grid of 1987 turned 0, the avenue on from it"
+    );
+    assert_eq!(q.town.plan.turn, q.city.sites.town);
+    let qua = q.city.seed;
+    let d = q.regenerated(t + 48 * DAY).expect("the next town");
     assert_eq!(d.city.layout, Layout::Grid);
-    assert!(![1987, kept.town, crescent, old].contains(&d.city.seed));
+    assert!(![1987, kept.town, crescent, old, dia, qua].contains(&d.city.seed));
     println!(
-        "LAYOUT regen: the grid of 1987, then the avenue of {}, the crescent of {crescent}, the old town of {old}, the grid of {}",
-        kept.town, d.city.seed
+        "LAYOUT regen: the grid of 1987, then the avenue of {}, the crescent of {crescent}, the old town of {old}, the diagonal of {dia}, the quarter of {qua}, the grid of {}; turned {turns:?} then {}",
+        kept.town, d.city.seed, d.city.sites.town
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The middle of a rect (x0, z0, x1, z1) on the ground.
+fn rect_middle(r: [f32; 4]) -> Vec3 {
+    Vec3::new((r[0] + r[2]) / 2.0, 0.0, (r[1] + r[3]) / 2.0)
+}
+
+/// D-180's stage 4b: every layout turned each way inside the ring. The ring stands as it was: the
+/// highway, the race track and its pits (every part made from the highway on but what the town's
+/// places, alleys, raised places and police set down, the same; the start line, the timing line
+/// and the checkpoints the same, so the lap records stand), the north district with the spawn and
+/// the hospital, the factory and the dealership, so what belongs together stays together (the
+/// hospital's doors by the start, the factory by the pits' garage, the dealership by the factory,
+/// measured). The town turned whole: every part made before the highway is turn 0's turned, its
+/// places (the burger place's window, the court house's block) where the turn set them, nothing
+/// of it outside the town's square.
+#[test]
+fn layout_every_layout_turns_inside_the_ring() {
+    for layout in Layout::ALL {
+        let base = city::generate_layout_turned(1987, city::HW_BANK, true, layout, 0);
+        let near = |c: &city::City| {
+            let h = c.hospital.as_ref().expect("the hospital");
+            let pits = c.pits.as_ref().expect("the pits");
+            let dealer = c.dealer.as_ref().expect("the dealership");
+            let factory = rect_middle(city::FACTORY);
+            (
+                Vec3::from(h.doors)
+                    .with_y(0.0)
+                    .distance(Vec3::from(c.start).with_y(0.0)),
+                factory.distance(Vec3::from(pits.pad).with_y(0.0)),
+                rect_middle(dealer.ground).distance(factory),
+            )
+        };
+        let (doors, garage, dealer) = near(&base);
+        println!(
+            "TURNS {}: the hospital's doors {doors:.1} m from the start, the factory's middle {garage:.1} m from the pits' pad, the dealership's {dealer:.1} m from the factory's",
+            layout.name()
+        );
+        for turn in 1..4u8 {
+            let c = city::generate_layout_turned(1987, city::HW_BANK, true, layout, turn);
+            let town = city::sites::Site::turned(turn);
+            assert_eq!(c.sites.town, turn);
+            // the ring as it was
+            assert_eq!(
+                near(&c),
+                (doors, garage, dealer),
+                "{} turned {turn}",
+                layout.name()
+            );
+            let (t0, t1) = (base.track.as_ref().unwrap(), c.track.as_ref().unwrap());
+            assert_eq!(t0.line, t1.line);
+            assert_eq!(t0.timing, t1.timing);
+            assert_eq!(t0.lap, t1.lap);
+            for (a, b) in t0.checkpoints.iter().zip(&t1.checkpoints) {
+                assert_eq!(a.line, b.line);
+            }
+            assert_eq!(c.track_parts, base.track_parts);
+            let (n0, n1) = (base.parts.len(), c.parts.len());
+            assert_eq!(
+                serde_json::to_string(&base.parts[n0 - base.track_parts..]).unwrap(),
+                serde_json::to_string(&c.parts[n1 - c.track_parts..]).unwrap(),
+                "{} turned {turn}: the track",
+                layout.name()
+            );
+            assert_eq!(base.town_parts, c.town_parts);
+            assert_eq!(
+                serde_json::to_string(&base.parts[c.town_parts..c.town_parts + 200]).unwrap(),
+                serde_json::to_string(&c.parts[c.town_parts..c.town_parts + 200]).unwrap(),
+                "{} turned {turn}: the highway",
+                layout.name()
+            );
+            // the town turned whole
+            let h = c.half + 0.01;
+            let mut turned = 0;
+            for (a, b) in base.parts[..base.town_parts]
+                .iter()
+                .zip(&c.parts[..c.town_parts])
+            {
+                let (Part::Box { b: p, .. }, Part::Box { b: q, .. }) = (a, b) else {
+                    continue;
+                };
+                let mid = Vec3::new(p[0] + p[3], 0.0, p[2] + p[5]) * 0.5;
+                if mid.x.abs() > h || mid.z.abs() > h {
+                    // (what the places made out in the district in the town's order)
+                    assert_eq!(p, q);
+                    continue;
+                }
+                let want = town.bx(*p);
+                assert!(
+                    (0..6).all(|i| (want[i] - q[i]).abs() < 1e-3),
+                    "{} turned {turn}: {p:?} came out {q:?}, not {want:?}",
+                    layout.name()
+                );
+                turned += 1;
+            }
+            let (d0, d1) = (base.diner.as_ref().unwrap(), c.diner.as_ref().unwrap());
+            assert!(Vec3::from(town.at(d0.window)).distance(Vec3::from(d1.window)) < 1e-3);
+            assert_eq!(c.sites.court, base.sites.court.then(town));
+            assert_eq!(c.sites.middle, base.sites.middle.then(town));
+            println!(
+                "TURNS {} turned {turn}: {turned} of the town's boxes turned, the ring as it was; the court house's block at {:?}",
+                layout.name(),
+                c.sites.court.rect(city::PLACES_BLOCK)
+            );
+        }
+    }
+}
+
+/// D-180's stage 4b and its new layouts: what each layout costs at each turn, the town of 1987:
+/// how long the city takes to generate and the game to be made, and a step's cost over 200 steps
+/// with nobody on. A measure, printed.
+#[test]
+#[ignore = "a measure: cargo test layout_cost -- --ignored --nocapture --test-threads=1"]
+fn layout_cost() {
+    for layout in Layout::ALL {
+        for turn in 0..4u8 {
+            let t = std::time::Instant::now();
+            let c = city::generate_town_turned(1987, layout, turn, crate::hills_high());
+            let gen_ms = t.elapsed().as_secs_f64() * 1e3;
+            let parts = c.parts.len();
+            let t = std::time::Instant::now();
+            let mut g = Game::new_town(1987, layout, turn, &repo_root()).expect("a game");
+            g.step();
+            g.town_begin(Some(0), None);
+            let made_ms = t.elapsed().as_secs_f64() * 1e3;
+            for _ in 0..50 {
+                g.step();
+            }
+            let t = std::time::Instant::now();
+            for _ in 0..200 {
+                g.step();
+            }
+            let step_ms = t.elapsed().as_secs_f64() * 1e3 / 200.0;
+            println!(
+                "COST {} turned {turn}: generated in {gen_ms:.0} ms ({parts} parts), the game made with its plots in {made_ms:.0} ms, {} bodies, a step {step_ms:.2} ms",
+                layout.name(),
+                g.world.body_count()
+            );
+        }
+    }
 }

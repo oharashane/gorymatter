@@ -127,7 +127,14 @@ fn last_said(g: &Game, k: usize) -> String {
 }
 
 fn mass(g: &Game, b: BodyId) -> f32 {
-    g.world.body(b).ok().and_then(|b| b.mass()).unwrap_or(0.0)
+    // (a car's chassis: its own mass, as `chassis.mass` means it, without the cabin cage its body
+    // carries in Jolt, D-202 step two)
+    let carried = g
+        .vehs
+        .iter()
+        .position(|v| v.built.chassis == b)
+        .map_or(0.0, |s| g.carried_mass(s));
+    g.world.body(b).ok().and_then(|b| b.mass()).unwrap_or(0.0) - carried
 }
 
 fn restitution(g: &Game, b: BodyId) -> f32 {

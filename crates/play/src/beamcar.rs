@@ -125,6 +125,7 @@ pub(crate) fn build_beam(model: &str, at: Vec3, heading: f32) -> BeamBody {
         oxijolt::ObjectLayer::NON_MOVING,
         oxijolt::ObjectLayer::MOVING,
         vehicle::PANEL,
+        vehicle::CABIN,
     ];
     if !beam::old_handling() {
         for w in body.wheels.iter_mut().filter(|w| !w.steers) {

@@ -313,15 +313,21 @@ impl Gen {
             self.c.streets[2] - STREET / 2.0,
         );
         let kerb = sx - 6.9;
-        let yaw = -std::f32::consts::FRAC_PI_2;
-        let lane = |c: &CarProp| (c.at.x - sx).abs() < 5.5 && c.at.z > za && c.at.z < zb;
+        // (the street as the town's turn set it, D-180's stage 4b: found and moved in its frame)
+        let town = self.c.sites.town_site();
+        let undo = town.undo();
+        let yaw = town.yaw(-std::f32::consts::FRAC_PI_2);
+        let lane = |c: &CarProp| {
+            let p = undo.point(c.at);
+            (p.x - sx).abs() < 5.5 && p.z > za && p.z < zb
+        };
         let moving: Vec<usize> = (0..self.c.cars.len())
             .filter(|&i| lane(&self.c.cars[i]))
             .collect();
         for i in moving {
-            let z0 = self.c.cars[i].at.z;
+            let z0 = undo.point(self.c.cars[i].at).z;
             let free = |z: f32, g: &Gen| {
-                let p = Vec3::new(kerb, 0.0, z);
+                let p = town.point(Vec3::new(kerb, 0.0, z));
                 z > za + 3.0
                     && z < zb - 3.0
                     && !g
@@ -337,7 +343,7 @@ impl Gen {
                 .map(|d| z0 + d)
                 .find(|&z| free(z, self));
             if let Some(z) = z {
-                self.c.cars[i].at = Vec3::new(kerb, 0.0, z);
+                self.c.cars[i].at = town.point(Vec3::new(kerb, 0.0, z));
                 self.c.cars[i].yaw = yaw;
             }
         }

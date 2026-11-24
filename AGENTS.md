@@ -1024,6 +1024,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   serve loop makes the town again with `Game::regenerated`. A new layout keeps the grid's streets
   where they leave the town and must pass `streets_the_avenue_reaches_every_kerb_home_rank_and_place`'s
   checks (copy it for the layout).
+- The town may be turned a quarter at a time inside the ring (D-180's stage 4b, `Sites::town`,
+  `Gen::turn_town`): everything made before the highway in the town's square is turned whole, and
+  `City::sites`'s `court` and `middle` carry the turn (`Site::then`), so code that reads a place of the
+  town by a fixed number goes through its site as before; the ring (the highway, the track and its
+  pits, the north district, the factory, the dealership, the outskirts) never moves. Turn 0 is the
+  town as it always was. `Game::new_town(seed, layout, turn, root)`; `PLAY_TOWN_TURN=1..3` turns a
+  server's town and any test's grid (`Game::new`), so any filter can be run in a turned town. A new
+  layout must also pass `layout_every_layout_turns_inside_the_ring` and
+  `streets_every_layout_reaches_everything_at_every_turn` (both take every `Layout::ALL`). A layout's
+  plots draw their kinds from `daily::kind_weights` (its own mix; the four older layouts' as they were).
 - The town may stand on gentle hills (D-186, `crates/play/src/city/hills.rs`, the world's `hills`
   setting, off; `PLAY_HILLS=1` for a test, a measure or a scene): `City::hills` is its ground
   (`Hills::height`, 0 at the town's edge and beyond), and `Gen::drape` sets everything the town made
@@ -1052,4 +1062,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (a glanced one carries less). The town's static surfaces a round meets are looked up by place
   (`Game::surface_of`, the parts' surface names through `Surface::of_town`), found again when a plot
   is re-made. `End::Thing` carries the face's normal.
+- The robots' run (D-197's addition, robotrun) is `lab::march::Style::RUN` with `Tune::for_style("run")`,
+  a searched tune of the hand-written walk, used while `Trooper::running` (base robots after someone
+  to terminate): the walker changes gait as its next step starts (`Walker::switch_to`), slows to
+  `rough_pace` with a kerb or step within 3 m ahead (`Walker::rough_ahead`) and into turns
+  (`turn_slow`), and walks the last 5 m to someone standing still. The lab's courses have the game's
+  balance assist only with `MARCH_ASSIST=1` (`lab::march::Assist`, the one `tilt_torque` play's
+  `balance.rs` uses); a run tune judged without it is not the game's. A tune's scales go on a style
+  once (`Style::tuned`): a walker made by `spawn_trooper` has its kind's tune on already.
 - `cargo fmt` before committing.

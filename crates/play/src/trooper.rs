@@ -107,6 +107,13 @@ fn turn_at_once() -> bool {
     static ONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ONCE.get_or_init(|| std::env::var_os("PLAY_TURN_AT_ONCE").is_some())
 }
+/// For a measure (`PLAY_TUNE_TWICE=1`): a zapped robot or one that lost a limb with its walk's tune
+/// put on twice, as before the robotrun fix.
+pub(crate) fn tune_twice() -> bool {
+    static ONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| std::env::var_os("PLAY_TUNE_TWICE").is_some())
+}
+
 /// Its wrecked parts lie this long before they go (s).
 const WRECK_SECS: f32 = 600.0;
 
@@ -192,6 +199,11 @@ pub(crate) struct Trooper {
     pub(crate) brain: Option<Box<crate::base::Brain>>,
     /// The pace it walks its route at, if not its walk's own (m/s).
     pub(crate) pace: Option<f32>,
+    /// The walk it was made with and its tune: its gait whenever it is not running.
+    pub(crate) walk: (Style, march::Tune),
+    /// Running (after someone to terminate, D-197's addition, robotrun): its walker changes to the run as
+    /// its next step starts, and back to `walk` when this is let go.
+    pub(crate) running: bool,
     /// Its last ticks for the census, its jolts, when it was made, its balance's state (D-197).
     pub(crate) watch: crate::balance::Watch,
 }
@@ -394,6 +406,8 @@ impl Game {
             kind,
             brain: None,
             pace: None,
+            walk: (style, march::Tune::for_style(style.name)),
+            running: false,
             watch: crate::balance::Watch {
                 born: self.tick,
                 ..Default::default()
@@ -528,6 +542,17 @@ impl Game {
                             .ragdoll_mut(tr.body.id)
                             .map(|mut r| r.stop_motors());
                         continue;
+                    }
+                    // (the run while running, its own walk else: changed as its next step starts)
+                    let want = if tr.running { "run" } else { tr.walk.0.name };
+                    let now = tr.walker.switching_to().unwrap_or(tr.walker.style.name);
+                    if now != want {
+                        let (st, tune) = if tr.running {
+                            (Style::RUN, march::Tune::for_style("run"))
+                        } else {
+                            tr.walk
+                        };
+                        tr.walker.switch_to(st, tune);
                     }
                     let cmd = tr.cmd;
                     let mut desired = tr.walker.decide(&self.world, &s, &cmd, DT);
@@ -750,8 +775,16 @@ impl Game {
                 .ragdoll_mut(tr.body.id)
                 .map(|mut r| r.stop_motors());
         } else {
-            let style = tr.walker.style;
-            let tune = tr.walker.tune;
+            // (its walk as made with its tune put on once: the walker's own style has the scales
+            // on it already, and put on again they stood it on near straight legs; `PLAY_TUNE_TWICE`
+            // the old way, for a measure)
+            let (style, tune) = if tune_twice() {
+                (tr.walker.style, tr.walker.tune)
+            } else if tr.running {
+                (Style::RUN, march::Tune::for_style("run"))
+            } else {
+                tr.walk
+            };
             let mut w = Walker::new(&self.world, &tr.body, style);
             w.set_tune(tune);
             tr.walker = w;

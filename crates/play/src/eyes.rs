@@ -365,6 +365,7 @@ impl Game {
             oxijolt::ObjectLayer::NON_MOVING,
             oxijolt::ObjectLayer::MOVING,
             vehicle::PANEL,
+            vehicle::CABIN,
         ];
         let ray = oxijolt::RayCast::new(v3(from), d.into());
         self.world

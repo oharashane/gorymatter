@@ -398,6 +398,10 @@ pub struct Plan {
     /// The world's seed the rotation began from: another set in the world's settings begins it again.
     #[serde(default)]
     pub base: u32,
+    /// The town's quarter turns inside the ring (D-180's stage 4b): a full regeneration turns it
+    /// on (`regen_turn`).
+    #[serde(default)]
+    pub turn: u8,
 }
 
 /// How long a layout stands at most (a week), and how long nobody may have been on before the town
@@ -418,6 +422,13 @@ pub fn regen_seed(seed: u32, now: i64) -> u32 {
     ((mix(seed as u64, now as u64, 0x7265_6765) % 16_000_000) as u32).max(1)
 }
 
+/// The town's turn after a full regeneration makes the town of `seed` (D-180's stage 4b): never the
+/// turn it had (`turn`), one, two or three quarters on from it by the seed, so the ring's places
+/// stand on another side of the town every time.
+pub fn regen_turn(turn: u8, seed: u32) -> u8 {
+    (turn + 1 + (mix(seed as u64, 0, 0x7475_726e) % 3) as u8) % 4
+}
+
 impl Plan {
     /// The town as generated: day 0, every plot as it was.
     pub fn new(town: u32, n: usize) -> Plan {
@@ -431,6 +442,7 @@ impl Plan {
             since: 0,
             seen: 0,
             base: 0,
+            turn: 0,
         }
     }
 
@@ -498,6 +510,8 @@ pub fn plot_town(c: &City, k: usize, seed: u32) -> City {
             half: c.half,
             streets: c.streets.clone(),
             bank: c.bank,
+            // (its layout's mix of kinds, D-180's stage 4 addition)
+            layout: c.layout,
             emis: vec![Glow::default(); CHANNELS],
             halos: vec![Halos::default(); CHANNELS],
             ..City::default()
@@ -542,8 +556,9 @@ pub fn kind_name(i: usize) -> &'static str {
     KINDS.get(i).map_or("?", |k| k.0)
 }
 
-/// The kinds of plot and how often each comes up (of 100).
-const KINDS: [(&str, u32); 10] = [
+/// The kinds of plot and how often each comes up (of 100) in the grid, the avenue, the crescent and
+/// the old town (houses and terraces since D-180's stage 4 addition, in its two layouts only).
+const KINDS: [(&str, u32); 13] = [
     ("tower", 14),
     ("pair", 12),
     ("wings", 10),
@@ -554,7 +569,21 @@ const KINDS: [(&str, u32); 10] = [
     ("park", 7),
     ("ruins", 6),
     ("cluster", 14),
+    ("houses", 0),
+    ("terrace", 0),
+    ("high block", 0),
 ];
+
+/// How often each kind comes up in a layout's plots (D-180's stage 4 addition): the diagonal a
+/// business district, towers and slabs, a high block filling its plot now and then; the quarter low and close, houses and
+/// terraces, shops, a park now and then; every other layout as `KINDS` has it.
+fn kind_weights(layout: layouts::Layout) -> [u32; 13] {
+    match layout {
+        layouts::Layout::Diagonal => [22, 11, 6, 14, 8, 5, 4, 3, 4, 9, 0, 6, 8],
+        layouts::Layout::Quarter => [2, 8, 4, 0, 10, 4, 4, 8, 6, 8, 26, 20, 0],
+        _ => KINDS.map(|k| k.1),
+    }
+}
 
 impl Gen {
     /// The plot `r` of block `blk` built from this generator's numbers (`keep`: places the town
@@ -604,15 +633,16 @@ impl Gen {
             ),
         ];
         let kind = if keep.is_empty() {
-            let total: u32 = KINDS.iter().map(|k| k.1).sum();
+            let weights = kind_weights(self.c.layout);
+            let total: u32 = weights.iter().sum();
             let mut roll = (self.rnd() * total as f64) as u32;
-            KINDS
+            weights
                 .iter()
-                .position(|k| {
-                    if roll < k.1 {
+                .position(|&k| {
+                    if roll < k {
                         true
                     } else {
-                        roll -= k.1;
+                        roll -= k;
                         false
                     }
                 })
@@ -638,7 +668,243 @@ impl Gen {
             6 => self.parking(cut_corner(inn, corner, &fr)),
             7 => self.park(cut_corner(inn, corner, &fr)),
             8 => self.collapsed(cut_corner(inn, corner, &fr)),
+            10 => self.plot_houses(inn, &fr, corner),
+            11 => self.plot_terrace(inn, &fr, corner),
+            12 => self.plot_high_block(inn, &fr, corner),
             _ => self.plot_cluster(inn, &fr, corner),
+        }
+    }
+
+    /// Houses (D-180's stage 4 addition): two to four small ones side by side along the plot's
+    /// street, each a box of one or two storeys under a pitched roof (two slabs on a ridge along
+    /// the street, its gable filled in steps), a front garden with a low fence and a gap for the
+    /// path to its door, a porch light now and then, a tree behind where there is room.
+    fn plot_houses(&mut self, inn: [f32; 4], fr: &[&'static str], corner: [f32; 4]) {
+        let inn = clear_of(inn, corner);
+        let side = fr.first().copied().unwrap_or("-z");
+        let f = face_of(inn[0], inn[1], inn[2], inn[3], side);
+        let deep = if side.ends_with('z') {
+            inn[3] - inn[1]
+        } else {
+            inn[2] - inn[0]
+        };
+        if f.len < 8.0 || deep < 10.0 {
+            return self.park(inn);
+        }
+        let n = ((f.len / 10.5).floor() as usize).clamp(1, 4);
+        let each = f.len / n as f32;
+        let rect = |a0: f32, a1: f32, d0: f32, d1: f32| {
+            let (p, q) = (at(&f, a0, -d0), at(&f, a1, -d1));
+            [
+                p[0].min(q[0]),
+                p[1].min(q[1]),
+                p[0].max(q[0]),
+                p[1].max(q[1]),
+            ]
+        };
+        for i in 0..n {
+            let (s0, s1) = (i as f32 * each + 1.0, (i + 1) as f32 * each - 1.0);
+            let yard = self.rf(3.0, 5.5);
+            let d = self.rf(7.0, 10.0).min(deep - yard - 1.0);
+            if d < 5.5 || s1 - s0 < 5.5 {
+                continue;
+            }
+            let floors = if self.chance(0.4) { 2 } else { 1 };
+            let fi = self.ri(0, 7);
+            let fs = format!("facade{fi}");
+            let wall = KERB_HEIGHT + floors as f32 * 3.0;
+            let r = rect(s0, s1, yard, yard + d);
+            self.solid(r[0], KERB_HEIGHT, r[1], r[2], wall, r[3], &fs, true);
+            // the roof: a ridge along the street, 26 to 34 degrees, an overhang all round
+            let pitch = self.rf(26.0, 34.0).to_radians();
+            let along_x = side.ends_with('z');
+            let (w, dd) = if along_x {
+                (r[2] - r[0], r[3] - r[1])
+            } else {
+                (r[3] - r[1], r[2] - r[0])
+            };
+            let rise = dd / 2.0 * pitch.tan();
+            let slab = (dd / 2.0 / pitch.cos() + 0.5) / 2.0;
+            let m = Vec3::new((r[0] + r[2]) / 2.0, wall, (r[1] + r[3]) / 2.0);
+            let roof = if self.chance(0.5) { "roof" } else { "trim7" };
+            for sgn in [-1.0f32, 1.0] {
+                // (each slab's middle a quarter of the depth either side of the ridge)
+                let off = sgn * dd / 4.0;
+                let (c, q) = if along_x {
+                    (
+                        m + Vec3::new(0.0, rise / 2.0 + 0.1, off),
+                        Quat::from_rotation_x(sgn * pitch),
+                    )
+                } else {
+                    (
+                        m + Vec3::new(off, rise / 2.0 + 0.1, 0.0),
+                        Quat::from_rotation_z(-sgn * pitch),
+                    )
+                };
+                let h = if along_x {
+                    [w / 2.0 + 0.35, 0.1, slab]
+                } else {
+                    [slab, 0.1, w / 2.0 + 0.35]
+                };
+                self.rbox(c, h, q, roof);
+            }
+            // (the gable filled in three steps under the slabs)
+            for k in 0..3 {
+                let t = (k as f32 + 0.5) / 3.0;
+                let (y0, y1) = (
+                    wall + rise * k as f32 / 3.0,
+                    wall + rise * (k + 1) as f32 / 3.0,
+                );
+                let inset = dd / 2.0 * t;
+                let b = if along_x {
+                    [r[0] + 0.1, r[1] + inset, r[2] - 0.1, r[3] - inset]
+                } else {
+                    [r[0] + inset, r[1] + 0.1, r[2] - inset, r[3] - 0.1]
+                };
+                if b[2] - b[0] > 0.4 && b[3] - b[1] > 0.4 {
+                    self.bx(b[0], y0, b[1], b[2], y1 - 0.05, b[3], &fs, 3.0);
+                }
+            }
+            // the front garden: grass, a low fence along the street with a gap, the path
+            let g = rect(s0, s1, 0.3, yard);
+            self.flat(g[0], g[1], g[2], g[3], 0.172, "grass", 3.0);
+            let mid = (s0 + s1) / 2.0;
+            for (a0, a1) in [(s0, mid - 0.7), (mid + 0.7, s1)] {
+                let fence = rect(a0, a1, 0.25, 0.35);
+                self.solid(
+                    fence[0],
+                    KERB_HEIGHT,
+                    fence[1],
+                    fence[2],
+                    KERB_HEIGHT + 0.9,
+                    fence[3],
+                    "trim5",
+                    false,
+                );
+            }
+            let path = rect(mid - 0.6, mid + 0.6, 0.3, yard);
+            self.flat(path[0], path[1], path[2], path[3], 0.176, "terrazzo", 3.0);
+            // a door, and a porch light over it now and then
+            let door = rect(mid - 0.55, mid + 0.55, yard - 0.06, yard);
+            self.bx(
+                door[0],
+                KERB_HEIGHT,
+                door[1],
+                door[2],
+                KERB_HEIGHT + 2.1,
+                door[3],
+                "trim3",
+                3.0,
+            );
+            if self.chance(0.45) {
+                let p = at(&f, mid + 0.9, -(yard - 0.3));
+                let ch = if self.chance(0.8) { STEADY } else { BUZZ };
+                self.light(
+                    p[0],
+                    2.5,
+                    p[1],
+                    "#ffcf8a",
+                    0.7,
+                    7.0,
+                    ch,
+                    Lo {
+                        halo: Some(1.2),
+                        ..Lo::default()
+                    },
+                );
+            }
+            let fw = face_of(r[0], r[1], r[2], r[3], side);
+            let lit = self.ri(0, 1);
+            self.lit_windows(&fw, KERB_HEIGHT, floors, lit);
+            // a tree in the back garden
+            let back = deep - yard - d;
+            if back > 4.5 && self.chance(0.7) {
+                let p = at(&f, mid + self.rf(-1.5, 1.5), -(yard + d + back / 2.0));
+                self.tree(p[0], p[1]);
+            }
+        }
+    }
+
+    /// A high block (D-180's stage 4 addition, the diagonal's): a tower of 10 to 24 storeys in
+    /// stepped tiers over as much of the plot as its set-backs leave, clear of the block's corner.
+    fn plot_high_block(&mut self, inn: [f32; 4], fr: &[&'static str], corner: [f32; 4]) {
+        // (set back from its streets as a tower is, so its rubble if it is a ruin falls on its
+        // plot)
+        let (w, d) = (inn[2] - inn[0], inn[3] - inn[1]);
+        let lot = self.set_back(inn, fr, w, d, corner);
+        let floors = self.ri(10, 24);
+        self.building(lot, fr, floors, floors, true);
+    }
+
+    /// A terrace (D-180's stage 4 addition): a row of narrow houses wall to wall along the plot's
+    /// street, each 5 to 7 m wide and two to four storeys, its own colour and height and cornice,
+    /// stood a metre or two back; small yards behind, a tree in one now and then.
+    fn plot_terrace(&mut self, inn: [f32; 4], fr: &[&'static str], corner: [f32; 4]) {
+        let inn = clear_of(inn, corner);
+        let side = fr.first().copied().unwrap_or("-z");
+        let f = face_of(inn[0], inn[1], inn[2], inn[3], side);
+        let deep = if side.ends_with('z') {
+            inn[3] - inn[1]
+        } else {
+            inn[2] - inn[0]
+        };
+        if f.len < 10.0 || deep < 11.0 {
+            return self.plot_cluster(inn, fr, corner);
+        }
+        let rect = |a0: f32, a1: f32, d0: f32, d1: f32| {
+            let (p, q) = (at(&f, a0, -d0), at(&f, a1, -d1));
+            [
+                p[0].min(q[0]),
+                p[1].min(q[1]),
+                p[0].max(q[0]),
+                p[1].max(q[1]),
+            ]
+        };
+        let back = self.rf(0.0, 2.0);
+        let d = self.rf(9.0, 12.0).min(deep - back - 1.0);
+        let base = self.ri(2, 3);
+        let mut a = 0.0;
+        while a < f.len - 4.0 {
+            let w = self.rf(5.0, 7.0).min(f.len - a);
+            if w < 4.0 {
+                break;
+            }
+            let floors = (base + self.ri(0, 1)).min(4);
+            let fi = self.ri(0, 7);
+            let (fs, ts) = (format!("facade{fi}"), format!("trim{fi}"));
+            let hh = KERB_HEIGHT + floors as f32 * 3.1;
+            let r = rect(a, a + w, back, back + d);
+            self.solid(r[0], KERB_HEIGHT, r[1], r[2], hh, r[3], &fs, true);
+            self.bx(
+                r[0] - 0.1,
+                hh - 0.35,
+                r[1] - 0.1,
+                r[2] + 0.1,
+                hh + 0.05,
+                r[3] + 0.1,
+                &ts,
+                3.0,
+            );
+            let door = rect(a + w / 2.0 - 0.5, a + w / 2.0 + 0.5, back - 0.06, back);
+            self.bx(
+                door[0],
+                KERB_HEIGHT,
+                door[1],
+                door[2],
+                KERB_HEIGHT + 2.2,
+                door[3],
+                &ts,
+                3.0,
+            );
+            let fw = face_of(r[0], r[1], r[2], r[3], side);
+            let lit = self.ri(0, 1);
+            self.lit_windows(&fw, KERB_HEIGHT, floors, lit);
+            let yard = deep - back - d;
+            if yard > 4.5 && self.chance(0.25) {
+                let p = at(&f, a + w / 2.0, -(back + d + yard / 2.0));
+                self.tree(p[0], p[1]);
+            }
+            a += w;
         }
     }
 
@@ -1243,7 +1509,16 @@ impl Gen {
     /// `hw` by `hd`, `floors` storeys (a tower in three stepped tiers), its trims, a few lit
     /// windows, what stands on its roof.
     #[allow(clippy::too_many_arguments)]
-    fn turned(&mut self, x: f32, z: f32, hw: f32, hd: f32, yaw: f32, floors: i32, tower: bool) {
+    pub(super) fn turned(
+        &mut self,
+        x: f32,
+        z: f32,
+        hw: f32,
+        hd: f32,
+        yaw: f32,
+        floors: i32,
+        tower: bool,
+    ) {
         let q = Quat::from_rotation_y(yaw);
         let base = KERB_HEIGHT;
         let top = base + floors as f32 * 3.2;
@@ -1621,63 +1896,83 @@ mod tests {
     /// every kind comes up.
     #[test]
     fn a_town_plot_stands_on_its_plot() {
-        let c = generate(1987);
-        let ps = plots(&c);
         let mut kinds = [0usize; KINDS.len()];
         let mut turned = 0;
-        for (k, r) in ps.iter().enumerate() {
-            let blk = block_of(&c, k);
-            for s in 1..=12u32 {
-                let seed = Plan::seed_for(1987, s, k);
-                let mut f = plot_town(&c, k, seed);
-                kinds[f.plot_kind.unwrap()] += 1;
-                for t in &f.things {
-                    assert_eq!(t.owner, Some(Owner::Plot(k as u16)));
-                }
-                // (what stands still: the things lifted out, as the game does)
-                let props = take_props(&mut f);
-                assert!(
-                    props
-                        .things
-                        .iter()
-                        .all(|t| t.owner == Some(Owner::Plot(k as u16)))
-                );
-                let grown = [r[0] - 0.05, r[1] - 0.05, r[2] + 0.05, r[3] + 0.05];
-                for p in &f.parts {
-                    let Some(fp) = standing(p) else { continue };
+        // (the grid's plots drawn as the grid draws them, then as the quarter and the diagonal draw
+        // theirs, so their kinds stand on the same plots under the same checks, D-180's stage 4
+        // addition)
+        for layout in [
+            layouts::Layout::Grid,
+            layouts::Layout::Quarter,
+            layouts::Layout::Diagonal,
+        ] {
+            let mut c = generate(1987);
+            c.layout = layout;
+            let ps = plots(&c);
+            for (k, r) in ps.iter().enumerate() {
+                let blk = block_of(&c, k);
+                for s in 1..=12u32 {
+                    let seed = Plan::seed_for(1987, s, k);
+                    let mut f = plot_town(&c, k, seed);
+                    // (as the quarter and the diagonal draw: only their own kinds checked here, the
+                    // grid's checked as the grid draws them)
+                    if layout != layouts::Layout::Grid && f.plot_kind.unwrap() < 10 {
+                        continue;
+                    }
+                    kinds[f.plot_kind.unwrap()] += 1;
+                    for t in &f.things {
+                        assert_eq!(t.owner, Some(Owner::Plot(k as u16)));
+                    }
+                    // (what stands still: the things lifted out, as the game does)
+                    let props = take_props(&mut f);
                     assert!(
-                        fp[0] >= grown[0]
-                            && fp[2] <= grown[2]
-                            && fp[1] >= grown[1]
-                            && fp[3] <= grown[3],
-                        "plot {k} seed {seed} ({}): a part out of its plot {fp:?} {r:?}",
-                        kind_name(f.plot_kind.unwrap())
+                        props
+                            .things
+                            .iter()
+                            .all(|t| t.owner == Some(Owner::Plot(k as u16)))
                     );
-                    // (a metre in from the streets, as the town's buildings stand)
-                    for side in fronts(*r, blk) {
-                        let ok = match side {
-                            "-x" => fp[0] >= blk[0] + 0.85,
-                            "+x" => fp[2] <= blk[2] - 0.85,
-                            "-z" => fp[1] >= blk[1] + 0.85,
-                            _ => fp[3] <= blk[3] - 0.85,
-                        };
-                        assert!(ok, "plot {k} seed {seed}: a part on the sidewalk {fp:?}");
+                    let grown = [r[0] - 0.05, r[1] - 0.05, r[2] + 0.05, r[3] + 0.05];
+                    for p in &f.parts {
+                        let Some(fp) = standing(p) else { continue };
+                        assert!(
+                            fp[0] >= grown[0]
+                                && fp[2] <= grown[2]
+                                && fp[1] >= grown[1]
+                                && fp[3] <= grown[3],
+                            "plot {k} seed {seed} ({}): a part out of its plot {fp:?} {r:?}",
+                            kind_name(f.plot_kind.unwrap())
+                        );
+                        // (a metre in from the streets, as the town's buildings stand)
+                        for side in fronts(*r, blk) {
+                            let ok = match side {
+                                "-x" => fp[0] >= blk[0] + 0.85,
+                                "+x" => fp[2] <= blk[2] - 0.85,
+                                "-z" => fp[1] >= blk[1] + 0.85,
+                                _ => fp[3] <= blk[3] - 0.85,
+                            };
+                            assert!(
+                                ok,
+                                "plot {k} seed {seed} ({}): a part on the sidewalk {fp:?} {r:?} {blk:?}",
+                                kind_name(f.plot_kind.unwrap())
+                            );
+                        }
+                        if matches!(p, Part::Rbox { q, .. } if q[1].abs() > 0.05 && q[1].abs() < 0.70)
+                        {
+                            turned += 1;
+                        }
                     }
-                    if matches!(p, Part::Rbox { q, .. } if q[1].abs() > 0.05 && q[1].abs() < 0.70) {
-                        turned += 1;
+                    for a in &f.alleys {
+                        for e in a.ends {
+                            assert!(inside(grown, e.x, e.z), "plot {k}: an alley's end off it");
+                        }
                     }
+                    let mut again = plot_town(&c, k, seed);
+                    take_props(&mut again);
+                    assert_eq!(
+                        serde_json::to_string(&again.parts).unwrap(),
+                        serde_json::to_string(&f.parts).unwrap()
+                    );
                 }
-                for a in &f.alleys {
-                    for e in a.ends {
-                        assert!(inside(grown, e.x, e.z), "plot {k}: an alley's end off it");
-                    }
-                }
-                let mut again = plot_town(&c, k, seed);
-                take_props(&mut again);
-                assert_eq!(
-                    serde_json::to_string(&again.parts).unwrap(),
-                    serde_json::to_string(&f.parts).unwrap()
-                );
             }
         }
         println!(

@@ -23,6 +23,7 @@ mod bubble;
 mod bus;
 mod cab;
 mod cabshell;
+mod cagecar;
 mod city;
 mod coaster;
 mod collide;
@@ -69,6 +70,7 @@ mod lot;
 mod loud;
 mod lowrider;
 mod manhole;
+mod manoeuvre;
 mod map;
 mod meshcar;
 mod monster;
@@ -1462,6 +1464,9 @@ struct Game {
     /// Mesh cars (D-202's addition, behind `PLAY_CRASH_MESH`): a Jolt car's panels as points and
     /// beams on its chassis.
     meshcars: Vec<meshcar::MeshCar>,
+    /// Cabin cages (D-202 step two, behind `PLAY_CAGE`): a beam frame in a Jolt car's cabin, its
+    /// cabin panels welded to frames it poses.
+    cagecars: Vec<cagecar::CageCar>,
     built_beams: Vec<(usize, u64)>,
     /// The 18-wheeler the pit garage's terminal built (D-136): its tractor's and trailer's slots.
     pit_rig: Option<(usize, usize)>,
@@ -2178,8 +2183,15 @@ fn pose(world: &PhysicsWorld, body: BodyId) -> Option<(Vec3, Quat)> {
 
 impl Game {
     fn new(seed: u32, root: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        if hills_high() > 0.0 {
-            return Self::new_layout(seed, city::layouts::Layout::Grid, root);
+        // (`PLAY_TOWN_TURN=1..3`: the grid turned inside the ring, D-180's stage 4b, so any test
+        // can be run in a turned town)
+        let turn = std::env::var("PLAY_TOWN_TURN")
+            .ok()
+            .and_then(|v| v.trim().parse::<u8>().ok())
+            .unwrap_or(0)
+            % 4;
+        if hills_high() > 0.0 || turn > 0 {
+            return Self::new_town(seed, city::layouts::Layout::Grid, turn, root);
         }
         Self::with_city(seed, root, city::generate(seed))
     }
@@ -2190,7 +2202,22 @@ impl Game {
         layout: city::layouts::Layout,
         root: &Path,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        Self::with_city(seed, root, city::generate_town(seed, layout, hills_high()))
+        Self::new_town(seed, layout, 0, root)
+    }
+
+    /// The game in the town of `seed` as `layout`, turned `turn` quarter turns inside the ring
+    /// (D-180's stage 4b).
+    fn new_town(
+        seed: u32,
+        layout: city::layouts::Layout,
+        turn: u8,
+        root: &Path,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::with_city(
+            seed,
+            root,
+            city::generate_town_turned(seed, layout, turn, hills_high()),
+        )
     }
 
     /// The game in `city` (the city of `seed`, made some other way: a test's level corners).
@@ -2459,6 +2486,7 @@ impl Game {
             worker: None,
             beams: Vec::new(),
             meshcars: Vec::new(),
+            cagecars: Vec::new(),
             built_beams: Vec::new(),
             pit_rig: None,
             dealer_limo: None,
@@ -5963,6 +5991,11 @@ impl Game {
             self.van_doors(slot, van::VanDoor::Side, false);
             self.van_doors(slot, van::VanDoor::Back, false);
         }
+        // (a cabin cage, D-202 step two: behind `PLAY_CAGE`)
+        self.remove_cage_car(slot);
+        if let Some(strength) = cagecar::strength_for(model, &self.vehs[slot].file) {
+            self.add_cage_car(slot, strength);
+        }
         Ok(slot)
     }
 
@@ -5988,6 +6021,8 @@ impl Game {
             p.detach(&mut self.world);
         }
         v.built.remove_sheets(&mut self.world);
+        // (its cabin cage's frames, D-202's addition)
+        self.remove_cage_car(slot);
         for id in self.vehs[slot].objs.clone() {
             self.sheets_sent.remove(&id);
             self.remove_obj(id);
@@ -7310,11 +7345,22 @@ impl Game {
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
         self.meshes_before();
+        #[cfg(test)]
+        let cages_from = Instant::now();
+        self.cages_before();
+        #[cfg(test)]
+        let cages_before = cages_from.elapsed();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
+        #[cfg(test)]
+        let cages_from = Instant::now();
         // (the mesh cars' meshes after their chassis's step, D-202's addition)
         self.meshes_after();
+        #[cfg(test)]
+        {
+            self.sleep.cages_spent += cages_before + cages_from.elapsed();
+        }
         // (what hit the robots' bubbles or the robots holding them: a friend's rescue, D-194)
         self.bubble_after();
         let mut snapped = Vec::new();
@@ -11147,8 +11193,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .and_then(|v| city::layouts::Layout::named(&v)),
         daily::kept_plan().as_ref(),
     );
+    // (and its turn inside the ring, D-180's stage 4b: `PLAY_TOWN_TURN` a scene's)
+    let turn = daily::turn_to_start(
+        seed,
+        frozen.is_some(),
+        std::env::var("PLAY_TOWN_TURN")
+            .ok()
+            .and_then(|v| v.trim().parse::<u8>().ok()),
+        daily::kept_plan().as_ref(),
+    );
     println!(
-        "play: the town of seed {town_seed} as the {}",
+        "play: the town of seed {town_seed} as the {}, turned {turn}",
         layout.name()
     );
     // (`PLAY_DRIVE_DEMO`: a film's town of one road piece and a learned driver on it, D-201)
@@ -11157,7 +11212,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (g, d) = gym::Demo::game(town_seed, piece, model, policy)?;
             (g, Some(d))
         }
-        None => (Game::new_layout(town_seed, layout, &root)?, None),
+        None => (Game::new_town(town_seed, layout, turn, &root)?, None),
     };
     // deaths by name, kept across sessions and builds (D-72)
     game.stats = stats::Stats::open(stats::path_from_env());
@@ -11953,6 +12008,7 @@ mod tests {
     mod roadkill;
     mod roadster;
     mod robot;
+    mod robotrun;
     mod semi;
     mod shows;
     mod sightlines;

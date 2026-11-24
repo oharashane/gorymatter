@@ -452,6 +452,8 @@ pub(crate) struct Carry {
     mass: f32,
     inertia: Vec3,
     installed: bool,
+    /// The least push it hands (N·s, and N·m·s turning): 0 for a mesh, more for a cage.
+    pub(crate) least: f32,
     /// The chassis's centre of mass, turn, speed and spin as the tick began.
     start: Option<(Vec3, Quat, Vec3, Vec3)>,
 }
@@ -482,8 +484,14 @@ impl Carry {
             mass,
             inertia,
             installed: false,
+            least: 0.0,
             start: None,
         }
+    }
+
+    /// The mass it gives its chassis in Jolt (kg), once installed.
+    pub(crate) fn carried(&self) -> f32 {
+        if self.installed { self.mass } else { 0.0 }
     }
 
     /// Before Jolt's step: the chassis given its mesh's mass (once), and where it starts.
@@ -529,6 +537,11 @@ impl Carry {
         let turn = body.anchor_turn_p + spun(r1, w1) - spun(r0, w0) + (c1 - p0).cross(m * v1)
             - (c0 - p0).cross(m * v0)
             - ((c0 + c1) / 2.0 - p0).cross(weight);
+        // (a push too small to move it is not handed: every impulse wakes a body, and a car at rest
+        // whose frame trembles a hair would never sleep, D-168)
+        if imp.length() < self.least && (turn - (c1 - p0).cross(imp)).length() < self.least {
+            return;
+        }
         if imp.is_finite() && turn.is_finite() {
             // (its push at the centre of mass, and its turn about the tick's start less what that
             // push turns about it)
@@ -699,7 +712,7 @@ impl Game {
     /// step, its own substeps, what it pushed handed out, and what its beams pushed on its held
     /// points handed to the chassis. A mesh on a chassis asleep sleeps with it.
     pub(crate) fn meshes_after(&mut self) {
-        if self.meshcars.is_empty() {
+        if self.meshcars.is_empty() && self.cagecars.is_empty() {
             return;
         }
         let mut awake = Vec::new();
@@ -730,7 +743,9 @@ impl Game {
             m.body.anchor_turn_p = Vec3::ZERO;
             awake.push(i);
         }
-        if awake.is_empty() {
+        // (the cabin cages, D-202 step two, stepped in the same call)
+        let cages = self.cages_prepare();
+        if awake.is_empty() && cages.is_empty() {
             return;
         }
         {
@@ -740,9 +755,17 @@ impl Game {
                 .enumerate()
                 .filter(|(i, _)| awake.contains(i))
                 .map(|(_, m)| &mut m.body)
+                .chain(
+                    self.cagecars
+                        .iter_mut()
+                        .enumerate()
+                        .filter(|(i, _)| cages.contains(i))
+                        .map(|(_, c)| &mut c.body),
+                )
                 .collect();
             gmat::beam::step_all(&mut bodies, &mut self.world, DT);
         }
+        self.cages_finish(cages);
         for i in awake {
             let m = &self.meshcars[i];
             let (imp, turn) = (m.body.anchor_imp, m.body.anchor_turn);

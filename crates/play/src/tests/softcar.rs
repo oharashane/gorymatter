@@ -39,6 +39,9 @@ pub(super) enum Exp {
     /// D-202's addition: today's sedan as a mesh of points and beams on its Jolt chassis
     /// (`mesh`), not in `EXPS`.
     Mesh,
+    /// D-202 step two: today's sedan with the game's cabin cage (`cagecar`), its strength
+    /// `SOFTCAR_CAGE_STRENGTH` (1 if not set), not in `EXPS`.
+    CageCar,
     /// A car of `CARS` as its file is now, or (true) as it was before D-202's stage A (master's
     /// files, copied into `train/runs/softcar/before/` by `git show`).
     Car(u8, bool),
@@ -81,6 +84,7 @@ impl Exp {
             Exp::Jeep4 => "jeep4",
             Exp::Jeep3 => "jeep3",
             Exp::Mesh => "mesh",
+            Exp::CageCar => "cagecar",
         }
     }
 
@@ -109,6 +113,9 @@ impl Exp {
         if self == Exp::Mesh {
             return mesh::stripped(Exp::Today.file());
         }
+        if self == Exp::CageCar {
+            return Exp::Today.file();
+        }
         let path = match self {
             Exp::Today => repo_root().join(vehicle::model_path("sedan")),
             Exp::Car(i, false) => repo_root().join(vehicle::model_path(CARS[i as usize])),
@@ -136,7 +143,9 @@ fn picked() -> Vec<Exp> {
         Ok(s) => EXPS
             .iter()
             .copied()
-            .chain([Exp::Mesh])
+            .chain([Exp::Mesh, Exp::CageCar])
+            // (and the stage A cars by name, as their files are: caged with `SOFTCAR_CAGED`)
+            .chain((0..CARS.len() as u8).map(|i| Exp::Car(i, false)))
             .filter(|e| s.split(',').any(|n| n.trim() == e.name()))
             .collect(),
         Err(_) => EXPS.to_vec(),
@@ -319,10 +328,11 @@ fn make(g: &mut Game, exp: Exp, at: Vec3, heading: f32) -> Ours {
             }
             None => g.vehs.len() as u32 + 1,
         };
-        return Ours::Jolt(
-            g.spawn_vehicle(model, exp.file(), group, at, heading, false, None)
-                .unwrap(),
-        );
+        let slot = g
+            .spawn_vehicle(model, exp.file(), group, at, heading, false, None)
+            .unwrap();
+        cage_if_asked(g, slot);
+        return Ours::Jolt(slot);
     }
     if let Some(model) = exp.beam() {
         let c = g
@@ -341,10 +351,32 @@ fn make(g: &mut Game, exp: Exp, at: Vec3, heading: f32) -> Ours {
         .expect("a sedan");
     let group = g.vehs[slot].group;
     g.despawn_vehicle(slot);
-    Ours::Jolt(
-        g.spawn_vehicle("sedan", exp.file(), group, at, heading, false, None)
-            .unwrap(),
-    )
+    let slot = g
+        .spawn_vehicle("sedan", exp.file(), group, at, heading, false, None)
+        .unwrap();
+    if exp == Exp::CageCar && g.cage_of(slot).is_none() {
+        assert!(g.add_cage_car(slot, cage_strength()), "a cage");
+    }
+    Ours::Jolt(slot)
+}
+
+/// A car of the stage A list given its file's cabin cage, with `SOFTCAR_CAGED` set (D-202 step
+/// two, the sedan family measured).
+fn cage_if_asked(g: &mut Game, slot: usize) {
+    if std::env::var_os("SOFTCAR_CAGED").is_none() || g.cage_of(slot).is_some() {
+        return;
+    }
+    if let Some(c) = g.vehs[slot].file.cage {
+        assert!(g.add_cage_car(slot, c.strength), "a cage");
+    }
+}
+
+/// The game cage's strength in the lab, `SOFTCAR_CAGE_STRENGTH` (1 if not set).
+fn cage_strength() -> f32 {
+    std::env::var("SOFTCAR_CAGE_STRENGTH")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1.0)
 }
 
 /// Another sedan as the town has it (a striker, a parked car), parked.
@@ -984,8 +1016,18 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
             others.push(other(&mut g, at.with_y(AT.y), heading));
         }
         Scene::Side(_) => {
-            // a sedan facing our left side, its nose 0.5 m off it, square on our driver's door
-            let at = c0 + left * (hi.x + gap + 2.24) + fwd * 0.6;
+            // a sedan facing our left side, its nose 0.5 m off it, square on our driver's door (its
+            // middle along the car, from the car's own file: the sedan's 0.6 m ahead of its middle)
+            let door_z = match ours {
+                Ours::Jolt(sl) => g.vehs[sl]
+                    .file
+                    .panels
+                    .iter()
+                    .find(|p| p.id == "door_l")
+                    .map_or(0.6, |p| p.at[2]),
+                Ours::Beam(_) => 0.6,
+            };
+            let at = c0 + left * (hi.x + gap + 2.24) + fwd * door_z;
             others.push(other(&mut g, at.with_y(AT.y), heading - 90.0));
         }
         Scene::Scrape(_) => {
@@ -1268,6 +1310,39 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
         }
     }
     let (_, roof_low1, door1) = cabin_marks(&g, ours, cage.as_ref());
+    if let Ours::Jolt(slot) = ours
+        && let Some(c) = g.cage_of(slot)
+    {
+        let (d, name) = c.most_moved(&g.world);
+        let now = c.local(&g.world);
+        let inward = |n: &str| {
+            let i = c.body.names[n] as usize;
+            (c.built[i].x - now[i].x) * 100.0
+        };
+        println!(
+            "CAGEDOOR {} | {} | door middle in {:.1} cm, B post foot in {:.1} cm, side middle in {:.1} cm | door off {}",
+            exp.name(),
+            s.word(),
+            inward("m0l"),
+            inward("b1l"),
+            inward("m1l"),
+            g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .any(|p| p.id == "door_l" && p.weld.is_none())
+        );
+        if d > out.cabin.0 {
+            out.cabin = (d, format!("cage {name}"));
+        }
+        out.off.push(format!("{} cage beams torn", c.body.broken));
+        out.gives = c
+            .body
+            .beams
+            .iter()
+            .filter(|b| (b.rest - b.rest0).abs() > 0.005)
+            .count() as u32;
+    }
     // the beam frame's points: the most any moved against the chassis, as the cabin's
     if let (Some(c), Some(b0)) = (cage.as_ref(), cage_built.as_ref()) {
         let now = c.local(&g.world);
@@ -1433,7 +1508,15 @@ fn rig_up(r: &mut super::fishtail::Rig, cage: &mut Option<Cage>, kmh: f32) {
 }
 
 fn rig_with_cage(exp: Exp) -> (super::fishtail::Rig, Option<Cage>) {
-    let r = rig_of(exp);
+    let mut r = rig_of(exp);
+    if exp == Exp::CageCar && r.g.cage_of(r.slot).is_none() {
+        let slot = r.slot;
+        assert!(r.g.add_cage_car(slot, cage_strength()), "a cage");
+    }
+    if let Exp::Car(..) = exp {
+        let slot = r.slot;
+        cage_if_asked(&mut r.g, slot);
+    }
     let cage = match exp.beam() {
         None => cage_for(&r.g, exp, Ours::Jolt(r.slot)),
         Some(_) => None,
@@ -1861,10 +1944,13 @@ pub(super) fn page_cost(exp: Exp, n: usize) -> (f32, f32, f32) {
             break;
         } else {
             let group = g.vehs.len() as u32 + 1;
-            Ours::Jolt(
-                g.spawn_vehicle("sedan", exp.file(), group, at, 0.0, false, None)
-                    .unwrap(),
-            )
+            let slot = g
+                .spawn_vehicle("sedan", exp.file(), group, at, 0.0, false, None)
+                .unwrap();
+            if exp == Exp::CageCar {
+                g.add_cage_car(slot, cage_strength());
+            }
+            Ours::Jolt(slot)
         };
         cars.push(o);
     }
@@ -2776,5 +2862,415 @@ fn softcar_rest() {
         }
         let asleep = world.body(b.chassis).is_ok_and(|c| !c.is_active());
         println!("REST {model}: fastest {most:.4} m/s over 2 to 4 s, asleep {asleep}");
+    }
+}
+
+/// D-202 step two: today's sedan with the game's cage, parked 5 s and driven 5 s: whether its
+/// cabin holds up when nothing strikes it (the cage's most moved point, panels off), each second.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_rest -- --ignored --nocapture"]
+fn softcar_cage_rest() {
+    let mut g = game();
+    let exp = if std::env::var("SOFTCAR_REST_TODAY").is_ok() {
+        Exp::Today
+    } else {
+        Exp::CageCar
+    };
+    let ours = make(&mut g, exp, AT + Vec3::new(0.0, 0.0, -20.0), 0.0);
+    let Ours::Jolt(slot) = ours else {
+        unreachable!()
+    };
+    let report = |g: &Game, t: usize| {
+        let empty = Vec::new();
+        let frames = g.cage_of(slot).map_or(&empty, |c| &c.frames);
+        let awake: Vec<String> =
+            std::iter::once(("chassis".to_string(), g.vehs[slot].built.chassis))
+                .chain(
+                    g.vehs[slot]
+                        .built
+                        .panels
+                        .iter()
+                        .map(|p| (p.id.clone(), p.body)),
+                )
+                .chain(frames.iter().map(|f| {
+                    (
+                        format!("frame {}", g.vehs[slot].built.panels[f.panel].id),
+                        f.ghost,
+                    )
+                }))
+                .filter(|(_, b)| g.world.body(*b).is_ok_and(|b| b.is_active()))
+                .map(|(n, _)| n)
+                .collect();
+        println!(
+            "CAGEAWAKE t {:.2} s | {} awake: {:?}",
+            t as f32 * DT,
+            awake.len(),
+            awake.iter().take(8).collect::<Vec<_>>()
+        );
+        let Some(c) = g.cage_of(slot) else { return };
+        let (d, n) = c.most_moved(&g.world);
+        let off: Vec<&str> = g.vehs[slot]
+            .built
+            .panels
+            .iter()
+            .filter(|p| p.weld.is_none())
+            .map(|p| p.id.as_str())
+            .collect();
+        let (cp, _, cv) = frame_of(g, ours);
+        println!(
+            "CAGEREST t {:.2} s | most moved {:.1} cm ({n}) | torn {} | off {:?} | chassis y {:.3} speed {:.2}",
+            t as f32 * DT,
+            d * 100.0,
+            c.body.broken,
+            off,
+            cp.y,
+            cv.length()
+        );
+    };
+    for t in 0..300 {
+        // (a shove on the driver's door inward, `SOFTCAR_SHOVE` N·s, at 2 s)
+        if t == 120
+            && let Some(j) = std::env::var("SOFTCAR_SHOVE")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+        {
+            let door = g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .find(|p| p.id == "door_l")
+                .unwrap()
+                .body;
+            let (_, cr, _) = frame_of(&g, ours);
+            if let Ok(mut b) = g.world.body_mut(door) {
+                let _ = b.add_impulse((cr * Vec3::new(-j, 0.0, 0.0)).into());
+            }
+        }
+        // (`SOFTCAR_REST_PROBE`: every body of it put to sleep at 2.5 s, to see what wakes first)
+        if t == 150 && std::env::var_os("SOFTCAR_REST_PROBE").is_some() {
+            let mut all: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+                .chain(g.vehs[slot].built.panels.iter().map(|p| p.body))
+                .collect();
+            if let Some(c) = g.cage_of(slot) {
+                all.extend(c.frames.iter().map(|f| f.ghost));
+            }
+            for b in all {
+                if let Ok(mut b) = g.world.body_mut(b) {
+                    let _ = b.deactivate();
+                }
+            }
+            report(&g, t);
+        }
+        g.step();
+        if t % 30 == 0 || t < 10 || (120..130).contains(&t) || (150..154).contains(&t) {
+            report(&g, t);
+        }
+    }
+    g.enter_running(0, slot).expect("at the wheel");
+    g.set_gear(slot, 1);
+    for t in 300..600 {
+        g.players[0].input.f = 1.0;
+        g.step();
+        if t % 30 == 0 {
+            report(&g, t);
+        }
+    }
+}
+
+/// D-202 step two: the server's ms a car for the game's cage, in the game: `SOFTCAR_N` sedans
+/// (4) on the far floor with cages and without, standing (asleep and kept awake), driving, and
+/// crashing into posts at 30 mph; the game's step per tick, the difference a car, the best of
+/// three.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_cost -- --ignored --nocapture --test-threads=1"]
+fn softcar_cage_cost() {
+    let n: usize = std::env::var("SOFTCAR_N")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4);
+    let once = |caged: bool| -> [f64; 4] {
+        let mut g = game();
+        let mut slots = Vec::new();
+        for i in 0..n {
+            let at = AT + Vec3::new(i as f32 * 8.0 - 12.0, 0.0, -100.0);
+            let group = g.vehs.len() as u32 + 1;
+            let s = g
+                .spawn_vehicle("sedan", Exp::Today.file(), group, at, 0.0, false, None)
+                .unwrap();
+            if caged {
+                g.add_cage_car(s, cage_strength());
+            }
+            slots.push(s);
+        }
+        let time = |g: &mut Game, ticks: usize, each: &mut dyn FnMut(&mut Game)| {
+            let c = std::time::Instant::now();
+            for _ in 0..ticks {
+                each(g);
+                g.step();
+            }
+            c.elapsed().as_secs_f64() * 1000.0 / ticks as f64
+        };
+        let asleep = time(&mut g, 300, &mut |_| {});
+        let awake = time(&mut g, 300, &mut |g| {
+            for &s in &slots {
+                if let Ok(mut b) = g.world.body_mut(g.vehs[s].built.chassis) {
+                    b.activate();
+                }
+            }
+        });
+        for (k, &s) in slots.iter().enumerate() {
+            let (c, r, _) = frame_of(&g, Ours::Jolt(s));
+            let (_, hi) = reach(&g, Ours::Jolt(s));
+            post(
+                &mut g,
+                (c + r * Vec3::Z * (hi.z + 25.0 + 0.12)).with_y(AT.y),
+            );
+            let _ = k;
+        }
+        let driving = time(&mut g, 60, &mut |g| {
+            for &s in &slots {
+                let (_, r, v) = frame_of(g, Ours::Jolt(s));
+                let want = r * Vec3::Z * 30.0 * MPH / 3.6;
+                if v.length() < 1.0 {
+                    launch(g, Ours::Jolt(s), want, Vec3::ZERO);
+                }
+            }
+        });
+        let crashing = time(&mut g, 120, &mut |_| {});
+        [asleep, awake, driving, crashing]
+    };
+    let mut best = [[f64::MAX; 4]; 2];
+    for _ in 0..3 {
+        for (k, caged) in [false, true].into_iter().enumerate() {
+            let r = once(caged);
+            for j in 0..4 {
+                best[k][j] = best[k][j].min(r[j]);
+            }
+        }
+    }
+    let d = |j: usize| (best[1][j] - best[0][j]) / n as f64;
+    println!(
+        "SOFTCAR CAGECOST {n} sedans | step ms without / with: asleep {:.3} / {:.3}, awake {:.3} / {:.3}, driving {:.3} / {:.3}, crashing {:.3} / {:.3} | the cage's ms a car: asleep {:.3}, awake {:.3}, driving {:.3}, crashing {:.3}",
+        best[0][0],
+        best[1][0],
+        best[0][1],
+        best[1][1],
+        best[0][2],
+        best[1][2],
+        best[0][3],
+        best[1][3],
+        d(0),
+        d(1),
+        d(2),
+        d(3)
+    );
+}
+
+/// D-202 step two: the town's tick with every sedan caged against none (the coordinator: parked,
+/// sleeping cars must cost nothing): the town standing 10 s after 20 s to settle and sleep, then a
+/// sedan struck in the door at 30 mph on the far floor while the town ticks on; ms a tick, the best
+/// of five.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_town -- --ignored --nocapture --test-threads=1"]
+fn softcar_cage_town() {
+    let once = |caged: bool| -> (usize, f64, f64, f64) {
+        let mut g = game();
+        let mut n = 0;
+        if caged {
+            // (every car of the town whose file has a cage: the sedan family)
+            for s in 0..g.vehs.len() {
+                let Some(c) = g.vehs[s].file.cage else {
+                    continue;
+                };
+                if g.cage_of(s).is_none() && g.add_cage_car(s, c.strength) {
+                    n += 1;
+                }
+            }
+        }
+        // (20 s for the town's cars to come to rest and sleep)
+        for _ in 0..1200 {
+            g.step();
+        }
+        let time = |g: &mut Game, ticks: usize| {
+            let c = std::time::Instant::now();
+            for _ in 0..ticks {
+                g.step();
+            }
+            c.elapsed().as_secs_f64() * 1000.0 / ticks as f64
+        };
+        let standing = time(&mut g, 600);
+        if caged {
+            let awake: Vec<usize> = (0..g.vehs.len())
+                .filter(|&s| g.cage_of(s).is_some() && !g.asleep(s))
+                .collect();
+            let t0 = std::time::Instant::now();
+            for _ in 0..100 {
+                g.cages_before();
+                let a = g.cages_prepare();
+                g.cages_finish(a);
+            }
+            println!(
+                "CAGETOWN awake caged {:?} | the cages' own hooks {:.3} ms a tick",
+                awake,
+                t0.elapsed().as_secs_f64() * 1000.0 / 100.0
+            );
+        }
+        // a parked sedan and one at 30 mph into its driver's door, on the far floor
+        let at = AT + Vec3::new(0.0, 0.0, 60.0);
+        let group = g.vehs.len() as u32 + 1;
+        let struck = g
+            .spawn_vehicle("sedan", Exp::Today.file(), group, at, 0.0, false, None)
+            .unwrap();
+        if caged {
+            g.add_cage_car(struck, 1.0);
+        }
+        let group = g.vehs.len() as u32 + 1;
+        let striker = g
+            .spawn_vehicle(
+                "sedan",
+                Exp::Today.file(),
+                group,
+                at + Vec3::new(3.5, 0.0, 0.6),
+                -90.0,
+                false,
+                None,
+            )
+            .unwrap();
+        for _ in 0..60 {
+            g.step();
+        }
+        let settled = time(&mut g, 60);
+        launch(
+            &mut g,
+            Ours::Jolt(striker),
+            Vec3::new(-30.0 * MPH / 3.6, 0.0, 0.0),
+            Vec3::ZERO,
+        );
+        let spent0 = g.sleep.cages_spent;
+        let crash = time(&mut g, 120);
+        if caged {
+            println!(
+                "CAGETOWN the crash's 120 ticks: the cages' own hooks {:.3} ms a tick (of {crash:.3})",
+                (g.sleep.cages_spent - spent0).as_secs_f64() * 1000.0 / 120.0
+            );
+        }
+        let _ = settled;
+        (n, standing, settled, crash)
+    };
+    let mut best = [(0usize, f64::MAX, f64::MAX, f64::MAX); 2];
+    for _ in 0..5 {
+        for (k, caged) in [false, true].into_iter().enumerate() {
+            let r = once(caged);
+            best[k] = (
+                r.0,
+                best[k].1.min(r.1),
+                best[k].2.min(r.2),
+                best[k].3.min(r.3),
+            );
+        }
+    }
+    println!(
+        "SOFTCAR CAGETOWN {} cars caged | the town's ms a tick, none / caged: standing {:.3} / {:.3}, two sedans parked on the far floor {:.3} / {:.3}, one struck in the door at 30 mph {:.3} / {:.3}",
+        best[1].0, best[0].1, best[1].1, best[0].2, best[1].2, best[0].3, best[1].3
+    );
+}
+
+/// D-202 step two: what a cage adds to a car's handling, plain against caged, `SOFTCAR_CARS` (the
+/// muscle car unless given): the mass and inertia the car's chassis carries with what hangs on it,
+/// and a coast down from 30 m/s in neutral (its drag), and from rest at full throttle 5 s (how far).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_adds -- --ignored --nocapture"]
+fn softcar_cage_adds() {
+    let cars = std::env::var("SOFTCAR_CARS").unwrap_or("muscle".into());
+    for model in cars.split(',') {
+        let i = CARS.iter().position(|c| *c == model.trim()).expect("a car") as u8;
+        for caged in [false, true] {
+            let mut g = game();
+            let ours = make(
+                &mut g,
+                Exp::Car(i, false),
+                AT + Vec3::new(0.0, 0.0, -150.0),
+                0.0,
+            );
+            let Ours::Jolt(s) = ours else { unreachable!() };
+            if caged {
+                let k = g.vehs[s].file.cage.map_or(1.0, |c| c.strength);
+                g.add_cage_car(s, k);
+            }
+            for _ in 0..60 {
+                g.step();
+            }
+            let ch = g.vehs[s].built.chassis;
+            let b = g.world.body(ch).unwrap();
+            let (m, inv_i, com) = (
+                b.mass().unwrap_or(0.0),
+                b.inverse_inertia_diagonal()
+                    .map(|v| Vec3::new(v.x, v.y, v.z))
+                    .unwrap_or(Vec3::ONE),
+                Vec3::from(b.center_of_mass()) - Vec3::from(b.position()),
+            );
+            let welded: f32 = g.vehs[s]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_some() && p.base == ch)
+                .map(|p| p.mass_of(&g.world))
+                .sum();
+            let on_frames: f32 = g.vehs[s]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_some() && p.base != ch)
+                .map(|p| p.mass_of(&g.world))
+                .sum();
+            let springs: Vec<String> = match g.vehs[s].built.vehicle {
+                Ride::Car(id) => g
+                    .world
+                    .vehicle_mut(id)
+                    .map(|c| {
+                        (0..4u32)
+                            .filter_map(|w| c.suspension_spring(w))
+                            .map(|(a, b, f)| {
+                                format!("{a:.1}/{b:.2}/{}", if f { "freq" } else { "stiff" })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            let loads: Vec<f32> = match g.vehs[s].built.vehicle {
+                Ride::Car(id) => g
+                    .world
+                    .vehicle(id)
+                    .map(|v| {
+                        v.wheels()
+                            .iter()
+                            .map(|w| w.suspension_lambda.max(0.0) / DT / 9.81)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            println!("CAGEADDS {model} caged {caged} wheel loads (kg) {loads:.0?}");
+            let ride_y = frame_of(&g, ours).0.y;
+            println!("CAGEADDS {model} caged {caged} springs {springs:?} riding at {ride_y:.3}");
+            let (p0, _, _) = frame_of(&g, ours);
+            // full throttle from rest, 5 s
+            g.enter_running(0, s).expect("at the wheel");
+            g.set_gear(s, 1);
+            for _ in 0..300 {
+                g.players[0].input.f = 1.0;
+                g.step();
+            }
+            let (p1, _, v1) = frame_of(&g, ours);
+            println!(
+                "CAGEADDS {model} caged {caged} | chassis in Jolt {m:.0} kg (inertia {:.0} {:.0} {:.0}, centre {com:.3?}), welded to it {welded:.0} kg, on frames {on_frames:.0} kg | 5 s full throttle from rest: {:.1} m, {:.1} mph",
+                1.0 / inv_i.x,
+                1.0 / inv_i.y,
+                1.0 / inv_i.z,
+                (p1 - p0).with_y(0.0).length(),
+                v1.length() / MPH * 3.6
+            );
+        }
     }
 }

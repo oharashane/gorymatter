@@ -124,9 +124,10 @@ pub(crate) fn ride(
     most: f32,
 ) -> (bool, f32, f32, f32, f32, Vec<Vec3>) {
     let slot = g.cabs.cabs[n].slot.expect("a cab");
-    let p = &crate::cab::PLACES[i];
+    // (where it stands in this town, D-180's stage 4)
+    let (p_at, p_way) = crate::cab::place_at(&g.city, i);
     g.cabs.cabs[n].job = crate::cab::Job::Told;
-    g.cabs.cabs[n].driver.set(crate::cab::stop(p.at, p.way));
+    g.cabs.cabs[n].driver.set(crate::cab::stop(p_at, p_way));
     let mut t = 0.0;
     let mut top: f32 = 0.0;
     let mut path = Vec::new();
@@ -147,8 +148,8 @@ pub(crate) fn ride(
         }
     }
     let (pos, _) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
-    let at = Vec3::from(p.at);
-    let way = Vec3::from(p.way);
+    let at = Vec3::from(p_at);
+    let way = Vec3::from(p_way);
     let off = (pos - at).with_y(0.0);
     let across = off.dot(crate::autodrive::right_of(way));
     (
@@ -186,7 +187,7 @@ fn cab_routes() {
             if all > 0 {
                 g = town(1.0);
             }
-            let (at, way) = crate::cab::RANKS[r];
+            let (at, way) = crate::cab::ranks(&g.city)[r];
             g.place_cab(0, Vec3::from(at), way[0].atan2(way[2]).to_degrees())
                 .expect("a cab");
             steps(&mut g, 1.0);
@@ -759,7 +760,7 @@ fn no_cabs_with_the_setting_at_0() {
     assert_eq!(none, 0);
     assert_eq!(two.len(), 2);
     for (k, p) in two.iter().enumerate() {
-        let r = Vec3::from(crate::cab::RANKS[k].0);
+        let r = Vec3::from(crate::cab::ranks(&g.city)[k].0);
         assert!((*p - r).with_y(0.0).length() < 0.5, "cab {k} at {p:?}");
     }
     assert_eq!(after, 0);
@@ -856,10 +857,16 @@ fn the_whole_towns_roads_reach_every_place() {
 fn the_stops_and_ranks_stand_clear() {
     let mut g = town(0.0);
     steps(&mut g, 1.0);
+    // (where they stand in this town, D-180's stage 4: the town's places' on their sites)
+    let ranks = crate::cab::ranks(&g.city);
     let stops: Vec<(&str, [f32; 3], [f32; 3])> = crate::cab::PLACES
         .iter()
-        .map(|p| (p.name, p.at, p.way))
-        .chain(crate::cab::RANKS.iter().map(|r| ("a rank", r.0, r.1)))
+        .enumerate()
+        .map(|(i, p)| {
+            let (at, way) = crate::cab::place_at(&g.city, i);
+            (p.name, at, way)
+        })
+        .chain(ranks.iter().map(|r| ("a rank", r.0, r.1)))
         .collect();
     let mut bad = Vec::new();
     for (name, at, way) in stops {
@@ -1213,7 +1220,9 @@ fn cabs_doze_at_a_kerb_with_nobody_in_town_and_one_comes_to_a_player() {
     let (_, from, _) = cab_at(&g, near);
     let off = from.distance(feet);
     let kerb = match g.kerb_beside(feet, g.cabs.cabs[near].driver.kerb_in) {
-        Some(crate::autodrive::Goal::Stop { at, .. }) => at,
+        Some(crate::autodrive::Goal::Stop { at, .. } | crate::autodrive::Goal::Park { at, .. }) => {
+            at
+        }
         _ => feet,
     };
     let there = until(&mut g, 90.0, |g| {
@@ -1349,4 +1358,88 @@ fn cab_walk_in_probe() {
             g.cabs.summons
         );
     }
+}
+
+/// D-201's phase 3: the cabs over five minutes of the town, each sent on to the next place (in
+/// turn, a different one each) as it arrives or once it has spent 120 s on a ride: rides arrived,
+/// how long they took, the times a cab stood stuck 6 s (wanting to go, nothing in its way), turned
+/// round, backed into a gap at a kerb, and the most it was held up. `PLAY_CAB_PLANS=0` for the
+/// cabs as before. `CAB_STUCK_SECS` the minutes' seconds (300), `CAB_STUCK_N` the cabs (4).
+#[test]
+#[ignore = "a measure: cargo test -p play --release cab_stuck_measured -- --ignored --nocapture"]
+fn cab_stuck_measured() {
+    let secs: f32 = std::env::var("CAB_STUCK_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(300.0);
+    let n: usize = std::env::var("CAB_STUCK_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4)
+        .min(crate::cab::RANKS.len());
+    let mut g = town(n as f32);
+    steps(&mut g, 2.0);
+    let cabs = g.cabs.cabs.len().min(n);
+    let places = crate::cab::PLACES.len();
+    let mut next = vec![0usize; cabs];
+    let mut began = vec![0u64; cabs];
+    let mut was_stuck = vec![false; cabs];
+    let (mut arrived, mut gave_up, mut ride_secs) = (0u32, 0u32, 0.0f32);
+    let (mut stuck, mut rounds, mut gaps) = (0u32, 0u32, 0u32);
+    let mut held_most: f32 = 0.0;
+    let send = |g: &mut Game, k: usize, i: usize| {
+        let p = &crate::cab::PLACES[i % places];
+        g.cabs.cabs[k].job = crate::cab::Job::Told;
+        g.cabs.cabs[k].driver.set(crate::cab::stop(p.at, p.way));
+    };
+    for k in 0..cabs {
+        next[k] = (k * 3) % places;
+        send(&mut g, k, next[k]);
+        began[k] = g.tick;
+    }
+    let t0 = std::time::Instant::now();
+    let tick0 = g.tick;
+    let mut was_round = vec![false; cabs];
+    let mut was_gap = vec![false; cabs];
+    while ((g.tick - tick0) as f32) * DT < secs {
+        g.step();
+        for k in 0..cabs {
+            let d = &g.cabs.cabs[k].driver;
+            let s = d.stuck > 6.0;
+            if s && !was_stuck[k] {
+                stuck += 1;
+            }
+            was_stuck[k] = s;
+            let r = matches!(d.goal, crate::autodrive::Goal::Round { .. });
+            if r && !was_round[k] {
+                rounds += 1;
+            }
+            was_round[k] = r;
+            let gp = d.park_gap == Some(true);
+            if gp && !was_gap[k] {
+                gaps += 1;
+            }
+            was_gap[k] = gp;
+            held_most = held_most.max(d.blocked());
+            let took = (g.tick - began[k]) as f32 * DT;
+            if d.arrived || took > 120.0 {
+                if d.arrived {
+                    arrived += 1;
+                    ride_secs += took;
+                } else {
+                    gave_up += 1;
+                }
+                next[k] += 1;
+                began[k] = g.tick;
+                send(&mut g, k, next[k]);
+            }
+        }
+    }
+    let ticks = g.tick - tick0;
+    println!(
+        "CAB STUCK: {cabs} cabs, {secs:.0} s, planning {}: {arrived} rides arrived ({:.1} s on average), {gave_up} given up at 120 s; stuck 6 s {stuck} times, turned round {rounds}, backed into a gap {gaps}; held up {held_most:.1} s at most; {:.2} ms a step",
+        g.cabs.cabs.first().is_some_and(|c| c.driver.plans),
+        ride_secs / arrived.max(1) as f32,
+        t0.elapsed().as_secs_f32() * 1000.0 / ticks.max(1) as f32
+    );
 }

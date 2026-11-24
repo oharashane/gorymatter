@@ -4,7 +4,7 @@
 //   node train/runs/learndrive/film.js PORT OUTDIR SLOT [SECS]
 // A camera follows the vehicle in slot SLOT from behind and above (CAM_BACK m back along its way,
 // CAM_UP up, looking CAM_AHEAD m ahead of it), frames for SECS s (40) or until it has stood still
-// 4 s after moving; OUTDIR/f*.png and times.txt for train/runs/carguns/mp4.sh. Page errors are
+// STILL_SECS (15) after moving; OUTDIR/f*.png and times.txt for train/runs/carguns/mp4.sh. Page errors are
 // printed at the end ("errors []" when clean). The sun pinned up.
 const fs = require('fs');
 const path = require('path');
@@ -12,6 +12,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16
 const [, , port, out, slotArg, secsArg] = process.argv;
 const SLOT = Number(slotArg);
 const SECS = Number(secsArg || 40);
+const STILL_MS = Number(process.env.STILL_SECS || 15) * 1000;
 const BACK = Number(process.env.CAM_BACK || 13), UP = Number(process.env.CAM_UP || 7), AHEAD = Number(process.env.CAM_AHEAD || 8);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(out, { recursive: true });
@@ -52,7 +53,7 @@ fs.mkdirSync(out, { recursive: true });
     await page.screenshot({ path: path.join(out, `f${String(n).padStart(4, '0')}.png`) });
     fs.appendFileSync(path.join(out, 'times.txt'), `${n} ${((Date.now() - t0) / 1000).toFixed(3)}\n`);
     n++;
-    if (stillSince && Date.now() - stillSince > 4000) break;
+    if (stillSince && Date.now() - stillSince > STILL_MS) break;
     await sleep(10);
   }
   console.log(`frames ${n} errors ${JSON.stringify(errs)}`);

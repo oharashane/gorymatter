@@ -437,6 +437,7 @@ impl Game {
                     let layers = [
                         oxijolt::ObjectLayer::MOVING,
                         vehicle::PANEL,
+                        vehicle::CABIN,
                         vehicle::FLESH,
                         vehicle::BLADE,
                     ];

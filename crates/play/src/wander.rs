@@ -299,6 +299,7 @@ impl Game {
             oxijolt::ObjectLayer::NON_MOVING,
             oxijolt::ObjectLayer::MOVING,
             vehicle::PANEL,
+            vehicle::CABIN,
         ];
         for k in 0..8u64 {
             let a = cab::roll(tick, zi as u64, 40 + k) * std::f32::consts::TAU;

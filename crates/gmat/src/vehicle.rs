@@ -50,6 +50,10 @@ pub const OVER_CAST: ObjectLayer = ObjectLayer::new(5);
 /// times what its blade could pass (a car's panel), or broke a blade with the spin it had already
 /// taken (a wall). Off its mast, it is made again on the panels' layer (`heli::Built::free_rotor`).
 pub const BLADE: ObjectLayer = ObjectLayer::new(6);
+/// A cage car's cabin panels (D-202 step two): they meet what moves, the panels, flesh and a
+/// monster truck's wheels, never the static world or another cabin's panels (the cage's own points
+/// meet those, and other vehicles' parts: the game's contact listener keeps those off the panels).
+pub const CABIN: ObjectLayer = ObjectLayer::new(7);
 
 /// The sub groups of a vehicle's collision group (D-171): its panels (and whatever is welded on in
 /// their group: kits, sheets), whoever sits in it, and its chassis. Its panels meet neither each
@@ -80,9 +84,10 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
     let flesh = layers.add_object_layer(BroadPhaseLayer::MOVING);
     let over = layers.add_object_layer(BroadPhaseLayer::MOVING);
     let blade = layers.add_object_layer(BroadPhaseLayer::MOVING);
+    let cabin = layers.add_object_layer(BroadPhaseLayer::MOVING);
     debug_assert_eq!(
-        (panel, cast, flesh, over, blade),
-        (PANEL, WHEEL_CAST, FLESH, OVER_CAST, BLADE)
+        (panel, cast, flesh, over, blade, cabin),
+        (PANEL, WHEEL_CAST, FLESH, OVER_CAST, BLADE, CABIN)
     );
     layers
         .enable_collision(moving, non_moving)
@@ -98,7 +103,11 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
         .enable_collision(flesh, flesh)
         .enable_collision(over, non_moving)
         .enable_collision(over, moving)
-        .enable_collision(over, panel);
+        .enable_collision(over, panel)
+        .enable_collision(cabin, moving)
+        .enable_collision(cabin, panel)
+        .enable_collision(cabin, flesh)
+        .enable_collision(over, cabin);
     // (the rotor's layer meets nothing in Jolt, D-134: see `BLADE`)
     let _ = blade;
     let (velocity_steps, position_steps) = solver_steps();
@@ -177,6 +186,19 @@ pub struct VehicleFile {
     /// panels have all come off is open too.
     #[serde(default)]
     pub open: bool,
+    /// Its cabin's cage (D-202 step two, play's `cagecar`): how strong, as a share of the softcar
+    /// lab's cage's metal. None: no cage. Only behind play's `PLAY_CAGE` so far.
+    #[serde(default)]
+    pub cage: Option<CageSpec>,
+}
+
+/// A cabin cage's spec (D-202 step two): its beams' bending and breaking forces as a share of the
+/// lab cage's (a heavier, sturdier car a harder cage; the owner, 2026-11-21: "cage strength maybe
+/// should depend on the car").
+#[derive(Debug, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct CageSpec {
+    pub strength: f32,
 }
 
 /// A vehicle's petrol tank (D-188's addition): what it holds full (litres), its middle against the
@@ -1560,6 +1582,11 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
 pub fn parse(text: &str) -> Result<VehicleFile, Vec<String>> {
     let mut v: VehicleFile = toml::from_str(text).map_err(|e| vec![e.to_string()])?;
     let mut errors = Vec::new();
+    if let Some(c) = v.cage
+        && !(c.strength.is_finite() && c.strength > 0.0)
+    {
+        errors.push(format!("cage.strength: {} is not positive", c.strength));
+    }
     // (a panel welded all round by a seam: its rating from its metal and its size, D-187)
     for p in v.panels.iter_mut() {
         let Some(metal) = p.seam.clone() else {
@@ -2198,6 +2225,14 @@ pub struct PanelBody {
     pub bend_hold: Option<BendHold>,
     /// Its plastic joints besides its mount (softcar lab, D-202).
     pub joints: Vec<JointHold>,
+    /// Its outward way in the frame of what holds it, when it bears on that (D-202 step two, a
+    /// cage car's cabin panel): pushed in, it presses on its frame, so only what pulls it out or
+    /// along is a load on its weld or its latch.
+    pub bears: Option<Vec3>,
+    /// Its speed as the last step began, when it is carried by what holds it (D-202 step two: a
+    /// cage car's cabin panel on its frame): what its weld pushed to keep it going with that is
+    /// not a load on it, only what met it is.
+    pub carried: Option<(Vec3, Vec3)>,
     /// Its box's half extents, and the air on it (D-45): its `air`, and its broadest face in
     /// its own frame (the normal, the two ways along it, their half lengths).
     pub half: Vec3,
@@ -2333,6 +2368,41 @@ fn bend_joint(
             .max_friction(a, h.bends);
     }
     Some(j)
+}
+
+/// What a weld's push on its panel (`f`, N·s) loads it with, a panel that bears on what holds it
+/// (`PanelBody::bears`) pressed in on it: the push outward is that press, not a load.
+fn carried_part(world: &PhysicsWorld, body: BodyId, was: Option<(Vec3, Vec3)>) -> (Vec3, Vec3) {
+    let (Some((v0, w0)), Ok(b)) = (was, world.body(body)) else {
+        return (Vec3::ZERO, Vec3::ZERO);
+    };
+    let m = b.mass().unwrap_or(0.0);
+    let lin = m * (Vec3::from(b.linear_velocity()) - v0) - m * Vec3::new(0.0, -9.81, 0.0) * DT;
+    // (its turn gained, through its inertia in the world's frame)
+    let ang = match (b.inverse_inertia_diagonal(), b.inertia_rotation()) {
+        (Some(inv), Some(ax)) => {
+            let r = Quat::from(b.rotation()) * Quat::from(ax);
+            let d = r.inverse() * (Vec3::from(b.angular_velocity()) - w0);
+            let i = Vec3::new(inv.x, inv.y, inv.z);
+            r * Vec3::new(
+                if i.x > 0.0 { d.x / i.x } else { 0.0 },
+                if i.y > 0.0 { d.y / i.y } else { 0.0 },
+                if i.z > 0.0 { d.z / i.z } else { 0.0 },
+            )
+        }
+        _ => Vec3::ZERO,
+    };
+    (lin, ang)
+}
+
+fn borne(world: &PhysicsWorld, base: BodyId, bears: Option<Vec3>, f: Vec3) -> Vec3 {
+    let Some(out) = bears else {
+        return f;
+    };
+    let out = world
+        .body(base)
+        .map_or(out, |b| Quat::from(b.rotation()) * out);
+    f - out * f.dot(out).max(0.0)
 }
 
 /// A crushing piece moving along its slider slower than `CRUSH_STILL` m/s for
@@ -2527,6 +2597,67 @@ impl PanelBody {
             }
         }
         true
+    }
+
+    /// Its mount and its latch moved onto `base` where both stand now (D-202's addition, the cage
+    /// car: a cabin panel held by a frame body the cabin's cage poses, no longer by the chassis).
+    /// Only a panel welded (or latched shut) to what holds it, with no crush, bend, pin or plastic
+    /// joint: whether it was moved. Its latch's hinge line and its rest are carried into the new
+    /// base's frame, so it opens, latches and reads its bend as before.
+    pub fn rebase(&mut self, world: &mut PhysicsWorld, base: BodyId) -> bool {
+        let Some(Mount::Weld(weld)) = self.weld else {
+            return false;
+        };
+        if self.crush_force > 0.0
+            || self.bend_hold.is_some()
+            || self.pin.is_some()
+            || !self.joints.is_empty()
+            || self.shut.is_some()
+        {
+            return false;
+        }
+        let at = |b: BodyId| {
+            world
+                .body(b)
+                .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
+                .ok()
+        };
+        let (Some((op, or)), Some((np, nr)), Some((pp, pr))) =
+            (at(self.base), at(base), at(self.body))
+        else {
+            return false;
+        };
+        let weld_new = FixedConstraintSettings::new(
+            RVec3::new(pp.x, pp.y, pp.z),
+            (pr * Vec3::X).into(),
+            (pr * Vec3::Y).into(),
+        );
+        let Ok(made) = world.create_constraint(base, self.body, &weld_new) else {
+            return false;
+        };
+        let _ = world.remove_constraint(weld);
+        self.weld = Some(Mount::Weld(made));
+        let turn = nr.inverse() * or;
+        if let Some(l) = self.latch.as_mut() {
+            l.at = nr.inverse() * (op + or * l.at - np);
+            l.axis = turn * l.axis;
+            l.base = base;
+        }
+        self.crush_axis = turn * self.crush_axis;
+        self.crush_normal = turn * self.crush_normal;
+        self.rest = nr.inverse() * pr;
+        self.base = base;
+        self.recent.clear();
+        true
+    }
+
+    /// Its latch's hinge line in the world, while it is latched (or was opened by hand): the
+    /// point and the axis.
+    pub fn latch_line(&self, world: &PhysicsWorld) -> Option<(Vec3, Vec3)> {
+        let l = self.latch.as_ref().or(self.shut.as_ref())?;
+        let b = world.body(l.base).ok()?;
+        let (bp, br) = (Vec3::from(b.position()), Quat::from(b.rotation()));
+        Some((bp + br * l.at, br * l.axis))
     }
 
     /// Whether its latch is jammed (D-196).
@@ -3588,6 +3719,8 @@ pub fn spawn(
                 .map(|b| Quat::from(b.rotation()).inverse() * (rot * crush_normal))
                 .unwrap_or(Vec3::X),
             joints,
+            bears: None,
+            carried: None,
             crush_force: p.crush.map_or(0.0, |c| c[1]),
             crush_base: 0.0,
             crush_still: 0,
@@ -4618,10 +4751,13 @@ impl Built {
             // a latch that gives lets its panel swing on the hinge that waited for it; a pin
             // that gives lets its point go
             if let (Some(l), Some(Mount::Weld(weld))) = (p.latch.as_mut(), p.weld) {
+                let (base, bears) = (p.base, p.bears);
+                let held = carried_part(world, p.body, p.carried);
                 let now = world.constraint(weld).map_or(0.0, |c| {
-                    (glam::Vec3::from(c.total_lambda_position()).length()
-                        + glam::Vec3::from(c.total_lambda_rotation()).length() / l.reach)
-                        / DT
+                    let f = glam::Vec3::from(c.total_lambda_position()) - held.0;
+                    let f = borne(world, base, bears, f);
+                    let t = glam::Vec3::from(c.total_lambda_rotation()) - held.1;
+                    (f.length() + t.length() / l.reach) / DT
                 });
                 l.recent.push_back(now);
                 if l.recent.len() > p.window {
@@ -4756,7 +4892,9 @@ impl Built {
             let now = match mount {
                 Mount::Weld(weld) => match world.constraint(weld) {
                     Ok(c) => {
-                        let f = glam::Vec3::from(c.total_lambda_position());
+                        let held = carried_part(world, p.body, p.carried);
+                        let f = glam::Vec3::from(c.total_lambda_position()) - held.0;
+                        let f = borne(world, p.base, p.bears, f);
                         let f = f - up * f.dot(up) * p.soak;
                         // (a crush piece's push along its way is its crush, not a load on
                         // the weld, while it has travel left)
@@ -4772,7 +4910,7 @@ impl Built {
                         };
                         (
                             f.length() / DT,
-                            glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
+                            (glam::Vec3::from(c.total_lambda_rotation()) - held.1).length() / DT,
                         )
                     }
                     Err(_) => continue,
@@ -4806,10 +4944,19 @@ impl Built {
                     Ok(c) => {
                         let [a, b] = c.total_lambda_rotation();
                         let stop = c.total_lambda_rotation_limits();
-                        (
-                            glam::Vec3::from(c.total_lambda_position()).length() / DT,
-                            (a * a + b * b + stop * stop).sqrt() / DT,
-                        )
+                        // (a cage car's cabin panel on its frame, D-202 step two: what its hinge
+                        // pushed to carry it along is not a load; and its frame, posed, never gives,
+                        // so its turn held at the hinge is the frame's to bear, not the hinge's: it
+                        // tears by force alone. Against a frame that never gives, a door pushed to
+                        // its stop by its own driver getting in tore at 11 kN·m)
+                        let held = carried_part(world, p.body, p.carried);
+                        let f = glam::Vec3::from(c.total_lambda_position()) - held.0;
+                        let t = if p.carried.is_some() || p.bears.is_some() {
+                            0.0
+                        } else {
+                            (a * a + b * b + stop * stop).sqrt() / DT
+                        };
+                        (f.length() / DT, t)
                     }
                     Err(_) => continue,
                 },

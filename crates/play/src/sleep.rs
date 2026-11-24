@@ -193,6 +193,9 @@ pub(crate) struct Sleep {
     pub(crate) spent: std::time::Duration,
     #[cfg(test)]
     pub(crate) beams_spent: std::time::Duration,
+    /// The cabin cages' time in the step, before Jolt's step and after (tests, D-202 step two).
+    #[cfg(test)]
+    pub(crate) cages_spent: std::time::Duration,
     /// Who is in the town this tick (`town_tick`).
     pub(crate) town: Town,
     /// For a comparison: the zombies, the beam cars and the dead with a part cut off as before
@@ -300,6 +303,13 @@ impl Game {
                     .iter()
                     .filter(|p| p.weld.is_some())
                     .map(|p| p.body),
+            )
+            // (its cabin cage's frames, D-202 step two: they sleep and wake with it)
+            .chain(
+                self.cagecars
+                    .iter()
+                    .filter(|c| c.slot == slot)
+                    .flat_map(|c| c.frames.iter().map(|f| f.ghost)),
             )
             .collect()
     }

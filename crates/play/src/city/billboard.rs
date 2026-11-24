@@ -62,6 +62,7 @@ pub struct BillboardMark {
 
 /// A place to try: the side's corner it is measured from, the way along it, the way out of the
 /// block, and how far along the middle stands.
+#[derive(Clone, Copy)]
 struct Try {
     start: Vec3,
     along: Vec3,
@@ -122,7 +123,7 @@ fn boxes_at(c: Vec3, along: Vec3, out: Vec3) -> Vec<Aabb> {
 impl Gen {
     /// The billboard (see the module's note) on the middle block `middle` (`sw` its sidewalks'
     /// width; where its site has set it down, D-180's stage 4), where it first stands clear.
-    pub(super) fn billboard(&mut self, middle: [f32; 4], sw: f32) {
+    pub(super) fn billboard(&mut self, middle: [f32; 4], site: super::sites::Site, sw: f32) {
         let [x0, z0, x1, z1] = middle;
         let _ = sw;
         // (the west side by the start street first, from its north end; then the north side
@@ -135,13 +136,29 @@ impl Gen {
             (Vec3::new(x0, 0.0, z0), Vec3::X, -Vec3::Z),
         ] {
             let len = if along.x != 0.0 { x1 - x0 } else { z1 - z0 };
+            // (round the block where its site set it down, D-180's stage 4: in its frame)
             for at in [5.5, 25.0, 35.0, len - 5.5] {
                 tries.push(Try {
-                    start,
-                    along,
-                    out,
+                    start: site.point(start),
+                    along: site.way(along),
+                    out: site.way(out),
                     at,
                 });
+            }
+        }
+        // (and then every 4 m along each side, for a turned town whose corners stand otherwise,
+        // D-180's stage 4b: the first tries are the town's as it always was)
+        for k in 0..tries.len() / 4 {
+            let t = tries[k * 4];
+            let len = if t.along.x.abs() > 0.5 {
+                x1 - x0
+            } else {
+                z1 - z0
+            };
+            let mut at = 9.5;
+            while at < len - 5.0 {
+                tries.push(Try { at, ..t });
+                at += 4.0;
             }
         }
         let way = InTheWay::of(&self.c);
