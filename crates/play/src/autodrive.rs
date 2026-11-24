@@ -163,14 +163,14 @@ impl LaidGround {
     }
 }
 
-/// Whether a part of the planner is on for planning drivers: `park` (backing into a gap at the
-/// kerb) and `round` (turning round where it is worth it: D-201's eighth addition), both by
-/// default; `PLAY_PLAN_PARTS` names the parts on (`park` alone, `round` alone, or neither with
-/// `none`).
+/// Whether a part of the planner is on for planning drivers: `round` (turning round where it is
+/// worth it) by default; `park` (backing into a gap at the kerb) only when named, as the owner
+/// found the cabs' stops in the lane fine (D-201's eighth addition). `PLAY_PLAN_PARTS` names the
+/// parts on (`park,round` both, `park` alone, or neither with `none`).
 fn plan_part(part: &str) -> bool {
     match std::env::var("PLAY_PLAN_PARTS") {
         Ok(v) => v.split(',').any(|p| p.trim() == part),
-        Err(_) => part == "park" || part == "round",
+        Err(_) => part == "round",
     }
 }
 
