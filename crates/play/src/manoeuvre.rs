@@ -32,6 +32,9 @@ pub(crate) const MARGIN: f32 = 0.45;
 const LOCK_USED: f32 = 0.88;
 /// Speed it moves at while manoeuvring (m/s).
 const CRAWL: f32 = 1.2;
+/// Speed a turn round's moves go at (m/s): it slows to stop at each move's end as a kerb stop's do.
+/// (At `CRAWL` a turn round in the town took 11 to 21 s.)
+const ROUND_CRAWL: f32 = 2.2;
 /// A turn round is done once it faces back within this (radians: 12 degrees).
 const FACING: f32 = 0.21;
 /// The most segments a turn round takes.
@@ -210,12 +213,27 @@ fn grown(r: &Block, by: f32) -> Block {
 
 /// A turn round from `q` on `road` to face `back` (radians): its segments, alternately forward on
 /// full left lock and back on full right lock, each as long as the road's width lets the vehicle go
-/// (to within `MARGIN` of a kerb) or until it faces back. Empty if it cannot move at all.
-pub(crate) fn turn_round(shape: &Shape, road: &Road, q: Pose, back: f32) -> Vec<Seg> {
+/// (to within `MARGIN` of a kerb, or of a car in `blocks`: the parked, and the moving where they
+/// will be) or until it faces back. Empty if it cannot move at all.
+pub(crate) fn turn_round(
+    shape: &Shape,
+    road: &Road,
+    q: Pose,
+    back: f32,
+    blocks: &[Block],
+) -> Vec<Seg> {
     let mut out = Vec::new();
     let mut q = q;
     let step = 0.05;
     let k = shape.most_curv;
+    // (a car: never nearer than the margin, unless it starts nearer, when it may close to a
+    // hair, as at a kerb)
+    let near: Vec<Block> = blocks.iter().map(|b| grown(b, MARGIN)).collect();
+    let touch: Vec<Block> = blocks.iter().map(|b| grown(b, 0.08)).collect();
+    let hits = |q: Pose, set: &[Block]| {
+        let me = shape.corners(q);
+        set.iter().any(|b| meets(&me, b))
+    };
     for n in 0..MOST_SEGS {
         if wrap(back - q.h).abs() < FACING {
             break;
@@ -230,6 +248,9 @@ pub(crate) fn turn_round(shape: &Shape, road: &Road, q: Pose, back: f32) -> Vec<
             let next = advance(q, curv, dir * step);
             let (now_room, next_room) = (road.room(shape, q), road.room(shape, next));
             if (next_room < floor && next_room <= now_room) || len > 40.0 {
+                break;
+            }
+            if hits(next, &touch) || (hits(next, &near) && !hits(q, &near)) {
                 break;
             }
             q = next;
@@ -253,6 +274,22 @@ pub(crate) fn turn_round(shape: &Shape, road: &Road, q: Pose, back: f32) -> Vec<
     }
     out
 }
+
+/// Whether segments `segs` from `q` end facing `back` within `within` (radians).
+pub(crate) fn faces_back(q: Pose, segs: &[Seg], back: f32, within: f32) -> bool {
+    let mut q = q;
+    for s in segs {
+        q = advance(q, s.curv, if s.back { -s.len } else { s.len });
+    }
+    wrap(back - q.h).abs() < within
+}
+
+/// The most points a town's turn round may take (a three-point turn is three): more, and it goes
+/// round the block instead.
+pub(crate) const MOST_POINTS: usize = 5;
+/// A turn round planned is good enough within this of facing back (radians: 20 degrees); the
+/// road driver straightens it.
+const GOOD_ENOUGH: f32 = 0.35;
 
 /// A kerb stop searched for (hybrid A*, Reeds–Shepp-style moves): from `start` to `goal` in
 /// moves of 1 m forward or back at five curvatures (full lock either way, half lock, straight),
@@ -411,6 +448,8 @@ pub(crate) struct Run {
     tries: u32,
     stall: f32,
     stall_from: f32,
+    /// A turn round's wait for a car in its way (s).
+    wait: f32,
     /// A kerb stop's plan as stretches of poses, which one, how far along it.
     stretch: Vec<(bool, Vec<Pose>)>,
     si: usize,
@@ -511,6 +550,75 @@ impl Game {
         out
     }
 
+    /// `cars_near`, a moving one also where it will be over the next `secs` s (its footprint at
+    /// each second on its way).
+    fn cars_swept(&self, slot: usize, at: Vec2, reach: f32, secs: f32) -> Vec<Block> {
+        let mut out = Vec::new();
+        for (k, v) in self.vehs.iter().enumerate() {
+            if k == slot {
+                continue;
+            }
+            let Some((pos, _)) = pose(&self.world, v.built.chassis) else {
+                continue;
+            };
+            if Vec2::new(pos.x, pos.z).distance(at) > reach + 20.0 {
+                continue;
+            }
+            let vel = self
+                .world
+                .body(v.built.chassis)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            let vel = Vec2::new(vel.x, vel.z);
+            let Some(now) = self
+                .cars_near(slot, Vec2::new(pos.x, pos.z), 0.01)
+                .into_iter()
+                .find(|b| {
+                    let c = (b[0] + b[1] + b[2] + b[3]) / 4.0;
+                    c.distance(Vec2::new(pos.x, pos.z)) < 6.0
+                })
+            else {
+                continue;
+            };
+            let moving = vel.length() > 0.5;
+            let n = if moving { secs.ceil() as usize } else { 0 };
+            for t in 0..=n {
+                let b = now.map(|p| p + vel * t as f32);
+                let c = (b[0] + b[1] + b[2] + b[3]) / 4.0;
+                if c.distance(at) <= reach {
+                    out.push(b);
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether vehicle `slot` can turn round where it stands (D-201's addition): a turn round of at
+    /// most `MOST_POINTS` points, clear of the kerbs and the cars about it, facing back along the
+    /// road it is on at the end.
+    pub(crate) fn can_turn_round(&self, slot: usize, roads: &Roads) -> bool {
+        let Some(q) = self.axle_pose(slot) else {
+            return false;
+        };
+        let Some((pos, _)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            return false;
+        };
+        let Some(road) = self.road_under(roads, pos) else {
+            return false;
+        };
+        let back_h = Self::round_heading(&road, q);
+        let shape = Shape::of(self, slot);
+        let cars = self.cars_swept(slot, q.p, 25.0, 3.0);
+        let segs = turn_round(&shape, &road, q, back_h, &cars);
+        !segs.is_empty() && segs.len() <= MOST_POINTS && faces_back(q, &segs, back_h, GOOD_ENOUGH)
+    }
+
+    /// Back along `road` the way a vehicle at `q` came from (radians).
+    fn round_heading(road: &Road, q: Pose) -> f32 {
+        let u = road.u;
+        let back_way = if way(q.h).dot(u) > 0.0 { -u } else { u };
+        back_way.x.atan2(back_way.y)
+    }
+
     /// One tick of a planned manoeuvre (`Goal::Round`, `Goal::Park`) by driver `d`.
     pub(crate) fn manoeuvre(&mut self, slot: usize, d: &mut Driver, roads: &Roads) -> Command {
         let shape = Shape::of(self, slot);
@@ -530,10 +638,8 @@ impl Game {
         // the road it is on
         let Some(road) = self.road_under(roads, pos) else {
             // (off the roads it knows: a turn round is given up, on to its goal from here)
-            if let Goal::Round { then } = goal {
-                let rounds = d.rounds;
-                d.set(*then);
-                d.rounds = rounds;
+            if let Goal::Round { .. } = goal {
+                d.end_round();
             } else {
                 d.man = run;
             }
@@ -545,12 +651,19 @@ impl Game {
             match &goal {
                 Goal::Round { .. } => {
                     // (back along the road the way it came from)
-                    let u = road.u;
-                    let along_u = way(q.h).dot(u) > 0.0;
-                    let back_way = if along_u { -u } else { u };
-                    let back_h = back_way.x.atan2(back_way.y);
+                    let back_h = Self::round_heading(&road, q);
                     d.round_back = Some(back_h);
-                    run.segs = turn_round(&shape, &road, q, back_h);
+                    let cars = self.cars_swept(slot, q.p, 25.0, 3.0);
+                    run.segs = turn_round(&shape, &road, q, back_h, &cars);
+                    // (no room to turn round here, among the kerbs and the cars: on to its goal
+                    // the road driver's way, round the block)
+                    if run.segs.is_empty()
+                        || run.segs.len() > MOST_POINTS
+                        || !faces_back(q, &run.segs, back_h, GOOD_ENOUGH)
+                    {
+                        d.end_round();
+                        return self.pedals(slot, d, 0.0, speed, false, 0.0);
+                    }
                     run.path = trace(q, &run.segs);
                     run.started = true;
                 }
@@ -694,14 +807,15 @@ impl Game {
         let done = run.k >= run.segs.len();
         if done {
             match goal {
-                Goal::Round { then } => {
+                Goal::Round { .. } => {
                     // (not yet facing back within 35 degrees, a move cut short against something:
                     // another round of moves from here, up to three times)
                     let back_h = d.round_back.unwrap_or(q.h);
                     if speed.abs() < 0.2 && wrap(back_h - q.h).abs() > 0.6 && run.tries < 3 {
                         run.tries += 1;
                         let last_back = run.segs.last().is_some_and(|s| s.back);
-                        let mut more = turn_round(&shape, &road, q, back_h);
+                        let cars = self.cars_swept(slot, q.p, 25.0, 3.0);
+                        let mut more = turn_round(&shape, &road, q, back_h, &cars);
                         if more.first().is_some_and(|m| m.back == last_back) && more.len() > 1 {
                             more.remove(0);
                         }
@@ -718,9 +832,7 @@ impl Game {
                     if speed.abs() < 0.2 {
                         d.man = Run::default();
                         // (its turns round counted on: one per goal)
-                        let rounds = d.rounds;
-                        d.set(*then);
-                        d.rounds = rounds;
+                        d.end_round();
                         d.after_round = true;
                     }
                     return self.pedals(slot, d, 0.0, speed, false, 0.0);
@@ -771,9 +883,30 @@ impl Game {
             to_turn += t.len;
         }
         // (a corner near a kerb in the way it goes: it stops)
-        let ahead_q = advance(q, s.curv, if s.back { -0.25 } else { 0.25 });
+        let ahead_q = advance(q, s.curv, if s.back { -0.5 } else { 0.5 });
         let tight = road.room(&shape, ahead_q) < MARGIN * 0.5
             && road.room(&shape, ahead_q) < road.room(&shape, q);
+        // (a turn round: a car coming into the way it goes, now or in the next second, it waits
+        // for; held 4 s, the rest planned again from here)
+        let car_in_way = matches!(goal, Goal::Round { .. }) && {
+            let far_q = advance(q, s.curv, if s.back { -0.8 } else { 0.8 });
+            let cars = self.cars_swept(slot, q.p, 12.0, 1.0);
+            let near_now: Vec<Block> = cars.iter().map(|b| grown(b, 0.15)).collect();
+            let me_now = shape.corners(q);
+            let me = shape.corners(far_q);
+            near_now.iter().any(|b| meets(&me, b) && !meets(&me_now, b))
+        };
+        if car_in_way && !run.stopping {
+            run.wait += DT;
+            if run.wait < 4.0 {
+                d.man = run;
+                return self.manoeuvre_wheel(slot, d, &shape, speed, 0.0);
+            }
+        }
+        if !car_in_way {
+            run.wait = 0.0;
+        }
+        let tight = tight || (car_in_way && run.wait >= 4.0);
         if run.gone >= s.len && !run.stopping {
             // (this segment gone by: straight on into the next if it goes the same way)
             if run.segs.get(run.k + 1).is_some_and(|t| t.back == s.back) {
@@ -785,7 +918,7 @@ impl Game {
                     d,
                     &shape,
                     speed,
-                    CRAWL.min((2.0 * to_turn.max(0.0)).sqrt()).max(0.3),
+                    ROUND_CRAWL.min((2.0 * to_turn.max(0.0)).sqrt()).max(0.3),
                 );
             }
         }
@@ -804,7 +937,7 @@ impl Game {
             run.stall_from = 0.0;
             0.0
         } else {
-            CRAWL.min((2.0 * 1.0 * to_turn).sqrt()).max(0.3)
+            ROUND_CRAWL.min((2.0 * 1.0 * to_turn).sqrt()).max(0.3)
         };
         if run.stopping && speed.abs() < 0.08 {
             // (the next segment, the other way; planned again from here)
@@ -817,7 +950,8 @@ impl Game {
                 // keeping the alternation: the next goes the other way to the last one taken)
                 let back_h = d.round_back.unwrap_or(q.h + std::f32::consts::PI);
                 let last_back = run.segs[run.k - 1].back;
-                let mut rest = turn_round(&shape, &road, q, back_h);
+                let cars = self.cars_swept(slot, q.p, 25.0, 3.0);
+                let mut rest = turn_round(&shape, &road, q, back_h, &cars);
                 if rest.first().is_some_and(|r| r.back == last_back) {
                     rest.remove(0);
                 }

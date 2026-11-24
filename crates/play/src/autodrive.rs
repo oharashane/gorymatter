@@ -102,6 +102,12 @@ const LANE_CLEAR: f32 = 12.0;
 /// A kerb stop's line begins where the vehicle stands when its first stretch is further off than
 /// this (m).
 const START_FAR: f32 = 8.0;
+/// A planning driver whose line turns back at a node this far ahead or more (m) turns round where
+/// it stands instead (D-201's addition): there and back again is longer than a three-point turn
+/// takes.
+const TURN_BACK_FAR: f32 = 60.0;
+/// What a turn round costs, as way driven (m): about 10 s of it, at a town street's speed.
+const ROUND_COST: f32 = 120.0;
 /// Backing out of a blocked street, it stops this far short of the junction behind it (m).
 const BACK_CLEAR: f32 = 9.0;
 const PASS_MOST: f32 = 40.0;
@@ -157,14 +163,14 @@ impl LaidGround {
     }
 }
 
-/// Whether a part of the planner is on for planning drivers: `park` (backing into a gap at the
-/// kerb) by default; `round` (turning round where its line turns back, where it is stuck, where
-/// its lane is blocked with no way past) only with `PLAY_PLAN_PARTS=park,round`. In the town the
-/// cabs' turns round held up their rides (D-201's seventh addition), so it waits.
+/// Whether a part of the planner is on for planning drivers: `round` (turning round where it is
+/// worth it) by default; `park` (backing into a gap at the kerb) only when named, as the owner
+/// found the cabs' stops in the lane fine (D-201's eighth addition). `PLAY_PLAN_PARTS` names the
+/// parts on (`park,round` both, `park` alone, or neither with `none`).
 fn plan_part(part: &str) -> bool {
     match std::env::var("PLAY_PLAN_PARTS") {
         Ok(v) => v.split(',').any(|p| p.trim() == part),
-        Err(_) => part == "park",
+        Err(_) => part == "round",
     }
 }
 
@@ -752,6 +758,15 @@ pub(crate) enum What {
     Thing,
 }
 
+/// How a planning driver's line goes back the way it came (`Driver::turns_back_here`): its goal
+/// behind it, a turn back at a node well ahead, or at a dead end ahead (the street's half width).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TurnBack {
+    Behind,
+    Ahead,
+    DeadEnd(f32),
+}
+
 /// The nearest thing in the way: how far beyond the bumper (m), what, whether it moves, where.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Ahead {
@@ -991,6 +1006,18 @@ impl Driver {
         }
     }
 
+    /// A turn round over (done, or given up): on to the goal it turned round for, its turns round
+    /// counted on. (`set` itself keeps a turn round when given that goal, as a cab gives its goal
+    /// again every tick, so it never ended one: the cab stood in `Goal::Round` with no moves.)
+    pub(crate) fn end_round(&mut self) {
+        if let Goal::Round { then } = self.goal.clone() {
+            let rounds = self.rounds;
+            self.goal = Goal::Halt;
+            self.set(*then);
+            self.rounds = rounds;
+        }
+    }
+
     /// Planned afresh at the next tick (the vehicle was driven by someone, or moved).
     /// How far it would drive to `goal` from `p` facing `f` (m, along the lane it would plan, as
     /// it plans: a kerb stop come at with the kerb on its right, never turning back short), its
@@ -1087,10 +1114,15 @@ impl Driver {
         matches!(self.goal, Goal::Follow { reverse: true, .. })
     }
 
-    /// Whether its line turns straight back within its first stretches (a turn back at the node
-    /// it is coming to, the road driver's loop round it), or starts back the way it faces (`f`):
-    /// better turned round where it stands.
-    pub(crate) fn turns_back_here(&self, f: Vec3) -> bool {
+    /// Whether its line (from `pos`, facing `f`) goes back the way it came where turning round
+    /// here is better: it runs back the way it faces from the start (the goal behind it, as in a
+    /// dead end), or turns straight back at a node `TURN_BACK_FAR` or more ahead (the road
+    /// driver's loop round it there). A loop round a block (right, right: back up the next street)
+    /// is not a turn back, nor a line whose first stretch runs back to the node behind and then on
+    /// (as a kerb stop's next ride begins), nor a turn back at the next junction near by, where the
+    /// loop is quicker than turning round in the street, unless that node is a dead end (no
+    /// loop round it there at all).
+    pub(crate) fn turns_back_here(&self, roads: &Roads, pos: Vec3, f: Vec3) -> Option<TurnBack> {
         let n = self.path.len();
         let way = |k: usize| {
             (self.path[k + 1] - self.path[k])
@@ -1099,15 +1131,50 @@ impl Driver {
         };
         let first = self.seg;
         if first + 1 >= n {
-            return false;
+            return None;
         }
         let u0 = way(first);
-        // (its line starts back the way it faces: the goal is behind it)
-        if u0.dot(f) < -0.3 {
-            return true;
+        if let Some(h) = self.dead_end_ahead(roads, pos, f) {
+            return Some(TurnBack::DeadEnd(h));
         }
-        // (the stretch it is on against the next three: a turn back is out a little, across, back)
-        ((first + 1)..(first + 4).min(n - 1)).any(|k| u0.dot(way(k)) < -0.5)
+        // (its line starts back the way it faces and goes on back: the goal is behind it)
+        if u0.dot(f) < -0.3 {
+            // (the next stretch of any length: a line's last points can stand on each other)
+            let next = ((first + 1)..(n - 1))
+                .find(|&k| (self.path[k + 1] - self.path[k]).with_y(0.0).length() > 1.0);
+            return next
+                .is_none_or(|k| way(k).dot(f) < -0.3)
+                .then_some(TurnBack::Behind);
+        }
+        // (the stretch it is on against the next three: a turn back is out a little, across, back,
+        // all within a road's width or two of its line)
+        let o = self.path[first].with_y(0.0);
+        let side = right_of(u0);
+        ((first + 1)..(first + 4).min(n - 1))
+            .any(|k| {
+                let at = self.path[k].with_y(0.0);
+                u0.dot(way(k)) < -0.5
+                    && (at - o).dot(side).abs() < 15.0
+                    && (at - pos.with_y(0.0)).dot(u0) >= TURN_BACK_FAR
+            })
+            .then_some(TurnBack::Ahead)
+    }
+
+    /// Where its route turns back at a dead end ahead of it within 80 m: the half width of the
+    /// street into it (m).
+    pub(crate) fn dead_end_ahead(&self, roads: &Roads, pos: Vec3, f: Vec3) -> Option<f32> {
+        self.nodes.windows(3).find_map(|w| {
+            let ahead = (roads.nodes[w[1]] - pos).with_y(0.0);
+            let into = roads
+                .edges
+                .iter()
+                .position(|e| *e == [w[0], w[1]] || *e == [w[1], w[0]])?;
+            (w[0] == w[2]
+                && roads.next_to(w[1]).len() <= 1
+                && ahead.dot(f) > 0.0
+                && ahead.length() < 80.0)
+                .then_some(roads.half[into])
+        })
     }
 
     /// Plans its line from `p` heading `f` for its goal.
@@ -1788,9 +1855,12 @@ impl Game {
             d.passing = None;
             // (a planning driver turns round where it stands and goes another way, D-201's
             // phase 3, rather than backing to the junction behind)
-            if d.plans && plan_part("round") && d.rounded.as_ref() != Some(&d.goal) {
-                d.rounds += 1;
+            // (only where it has room among the kerbs and the cars: else it backs out as before)
+            if d.plans && plan_part("round") && d.rounded.as_ref() != Some(&d.goal) && {
                 d.rounded = Some(d.goal.clone());
+                self.can_turn_round(slot, roads)
+            } {
+                d.rounds += 1;
                 let then = Box::new(d.goal.clone());
                 d.set(Goal::Round { then });
                 d.planned = None;
@@ -1826,15 +1896,42 @@ impl Game {
         }
         // (a planning driver stuck this long, or whose line turns straight back where it stands:
         // it turns round there, once, and goes on to its goal, D-201's phase 3)
+        let back = if d.plans && plan_part("round") && d.rounded.as_ref() != Some(&d.goal) {
+            d.turns_back_here(roads, pos, f)
+        } else {
+            None
+        };
         if d.plans
             && plan_part("round")
             && d.rounded.as_ref() != Some(&d.goal)
             && !reverse
             && matches!(d.goal, Goal::To(_) | Goal::Stop { .. } | Goal::Park { .. })
-            && (d.stuck > STUCK_AFTER || d.turns_back_here(f))
+            && (d.stuck > STUCK_AFTER || back.is_some())
+            && {
+                // (once a goal, tried or not: where it has no room it goes round the block)
+                d.rounded = Some(d.goal.clone());
+                // (worth it: stuck; a dead end too narrow for its loop round; else its way to
+                // the goal turned round, and what a turn round costs, shorter than on)
+                let narrow = |h: f32| {
+                    let shape = crate::manoeuvre::Shape::of(self, slot);
+                    2.0 * h < 2.0 / shape.most_curv + (shape.hi.x - shape.lo.x)
+                };
+                let worth = d.stuck > STUCK_AFTER
+                    || match back {
+                        Some(TurnBack::Behind) => true,
+                        Some(TurnBack::DeadEnd(h)) => narrow(h),
+                        _ => false,
+                    }
+                    || {
+                        let goal = d.goal.clone();
+                        let on = d.way_to(roads, pos, f, goal.clone());
+                        let turned = d.way_to(roads, pos, -f, goal);
+                        turned + ROUND_COST < on
+                    };
+                worth && self.can_turn_round(slot, roads)
+            }
         {
             d.rounds += 1;
-            d.rounded = Some(d.goal.clone());
             d.stuck = 0.0;
             let then = Box::new(d.goal.clone());
             d.set(Goal::Round { then });
