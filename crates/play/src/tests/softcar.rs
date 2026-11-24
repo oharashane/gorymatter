@@ -3274,3 +3274,29 @@ fn softcar_cage_adds() {
         }
     }
 }
+
+/// D-202 step two: where a caged sedan's driver sits against a plain one's (the seat body's middle
+/// and the driver's eye in the car's frame), with `PLAY_CAGE` set or not, over 3 s seated.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_seat -- --ignored --nocapture"]
+fn softcar_cage_seat() {
+    let (mut g, car) = crate::seats::tests::two_aboard("sedan");
+    let Car::Jolt(slot) = car else { unreachable!() };
+    for t in 0..180 {
+        if t % 30 == 0 {
+            let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let seat = g.vehs[slot].seat.as_ref().map(|s| s.body);
+            let sl = seat
+                .and_then(|b| pose(&g.world, b))
+                .map(|(p, _)| cr.inverse() * (p - cp));
+            let eye = g.hand_eye(0).map(|e| cr.inverse() * (e - cp));
+            println!(
+                "CAGESEAT caged {} t {:.1} s | seat body {sl:.3?} | driver's eye {eye:.3?} | chassis y {:.3}",
+                g.cage_of(slot).is_some(),
+                t as f32 * DT,
+                cp.y
+            );
+        }
+        g.step();
+    }
+}
