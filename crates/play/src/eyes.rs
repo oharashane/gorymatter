@@ -367,6 +367,7 @@ impl Game {
         let z = &mut self.zombies[zi];
         z.eyes.lost += 1;
         z.wits.heard = Some(crate::hear::Heard::new(at, tick));
+        z.wits.searching = None;
         #[cfg(test)]
         self.ears
             .log

@@ -1238,6 +1238,9 @@ pub(crate) struct Wits {
     /// the last place it went to one and when it got there (D-107).
     pub(crate) heard: Option<crate::hear::Heard>,
     pub(crate) been: Option<(Vec3, u64)>,
+    /// Come to where it heard or last saw someone and found nobody, it searches round there
+    /// (spawnzs2): the place and since when (`hear::SEARCH_FOR`).
+    pub(crate) searching: Option<(Vec3, u64)>,
 }
 
 impl Wits {
