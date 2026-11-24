@@ -453,7 +453,14 @@ pub struct Restep {
     pub keep: [bool; sp::LEGS],
     /// A held foot dragged more than this (m) from its hold has lost it and is re-planted first.
     pub lost: Option<f32>,
+    /// Where set (a way up and a height along it), a foot is re-planted only onto a spot within
+    /// `LEVEL_TOL` m of that height: going over a wall's top, a back foot is not stepped down past
+    /// the edge onto the floor below (D-187's fourth addition).
+    pub level: Option<(Vec3, f32)>,
 }
+
+/// How far from a re-planting's `level` a spot may be (m).
+const LEVEL_TOL: f32 = 0.3;
 
 /// A poise's aim goes no further than this ahead of the body (m).
 const LEAD: f32 = 0.35;
@@ -709,6 +716,11 @@ pub fn poise_tick(world: &PhysicsWorld, spider: &Spider, p: &mut Poise) -> [f32;
             let Some(spot) = spot else {
                 continue;
             };
+            if let Some((way, h)) = r.level
+                && (point_of(world, spot.0, spot.1).dot(way) - h).abs() > LEVEL_TOL
+            {
+                continue;
+            }
             let hold = point_of(world, on, at);
             let mut d = (hold - point_of(world, spot.0, spot.1)).length();
             // (a foot dragged off its hold has lost it: re-planted before any other)
@@ -1035,6 +1047,7 @@ pub fn mount_tick(
                     out: FOLLOW_OUT,
                     keep: [false; sp::LEGS],
                     lost: None,
+                    level: None,
                 });
                 p.down = Some(-(mid * Vec3::Y));
             }
@@ -1049,6 +1062,7 @@ pub fn mount_tick(
                     out: FOLLOW_OUT,
                     keep: [false; sp::LEGS],
                     lost: None,
+                    level: None,
                 });
                 p.down = Some(-m.n);
             }
@@ -1068,6 +1082,400 @@ pub fn mount_tick(
         m.since = tick;
     }
     if tick > m.began + (WALL_MOST / DT) as u64 {
+        return Mounted::GaveUp;
+    }
+    Mounted::Going
+}
+
+// ---------------------------------------------------------------- over the top
+
+/// Over a face's top onto what lies beyond it (D-187's fourth addition: the learned climb came up a
+/// lab wall to its top in 2 to 3 s and hung there, its middle 0.2 to 0.3 m under the edge, its back
+/// to the face, five to seven feet stuck to it, for 10 s and more; the climbing walk keeps the body
+/// square to the face it is on, and its front feet stepped into the air over the edge).
+///
+/// Its legs bend over a square edge very little: the town's build's lifts turn −33 to 20 degrees and
+/// its knees −34 to 60, its hips swing 25 degrees either way of their splay, so lying on the face a
+/// foot reaches the top no more than about 0.15 m in from the edge, and only from a few places (the
+/// front pair with its middle 0.6 m or more under the edge; worked out from `foot_angles` and the
+/// folds). Turned over the edge with its holds kept, a hold 0.15 m in stays within reach of the
+/// front pair 0.9 m out to their side and of the second pair 1.5 m out only along one way: its
+/// middle from 0.6 m under the edge's height to 0.6 m over it as its body turns from lying on the
+/// face to lying on the top. So, on the poise, as the mount is:
+///
+/// - **Rise**: its middle brought to `CREST_FROM` m under the edge's height, lying on the face,
+///   every foot not stuck set on the face.
+/// - **Hook**: the front pair, then the second pair, swung out over the edge (`CREST_CLEAR` m over
+///   it) and down onto the top `CREST_IN` m in from it, `CREST_LAT` m out to each side of its
+///   middle line.
+/// - **Pitch**: its body turned over the edge to lying on the top while its middle rises to
+///   `CREST_TO` m over the edge's height (both at once: its turn's speed set to arrive with its
+///   middle), pulled by the four feet stuck on the top; the back pairs kept where they are.
+/// - **Lie**: lying on the top, its middle `CREST_OVER` m in from the edge, every foot re-planted
+///   onto the top as it goes (never down past the edge, `Restep::level`).
+///
+/// On: its back within `CREST_UP` of the top's way out and `CREST_FEET` feet stuck to the top; not
+/// on within `CREST_MOST` s, it lets go. It sets out only with `CREST_HOLD` feet other than the
+/// front pair stuck to the face, and when the face runs out within `CREST_SEE` m over its middle and
+/// rays down from over the edge at `CREST_DEEP` in from the face meet a surface facing the way up
+/// the face at the same height (a wall half a metre thick is no top to lie on).
+pub const CREST_SEE: f32 = 0.8;
+const CREST_DEEP: [f32; 2] = [0.8, 2.2];
+const CREST_HOLD: u32 = 4;
+const CREST_FROM: f32 = 0.7;
+const CREST_TO: f32 = 0.6;
+const CREST_CLEAR: f32 = 0.12;
+const CREST_IN: f32 = 0.15;
+const CREST_LAT: [f32; 2] = [0.9, 1.6];
+/// The second pair holds the face this far under the edge (m).
+const CREST_LIP: f32 = 0.4;
+const CREST_OVER: f32 = 1.8;
+const CREST_LIE: f32 = 0.66;
+const CREST_UP: f32 = 0.85;
+const CREST_FEET: u32 = 4;
+/// A hook's swing out over the edge and its swing down (s); the pitch's speed (m/s); each phase
+/// goes on once its aim is there, or after `CREST_PHASE_MOST` s.
+const CREST_SWING: f32 = 0.5;
+const CREST_SPEED: f32 = 0.3;
+/// Turning over, its aim waits while its body lags it by this (rad); the back pair are raised out of
+/// the way as it begins, the third pair once it has turned `CREST_LET` rad (worked out from
+/// `foot_angles` and the folds: along the pitch a hold on the face goes out of the back pair's reach
+/// by 20 degrees and of the third pair's by 40); raised to `CREST_TUCK` out from their hips.
+const CREST_LAG: f32 = 0.35;
+const CREST_LET: f32 = 0.5;
+/// Its body not turned `CREST_LET` rad over this long (s) into the pitch, it gives the move up.
+const CREST_TURN_BY: f32 = 4.0;
+const CREST_TUCK: Vec3 = Vec3::new(1.2, -0.3, 0.0);
+const CREST_PHASE_MOST: f32 = 3.0;
+pub const CREST_MOST: f32 = 14.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CrestPhase {
+    Rise,
+    Hook,
+    Pitch,
+    Lie,
+}
+
+/// Going over a face's top: the edge (a point of it), the face's way out, the top's way out (the
+/// way up the face), how far out from the face its middle is, the phase and since when, when it
+/// began (ticks), and how far the hooks have gone (each pair out over the edge, then down).
+#[derive(Clone, Copy, Debug)]
+pub struct Crest {
+    pub edge: Vec3,
+    pub n: Vec3,
+    pub top: Vec3,
+    pub out: f32,
+    pub phase: CrestPhase,
+    pub since: u64,
+    pub began: u64,
+    pub hooked: u8,
+    /// Its pose lying on the face (its own turn on it kept) and lying on the top (that turned over
+    /// the edge's line).
+    pub on_face: Quat,
+    pub on_top: Quat,
+    /// The pitch's turn (rad/s), held back while its body lags its aim by `CREST_LAG` rad or more.
+    pub turn: f32,
+}
+
+/// Its own left along the edge (the across that points the way its +x does).
+fn crest_left(c: &Crest, rot: Quat) -> Vec3 {
+    let across = c.top.cross(c.n).normalize_or(rot * Vec3::X);
+    if (rot * Vec3::X).dot(across) >= 0.0 {
+        across
+    } else {
+        -across
+    }
+}
+
+/// Where leg `leg` (of the front two pairs) hooks over the edge: `CREST_LAT` m out to its side of
+/// its middle line (its aim's), `CREST_IN` m in from the edge on the top; `over`, out over the edge
+/// on its way there instead.
+fn crest_spot(p: &Poise, c: &Crest, left: Vec3, leg: usize, over: bool) -> Vec3 {
+    let side = if leg < 4 { 1.0 } else { -1.0 };
+    let along = (p.at - c.edge).dot(left) + side * CREST_LAT[(leg % 4).min(1)];
+    let base = c.edge + left * along;
+    if leg % 4 == 1 {
+        // (the second pair on the face just under the edge: within its reach all the way over)
+        return base - c.top * CREST_LIP + c.n * 0.02;
+    }
+    if over {
+        base + c.top * CREST_CLEAR + c.n * 0.2
+    } else {
+        base - c.n * CREST_IN + c.top * 0.02
+    }
+}
+
+/// The top of the face whose way out is `n` that the spider is on, when it holds on with
+/// `CREST_HOLD` feet besides its front pair, the face runs out within `CREST_SEE` m over its middle
+/// and a top at least `CREST_DEEP`'s last deep lies beyond it: a point of the edge and the top's way
+/// out.
+pub fn crest_ahead(
+    world: &PhysicsWorld,
+    spider: &Spider,
+    climb: &Climb,
+    n: Vec3,
+) -> Option<(Vec3, Vec3)> {
+    let (pos, rot, _, _) = spider.torso_state(world);
+    let held = (0..sp::LEGS)
+        .filter(|&l| l != 0 && l != 4)
+        .filter(|&l| climb.feet[l].is_some_and(|f| f.1.dot(n) > 0.8))
+        .count() as u32;
+    if (rot * Vec3::Y).dot(n) < 0.7 || held < CREST_HOLD {
+        return None;
+    }
+    let fwd = rot * Vec3::Z;
+    let u = (fwd - n * fwd.dot(n)).normalize_or_zero();
+    if u.length() < 0.5 {
+        return None;
+    }
+    let mine = mine(spider);
+    let filter = QueryFilter::new().exclude_bodies(&mine);
+    let cast = |from: Vec3, d: Vec3| {
+        world
+            .cast_ray(&oxijolt::RayCast::new(v3(from), d.into()), &filter)
+            .ok()
+            .flatten()
+            .map(|h| {
+                (
+                    from + d * h.fraction,
+                    Vec3::from(h.normal).normalize_or_zero(),
+                )
+            })
+    };
+    // (the face under its middle, and none over it within `CREST_SEE`)
+    let (at, m) = cast(pos, -n * 2.0)?;
+    if m.dot(n) < 0.8 {
+        return None;
+    }
+    let out = (pos - at).dot(n);
+    if cast(pos + u * CREST_SEE, -n * (out + 0.5)).is_some_and(|(_, m)| m.dot(n) > 0.8) {
+        return None;
+    }
+    // (the top, from over it, at both depths and the same height)
+    let mut tops = Vec::new();
+    for deep in CREST_DEEP {
+        let from = pos + u * (CREST_SEE + 0.6) - n * (out + deep);
+        let (hit, m) = cast(from, -u * (CREST_SEE + 2.0))?;
+        if m.dot(u) < 0.8 {
+            return None;
+        }
+        tops.push((hit, m));
+    }
+    let (h0, m0) = tops[0];
+    if ((tops[1].0 - h0).dot(u)).abs() > 0.2 {
+        return None;
+    }
+    let edge = h0 + n * ((at - h0).dot(n));
+    Some((edge, m0))
+}
+
+/// Leg `leg` raised out of the way going over the top: to `CREST_TUCK` out from its hip.
+fn crest_tuck(world: &PhysicsWorld, spider: &Spider, p: &mut Poise, leg: usize) {
+    let side = if leg < 4 { 1.0 } else { -1.0 };
+    let to = spider.build.hip(leg) + Vec3::new(side * CREST_TUCK.x, CREST_TUCK.y, CREST_TUCK.z);
+    poise_raise(world, spider, p, leg, to, 0.6, 0.0);
+}
+
+/// Whether the face whose way out is `n` that the spider is on (its back within 0.7 of `n`) runs
+/// out within `CREST_SEE` m over its middle (a ray at the face from there meets nothing of it): it
+/// is at the top (D-187's fourth addition).
+pub fn at_top(world: &PhysicsWorld, spider: &Spider, n: Vec3) -> bool {
+    let (pos, rot, _, _) = spider.torso_state(world);
+    if (rot * Vec3::Y).dot(n) < 0.7 {
+        return false;
+    }
+    let fwd = rot * Vec3::Z;
+    let u = (fwd - n * fwd.dot(n)).normalize_or_zero();
+    if u.length() < 0.5 {
+        return false;
+    }
+    let mine = mine(spider);
+    let filter = QueryFilter::new().exclude_bodies(&mine);
+    let face = |from: Vec3| {
+        world
+            .cast_ray(&oxijolt::RayCast::new(v3(from), (-n * 2.0).into()), &filter)
+            .ok()
+            .flatten()
+            .is_some_and(|h| Vec3::from(h.normal).dot(n) > 0.8)
+    };
+    face(pos) && !face(pos + u * CREST_SEE)
+}
+
+/// The pose lying on a face whose way out is `n`, its front the way `up`.
+fn lying(n: Vec3, up: Vec3) -> Quat {
+    let up = (up - n * up.dot(n)).normalize_or(Vec3::Y);
+    Quat::from_mat3(&glam::Mat3::from_cols(n.cross(up), n, up))
+}
+
+/// The spider begins to go over the top at `edge` (the top's way out `top`) of the face whose way
+/// out is `n`: poised, its middle brought to `CREST_FROM` under the edge, its loose feet set on the
+/// face. The caller makes its feet stick from now (`Climb::held`).
+pub fn crest_begin(
+    world: &PhysicsWorld,
+    spider: &Spider,
+    climb: &Climb,
+    edge: Vec3,
+    n: Vec3,
+    top: Vec3,
+    tick: u64,
+) -> (Crest, Poise) {
+    let (pos, rot, _, _) = spider.torso_state(world);
+    let mut p = poise_begin(world, spider, climb);
+    let out = (pos - edge).dot(n).clamp(0.4, 0.9);
+    // (lying on the face turned as it is on it, and that turned over the edge's line onto the top)
+    let on_face = lying(n, rot * Vec3::Z);
+    let line = n.cross(top).normalize_or(Vec3::X);
+    let over = Quat::from_axis_angle(line, std::f32::consts::FRAC_PI_2);
+    let over = if ((over * on_face) * Vec3::Y).dot(top) > 0.0 {
+        over
+    } else {
+        over.inverse()
+    };
+    let on_top = over * on_face;
+    let c = Crest {
+        edge,
+        n,
+        top,
+        out,
+        phase: CrestPhase::Rise,
+        since: tick,
+        began: tick,
+        hooked: 0,
+        on_face,
+        on_top,
+        turn: PITCH_TURN,
+    };
+    let goal_rot = on_face;
+    let goal_at = pos + top * ((edge - pos).dot(top) - CREST_FROM);
+    for leg in 0..sp::LEGS {
+        if climb.feet[leg].is_some() || !spider.has_joint(leg * 3 + 2) {
+            continue;
+        }
+        if let Some((on, to)) = stance_along(world, spider, leg, goal_at, goal_rot, FOLLOW_OUT, -n)
+        {
+            poise_step(world, spider, &mut p, leg, on, to, 0.15, STEP_TIME);
+        }
+    }
+    p.goal = (goal_at, goal_rot);
+    p.speed = CREST_SPEED;
+    p.turn = PITCH_TURN;
+    p.restep = Some(Restep {
+        far: FOLLOW_FAR,
+        out: FOLLOW_OUT,
+        keep: [false; sp::LEGS],
+        lost: None,
+        level: None,
+    });
+    p.down = Some(-n);
+    (c, p)
+}
+
+/// One tick of the spider going over the top (above): its phase's aim and its feet; whether it is
+/// on the top (the caller ends the poise, keeps its feet stuck, and its climbing walk takes over,
+/// the top kept as the way it wants) or has given up (the caller ends the poise).
+pub fn crest_tick(
+    world: &PhysicsWorld,
+    spider: &Spider,
+    climb: &Climb,
+    c: &mut Crest,
+    p: &mut Poise,
+    tick: u64,
+) -> Mounted {
+    let (pos, rot, _, _) = spider.torso_state(world);
+    let elapsed = (tick - c.since) as f32 * DT;
+    let reached = (p.at - p.goal.0).length() < 0.05 && p.rot.angle_between(p.goal.1) < 0.1;
+    let top_rot = c.on_top;
+    let mut next = None;
+    match c.phase {
+        CrestPhase::Rise => {
+            if p.settled() && ((reached && elapsed > 0.3) || elapsed > CREST_PHASE_MOST) {
+                next = Some(CrestPhase::Hook);
+                p.restep = None;
+            }
+        }
+        CrestPhase::Hook => {
+            // (each pair out over the edge, then down on the top: the front pair, then the second)
+            let moved = if c.hooked <= 2 { [0usize, 4] } else { [1, 5] };
+            let pair = if c.hooked < 2 { [0usize, 4] } else { [1, 5] };
+            if p.holds(moved[0]) && p.holds(moved[1]) {
+                if c.hooked < 4 {
+                    let left = crest_left(c, rot);
+                    let over = c.hooked % 2 == 0;
+                    for leg in pair {
+                        let to = crest_spot(p, c, left, leg, over);
+                        poise_step(world, spider, p, leg, None, to, 0.1, CREST_SWING);
+                    }
+                    c.hooked += if c.hooked == 2 { 2 } else { 1 };
+                } else if p.planted() {
+                    // (turned over the edge as its middle rises, both arriving together)
+                    next = Some(CrestPhase::Pitch);
+                    let at = c.edge + c.top * CREST_TO + c.n * c.out;
+                    let dist = (at - p.at).length().max(0.1);
+                    let angle = p.rot.angle_between(top_rot);
+                    p.goal = (at, top_rot);
+                    p.speed = CREST_SPEED;
+                    c.turn = (angle * CREST_SPEED / dist).max(0.1);
+                    p.turn = c.turn;
+                    p.restep = None;
+                    // (the back pair raised out of the way)
+                    for leg in [3usize, 7] {
+                        crest_tuck(world, spider, p, leg);
+                    }
+                }
+            }
+        }
+        CrestPhase::Pitch => {
+            // (its aim waits for its body; the third pair let go once it has turned far enough)
+            p.turn = if p.rot.angle_between(rot) > CREST_LAG {
+                0.0
+            } else {
+                c.turn
+            };
+            if c.on_face.angle_between(p.rot) > CREST_LET && p.holds(2) && p.holds(6) {
+                for leg in [2usize, 6] {
+                    crest_tuck(world, spider, p, leg);
+                }
+            }
+            // (its body not turning over: it lets go of the move)
+            if elapsed > CREST_TURN_BY && c.on_face.angle_between(rot) < CREST_LET {
+                return Mounted::GaveUp;
+            }
+            if p.settled() && ((reached && elapsed > 0.3) || elapsed > 2.0 * CREST_PHASE_MOST) {
+                next = Some(CrestPhase::Lie);
+                p.goal = (c.edge + c.top * CREST_LIE - c.n * CREST_OVER, top_rot);
+                p.speed = CREST_SPEED;
+                p.turn = PITCH_TURN;
+                p.restep = Some(Restep {
+                    far: FOLLOW_FAR,
+                    out: FOLLOW_OUT,
+                    keep: [false; sp::LEGS],
+                    lost: None,
+                    level: Some((c.top, c.edge.dot(c.top))),
+                });
+                p.down = Some(-c.top);
+            }
+        }
+        CrestPhase::Lie => {
+            let on_top = climb
+                .feet
+                .iter()
+                .flatten()
+                .filter(|f| f.1.dot(c.top) > 0.8)
+                .count() as u32;
+            if (rot * Vec3::Y).dot(c.top) > CREST_UP && on_top >= CREST_FEET && p.planted() {
+                return Mounted::On {
+                    secs: (tick - c.began) as f32 * DT,
+                    up: (pos - c.edge).dot(c.top),
+                };
+            }
+        }
+    }
+    if let Some(ph) = next {
+        c.phase = ph;
+        c.since = tick;
+    }
+    if tick > c.began + (CREST_MOST / DT) as u64 {
         return Mounted::GaveUp;
     }
     Mounted::Going

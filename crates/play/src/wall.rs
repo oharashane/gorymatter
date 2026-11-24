@@ -82,8 +82,8 @@ impl Game {
 /// The climb onto a wall, learned (D-187's second addition; the owner, 2026-11-17: "a video of the
 /// spider climb to get on a wall"): `lab::spider_wall`'s hand-written climb (the climbing walk at the
 /// wall, at its foot the mount above, once on the climbing walk up the face) with the night's
-/// correction on every hinge (`policies/spider/climb.gmpl`, climb-b's end: on the face in 24 of 24
-/// lab walls, the hand-written climb alone 14), every tick as the environment drives it.
+/// correction on every hinge (`policies/spider/climb.gmpl`: the third night's climb-f it023700, D-187's
+/// fourth addition; the first night's climb-b end before), every tick as the environment drives it.
 /// `PLAY_SPIDER_CLIMB` names another policy file under the repo, or `ref` for the hand-written climb
 /// alone.
 const CLIMB_POLICY: &str = "policies/spider/climb.gmpl";
@@ -96,6 +96,26 @@ const SEE_FACE: f32 = 4.0;
 const RETRY: f32 = 1.0;
 
 pub(crate) use lab::spider_wall::Phase;
+
+/// Held at the top and over the top (D-187's fourth addition; `lab::spider_wall::top_hold` and
+/// `crest_on`): `PLAY_SPIDER_TOP_HOLD=1` tells it to stand once the face runs out over it, not up
+/// into nothing; `PLAY_SPIDER_CREST=1` has the hand-written move over the edge onto a roof
+/// (`spider_climb::crest_begin`). Both off unless set (or set the lab's way), as the third night's
+/// pick was trained.
+fn top_hold() -> bool {
+    static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *C.get_or_init(|| {
+        std::env::var("PLAY_SPIDER_TOP_HOLD").is_ok_and(|v| v.trim() == "1")
+            || lab::spider_wall::top_hold()
+    })
+}
+fn crest_on() -> bool {
+    static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *C.get_or_init(|| {
+        std::env::var("PLAY_SPIDER_CREST").is_ok_and(|v| v.trim() == "1")
+            || lab::spider_wall::crest_on()
+    })
+}
 
 /// The learned climb's policy (`PLAY_SPIDER_CLIMB`), loaded once; none for `ref` or a file that
 /// does not load (said once).
@@ -145,6 +165,11 @@ pub(crate) struct Learn {
     pub(crate) downs: u32,
     /// Ticks running on the face while the mount lies it on (`lab::spider_wall::lie_up`).
     lie_on: u64,
+    /// At the top, told to stand (`top_hold`); going over it (`crest_on`), and when that may be
+    /// tried again.
+    at_top: bool,
+    pub(crate) crest: Option<sc::Crest>,
+    crest_retry: u64,
 }
 
 impl Learn {
@@ -152,7 +177,10 @@ impl Learn {
     fn told(&self) -> (Vec3, f32) {
         let at = (-self.n).with_y(0.0).normalize_or(-self.n);
         match self.phase {
-            Phase::Up => ((Vec3::Y + at).normalize(), UP_SPEED),
+            Phase::Up if self.at_top => ((Vec3::Y + at).normalize(), 0.0),
+            Phase::Up | Phase::Rise | Phase::Pitch | Phase::Over => {
+                ((Vec3::Y + at).normalize(), UP_SPEED)
+            }
             _ => (at, AT_SPEED),
         }
     }
@@ -178,6 +206,9 @@ impl Game {
             ground: f32::NAN,
             downs: 0,
             lie_on: 0,
+            at_top: false,
+            crest: None,
+            crest_retry: 0,
         });
     }
 
@@ -297,6 +328,62 @@ impl Game {
                     l.phase = Phase::Walk;
                     l.since = tick;
                     l.retry = tick + (RETRY / DT) as u64;
+                }
+            }
+        }
+        // (at the top: told to stand there, `top_hold`)
+        if top_hold() && tick.is_multiple_of(lab::spider_wall::CREST_EVERY) {
+            l.at_top = l.phase == Phase::Up && sc::at_top(&self.world, &s.spider, l.n);
+        }
+        // (up the face, its top a roof within reach: over it, `crest_on`)
+        if crest_on()
+            && l.phase == Phase::Up
+            && s.poise.is_none()
+            && tick >= l.crest_retry
+            && tick.is_multiple_of(lab::spider_wall::CREST_EVERY)
+            && let Some((edge, top)) = sc::crest_ahead(&self.world, &s.spider, &s.climb, l.n)
+        {
+            let (c, p) = sc::crest_begin(&self.world, &s.spider, &s.climb, edge, l.n, top, tick);
+            s.climb.held = Some(true);
+            l.crest = Some(c);
+            s.poise = Some(p);
+            l.phase = Phase::Rise;
+            l.since = tick;
+        }
+        if let (Some(c), Some(p)) = (l.crest.as_mut(), s.poise.as_mut()) {
+            let was = c.phase;
+            match sc::crest_tick(&self.world, &s.spider, &s.climb, c, p, tick) {
+                sc::Mounted::Going => {
+                    if c.phase != was {
+                        l.since = tick;
+                    }
+                    l.phase = match c.phase {
+                        sc::CrestPhase::Rise => Phase::Rise,
+                        sc::CrestPhase::Hook | sc::CrestPhase::Pitch => Phase::Pitch,
+                        sc::CrestPhase::Lie => Phase::Over,
+                    };
+                }
+                sc::Mounted::On { secs, .. } => {
+                    s.climb.seen = Some((c.top, tick));
+                    if let Some(p) = s.poise.take() {
+                        s.unpoise = Some((p.q, 1.0));
+                    }
+                    l.crest = None;
+                    l.crest_retry = u64::MAX;
+                    s.climb.held = Some(true);
+                    l.phase = Phase::Up;
+                    l.since = tick;
+                    println!("play: a spider went over a wall's top in {secs:.1} s (learned)");
+                }
+                sc::Mounted::GaveUp => {
+                    if let Some(p) = s.poise.take() {
+                        s.unpoise = Some((p.q, 1.0));
+                    }
+                    l.crest = None;
+                    l.crest_retry = tick + (lab::spider_wall::CREST_RETRY / DT) as u64;
+                    s.climb.held = Some(true);
+                    l.phase = Phase::Up;
+                    l.since = tick;
                 }
             }
         }

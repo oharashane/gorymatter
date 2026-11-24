@@ -247,6 +247,7 @@ impl Game {
                     out: RESTEP_OUT,
                     keep,
                     lost: Some(RESTEP_LOST),
+                    level: None,
                 });
             }
             let b = self.spiders[i].spider.build;
