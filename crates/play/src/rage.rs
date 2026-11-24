@@ -76,6 +76,9 @@ const RAISE_DRAW: f32 = 0.5;
 const RESTEP_FAR: f32 = 0.5;
 const RESTEP_OUT: f32 = 0.75;
 const RESTEP_LOST: f32 = 0.25;
+/// Charging at where it last sensed a car it no longer senses, within this of there (m) it gives up
+/// (spawnzs2).
+const LOST_AT: f32 = 3.0;
 /// Its eyes are told hot to every page when it goes berserk and calm when it stops (D-187), and
 /// told again every `EYES_AGAIN` s while it lasts, so a page that joined since catches up.
 const EYES_AGAIN: f32 = 3.0;
@@ -115,6 +118,9 @@ pub(crate) struct Rage {
     /// The window it went for this tick (its middle) and how far it stood from where it stands to
     /// reach in (m), for a trace.
     pub(crate) window: Option<(Vec3, f32)>,
+    /// Where it last saw or felt the car it goes for (spawnzs2: it charges there while it does not
+    /// sense it, and gives up there).
+    pub(crate) last: Option<Vec3>,
 }
 
 /// Spider `i` berserk at car `slot` from now, as a car driven past would set it off (for a scene or
@@ -164,24 +170,46 @@ impl Game {
     /// player outside the hospital's refuge sits in, with someone in it, however far and however
     /// fast it goes (D-182's berserk wants a car moving near it).
     fn berserk_car(&self, i: usize, pos: Vec3) -> Option<usize> {
+        // (the car of whoever it senses, spawnzs2)
         if !self.spiders[i].berserk(self.tick) {
             return None;
         }
-        let refuge = self.refuge();
-        let k = (0..self.players.len())
-            .filter_map(|k| self.player_spot(k).map(|p| (k, p)))
-            .filter(|(_, p)| !refuge.is_some_and(|r| r.has(*p)))
-            .min_by(|a, b| {
-                (a.1 - pos)
-                    .with_y(0.0)
-                    .length()
-                    .total_cmp(&(b.1 - pos).with_y(0.0).length())
-            })
-            .map(|(k, _)| k)?;
+        // (whoever it sees or feels, spawnzs2: before, the nearest player wherever they were)
+        let _ = pos;
+        let k = self.spiders[i].wits.sensed?;
         match self.aboard(k) {
             Some(crate::seats::Car::Jolt(slot)) if self.peopled(slot) => Some(slot),
             _ => None,
         }
+    }
+
+    /// Whether spider `i` at `pos` senses car `slot` (spawnzs2): it feels it within `ON_IT` of its
+    /// hull, or sees its middle within `FROM` (nothing of the town's structure, no other vehicle and
+    /// nothing loose between its eyes and the car), or sees or feels someone sitting in it.
+    pub(crate) fn senses_car(&self, i: usize, slot: usize, pos: Vec3) -> bool {
+        if slot >= self.vehs.len() || self.off_car(slot, pos) < ON_IT {
+            return slot < self.vehs.len();
+        }
+        if self.spiders[i]
+            .wits
+            .sensed
+            .is_some_and(|k| self.aboard(k) == Some(crate::seats::Car::Jolt(slot)))
+        {
+            return true;
+        }
+        let Some((c, _, _, _)) = self.car_box(slot) else {
+            return false;
+        };
+        if (c - pos).with_y(0.0).length() > FROM {
+            return false;
+        }
+        let s = &self.spiders[i];
+        let (p, q, _, _) = s.spider.torso_state(&self.world);
+        let eye = p + q * Vec3::new(0.0, 0.12, lab::spider::CEPH_HALF.z);
+        let mut skip = self.car_bodies(slot);
+        skip.extend([s.spider.torso, s.spider.abdomen]);
+        skip.extend(s.spider.segments.iter().copied());
+        self.sees_point(eye, c + Vec3::Y * 0.3, &skip)
     }
 
     /// The point of whoever sits in car `slot` its fangs go for through the opening `pane` left: on
@@ -331,7 +359,9 @@ impl Game {
             .filter_map(|slot| {
                 let (c, _, v, _) = self.car_box(slot)?;
                 let d = (c - pos).with_y(0.0).length();
-                (d < FROM && v.with_y(0.0).length() > MOVING).then_some((slot, d))
+                // (seen or felt, spawnzs2: before, any such car within `FROM`)
+                (d < FROM && v.with_y(0.0).length() > MOVING && self.senses_car(i, slot, pos))
+                    .then_some((slot, d))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
             // (or, spawned and berserk, the car the nearest player sits in, D-177's addition)
@@ -361,6 +391,7 @@ impl Game {
             r.reach_in = None;
             r.rip = None;
             r.at_car = None;
+            r.last = None;
             self.spiders[i].climb.sticky = false;
             if self.spiders[i].poise.is_some() {
                 self.poise_end(i);
@@ -373,6 +404,19 @@ impl Game {
             self.tell_eyes(i, true);
         }
         let (c, _, v, _) = self.car_box(slot)?;
+        // (sensed now: where it is; not: to where it last sensed it, and there it gives up,
+        // spawnzs2)
+        let sensed = self.senses_car(i, slot, pos);
+        if sensed {
+            self.spiders[i].rage.last = Some(c);
+        } else if let Some(last) = self.spiders[i].rage.last
+            && (last - pos).with_y(0.0).length() < LOST_AT
+        {
+            let r = &mut self.spiders[i].rage;
+            r.until = tick;
+            r.last = None;
+        }
+        let last = self.spiders[i].rage.last.unwrap_or(c);
         // (at the car with someone still in it, it keeps at it: the chase's while runs from when
         // it last had them in reach or saw them drive near)
         if self.peopled(slot) && self.off_car(slot, pos) < ON_IT {
@@ -380,7 +424,11 @@ impl Game {
         }
         let gap = (c - pos).with_y(0.0).length();
         let lead = (gap / (lab::spider::TOP_SPEED + 0.1)).min(LEAD_MOST);
-        let aim = c + v.with_y(0.0) * lead;
+        let aim = if sensed {
+            c + v.with_y(0.0) * lead
+        } else {
+            last
+        };
         let on_it = self.off_car(slot, pos) < ON_IT;
         // (at it: to the window nearest whoever sits in it, outside it; there its feet stuck to the
         // car, its front pair strike at the glass while it is whole, and its head goes in at them

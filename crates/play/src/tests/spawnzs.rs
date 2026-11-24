@@ -363,8 +363,8 @@ fn the_creature_caps_hold() {
 
 /// D-177's addition: despawn takes a spawned zombie and a spawned spider away with a puff, every
 /// body of them gone and off the caster's list; with two spiders out, the first taken leaves the
-/// second as it was (its place in the list moved up), still berserk; and a town zombie is still
-/// not taken.
+/// second as it was (its place in the list moved up), still berserk; and since spawnzs2 a town
+/// zombie is taken too.
 #[test]
 fn despawn_takes_spawned_creatures_away() {
     let mut g = floor(1);
@@ -446,15 +446,21 @@ fn despawn_takes_spawned_creatures_away() {
         "every body of theirs gone"
     );
     assert_eq!(objs - others.len(), objs0);
-    // a town zombie: not taken
+    // a town zombie: taken too since spawnzs2 (the owner: "despawn should remove anything
+    // including town zombies")
     g.spawn_zombie(AT + Vec3::new(0.0, 0.0, -6.0), 0.0)
         .expect("a town zombie");
     steps(&mut g, 60);
     let zt = g.zombies.len() - 1;
+    let serial = g.zombies[zt].serial;
     let chest = g.body_at(g.zombies[zt].body.parts[h::CHEST]);
     let town = cast(&mut g, 0, chest);
-    println!("SPAWNZS a town zombie: {town:?}");
-    assert_eq!(town.as_deref(), Some("not a creature"));
+    println!(
+        "SPAWNZS a town zombie: {town:?}, still there {}",
+        zombie_of(&g, serial).is_some()
+    );
+    assert_eq!(town, None);
+    assert!(zombie_of(&g, serial).is_none());
 }
 
 /// D-177's addition: a spawned spider dead lies its while (the world's `spider_again`) and is then
@@ -606,5 +612,166 @@ fn spawnzs_step_cost() {
     }
     for s in parse(ss) {
         run(0, s);
+    }
+}
+
+/// spawnzs2 (the owner, 2026-11-23: "despawn should remove anything including town zombies"):
+/// despawn takes a town spider (another stands in a lair of its own its while on), a black robot, a
+/// car someone drives (they are out on foot) and a dead player's body.
+#[test]
+fn despawn_takes_anything_but_a_player() {
+    let mut g = floor(3);
+    g.settings
+        .set_for_test(crate::settings::K::SpiderAgain, 5.0);
+    stand_at(&mut g, 0, AT);
+    stand_at(&mut g, 1, AT + Vec3::new(-30.0, 0.0, 0.0));
+    stand_at(&mut g, 2, AT + Vec3::new(30.0, 0.0, 0.0));
+    ready(&mut g, 0, SPAWN, "sedan");
+    let why_car = cast(&mut g, 0, AT + Vec3::new(-8.0, 0.0, -10.0));
+    let Made::Vehicles(slots) = last_made(&g, 0) else {
+        panic!("no sedan: {why_car:?}");
+    };
+    // (the sedan's own spawn off the list, so it counts as the town's: a world car)
+    for c in g.spells.casters.iter_mut() {
+        c.spawned.clear();
+    }
+    let car = slots[0];
+    g.enter_running(1, car).expect("in the sedan");
+    // a town spider (no spell made it), a robot
+    g.spawn_spider(AT + Vec3::new(8.0, 0.0, -14.0), 0.0)
+        .expect("a spider");
+    g.spiders.last_mut().unwrap().told = Some((Vec3::Z, 0.0));
+    let t = g
+        .spawn_trooper(
+            AT + Vec3::new(0.0, 0.0, -9.0),
+            0.0,
+            lab::march::Style::ALL[0],
+        )
+        .expect("a robot");
+    steps(&mut g, 60);
+    let robots0 = g.troopers.list.len();
+    let spider = g.spiders.last().unwrap().serial;
+    ready(&mut g, 0, DESPAWN, "");
+    let head = g.spiders.last().unwrap().spider.torso_state(&g.world).0;
+    let a = cast(&mut g, 0, head);
+    let spider_gone = spider_of(&g, spider).is_none();
+    let chest = g.body_at(g.troopers.list[t].body.parts[h::CHEST]);
+    let b = cast(&mut g, 0, chest);
+    let robots = g.troopers.list.len();
+    let car_at = g.body_at(g.vehs[car].built.chassis);
+    let c = cast(&mut g, 0, car_at);
+    let driver = g.players[1].mode == Mode::Walk;
+    // a dead player's body
+    g.kill(2, Cause::Other).expect("killed");
+    steps(&mut g, 30);
+    let corpses = g.corpses.len();
+    let at = g
+        .corpses
+        .last()
+        .and_then(|b| b.parts.first())
+        .map(|&b| g.body_at(b));
+    stand_at(&mut g, 0, at.unwrap_or(AT) + Vec3::new(0.0, 0.0, 6.0));
+    let d = at.and_then(|p| cast(&mut g, 0, p + Vec3::Y * 0.1));
+    let corpses_after = g.corpses.len();
+    // the town's spider again, its while on
+    let n0 = g.spiders.len();
+    steps(&mut g, (6.0 / DT) as u64);
+    let n1 = g.spiders.len();
+    println!(
+        "SPAWNZS despawn anything: the town spider {a:?} gone {spider_gone}; the robot {b:?}, robots {robots0} then {robots}; the driven sedan {c:?}, standing {}, its driver on foot {driver}; a body {d:?}, bodies {corpses} then {corpses_after}; spiders {n0} then {n1} after 6 s",
+        g.standing(car)
+    );
+    assert!(a.is_none() && spider_gone);
+    assert!(b.is_none() && robots + 1 == robots0);
+    assert!(c.is_none() && !g.standing(car));
+    assert!(driver, "its driver out on foot");
+    assert!(d.is_none() && corpses_after + 1 == corpses);
+    assert_eq!((n0, n1), (0, 1), "a new town spider after its while");
+}
+
+/// A measure (spawnzs2; the owner, 2026-11-23: "all creatures should use sight and sound to see
+/// player"): a city zombie and a spider set down berserk 12 m in front of a player standing still,
+/// facing them, as a cast sets one down (berserk 2 s on), the time to the bite (the zombie's grab and
+/// bite, the spider's): in sight; with a wall 12 m wide and 4 m tall between them made first (out of
+/// sight, the player silent); and the same with a pistol shot at the player 3 s on. 60 s each;
+/// `SPAWNZS2_RUNS` starts each (3), 40 m apart on the far floor.
+#[test]
+#[ignore = "a measure: cargo test spawnzs2_bite_measure -- --ignored --nocapture"]
+fn spawnzs2_bite_measure() {
+    let runs: usize = std::env::var("SPAWNZS2_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3);
+    for what in ["city-zombie", "spider"] {
+        for case in ["sight", "wall", "wall+shot"] {
+            let mut out = Vec::new();
+            for r in 0..runs {
+                let mut g = floor(1);
+                stand_at(&mut g, 0, AT + Vec3::new(r as f32 * 40.0, 0.0, 0.0));
+                let me = feet(&g, 0);
+                if case != "sight" {
+                    // (a wall 12 m wide and 4 m tall, 6 m in front of the player, made first: the
+                    // creature never sees them before it finds them)
+                    g.world
+                        .create_body(
+                            &Shape::new_box(oxijolt::Vec3::new(6.0, 2.0, 0.25)).unwrap(),
+                            &BodySettings::new_static()
+                                .position(v3(me + Vec3::new(0.0, 2.0, -6.0))),
+                        )
+                        .unwrap();
+                }
+                // (set down 12 m ahead facing them, berserk 2 s on, as a cast makes one)
+                let spot = me + Vec3::new(0.0, 0.03, -12.0);
+                let cast_at = g.tick;
+                let berserk = cast_at + (BERSERK_AFTER / DT).round() as u64;
+                if what == "spider" {
+                    g.spawn_spider(spot, 0.0).expect("a spider");
+                    g.spiders.last_mut().unwrap().berserk_at = Some(berserk);
+                } else {
+                    g.spawn_zombie_of(0, spot, 0.0).expect("a zombie");
+                    let z = g.zombies.last_mut().unwrap();
+                    z.berserk_at = Some(berserk);
+                    z.runner = false;
+                }
+                let mut shot = case != "wall+shot";
+                let mut bit = None;
+                while g.tick < cast_at + (60.0 / DT) as u64 {
+                    if !shot && g.tick >= cast_at + (3.0 / DT) as u64 {
+                        g.event(
+                            "shot",
+                            me + Vec3::Y * 1.4,
+                            json!({"kind": "pistol", "by": g.players[0].id}),
+                        );
+                        shot = true;
+                    }
+                    g.step();
+                    if std::env::var("SPAWNZS2_TRACE").is_ok() && (g.tick - cast_at) % 30 == 0 {
+                        if let Some(h) = g.spiders.last() {
+                            let p = h.spider.torso_state(&g.world).0;
+                            eprintln!(
+                                "TRACE {:.1} s spider at ({:.1}, {:.1}) sensed {:?} heard {:?} rage {:?} hunting {} mode {:?}",
+                                (g.tick - cast_at) as f32 * DT,
+                                p.x - me.x,
+                                p.z - me.z,
+                                h.wits.sensed,
+                                h.wits.heard,
+                                h.rage.car,
+                                h.hunting,
+                                h.wits.mode
+                            );
+                        }
+                    }
+                    if g.injured(0) || matches!(g.players[0].mode, Mode::Dead { .. }) {
+                        bit = Some((g.tick - cast_at) as f32 * DT);
+                        break;
+                    }
+                }
+                out.push(match bit {
+                    Some(t) => format!("{t:.2} s"),
+                    None => "none in 60 s".into(),
+                });
+            }
+            println!("SPAWNZS2 BITE {what} {case}: {out:?}");
+        }
     }
 }

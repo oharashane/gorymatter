@@ -782,7 +782,8 @@ impl Game {
         }
         for i in 0..self.things.len() {
             let f = &self.things[i];
-            if !MENDS.contains(&f.kind) || f.anchor.is_none() {
+            // (one a spell took away is not there to stand up, spawnzs2)
+            if !MENDS.contains(&f.kind) || f.anchor.is_none() || !self.objs[f.obj].alive {
                 continue;
             }
             let body = f.body;

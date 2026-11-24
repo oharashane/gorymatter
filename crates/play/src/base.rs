@@ -651,6 +651,9 @@ pub(crate) struct BaseState {
     pub(crate) no_run: bool,
     /// Old bodies a zap left sinking into its puddle: when each goes, its ragdoll, its objects.
     pub(crate) sinking: Vec<(u64, RagdollId, Vec<usize>)>,
+    /// Robots a spell took away (spawnzs2): another walks out of the factory for each, its duty
+    /// and walk, at the tick given.
+    pub(crate) anew: Vec<(Duty, &'static str, u64)>,
 }
 
 impl BaseState {
@@ -1597,30 +1600,38 @@ impl Game {
                     continue;
                 };
                 let chest = at + Vec3::Y * 1.3;
+                // (seen by one keeps them wanted, D-189; every robot within `SEE` joins, seen or
+                // not: robots know where everyone is and tell each other, spawnzs2, the owner's
+                // "robots can cheat and know everything, and communicate their own positions to each
+                // other")
                 let mut seen_by = Vec::new();
+                let mut near_by = Vec::new();
                 for t in 0..self.troopers.list.len() {
                     let tr = &self.troopers.list[t];
                     if tr.brain.is_none() || tr.life != Life::Up {
                         continue;
                     }
                     let pelvis = self.body_at(tr.body.parts[h::PELVIS]);
-                    if pelvis.distance(at) <= SEE && self.robot_sees(t, chest) {
-                        seen_by.push(t);
+                    if pelvis.distance(at) <= SEE {
+                        near_by.push(t);
+                        if self.robot_sees(t, chest) {
+                            seen_by.push(t);
+                        }
                     }
                 }
                 // (in a robot's bubble they are in its hands, seen or not, D-194)
-                if self.bubble_holder(id).is_some() {
+                let held = self.bubble_holder(id).is_some();
+                if held || !seen_by.is_empty() {
                     if let Some(w) = self.base.wanted.get_mut(&id) {
                         w.seen = tick;
                         w.at = at;
                     }
-                } else if !seen_by.is_empty() {
-                    if let Some(w) = self.base.wanted.get_mut(&id) {
-                        w.seen = tick;
-                        w.at = at;
-                    }
+                }
+                let seen_now = !seen_by.is_empty();
+                if held {
+                } else if !near_by.is_empty() {
                     let doomed = self.base.doomed.contains(&id);
-                    for t in seen_by {
+                    for t in near_by {
                         if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
                             && matches!(b.task, Task::Duty | Task::Back | Task::Clear { .. })
                         {
@@ -1632,9 +1643,12 @@ impl Game {
                             b.resting = false;
                         }
                     }
-                } else if (tick - w.seen) as f32 * DT > COOL && !self.base.doomed.contains(&id) {
+                } else if !seen_now
+                    && (tick - w.seen) as f32 * DT > COOL
+                    && !self.base.doomed.contains(&id)
+                {
                     self.forgive(id, "out of sight for a minute");
-                } else if (tick - w.seen) as f32 * DT > COOL {
+                } else if !seen_now && (tick - w.seen) as f32 * DT > COOL {
                     // (the doomed stay doomed; the robots go back to their work)
                     for tr in self.troopers.list.iter_mut() {
                         if let Some(b) = tr.brain.as_deref_mut()
@@ -1704,6 +1718,14 @@ impl Game {
             }
             println!("play: the base: a fallen robot cleared away");
         }
+        // (and one for each robot a spell took away, its while past, spawnzs2)
+        let due: Vec<usize> = (0..self.base.anew.len())
+            .filter(|&i| self.base.anew[i].2 <= tick)
+            .collect();
+        for &i in due.iter().rev() {
+            let (duty, walk, _) = self.base.anew.remove(i);
+            make.push((duty, walk));
+        }
         let door = base.factory_door;
         for (duty, walk) in make {
             let feet = Vec3::new(door.x, self.floor_at(door.x, door.z, 2.0), door.z);
@@ -1727,6 +1749,38 @@ impl Game {
                 Err(e) => eprintln!("play: the base: a new robot: {e}"),
             }
         }
+    }
+
+    /// Robot `t` taken out of the world by a spell (despawn, spawnzs2: the owner, 2026-11-23,
+    /// "despawn should remove anything including town zombies"): whoever it holds in its bubble let
+    /// go, its body and drawing gone; a base robot's place taken by another out of the factory
+    /// `REPLACE` s on, a police robot's unit made again as when it loses its vehicle.
+    pub(crate) fn robot_despawned(&mut self, t: usize) {
+        if t >= self.troopers.list.len() {
+            return;
+        }
+        let (duty, walk, holding) = self.troopers.list[t]
+            .brain
+            .as_deref()
+            .map_or((None, "", None), |b| (Some(b.duty), b.walk, b.holding));
+        if let Some(who) = holding {
+            self.bubble_release(who, "its robot despawned");
+        }
+        let tr = self.troopers.list.remove(t);
+        let _ = self.world.remove_ragdoll(tr.body.id);
+        for o in tr.objs {
+            self.remove_obj(o);
+        }
+        let tick = self.tick;
+        match duty {
+            Some(Duty::Police { unit }) => self.police_robot_despawned(unit),
+            Some(d) => self
+                .base
+                .anew
+                .push((d, walk, tick + (REPLACE / DT).round() as u64)),
+            None => {}
+        }
+        println!("play: a robot despawned");
     }
 
     /// Robot `t` fallen, or stuck, and due a zap (see `ZAP_DOWN`): zapped to a standing place near by,
@@ -2333,12 +2387,9 @@ impl Game {
                     }
                     return;
                 };
-                // (on foot it can take them; in a vehicle it walks after it)
-                let at = if self.robot_sees(t, w.at + Vec3::Y * 1.3) {
-                    self.base_player_at(k).unwrap_or(w.at)
-                } else {
-                    w.at
-                };
+                // (on foot it can take them; in a vehicle it walks after it; where they are, seen
+                // or not: robots know, spawnzs2; before, where it last saw them)
+                let at = self.base_player_at(k).unwrap_or(w.at);
                 let held = self.troopers.list[t]
                     .brain
                     .as_deref()
@@ -2396,11 +2447,8 @@ impl Game {
                     return;
                 };
                 let w = self.base.wanted.get(&who).copied();
-                let Some(target) = self
-                    .base_player_at(k)
-                    .filter(|p| self.robot_sees(t, *p + Vec3::Y * 1.3))
-                    .or(w.map(|w| w.at))
-                else {
+                // (where they are, seen or not: robots know, spawnzs2)
+                let Some(target) = self.base_player_at(k).or(w.map(|w| w.at)) else {
                     return;
                 };
                 let head = target + Vec3::Y * (HEIGHT - 0.15);

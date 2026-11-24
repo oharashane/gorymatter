@@ -259,6 +259,9 @@ pub(crate) fn cost_taken() -> (f64, f64) {
 #[derive(Default)]
 pub(crate) struct Ears {
     pub(crate) noises: Vec<Noise>,
+    /// This tick's sounds once the zombies have listened, for the spiders (spawnzs2: "all creatures
+    /// should use sight and sound to see player").
+    pub(crate) last: Vec<Noise>,
     /// Each walking player's feet (`steps`).
     pub(crate) feet: Vec<Feet>,
     /// Footsteps and thuds heard (made) so far, for the tests.
@@ -671,6 +674,7 @@ impl Game {
         let tick = self.tick;
         if !self.smart_tune.hear {
             self.ears.noises.clear();
+            self.ears.last.clear();
             for z in &mut self.zombies {
                 z.wits.heard = None;
             }
@@ -680,6 +684,7 @@ impl Game {
             self.goings_on();
         }
         let noises = std::mem::take(&mut self.ears.noises);
+        self.ears.last = noises.clone();
         let walls = self.settings.get(settings::K::HearWalls);
         // who listens: whoever sees or feels nobody (D-179; before, nobody in its reach); and what
         // it heard let go when it is there, has gone to it long enough, or makes no way

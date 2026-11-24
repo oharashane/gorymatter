@@ -1054,13 +1054,19 @@ impl Game {
             return;
         }
         let tick = self.tick;
+        let seen = why == "a player in sight";
         let mut hit: Vec<usize> = Vec::new();
         for i in 0..self.bats.list.len() {
             let b = &self.bats.list[i];
             if !matches!(b.doing, Doing::Hang) || b.out_at.is_some() {
                 continue;
             }
-            if self.bat_at(i).is_some_and(|p| p.distance(at) < reach) {
+            if self.bat_at(i).is_some_and(|p| {
+                // (from just off what it hangs from: from its feet the ray met the deck it hangs
+                // under)
+                p.distance(at) < reach
+                    && (!seen || self.clear_sight(p + (at - p).normalize_or_zero() * 0.3, at))
+            }) {
                 hit.push(i);
             }
         }
@@ -1388,7 +1394,9 @@ impl Game {
             let Some(p) = self.player_at(k) else {
                 continue;
             };
-            at.push((p + Vec3::Y * 1.0, NEAR, "a player near"));
+            // (seen or heard: nothing of the town's structure between, spawnzs2; before, within
+            // `NEAR` through walls too)
+            at.push((p + Vec3::Y * 1.0, NEAR, "a player in sight"));
             if self.players[k].blade.is_some() {
                 at.push((p + Vec3::Y * 1.2, BLADE_NEAR, "a lit blade"));
             }
