@@ -1130,7 +1130,7 @@ const CREST_CLEAR: f32 = 0.12;
 const CREST_IN: [f32; 2] = [0.9, 0.6];
 const CREST_LAT: [f32; 2] = [1.2, 1.5];
 /// The front pair set down on the top once it has turned this far over (rad).
-const CREST_FRONT: f32 = 0.45;
+const CREST_FRONT: f32 = 0.15;
 /// The front pair held up out of the way meanwhile, in its own frame from its hips (m).
 const CREST_FRONT_UP: Vec3 = Vec3::new(1.1, 0.0, 0.9);
 /// Turning over, a foot on the face dragged this far (m) from its hold is re-planted first.
@@ -1157,7 +1157,7 @@ const CREST_LET_BACK: f32 = 0.35;
 /// Turning over, its aim leads its body by this (rad) along the turn; turned this far (rad) it lies
 /// on the top.
 const CREST_LEAD: f32 = 0.3;
-const CREST_DONE: f32 = 1.35;
+const CREST_DONE: f32 = 0.95;
 /// Its body not turned `CREST_LET` rad over this long (s) into the pitch, it gives the move up.
 const CREST_TURN_BY: f32 = 4.0;
 const CREST_TUCK: Vec3 = Vec3::new(1.2, -0.3, 0.0);
@@ -1279,7 +1279,10 @@ pub fn crest_ahead(
         tops.push((hit, m));
     }
     let (h0, m0) = tops[0];
-    if ((tops[1].0 - h0).dot(u)).abs() > 0.2 {
+    // (one top at both depths, and over its middle as far as the face ran out: not the floor behind
+    // a thin wall)
+    let high = (h0 - pos).dot(u);
+    if ((tops[1].0 - h0).dot(u)).abs() > 0.2 || !(-0.3..=CREST_SEE + 0.3).contains(&high) {
         return None;
     }
     let edge = h0 + n * ((at - h0).dot(n));
