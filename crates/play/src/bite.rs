@@ -775,7 +775,8 @@ impl Game {
     }
 
     /// The gap (m) from a ball at `at` of radius `r` to player `j`'s body as drawn on foot (their
-    /// posed parts), if they are drawn so.
+    /// posed parts), if they are drawn so. (Holding only their shoulders and upper arms, at 400 N,
+    /// measured worse, bite5.)
     pub(crate) fn drawn_gap(&self, j: usize, at: Vec3, r: f32) -> Option<f32> {
         let (posed, kit) = (self.players[j].stride.pose.as_ref()?, self.pkit.as_ref()?);
         posed
@@ -1382,8 +1383,10 @@ impl Game {
                     let side = (chest - p).dot(r * Vec3::X).signum();
                     let zat = chest.with_y(0.0) + r * Vec3::X * side * off.unwrap_or(0.9);
                     let zat = zat.with_y(self.floor_at(zat.x, zat.z, chest.y));
+                    // (facing them: a walker faces its own +z at yaw 0; the first jeep films had
+                    // it set down facing away, and it walked off as it turned, bite5)
                     let to = (chest - zat).with_y(0.0).normalize_or(Vec3::Z);
-                    let yaw = (-to.x).atan2(-to.z);
+                    let yaw = to.x.atan2(to.z);
                     if self
                         .spawn_zombie_as(0, 0, Variant::default(), false, zat, yaw)
                         .is_err()

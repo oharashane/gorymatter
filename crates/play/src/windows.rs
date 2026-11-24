@@ -136,6 +136,10 @@ const REARM: f32 = 0.12;
 const TOUCH: f32 = 0.04;
 /// Blows to break a window (the world's `pane_blows`).
 pub(crate) const PANE_BLOWS: u32 = 5;
+/// A dumb one picks, of the windows whose stand spot is within this of it (m), the one nearest
+/// whoever sits there; beyond, by the distance alone, after `DUMB_FAR` (bite5).
+const DUMB_NEAR: f32 = 1.6;
+const DUMB_FAR: f32 = 10.0;
 /// A smart one's choice: metres off a window's score for each blow it has taken, and for being
 /// broken; how often it looks again (s), and how much better another must be to change (m).
 const CRACKED: f32 = 0.15;
@@ -997,7 +1001,16 @@ impl Game {
                             -BROKEN
                         }
                 } else {
-                    p.stand().distance(at.with_y(0.0))
+                    // (a dumb one: of the windows by where it reached the car, the one nearest
+                    // whoever sits there, the coordinator's ask, bite5: its fists split their blows
+                    // between the door glass behind the driver and the driver's, and broke the one
+                    // behind, out of reach of them)
+                    let d = p.stand().distance(at.with_y(0.0));
+                    if d <= DUMB_NEAR {
+                        near_sitter(p)
+                    } else {
+                        DUMB_FAR + d
+                    }
                 }
             };
             let usable: Vec<&Pane> = panes.iter().filter(|p| standable(p)).collect();
