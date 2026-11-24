@@ -844,12 +844,18 @@ fn the_hospitals_stairs_and_its_button_to_the_pits() {
     let back: Vec<Vec3> = way.iter().rev().copied().collect();
     let (down_marks, _, _, down) = walk_marks(&mut g, k, &back, f32::MAX, 30.0);
     settle(&mut g);
-    // the lobby to the button
-    put_from(&mut g, k, h.lobby[2] - 0.6, h.doors[2] - 1.1, 2.0);
+    // the lobby to the button (laid out in the hospital's own frame and set down where its site
+    // has it, D-180's stage 4b addition)
+    let site = g.city.sites.hospital;
+    let undo = site.undo();
+    let (lobby0, doors0) = (undo.rect(h.lobby), undo.at(h.doors));
     let button = h.pits_button;
+    let button0 = undo.point(button);
+    let from = site.point(Vec3::new(lobby0[2] - 0.6, 0.0, doors0[2] - 1.1));
+    put_from(&mut g, k, from.x, from.z, 2.0);
     let marks = [
-        Vec3::new(h.lobby[2] - 0.4, 0.0, button.z),
-        Vec3::new(button.x - 1.0, 0.0, button.z),
+        site.point(Vec3::new(lobby0[2] - 0.4, 0.0, button0.z)),
+        site.point(Vec3::new(button0.x - 1.0, 0.0, button0.z)),
     ];
     let (m, _, _, at) = walk_marks(&mut g, k, &marks, f32::MAX, 20.0);
     settle(&mut g);

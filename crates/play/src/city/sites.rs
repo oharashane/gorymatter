@@ -262,17 +262,22 @@ impl Gen {
                 *d = site.way(Vec3::from(*d)).into();
             }
         }
+        // (a glowing triangle whole, its middle in `within`: the marks count triangles, nine
+        // numbers each; until D-180's stage 4b addition only each one's first corner moved)
         for ch in 0..self.c.emis.len() {
             for i in from.made.emis[ch].0..now.made.emis[ch].0 {
                 {
-                    let p = &self.c.emis[ch].p[3 * i..3 * i + 3];
-                    if !inside(within, Vec3::new(p[0], p[1], p[2])) {
+                    let p = &self.c.emis[ch].p[9 * i..9 * i + 9];
+                    let m =
+                        Vec3::new(p[0] + p[3] + p[6], p[1] + p[4] + p[7], p[2] + p[5] + p[8]) / 3.0;
+                    if !inside(within, m) {
                         continue;
                     }
                 }
-                let p = &mut self.c.emis[ch].p[3 * i..3 * i + 3];
-                let w = site.point(Vec3::new(p[0], p[1], p[2]));
-                (p[0], p[1], p[2]) = (w.x, w.y, w.z);
+                for p in self.c.emis[ch].p[9 * i..9 * i + 9].chunks_mut(3) {
+                    let w = site.point(Vec3::new(p[0], p[1], p[2]));
+                    (p[0], p[1], p[2]) = (w.x, w.y, w.z);
+                }
             }
         }
         for ch in 0..self.c.halos.len() {
@@ -536,6 +541,10 @@ pub struct Sites {
     /// outskirts, which stand as one site where they always stood. `court` and `middle` above
     /// carry it.
     pub town: u8,
+    /// The hospital's block with the plaza, the fountain and the start (D-180's stage 4b addition):
+    /// at home in the north district, or on one of the three places for it on the open band west
+    /// of the town (`HOSPITAL_SITES`). Not turned with the town: it is the ring's.
+    pub hospital: Site,
 }
 
 impl Sites {
@@ -543,4 +552,31 @@ impl Sites {
     pub fn town_site(&self) -> Site {
         Site::turned(self.town)
     }
+}
+
+/// Where the hospital's block may stand (D-180's stage 4b addition; the owner, 2026-11-23: "spawn
+/// and hospital move as their own piece yes"): at home in the north district between the two
+/// streets that run north (its front on the west one), and turned a quarter onto the open band west
+/// of the town between the streets that run west from it there (its front on the south one): by the
+/// streets at z 41 and 123, at -41 and 41, and at -123 and -41. Each is a grid block's ground with
+/// streets on three sides, its back to open ground, its front on a street of the drivers' roads.
+pub const HOSPITAL_SITES: [Site; 4] = [
+    Site::HOME,
+    Site {
+        turn: 1,
+        shift: Vec3::new(0.0, 0.0, 82.0),
+    },
+    Site {
+        turn: 1,
+        shift: Vec3::ZERO,
+    },
+    Site {
+        turn: 1,
+        shift: Vec3::new(0.0, 0.0, -82.0),
+    },
+];
+
+/// The hospital's site numbered `k` (any number, round the four).
+pub fn hospital_site(k: u8) -> Site {
+    HOSPITAL_SITES[(k % HOSPITAL_SITES.len() as u8) as usize]
 }

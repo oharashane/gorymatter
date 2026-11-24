@@ -676,8 +676,16 @@ impl Gen {
 
         // (and along a layout's blocks' square sides, D-180: a chance of one every 25 m of side, its
         // blocks having no fronts of buildings to step up to as it is made)
+        // (the quarter's patchwork has few square sides, only its square block's and the places':
+        // a planter tried on every 18 m of them, D-180's stage 4b addition)
+        let few = self.c.layout == super::layouts::Layout::Quarter;
+        let (every, chance) = if few {
+            (18.0, 1.0)
+        } else {
+            (25.0, PLANTER_CHANCE)
+        };
         for whole in layout_sides(&self.c) {
-            let pieces = (whole.len / 25.0).floor().max(1.0) as usize;
+            let pieces = (whole.len / every).floor().max(1.0) as usize;
             for k in 0..pieces {
                 let piece = whole.len / pieces as f32;
                 let side = Side {
@@ -685,7 +693,7 @@ impl Gen {
                     len: piece,
                     ..whole
                 };
-                if r.next() >= PLANTER_CHANCE || side.len < 16.0 {
+                if r.next() >= chance || side.len < 16.0 {
                     continue;
                 }
                 let long = [2.0, 2.5, 3.0][(r.next() * 3.0) as usize];

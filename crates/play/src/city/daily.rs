@@ -402,6 +402,10 @@ pub struct Plan {
     /// on (`regen_turn`).
     #[serde(default)]
     pub turn: u8,
+    /// The hospital's site (`sites::HOSPITAL_SITES`, D-180's stage 4b addition): a full
+    /// regeneration moves it on (`regen_hospital`).
+    #[serde(default)]
+    pub hospital: u8,
 }
 
 /// How long a layout stands at most (a week), and how long nobody may have been on before the town
@@ -429,6 +433,14 @@ pub fn regen_turn(turn: u8, seed: u32) -> u8 {
     (turn + 1 + (mix(seed as u64, 0, 0x7475_726e) % 3) as u8) % 4
 }
 
+/// The hospital's site after a full regeneration makes the town of `seed` (D-180's stage 4b
+/// addition): never the site it had (`hospital`), another of the four by the seed, so the spawn and
+/// the hospital stand somewhere else from the factory and the track every time.
+pub fn regen_hospital(hospital: u8, seed: u32) -> u8 {
+    let n = sites::HOSPITAL_SITES.len() as u8;
+    (hospital + 1 + (mix(seed as u64, 1, 0x686f_7370) % (n as u64 - 1)) as u8) % n
+}
+
 impl Plan {
     /// The town as generated: day 0, every plot as it was.
     pub fn new(town: u32, n: usize) -> Plan {
@@ -443,6 +455,7 @@ impl Plan {
             seen: 0,
             base: 0,
             turn: 0,
+            hospital: 0,
         }
     }
 

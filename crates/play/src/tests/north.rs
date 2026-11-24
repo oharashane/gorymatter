@@ -38,7 +38,10 @@ fn players_start_by_the_fountain_with_four_to_ride() {
     );
     let h = g.city.hospital.clone().unwrap();
     let doors = Vec3::from(h.doors);
-    let fountain = Vec3::new(city::FOUNTAIN[0], 0.0, city::FOUNTAIN[1]);
+    // (where the hospital's site has them, D-180's stage 4b addition; the bays read in its frame)
+    let site = g.city.sites.hospital;
+    let undo = site.undo();
+    let fountain = site.point(Vec3::new(city::FOUNTAIN[0], 0.0, city::FOUNTAIN[1]));
     println!(
         "START: joined at ({:.1}, {:.2}, {:.1}); the start ({:.1}, {:.1}), the fountain {:.1} m off, the hospital's doors {:.1} m",
         feet.x,
@@ -51,7 +54,10 @@ fn players_start_by_the_fountain_with_four_to_ride() {
     );
     assert!(feet.with_y(0.0).distance(start.with_y(0.0)) < 3.0);
     assert!(feet.with_y(0.0).distance(fountain) < 10.0);
-    assert!(feet.with_y(0.0).distance(doors.with_y(0.0)) < 40.0 && doors.x > feet.x);
+    assert!(
+        feet.with_y(0.0).distance(doors.with_y(0.0)) < 40.0
+            && undo.point(doors).x > undo.point(feet).x
+    );
     let mut found = Vec::new();
     for model in ["jeep", "motorbike", "sedan", "ebike"] {
         let near = g
@@ -71,6 +77,7 @@ fn players_start_by_the_fountain_with_four_to_ride() {
         // (the three not in the rack each in a bay of the hospital's car park, D-140's addition:
         // "parked more naturally in parking spots as of a real hospital")
         if model != "ebike" {
+            let p = undo.point(p);
             let [x0, x1, z0] = city::HOSPITAL_PARK;
             let bay = ((p.z - z0) / city::BAY_W).floor();
             let off = p.z - (z0 + (bay + 0.5) * city::BAY_W);
@@ -1098,7 +1105,9 @@ fn no_two_vehicles_start_in_one_place() {
 #[test]
 fn an_erased_jeep_waits_for_the_motorbike_on_its_place() {
     let (mut g, _) = game();
-    let jeep_at = Vec3::new(city::START_JEEP[0], 0.0, city::START_JEEP[1]);
+    // (where the hospital's site has its car park, D-180's stage 4b addition)
+    let site = g.city.sites.hospital;
+    let jeep_at = site.point(Vec3::new(city::START_JEEP[0], 0.0, city::START_JEEP[1]));
     let near = |g: &Game, model: &str, at: Vec3| {
         g.vehs.iter().position(|v| {
             v.model == model
@@ -1107,7 +1116,7 @@ fn an_erased_jeep_waits_for_the_motorbike_on_its_place() {
         })
     };
     let jeep = near(&g, "jeep", jeep_at).expect("the jeep in its bay");
-    let bike_at = Vec3::new(city::START_BIKE[0], 0.0, city::START_BIKE[1]);
+    let bike_at = site.point(Vec3::new(city::START_BIKE[0], 0.0, city::START_BIKE[1]));
     let bike = near(&g, "motorbike", bike_at).expect("the motorbike in its bay");
     g.erase_vehicle(jeep);
     // the motorbike left on the jeep's place
@@ -1117,7 +1126,15 @@ fn an_erased_jeep_waits_for_the_motorbike_on_its_place() {
     g.despawn_vehicle(bike);
     let y = g.floor_at(jeep_at.x, jeep_at.z, 3.0);
     let bike = g
-        .spawn_vehicle(model, file, group, jeep_at.with_y(y), 270.0, false, None)
+        .spawn_vehicle(
+            model,
+            file,
+            group,
+            jeep_at.with_y(y),
+            site.heading(270.0),
+            false,
+            None,
+        )
         .unwrap();
     for _ in 0..30 {
         g.step();

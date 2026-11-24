@@ -272,14 +272,24 @@ fn layout_a_full_regen_makes_the_next_layout_and_keeps_the_records() {
     );
     // then the crescent, the old town, and round to the grid, each from another fresh seed
     let mut turns = vec![b.city.sites.town];
+    // (and the hospital's site and its doors' distance from the factory, D-180's stage 4b addition)
+    let placed = |g: &Game| {
+        let d = Vec3::from(g.city.hospital.as_ref().unwrap().doors)
+            .with_y(0.0)
+            .distance(rect_middle(city::FACTORY));
+        (g.town.plan.hospital, d)
+    };
+    let mut hospitals = vec![placed(&b)];
     let c = b.regenerated(t + 16 * DAY).expect("the next town");
     turns.push(c.city.sites.town);
+    hospitals.push(placed(&c));
     assert_eq!(c.city.layout, Layout::Crescent);
     assert!(c.city.seed != 1987 && c.city.seed != kept.town);
     assert_eq!(c.town.log.len(), c.plots().len(), "its plots made");
     let crescent = c.city.seed;
     let o = c.regenerated(t + 24 * DAY).expect("the next town");
     turns.push(o.city.sites.town);
+    hospitals.push(placed(&o));
     assert_eq!(o.city.layout, Layout::OldTown);
     assert_eq!(o.town.log.len(), o.plots().len(), "its plots made");
     let old = o.city.seed;
@@ -287,14 +297,28 @@ fn layout_a_full_regen_makes_the_next_layout_and_keeps_the_records() {
     // ring from the last, never as it stood, stage 4b)
     let di = o.regenerated(t + 32 * DAY).expect("the next town");
     turns.push(di.city.sites.town);
+    hospitals.push(placed(&di));
     assert_eq!(di.city.layout, Layout::Diagonal);
     assert_eq!(di.town.log.len(), di.plots().len(), "its plots made");
     let dia = di.city.seed;
     let q = di.regenerated(t + 40 * DAY).expect("the next town");
     turns.push(q.city.sites.town);
+    hospitals.push(placed(&q));
     assert_eq!(q.city.layout, Layout::Quarter);
     assert_eq!(q.town.log.len(), q.plots().len(), "its plots made");
     assert!(turns.windows(2).all(|w| w[0] != w[1]), "turns {turns:?}");
+    assert!(
+        hospitals.windows(2).all(|w| w[0].0 != w[1].0),
+        "the hospital's sites {hospitals:?}"
+    );
+    println!(
+        "LAYOUT regen: the hospital's site and its doors' distance from the factory, town by town: {}",
+        hospitals
+            .iter()
+            .map(|(k, d)| format!("site {k} {d:.0} m"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     assert_ne!(
         turns[0], 0,
         "the grid of 1987 turned 0, the avenue on from it"
@@ -327,8 +351,8 @@ fn rect_middle(r: [f32; 4]) -> Vec3 {
 /// of it outside the town's square.
 #[test]
 fn layout_every_layout_turns_inside_the_ring() {
-    for layout in Layout::ALL {
-        let base = city::generate_layout_turned(1987, city::HW_BANK, true, layout, 0);
+    for (layout, seed) in Layout::ALL.into_iter().flat_map(|l| [(l, 1987u32), (l, 7)]) {
+        let base = city::generate_layout_turned(seed, city::HW_BANK, true, layout, 0);
         let near = |c: &city::City| {
             let h = c.hospital.as_ref().expect("the hospital");
             let pits = c.pits.as_ref().expect("the pits");
@@ -348,9 +372,52 @@ fn layout_every_layout_turns_inside_the_ring() {
             layout.name()
         );
         for turn in 1..4u8 {
-            let c = city::generate_layout_turned(1987, city::HW_BANK, true, layout, turn);
+            let c = city::generate_layout_turned(seed, city::HW_BANK, true, layout, turn);
             let town = city::sites::Site::turned(turn);
             assert_eq!(c.sites.town, turn);
+            // (every glowing triangle whole: none torn across the town by a corner left behind)
+            let longest = c
+                .emis
+                .iter()
+                .flat_map(|e| e.p.chunks(9))
+                .map(|t| {
+                    let v = [
+                        Vec3::new(t[0], t[1], t[2]),
+                        Vec3::new(t[3], t[4], t[5]),
+                        Vec3::new(t[6], t[7], t[8]),
+                    ];
+                    v[0].distance(v[1])
+                        .max(v[1].distance(v[2]))
+                        .max(v[2].distance(v[0]))
+                })
+                .fold(0.0f32, f32::max);
+            let longest0 = base
+                .emis
+                .iter()
+                .flat_map(|e| e.p.chunks(9))
+                .map(|t| {
+                    let v = [
+                        Vec3::new(t[0], t[1], t[2]),
+                        Vec3::new(t[3], t[4], t[5]),
+                        Vec3::new(t[6], t[7], t[8]),
+                    ];
+                    v[0].distance(v[1])
+                        .max(v[1].distance(v[2]))
+                        .max(v[2].distance(v[0]))
+                })
+                .fold(0.0f32, f32::max);
+            assert!(
+                (longest - longest0).abs() < 1e-2,
+                "{} turned {turn}: a glowing triangle {longest:.1} m long, at turn 0 {longest0:.1}",
+                layout.name()
+            );
+            // (the billboard stands at every turn where it stood at turn 0)
+            assert_eq!(
+                c.billboard.is_some(),
+                base.billboard.is_some(),
+                "{} turned {turn}: the billboard",
+                layout.name()
+            );
             // the ring as it was
             assert_eq!(
                 near(&c),
@@ -447,6 +514,143 @@ fn layout_cost() {
                 layout.name(),
                 g.world.body_count()
             );
+        }
+    }
+}
+
+/// D-180's stage 4b addition (the owner, 2026-11-23: "spawn and hospital move as their own piece
+/// yes"): the hospital's block on each of its four sites, every layout, the towns of 1987 and 7,
+/// each at a turn of its own. The block whole: every box of the hospital, its plaza and its car park
+/// turn 0's set down on the site to a millimetre, the stairs to the roof, the doors, the lobby, the
+/// apron, the bay and the pad with it; players start 22.5 m from the doors wherever they are; the
+/// ground it stands on clear of every other solid of the world (the open band west of the town);
+/// the ring as it was. Measured: the doors' distance from the factory, the track's pits and its
+/// start line on each site.
+#[test]
+fn layout_the_hospital_stands_whole_on_each_site() {
+    let solid_mid = |p: &Part| -> Option<(Vec3, f32)> {
+        match p {
+            Part::Box { b, .. } if b[4] - b[1] > 0.3 => {
+                Some((Vec3::new(b[0] + b[3], 0.0, b[2] + b[5]) * 0.5, b[4] - b[1]))
+            }
+            Part::Rbox { c, h, .. } if h[1] > 0.15 => {
+                Some((Vec3::new(c[0], 0.0, c[2]), 2.0 * h[1]))
+            }
+            _ => None,
+        }
+    };
+    let inside = |r: [f32; 4], p: Vec3| p.x > r[0] && p.x < r[2] && p.z > r[1] && p.z < r[3];
+    let block = city::HOSPITAL_BLOCK;
+    let ground = city::HOSPITAL_GROUND;
+    for layout in Layout::ALL {
+        for (n, seed) in [1987u32, 7].into_iter().enumerate() {
+            let turn = (n as u8 * 2 + layout as u8) % 4;
+            let home = city::generate_layout_placed(seed, city::HW_BANK, true, layout, turn, 0);
+            let factory = rect_middle(city::FACTORY);
+            let line = home
+                .track
+                .as_ref()
+                .map(|t| (t.line[0] + t.line[1]) * 0.5)
+                .unwrap();
+            let pad = Vec3::from(home.pits.as_ref().unwrap().pad).with_y(0.0);
+            let h0 = home.hospital.clone().unwrap();
+            let start0 = Vec3::from(h0.doors)
+                .with_y(0.0)
+                .distance(Vec3::from(home.start).with_y(0.0));
+            let mut far = Vec::new();
+            for k in 0..city::sites::HOSPITAL_SITES.len() as u8 {
+                let site = city::sites::hospital_site(k);
+                let c = if k == 0 {
+                    home.clone()
+                } else {
+                    city::generate_layout_placed(seed, city::HW_BANK, true, layout, turn, k)
+                };
+                let h = c.hospital.clone().unwrap();
+                let doors = Vec3::from(h.doors).with_y(0.0);
+                // the start by the doors wherever they stand
+                let start = doors.distance(Vec3::from(c.start).with_y(0.0));
+                assert!(
+                    (start - start0).abs() < 1e-3,
+                    "site {k}: the start {start:.2} m from the doors"
+                );
+                // its record with it
+                assert!(
+                    Vec3::from(site.at(h0.doors)).with_y(0.0).distance(doors) < 1e-3,
+                    "site {k}: the doors at {doors:?}, not {:?}",
+                    site.at(h0.doors)
+                );
+                assert_eq!(site.rect(h0.lobby), h.lobby);
+                assert_eq!(site.rect(h0.apron), h.apron);
+                assert_eq!(h0.stairs.len(), h.stairs.len());
+                for (a, b) in h0.stairs.iter().zip(&h.stairs) {
+                    assert!(site.point(*a).distance(*b) < 1e-3, "site {k}: the stairs");
+                }
+                assert!(Vec3::from(site.at(h0.pad)).distance(Vec3::from(h.pad)) < 1e-3);
+                // its parts with it: the hospital's (counted from the end of its own) set down
+                assert_eq!(home.hospital_parts, c.hospital_parts);
+                let end = |c: &city::City| {
+                    c.parts.len()
+                        - c.track_parts
+                        - c.last_parts
+                        - c.raised_parts
+                        - c.alley_parts
+                        - c.range_parts
+                        - c.charger_parts
+                };
+                let (e0, e1) = (end(&home), end(&c));
+                let (s0, s1) = (e0 - home.hospital_parts, e1 - c.hospital_parts);
+                let mut moved = 0;
+                for (a, b) in home.parts[s0..e0].iter().zip(&c.parts[s1..e1]) {
+                    let (Part::Box { b: p, .. }, Part::Box { b: q, .. }) = (a, b) else {
+                        continue;
+                    };
+                    let mid = Vec3::new(p[0] + p[3], 0.0, p[2] + p[5]) * 0.5;
+                    let want = if inside(ground, mid) { site.bx(*p) } else { *p };
+                    assert!(
+                        (0..6).all(|i| (want[i] - q[i]).abs() < 1e-3),
+                        "{} site {k}: {p:?} came out {q:?}, not {want:?}",
+                        layout.name()
+                    );
+                    moved += inside(ground, mid) as usize;
+                }
+                // the ground it stands on was open: no solid of the world on it but its own
+                if k > 0 {
+                    let on = site.rect(block);
+                    let taken: Vec<String> = home
+                        .parts
+                        .iter()
+                        .filter_map(|p| solid_mid(p))
+                        .filter(|(m, _)| inside(on, *m))
+                        .map(|(m, t)| format!("({:.1}, {:.1}) {t:.1} m", m.x, m.z))
+                        .collect();
+                    assert!(
+                        taken.is_empty(),
+                        "{} site {k}: {taken:?} on its ground",
+                        layout.name()
+                    );
+                }
+                // the ring as it was
+                assert_eq!(
+                    home.track.as_ref().unwrap().line,
+                    c.track.as_ref().unwrap().line
+                );
+                let (df, dp, dl) = (
+                    doors.distance(factory),
+                    doors.distance(pad),
+                    doors.distance(line.with_y(0.0)),
+                );
+                far.push(df);
+                println!(
+                    "HOSPITAL {} seed {seed} turned {turn} site {k}: {moved} boxes set down; the doors {df:.0} m from the factory's middle, {dp:.0} m from the pits' pad, {dl:.0} m from the start line; the start {start:.1} m from the doors",
+                    layout.name()
+                );
+            }
+            // (each site its own distance from the factory)
+            for i in 0..far.len() {
+                for j in i + 1..far.len() {
+                    assert!((far[i] - far[j]).abs() > 20.0, "sites {i} and {j}: {far:?}");
+                }
+            }
         }
     }
 }

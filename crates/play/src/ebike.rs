@@ -57,6 +57,11 @@ pub(crate) fn racks(c: &city::City) -> [([f32; 2], f32, [f32; 2]); 2] {
         let along = site.way(Vec3::new(RACKS[1].2[0], 0.0, RACKS[1].2[1]));
         r[1] = ([at.x, at.z], site.heading(90.0), [along.x, along.z]);
     }
+    // (the first, by the hospital's car park, with the hospital's block, D-180's stage 4b addition)
+    let site = c.sites.hospital;
+    let at = site.point(Vec3::new(RACKS[0].0[0], 0.0, RACKS[0].0[1]));
+    let along = site.way(Vec3::new(RACKS[0].2[0], 0.0, RACKS[0].2[1]));
+    r[0] = ([at.x, at.z], site.heading(RACKS[0].1), [along.x, along.z]);
     r
 }
 

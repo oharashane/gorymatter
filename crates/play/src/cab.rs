@@ -190,15 +190,22 @@ pub(crate) fn ranks(c: &city::City) -> [([f32; 3], [f32; 3]); 4] {
         let site = c.sites.middle;
         r[k] = (site.at(r[k].0), site.way(Vec3::from(r[k].1)).into());
     }
+    // (the fountain's two with the hospital's block, D-180's stage 4b addition)
+    for k in [0, 2] {
+        let site = c.sites.hospital;
+        r[k] = (site.at(r[k].0), site.way(Vec3::from(r[k].1)).into());
+    }
     r
 }
 
 /// Place `i`'s kerb stop as it stands (D-180's stage 4): downtown's and the court house's set down
 /// with the middle block and the court house's block where their sites (and the town's turn) took
-/// them; the rest beyond the town, where they always stood.
+/// them, the hospital's and the fountain's with the hospital's block; the rest beyond the town,
+/// where they always stood.
 pub(crate) fn place_at(c: &city::City, i: usize) -> ([f32; 3], [f32; 3]) {
     let p = &PLACES[i];
     let site = match p.key {
+        "1" | "2" => c.sites.hospital,
         "8" => c.sites.middle,
         "9" => c.sites.court,
         _ => return (p.at, p.way),

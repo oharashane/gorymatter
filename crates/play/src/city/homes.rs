@@ -763,6 +763,11 @@ impl Gen {
 
     /// Where the police would stand round footprint `f` on block `b`: up to `POLICE` homes.
     fn police_round(&self, f: [f32; 4], b: [f32; 4]) -> Vec<Home> {
+        // (looked for in the town's own frame and set down where its turn has it, D-180's stage
+        // 4b: a turned town's police stand where the town as made had them, turned)
+        let town = self.c.sites.town_site();
+        let undo = town.undo();
+        let (f, b) = (undo.rect(f), undo.rect(b));
         // its fronts on a street: each side within 1.5 m of its block's edge, the kerb lane
         // `POLICE_OUT` m out from the kerb's edge into the road
         let mut fronts: Vec<(Vec3, Vec3, f32)> = Vec::new();
@@ -783,7 +788,9 @@ impl Gen {
         let mut chosen: Vec<Vec3> = Vec::new();
         let mut homes: Vec<Home> = Vec::new();
         let mut k = 0usize;
+        let centre = town.point(centre);
         'fronts: for (from, along, len) in fronts {
+            let (from, along) = (town.point(from), town.way(along));
             let mut a = POLICE_END;
             while a <= len - POLICE_END {
                 let at = from + along * a;

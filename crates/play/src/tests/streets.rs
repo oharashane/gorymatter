@@ -116,9 +116,13 @@ fn streets_the_quarter_reaches_every_kerb_home_rank_and_place() {
 /// lanes clear of the sidewalks, every kerb home, rank and manhole on the roads.
 #[test]
 fn streets_every_layout_reaches_everything_at_every_turn() {
+    // (and the hospital's block on another of its sites in each town, D-180's stage 4b addition:
+    // in the town of 1987 on the site after the turn's, in the town of 7 three on, so every layout
+    // has the hospital on each of its four sites twice over its four turns)
     for layout in city::layouts::Layout::ALL {
-        for turn in 1..4 {
-            reach_turned(layout, turn, &[1987, 7]);
+        for turn in 0..4u8 {
+            reach_placed(layout, turn, (turn + 1) % 4, &[1987]);
+            reach_placed(layout, turn, (turn + 3) % 4, &[7]);
         }
     }
 }
@@ -128,9 +132,13 @@ fn reach(layout: city::layouts::Layout) {
 }
 
 fn reach_turned(layout: city::layouts::Layout, turn: u8, seeds: &[u32]) {
+    reach_placed(layout, turn, 0, seeds);
+}
+
+fn reach_placed(layout: city::layouts::Layout, turn: u8, hospital: u8, seeds: &[u32]) {
     let grid = layout == city::layouts::Layout::Grid;
     for &seed in seeds {
-        let mut g = Game::new_town(seed, layout, turn, &repo_root()).expect("a game");
+        let mut g = Game::new_placed(seed, layout, turn, hospital, &repo_root()).expect("a game");
         g.step();
         if !grid {
             g.town_begin(Some(0), None);
@@ -228,6 +236,12 @@ fn reach_turned(layout: city::layouts::Layout, turn: u8, seeds: &[u32]) {
         for (i, s) in g.sources.iter().enumerate() {
             points.push((format!("manhole {i}"), *s));
         }
+        // (and the cabs' stops, the hospital's and the fountain's among them where its site has
+        // them, D-180's stage 4b addition)
+        for (i, p) in crate::cab::PLACES.iter().enumerate() {
+            let (at, _) = crate::cab::place_at(c, i);
+            points.push((p.name.to_lowercase(), Vec3::from(at)));
+        }
         if seed == 1987 && turn == 0 {
             println!(
                 "STREETS {} homes {:?}, {} manholes, {} vehicles",
@@ -257,7 +271,7 @@ fn reach_turned(layout: city::layouts::Layout, turn: u8, seeds: &[u32]) {
             );
         }
         println!(
-            "STREETS {} turned {turn} seed {seed}: the whole town's roads {} nodes and {} edges, one piece; {samples} points along the town's stretches, the nearest {worst:.2} m clear of a sidewalk; {} homes, ranks and manholes on the roads",
+            "STREETS {} turned {turn} hospital {hospital} seed {seed}: the whole town's roads {} nodes and {} edges, one piece; {samples} points along the town's stretches, the nearest {worst:.2} m clear of a sidewalk; {} homes, ranks and manholes on the roads",
             layout.name(),
             whole.nodes.len(),
             whole.edges.len(),

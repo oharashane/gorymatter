@@ -221,6 +221,23 @@ pub(crate) fn turn_to_start(seed: u32, frozen: bool, asked: Option<u8>, kept: Op
     }
 }
 
+/// The hospital's site the server starts its town with (D-180's stage 4b addition):
+/// `PLAY_TOWN_HOSPITAL`'s, else the kept plan's when the town is the kept plan's, else at home.
+pub(crate) fn hospital_to_start(
+    seed: u32,
+    frozen: bool,
+    asked: Option<u8>,
+    kept: Option<&Plan>,
+) -> u8 {
+    if let Some(k) = asked {
+        return k;
+    }
+    match kept {
+        Some(p) if !frozen && p.since > 0 && p.base == seed => p.hospital,
+        _ => 0,
+    }
+}
+
 pub(crate) fn town_to_start(
     seed: u32,
     frozen: bool,
@@ -307,6 +324,8 @@ impl Game {
         let (layout, seed) = (plan.layout.next(), city::daily::regen_seed(plan.town, now));
         // (and turned on inside the ring, D-180's stage 4b)
         let turn = city::daily::regen_turn(plan.turn, seed);
+        // (and the hospital's block onto another of its sites, D-180's stage 4b addition)
+        let hospital = city::daily::regen_hospital(plan.hospital, seed);
         let root = self.root.clone();
         let path = self.town.path.clone();
         // (dark magic's casts go with the old town, D-203: set aside before the new one reads them)
@@ -322,7 +341,7 @@ impl Game {
             } = self;
             (stats, records, settings, lab)
         };
-        let mut g = Game::new_town(seed, layout, turn, &root)?;
+        let mut g = Game::new_placed(seed, layout, turn, hospital, &root)?;
         g.town.path = path;
         g.dark.open(casts);
         let before = g.settings.v;
@@ -336,6 +355,7 @@ impl Game {
         g.town.plan = Plan {
             layout,
             turn,
+            hospital,
             since: now,
             seen: now,
             base: plan.base,
@@ -456,11 +476,19 @@ impl Game {
         };
         // (a plan kept for another layout or turn is not this town's, D-180)
         let turn = self.city.sites.town;
-        if self.town.plan.layout != layout || (frozen.is_none() && self.town.plan.turn != turn) {
+        let hospital = city::sites::HOSPITAL_SITES
+            .iter()
+            .position(|s| *s == self.city.sites.hospital)
+            .unwrap_or(0) as u8;
+        if self.town.plan.layout != layout
+            || (frozen.is_none()
+                && (self.town.plan.turn != turn || self.town.plan.hospital != hospital))
+        {
             self.town.plan = Plan::new(self.city.seed, n);
         }
         self.town.plan.layout = layout;
         self.town.plan.turn = turn;
+        self.town.plan.hospital = hospital;
         if frozen.is_none() {
             if let Some(today) = clock {
                 let last = *self.town.plan.clock.get_or_insert(today);
