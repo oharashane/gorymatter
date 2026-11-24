@@ -702,8 +702,12 @@ fn spawnzs2_bite_measure() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(3);
+    let only = std::env::var("SPAWNZS2_ONLY").unwrap_or_default();
     for what in ["city-zombie", "spider"] {
         for case in ["sight", "wall", "wall+shot"] {
+            if !only.is_empty() && only != format!("{what} {case}") {
+                continue;
+            }
             let mut out = Vec::new();
             for r in 0..runs {
                 let mut g = floor(1);

@@ -399,12 +399,12 @@ pub(crate) const FEEL: f32 = 3.0;
 const FEEL_UP: f32 = 2.5;
 const LOOK_EVERY: u64 = 15;
 const WATCH_EVERY: u64 = 6;
-const LISTEN_FOR: f32 = 20.0;
+const LISTEN_FOR: f32 = 30.0;
 const THERE_SOUND: f32 = 3.0;
 /// Going to a sound and making no metre of way in `HEARD_STALL` s, it lets it go; a place it let
 /// go is not gone to again for `BEEN_FOR` s (within `BEEN_NEAR` m of it): an engine left running is
 /// heard every half second (the zombies' D-107).
-const HEARD_STALL: f32 = 3.0;
+const HEARD_STALL: f32 = 8.0;
 /// Come to where it heard or last saw someone and found nobody, it searches round there this long
 /// (s), going to points `SEARCH_R` m round it in turn, `SEARCH_EACH` s each.
 const SEARCH_FOR: f32 = 10.0;

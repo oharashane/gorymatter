@@ -740,8 +740,9 @@ impl Game {
                 let stalled = tick >= h.made_way.1 + (STALL_FOR / DT) as u64;
                 if there {
                     z.wits.been = Some((h.at, tick));
-                    // (nobody there: it searches round it a while, spawnzs2; before, it stood)
-                    if z.wits.searching.is_none() {
+                    // (nobody there: it searches round it a while, spawnzs2; before, it stood; not
+                    // in the game before D-179, the telepathy knob, which a test turns)
+                    if z.wits.searching.is_none() && !telepathy {
                         z.wits.searching = Some((h.at, tick));
                     }
                 }
@@ -749,7 +750,11 @@ impl Game {
                     z.wits.heard = None;
                 }
             }
-            // searching: the next point round the place, in turn, until its while is up
+            // searching: the next point round the place, in turn, until its while is up (none in
+            // the game before D-179)
+            if telepathy {
+                z.wits.searching = None;
+            }
             if let Some((at, since)) = z.wits.searching {
                 let gone = tick.saturating_sub(since) as f32 * DT;
                 if gone >= SEARCH_FOR {
