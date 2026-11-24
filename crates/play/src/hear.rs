@@ -471,7 +471,7 @@ impl Game {
             self.ears.noises.push(Noise { at, reach, what });
             // (and the bats, D-181)
             if self.bats.made {
-                self.bats.heard.push((at, what));
+                self.bats.heard.push((at, what, reach));
             }
         }
     }
@@ -651,6 +651,10 @@ impl Game {
         let _ = id;
         if reach >= 1.0 {
             self.ears.noises.push(Noise { at, reach, what });
+            // (and the bats, spawnzs2: they hunt by ear)
+            if self.bats.made {
+                self.bats.heard.push((at, what, reach));
+            }
         }
     }
 

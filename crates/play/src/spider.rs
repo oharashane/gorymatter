@@ -1053,7 +1053,11 @@ impl Game {
             // whoever it sees or feels (spawnzs2; before, the nearest within `HUNT_RANGE`, the
             // berserk one's however far), else a sound it heard or where it last saw someone
             let near = after[i].map(|j| (prey[j].at - pos).with_y(0.0));
-            let heard = self.spiders[i].wits.heard.map(|h| h.0);
+            let heard = self.spiders[i]
+                .wits
+                .heard
+                .map(|h| h.0)
+                .or_else(|| self.search_point(i));
             // someone in range is in the refuge and nobody else is: it walks away from the
             // hospital to `LEAVE_TO` m from it (`LEAVE_FOR` s at most), then stands (D-86)
             let hid = near.is_none()

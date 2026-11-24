@@ -245,6 +245,9 @@ pub(crate) struct Wits {
     /// nothing lately (a sound there not heard again for `BEEN_FOR` s).
     heard_way: (Vec3, u64),
     been: Option<(Vec3, u64)>,
+    /// Searching round where it heard or last saw someone, found nobody there: the place and until
+    /// when (`SEARCH_FOR`).
+    pub(crate) search: Option<(Vec3, u64)>,
     /// For the tests: times it saw or felt someone it had not, lost them, heard something.
     pub(crate) saw: u32,
     pub(crate) lost: u32,
@@ -402,6 +405,11 @@ const THERE_SOUND: f32 = 3.0;
 /// go is not gone to again for `BEEN_FOR` s (within `BEEN_NEAR` m of it): an engine left running is
 /// heard every half second (the zombies' D-107).
 const HEARD_STALL: f32 = 3.0;
+/// Come to where it heard or last saw someone and found nobody, it searches round there this long
+/// (s), going to points `SEARCH_R` m round it in turn, `SEARCH_EACH` s each.
+const SEARCH_FOR: f32 = 10.0;
+const SEARCH_R: f32 = 5.0;
+const SEARCH_EACH: f32 = 2.0;
 const BEEN_FOR: f32 = 15.0;
 const BEEN_NEAR: f32 = 4.0;
 
@@ -892,6 +900,7 @@ impl Game {
         let noises = std::mem::take(&mut self.ears.last);
         let walls = self.settings.get(crate::settings::K::HearWalls);
         let refuge = self.refuge();
+        let mut told: Vec<(usize, Vec3, Vec3)> = Vec::new();
         let out: Vec<&Prey> = prey
             .iter()
             .filter(|p| !refuge.is_some_and(|r| r.has(p.at)))
@@ -940,7 +949,12 @@ impl Game {
                     for p in order {
                         let (chest, mut skip) = self.chest_of(p.k, p.at);
                         skip.extend(mine.iter().copied());
-                        if self.sees_point(eye, chest, &skip) {
+                        // (any of them it can see: their chest, or their head over a car's roof)
+                        let head = (self.players[p.k].character.is_some())
+                            .then(|| p.at + Vec3::Y * (HEIGHT - 0.1));
+                        if self.sees_point(eye, chest, &skip)
+                            || head.is_some_and(|h| self.sees_point(eye, h, &skip))
+                        {
                             now = Some(p.k);
                             break;
                         }
@@ -968,6 +982,7 @@ impl Game {
             w.sensed = now;
             if now.is_some() {
                 w.heard = None;
+                w.search = None;
                 continue;
             }
             // a sound heard there, long enough, or no way made to it: let go
@@ -979,8 +994,15 @@ impl Game {
                     || tick >= since + (LISTEN_FOR / DT) as u64
                     || tick >= w.heard_way.1.max(since) + (HEARD_STALL / DT) as u64)
             {
+                // (there, nobody: it searches round it a while)
+                if (at - pos).with_y(0.0).length() < THERE_SOUND {
+                    w.search = Some((at, tick + (SEARCH_FOR / DT) as u64));
+                }
                 w.heard = None;
                 w.been = Some((at, tick));
+            }
+            if w.search.is_some_and(|(_, until)| tick >= until) {
+                w.search = None;
             }
             let been = w.been.filter(|b| tick < b.1 + (BEEN_FOR / DT) as u64);
             // what it hears now: the nearest sound that reaches it (walls muffle)
@@ -1014,9 +1036,43 @@ impl Game {
                     w.heard_way = (pos, tick);
                 }
                 w.heard = Some((at, tick));
+                w.search = None;
                 w.heard_n += 1;
+                told.push((i, at, eye));
             }
         }
+        // (one that heard something shows it to the spiders that see it and sense nobody, as the
+        // smart zombies pass on what they heard, D-105: no telepathy, and only once)
+        for (i, at, eye) in told {
+            for j in 0..self.spiders.len() {
+                let o = &self.spiders[j];
+                if j == i || o.dead.is_some() || o.told.is_some() || o.wits.sensed.is_some() {
+                    continue;
+                }
+                if o.wits.heard.is_some() {
+                    continue;
+                }
+                let (p, q, _, _) = o.spider.torso_state(&self.world);
+                let other = p + q * Vec3::new(0.0, 0.12, lab::spider::CEPH_HALF.z);
+                if other.distance(eye) <= SEE && self.clear_sight(eye, other) {
+                    let w = &mut self.spiders[j].wits;
+                    w.heard = Some((at, tick));
+                    w.heard_way = (p, tick);
+                    w.search = None;
+                    w.heard_n += 1;
+                }
+            }
+        }
+    }
+
+    /// Where spider `i` goes searching now (spawnzs2): round the place it searches, a point in
+    /// turn; none while it searches nowhere.
+    pub(crate) fn search_point(&self, i: usize) -> Option<Vec3> {
+        let (at, until) = self.spiders[i].wits.search?;
+        let left = until.saturating_sub(self.tick) as f32 * DT;
+        let n = ((SEARCH_FOR - left) / SEARCH_EACH).floor();
+        let a = n * std::f32::consts::FRAC_PI_2 + i as f32;
+        Some(at + Vec3::new(a.sin(), 0.0, a.cos()) * SEARCH_R)
     }
 
     /// Where a spider looks at player `k` standing at `at` (their chest on foot; a car's middle), and
