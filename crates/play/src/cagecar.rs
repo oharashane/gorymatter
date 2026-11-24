@@ -60,7 +60,7 @@ const NODE_RADIUS: f32 = 0.05;
 const NEAR: f32 = 25.0;
 /// A frame slower than this (m/s, rad/s) is left where it is, still, so it and its panel can sleep:
 /// under Jolt's own 3 cm/s for sleep.
-const STILL: f32 = 0.01;
+const STILL: f32 = 0.05;
 /// A cabin panel on a car asleep moving faster than this (m/s, rad/s) was struck and wakes the car:
 /// Jolt's own 3 cm/s for sleep.
 const WOKEN: f32 = 0.03;
@@ -103,8 +103,15 @@ const SPRING_C: f32 = 5.0e3;
 
 /// The cage's strength for a car, if it has one: its file's `[cage] strength`, only behind
 /// `PLAY_CAGE` for now (D-202 step two: the sedan family's files have it, measured each).
-pub(crate) fn strength_for(_model: &str, file: &VehicleFile) -> Option<f32> {
+pub(crate) fn strength_for(model: &str, file: &VehicleFile) -> Option<f32> {
     std::env::var_os("PLAY_CAGE")?;
+    // (`PLAY_CAGE_ONLY`: only these kinds, comma separated, a measure)
+    if let Ok(only) = std::env::var("PLAY_CAGE_ONLY")
+        && !only.is_empty()
+        && !only.split(',').any(|m| m.trim() == model)
+    {
+        return None;
+    }
     file.cage.map(|c| c.strength)
 }
 
@@ -946,6 +953,21 @@ impl Game {
                 let (gp, gr) = (Vec3::from(g.position()), Quat::from(g.rotation()));
                 let off = gp.distance(p0) > OFF || gr.angle_between(r0) > OFF;
                 if still && !off {
+                    if g.motion_type() == MotionType::Kinematic {
+                        let _ = g.set_linear_velocity(oxijolt::Vec3::ZERO);
+                        let _ = g.set_angular_velocity(oxijolt::Vec3::ZERO);
+                    }
+                    continue;
+                }
+                // (its car still and it off its points: set on them, not woken, not set moving: woken
+                // each time its points' last tremble took it past `OFF`, a car left after braking
+                // never slept)
+                if still {
+                    let _ = g.set_position_and_rotation(
+                        v3(p0),
+                        r0.into(),
+                        oxijolt::Activation::DontActivate,
+                    );
                     if g.motion_type() == MotionType::Kinematic {
                         let _ = g.set_linear_velocity(oxijolt::Vec3::ZERO);
                         let _ = g.set_angular_velocity(oxijolt::Vec3::ZERO);
