@@ -370,12 +370,15 @@ pub(super) fn drive_piece(g: &mut Game, p: &Piece, cell: usize, model: &str) -> 
     // (`LEARNDRIVE_PLANNED=1`: the road driver with the planner, D-201's phase 3: a dead end turned
     // round in, a kerb stop backed into between the cars)
     let planned = std::env::var("LEARNDRIVE_PLANNED").is_ok_and(|v| v == "1");
+    // (`LEARNDRIVE_PLANS=1`: the road driver as the game now drives the cabs, D-201's phase 3:
+    // planning on, a kerb stop a `Goal::Park`, everything else the goal the baseline gives)
+    let plans = std::env::var("LEARNDRIVE_PLANS").is_ok_and(|v| v == "1");
     let goal = match p.kerb_stop {
         Some(k) => {
             let (lo, hi) = g.vehs[slot].bounds;
             let half_w = lo.x.abs().max(hi.x.abs());
             let spot = k.mid + roadgen::right_of(k.way) * (k.half - half_w - 0.35) + at;
-            if planned {
+            if planned || plans {
                 Goal::Park {
                     at: spot,
                     way: k.way,
@@ -387,7 +390,9 @@ pub(super) fn drive_piece(g: &mut Game, p: &Piece, cell: usize, model: &str) -> 
                 }
             }
         }
-        None if planned && p.kind == Kind::UTurn => Goal::Round { then: lane_end },
+        None if planned && p.kind == Kind::UTurn => Goal::Round {
+            then: Box::new(Goal::To(lane_end)),
+        },
         None => Goal::To(lane_end),
     };
     let spot = match &goal {
@@ -395,6 +400,7 @@ pub(super) fn drive_piece(g: &mut Game, p: &Piece, cell: usize, model: &str) -> 
         _ => None,
     };
     let mut d = driver_for(g, model, slot, goal, 5 + cell as u32);
+    d.plans = plans && model != "trash";
     // its own lane line, and the finish along it
     let lane: Vec<Vec3> = p.lane(d.keep).into_iter().map(|q| q + at).collect();
     let lane = roadgen::densify(&lane, 1.0);

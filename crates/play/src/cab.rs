@@ -297,7 +297,9 @@ fn secs(k: f32, range: [f32; 2]) -> u64 {
 
 /// A rank's or a place's kerb stop as a driver's goal.
 pub(crate) fn stop(at: [f32; 3], way: [f32; 3]) -> Goal {
-    Goal::Stop {
+    // (a kerb stop the road driver backs into between parked cars, else drives into as before,
+    // D-201's phase 3)
+    Goal::Park {
         at: Vec3::from(at),
         way: Vec3::from(way),
     }
@@ -430,6 +432,9 @@ impl Game {
             driver.through_dead = true;
             // (its rear axle 1.4 m behind its middle, stopping 0.3 m short of its line's end)
             driver.stop_short = 1.1;
+            // (the planner: backing into a gap at the kerb, turning round, D-201's phase 3)
+            // (`PLAY_CAB_PLANS=0`: as before, for a comparison)
+            driver.plans = std::env::var("PLAY_CAB_PLANS").map_or(true, |v| v != "0");
             self.cabs.cabs.push(Cab {
                 rank: n,
                 slot: None,
@@ -685,6 +690,7 @@ impl Game {
             if along + OVER_AHEAD <= len - OVER_SHORT {
                 let at =
                     roads.nodes[a] + u * (along + OVER_AHEAD) + autodrive::right_of(u) * kerb(e);
+                // (X pulls over at the kerb ahead now: driven in, never backed into a gap)
                 return Some(Goal::Stop { at, way: u });
             }
             // (the street straight on past the junction ahead)
@@ -958,7 +964,7 @@ impl Game {
         {
             goal = stop([-34.3, 0.0, 60.0], [0.0, 0.0, -1.0]);
         }
-        if let Goal::Stop { at, .. } = goal
+        if let Goal::Stop { at, .. } | Goal::Park { at, .. } = goal
             && std::env::var_os("CAB_TRACE").is_some()
         {
             println!("play: cab {n} off cruising to ({:.0}, {:.0})", at.x, at.z);
@@ -999,7 +1005,7 @@ impl Game {
         let (pa, pb) = (roads.nodes[a].with_y(0.0), roads.nodes[b].with_y(0.0));
         let u = (pb - pa).normalize_or_zero();
         let along = CRUISE_SHORT + pick(5) * (pa.distance(pb) - 2.0 * CRUISE_SHORT);
-        Goal::Stop {
+        Goal::Park {
             at: pa + u * along + autodrive::right_of(u) * (roads.half[e] - kerb_in),
             way: u,
         }
@@ -1035,7 +1041,7 @@ impl Game {
         } else {
             len / 2.0
         };
-        Some(Goal::Stop {
+        Some(Goal::Park {
             at: pa + u * along + autodrive::right_of(u) * (roads.half[e] - kerb_in),
             way: u,
         })
@@ -1244,7 +1250,7 @@ impl Game {
         // across its way): backed off a few metres first, then on its way again, round another way
         // if need be (`autodrive`'s `REROUTE`)
         if c.driver.blocked() > BACK_OFF
-            && matches!(c.driver.goal, Goal::Stop { .. })
+            && matches!(c.driver.goal, Goal::Stop { .. } | Goal::Park { .. })
             && c.driver
                 .ahead
                 .is_some_and(|a| a.dist < BACK_NEAR && a.what != crate::autodrive::What::Player)

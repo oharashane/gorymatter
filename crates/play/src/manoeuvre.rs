@@ -223,9 +223,13 @@ pub(crate) fn turn_round(shape: &Shape, road: &Road, q: Pose, back: f32) -> Vec<
         let back_up = n % 2 == 1;
         let (curv, dir) = if back_up { (-k, -1.0) } else { (k, 1.0) };
         let mut len = 0.0;
+        // (no nearer a kerb than the margin; one standing nearer, at a kerb, may come to 60% of
+        // the room it has, so it can swing out from there)
+        let floor = MARGIN.min(road.room(shape, q) * 0.6).max(0.08);
         loop {
             let next = advance(q, curv, dir * step);
-            if road.room(shape, next) < MARGIN || len > 40.0 {
+            let (now_room, next_room) = (road.room(shape, q), road.room(shape, next));
+            if (next_room < floor && next_room <= now_room) || len > 40.0 {
                 break;
             }
             q = next;
@@ -406,6 +410,7 @@ pub(crate) struct Run {
     search: bool,
     tries: u32,
     stall: f32,
+    stall_from: f32,
     /// A kerb stop's plan as stretches of poses, which one, how far along it.
     stretch: Vec<(bool, Vec<Pose>)>,
     si: usize,
@@ -524,7 +529,14 @@ impl Game {
         let mut run = std::mem::take(&mut d.man);
         // the road it is on
         let Some(road) = self.road_under(roads, pos) else {
-            d.man = run;
+            // (off the roads it knows: a turn round is given up, on to its goal from here)
+            if let Goal::Round { then } = goal {
+                let rounds = d.rounds;
+                d.set(*then);
+                d.rounds = rounds;
+            } else {
+                d.man = run;
+            }
             return self.pedals(slot, d, 0.0, speed, false, 0.0);
         };
         // (planned when it starts, and again from where it stands after each segment)
@@ -683,10 +695,32 @@ impl Game {
         if done {
             match goal {
                 Goal::Round { then } => {
+                    // (not yet facing back within 35 degrees, a move cut short against something:
+                    // another round of moves from here, up to three times)
+                    let back_h = d.round_back.unwrap_or(q.h);
+                    if speed.abs() < 0.2 && wrap(back_h - q.h).abs() > 0.6 && run.tries < 3 {
+                        run.tries += 1;
+                        let last_back = run.segs.last().is_some_and(|s| s.back);
+                        let mut more = turn_round(&shape, &road, q, back_h);
+                        if more.first().is_some_and(|m| m.back == last_back) && more.len() > 1 {
+                            more.remove(0);
+                        }
+                        if !more.is_empty() {
+                            run.segs = more;
+                            run.k = 0;
+                            run.gone = 0.0;
+                            run.last = Some(q.p);
+                            d.man = run;
+                            return self.pedals(slot, d, 0.0, speed, false, 0.0);
+                        }
+                    }
                     d.man = run;
                     if speed.abs() < 0.2 {
                         d.man = Run::default();
-                        d.set(Goal::To(then));
+                        // (its turns round counted on: one per goal)
+                        let rounds = d.rounds;
+                        d.set(*then);
+                        d.rounds = rounds;
                         d.after_round = true;
                     }
                     return self.pedals(slot, d, 0.0, speed, false, 0.0);
@@ -756,14 +790,18 @@ impl Game {
             }
         }
         // (held up: wanting to go, not going, 1.5 s: against a kerb or a car, this move is over)
-        if !run.stopping && speed.abs() < 0.05 && run.gone > 0.0 {
+        // (or creeping: less than 0.3 m gone in the last 3 s, pushing against something)
+        if !run.stopping && run.gone > 0.0 {
             run.stall += DT;
-        } else if speed.abs() > 0.1 {
-            run.stall = 0.0;
+            if run.gone - run.stall_from > 0.3 {
+                run.stall = 0.0;
+                run.stall_from = run.gone;
+            }
         }
-        let want = if run.stopping || to_turn < 0.15 || tight || run.stall > 1.5 {
+        let want = if run.stopping || to_turn < 0.15 || tight || run.stall >= 3.0 {
             run.stopping = true;
             run.stall = 0.0;
+            run.stall_from = 0.0;
             0.0
         } else {
             CRAWL.min((2.0 * 1.0 * to_turn).sqrt()).max(0.3)
@@ -772,6 +810,7 @@ impl Game {
             // (the next segment, the other way; planned again from here)
             run.k += 1;
             run.gone = 0.0;
+            run.stall_from = 0.0;
             run.stopping = false;
             if matches!(goal, Goal::Round { .. }) && run.k < run.segs.len() {
                 // (the rest planned again from where it stands, to the heading first planned,
@@ -952,5 +991,21 @@ impl Game {
     /// Vehicle `slot`'s rear-axle pose (for `live_stretch`).
     pub(crate) fn rear_axle_pose(&self, slot: usize) -> Option<Pose> {
         self.axle_pose(slot)
+    }
+}
+
+impl Game {
+    /// Whether cars stand at the kerb about a kerb stop's spot `at` (coming the way `way`): their
+    /// middles within 12 m of it along the road (a 14 m gap's ends) and on its side of the road,
+    /// but `slot`'s.
+    pub(crate) fn kerb_has_cars(&self, slot: usize, at: Vec3, way: Vec3) -> bool {
+        let u = Vec2::new(way.x, way.z).normalize_or_zero();
+        let spot = Vec2::new(at.x, at.z);
+        let l = left(u);
+        self.cars_near(slot, spot, 15.0).iter().any(|c| {
+            let mid = (c[0] + c[1] + c[2] + c[3]) / 4.0;
+            let d = mid - spot;
+            d.dot(u).abs() < 12.0 && d.dot(l) < 1.8
+        })
     }
 }

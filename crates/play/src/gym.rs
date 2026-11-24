@@ -1365,7 +1365,9 @@ fn road_driver(e: &Episode) -> (crate::autodrive::Driver, crate::autodrive::Road
     let lane_end = *p.lane(p.keep).last().unwrap() + at;
     let goal = match (p.kind, e.spot) {
         (Kind::Kerb, Some((spot, way))) => Goal::Park { at: spot, way },
-        (Kind::UTurn, _) => Goal::Round { then: lane_end },
+        (Kind::UTurn, _) => Goal::Round {
+            then: Box::new(Goal::To(lane_end)),
+        },
         _ => Goal::To(lane_end),
     };
     let mut d = Driver::whole(
@@ -1379,6 +1381,7 @@ fn road_driver(e: &Episode) -> (crate::autodrive::Driver, crate::autodrive::Road
     let w = &e.g.vehs[e.slot].file.wheels;
     d.stop_short = ((w.wheelbase.max(0.5) / 2.0 - w.offset).abs() - 0.3).max(0.0);
     d.kerb_in = 1.3;
+    d.plans = true;
     (d, r)
 }
 
@@ -2077,9 +2080,10 @@ impl Demo {
             r.patrolled = r.nodes.len();
             r.hilly = true;
             let lane_end = *p.lane(p.keep).last().unwrap() + at;
+            // (the goals the game gives: a kerb stop, or a point behind it, which the road driver
+            // turns round for itself)
             let goal = match (p.kind, ep.spot) {
                 (Kind::Kerb, Some((spot, way))) => Goal::Park { at: spot, way },
-                (Kind::UTurn, _) => Goal::Round { then: lane_end },
                 _ => Goal::To(lane_end),
             };
             let mut d = Driver::whole(
@@ -2093,6 +2097,8 @@ impl Demo {
             let w = &ep.g.vehs[ep.slot].file.wheels;
             d.stop_short = ((w.wheelbase.max(0.5) / 2.0 - w.offset).abs() - 0.3).max(0.0);
             d.kerb_in = 1.3;
+            // (`PLAY_CAB_PLANS=0`: the road driver as before, for a comparison)
+            d.plans = std::env::var("PLAY_CAB_PLANS").map_or(true, |v| v != "0");
             (d, r)
         });
         let stand_in = Game::bare(1, 1);
@@ -2157,10 +2163,16 @@ impl Demo {
                 self.command = self.ep.command(&a);
             }
         }
-        // (the road driver at the wheel every tick, till the piece is done)
-        if self.ep.end.is_none()
-            && let Some((mut d, roads)) = self.road.take()
-        {
+        // (the road driver at the wheel every tick, till the piece is done; standing still a
+        // while, or slow, is the road driver's own business in a film, not an end)
+        if self.road.is_some() && matches!(self.ep.end, Some(End::Stuck | End::Time)) {
+            self.ep.end = None;
+            self.ep.still = 0.0;
+            self.ep.limit = f32::INFINITY;
+        }
+        // (a film of the road driver shows what it does to the end, whatever the episode's
+        // judge said)
+        if let Some((mut d, roads)) = self.road.take() {
             self.command = self.ep.g.auto_drive(self.ep.slot, &mut d, &roads);
             self.road = Some((d, roads));
         }

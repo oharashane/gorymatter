@@ -115,6 +115,8 @@ const AVOID_FOR: f32 = 90.0;
 /// its way (m): under the bridge it crosses, on the bridge over the street, the helicopter on the
 /// dealership's roof over the showroom's pad (D-148 with D-152).
 const LEVEL_OFF: f32 = 4.0;
+/// A kerb stop backed into a gap begins this far short of the spot (m), on its street.
+const PARK_NEAR: f32 = 40.0;
 
 /// On hilly roads the look ahead is made in stretches this long (m), each from over the road's
 /// known height there, and a static hit nearer than this over the road's known height at its own
@@ -152,6 +154,17 @@ impl LaidGround {
         let a = h(ix, iz) + (h(ix + 1, iz) - h(ix, iz)) * tx;
         let b = h(ix, iz + 1) + (h(ix + 1, iz + 1) - h(ix, iz + 1)) * tx;
         Some(self.y + a + (b - a) * tz)
+    }
+}
+
+/// Whether a part of the planner is on for planning drivers: `park` (backing into a gap at the
+/// kerb) by default; `round` (turning round where its line turns back, where it is stuck, where
+/// its lane is blocked with no way past) only with `PLAY_PLAN_PARTS=park,round`. In the town the
+/// cabs' turns round held up their rides (D-201's seventh addition), so it waits.
+fn plan_part(part: &str) -> bool {
+    match std::env::var("PLAY_PLAN_PARTS") {
+        Ok(v) => v.split(',').any(|p| p.trim() == part),
+        Err(_) => part == "park",
     }
 }
 
@@ -720,7 +733,7 @@ pub(crate) enum Goal {
     Stop { at: Vec3, way: Vec3 },
     /// Turn round in the road where it stands, as many points as the road's width needs, then
     /// on to `then` (D-201, phase 3: `manoeuvre.rs`).
-    Round { then: Vec3 },
+    Round { then: Box<Goal> },
     /// Stop at the kerb at `at`, coming the way `way` points, backing in between the cars parked
     /// there (D-201, phase 3: `manoeuvre.rs`).
     Park { at: Vec3, way: Vec3 },
@@ -849,6 +862,20 @@ pub(crate) struct Driver {
     pub(crate) round_back: Option<f32>,
     pub(crate) after_round: bool,
     pub(crate) park_road: Option<crate::manoeuvre::Road>,
+    /// The planner in the game's driving (D-201's phase 3, the cabs'): a kerb stop with cars at
+    /// the kerb backed into its gap, turning round where it must turn back, where it is stuck, and
+    /// where its lane is blocked with no way past. Off, it drives as before.
+    pub(crate) plans: bool,
+    /// A kerb stop (`Goal::Park`): whether there are cars about its spot to back in between (none:
+    /// it drives in as to a `Goal::Stop`); decided as it starts.
+    pub(crate) park_gap: Option<bool>,
+    /// A kerb stop backed into a gap: begun once it is on the spot's street within `PARK_NEAR` m
+    /// short of it (till then it drives there as to any kerb stop).
+    pub(crate) park_close: bool,
+    /// Turns round taken since its goal was set (one is enough: then it drives as before), and
+    /// the goal it last turned round for (never twice for the same one).
+    pub(crate) rounds: u32,
+    pub(crate) rounded: Option<Goal>,
 }
 
 impl Driver {
@@ -899,6 +926,11 @@ impl Driver {
             round_back: None,
             after_round: false,
             park_road: None,
+            plans: false,
+            park_gap: None,
+            park_close: false,
+            rounds: 0,
+            rounded: None,
         }
     }
 
@@ -924,9 +956,21 @@ impl Driver {
 
     /// A new goal, planned afresh from where it stands.
     pub(crate) fn set(&mut self, goal: Goal) {
+        // (turning round to go on to this very goal: it goes on turning)
+        if let Goal::Round { then } = &self.goal
+            && **then == goal
+        {
+            return;
+        }
         if goal != self.goal {
             self.man = Default::default();
             self.approach = None;
+            self.park_gap = None;
+            self.park_close = false;
+            // (a goal of its own, not the one it turns round to go on to)
+            if !matches!(goal, Goal::Round { .. }) {
+                self.rounds = 0;
+            }
         }
         // (backing out of a blocked street: the goal it goes on to once out is kept; another
         // goal ends the backing)
@@ -1043,12 +1087,42 @@ impl Driver {
         matches!(self.goal, Goal::Follow { reverse: true, .. })
     }
 
+    /// Whether its line turns straight back within its first stretches (a turn back at the node
+    /// it is coming to, the road driver's loop round it), or starts back the way it faces (`f`):
+    /// better turned round where it stands.
+    pub(crate) fn turns_back_here(&self, f: Vec3) -> bool {
+        let n = self.path.len();
+        let way = |k: usize| {
+            (self.path[k + 1] - self.path[k])
+                .with_y(0.0)
+                .normalize_or_zero()
+        };
+        let first = self.seg;
+        if first + 1 >= n {
+            return false;
+        }
+        let u0 = way(first);
+        // (its line starts back the way it faces: the goal is behind it)
+        if u0.dot(f) < -0.3 {
+            return true;
+        }
+        // (the stretch it is on against the next three: a turn back is out a little, across, back)
+        ((first + 1)..(first + 4).min(n - 1)).any(|k| u0.dot(way(k)) < -0.5)
+    }
+
     /// Plans its line from `p` heading `f` for its goal.
     fn plan(&mut self, roads: &Roads, p: Vec3, f: Vec3) {
         self.seg = 0;
         self.offset = 0.0;
         self.arrived = false;
-        match self.goal.clone() {
+        // (a kerb stop with nobody parked about its spot: driven in as a `Goal::Stop`)
+        let goal = match self.goal.clone() {
+            Goal::Park { at, way } if !(self.park_gap == Some(true) && self.park_close) => {
+                Goal::Stop { at, way }
+            }
+            g => g,
+        };
+        match goal {
             Goal::Halt => {
                 self.nodes.clear();
                 self.path.clear();
@@ -1244,7 +1318,10 @@ impl Driver {
             }
         }
         if let Some((out, into)) = self.wide
-            && matches!(self.goal, Goal::To(_) | Goal::Stop { .. })
+            && matches!(
+                self.goal,
+                Goal::To(_) | Goal::Stop { .. } | Goal::Park { .. }
+            )
         {
             self.path = widen(&self.path, out, into);
         }
@@ -1316,7 +1393,29 @@ impl Game {
     /// Nothing if its chassis is gone.
     pub(crate) fn auto_drive(&mut self, slot: usize, d: &mut Driver, roads: &Roads) -> Command {
         // (a planned manoeuvre drives itself, D-201's phase 3)
-        if matches!(d.goal, Goal::Round { .. } | Goal::Park { .. }) {
+        if let Goal::Park { at, way } = d.goal.clone()
+            && d.park_gap.is_none()
+        {
+            // (a driver that does not plan drives every kerb stop in, as before)
+            d.park_gap = Some(d.plans && plan_part("park") && self.kerb_has_cars(slot, at, way));
+        }
+        // (backed into its gap only once close, on the spot's street and short of it)
+        if let Goal::Park { at, way } = d.goal.clone()
+            && d.park_gap == Some(true)
+            && !d.park_close
+            && let Some((pos, _)) = pose(&self.world, self.vehs[slot].built.chassis)
+        {
+            let to = (at - pos).with_y(0.0);
+            let u = way.with_y(0.0).normalize_or_zero();
+            let same =
+                roads.on_road(pos).map(|(e, _, _)| e) == roads.on_road(at).map(|(e, _, _)| e);
+            if same && to.dot(u) > 0.0 && to.dot(u) < PARK_NEAR && to.length() < PARK_NEAR + 5.0 {
+                d.park_close = true;
+            }
+        }
+        if matches!(d.goal, Goal::Round { .. })
+            || (matches!(d.goal, Goal::Park { .. }) && d.park_gap == Some(true) && d.park_close)
+        {
             d.now = self.tick;
             return self.manoeuvre(slot, d, roads);
         }
@@ -1680,13 +1779,23 @@ impl Game {
             && !reverse
             && d.blocked >= if d.back_out { REROUTE } else { REROUTE * 5.0 }
             && a.what != What::Player
-            && matches!(d.goal, Goal::Stop { .. })
+            && matches!(d.goal, Goal::Stop { .. } | Goal::Park { .. })
             && let Some((e, _, _)) = roads.on_road(pos)
         {
             d.avoid.push((e, self.tick + (AVOID_FOR / DT) as u64));
             d.blocked = 0.0;
             d.offset = 0.0;
             d.passing = None;
+            // (a planning driver turns round where it stands and goes another way, D-201's
+            // phase 3, rather than backing to the junction behind)
+            if d.plans && plan_part("round") && d.rounded.as_ref() != Some(&d.goal) {
+                d.rounds += 1;
+                d.rounded = Some(d.goal.clone());
+                let then = Box::new(d.goal.clone());
+                d.set(Goal::Round { then });
+                d.planned = None;
+                return self.hold(slot, speed);
+            }
             // (backing down its lane to just short of the junction behind it first: turning
             // round in the street by what blocks it, it meets it again)
             let [ea, eb] = roads.edges[e];
@@ -1715,6 +1824,22 @@ impl Game {
         } else if speed.abs() > 0.5 {
             d.stuck = 0.0;
         }
+        // (a planning driver stuck this long, or whose line turns straight back where it stands:
+        // it turns round there, once, and goes on to its goal, D-201's phase 3)
+        if d.plans
+            && plan_part("round")
+            && d.rounded.as_ref() != Some(&d.goal)
+            && !reverse
+            && matches!(d.goal, Goal::To(_) | Goal::Stop { .. } | Goal::Park { .. })
+            && (d.stuck > STUCK_AFTER || d.turns_back_here(f))
+        {
+            d.rounds += 1;
+            d.rounded = Some(d.goal.clone());
+            d.stuck = 0.0;
+            let then = Box::new(d.goal.clone());
+            d.set(Goal::Round { then });
+            return self.hold(slot, speed);
+        }
         if finite && left < 0.6 && speed.abs() < 0.3 {
             // (backed out of a blocked street: not there, but on to its goal from here)
             if let Some(goal) = d.after_back.take() {
@@ -1724,7 +1849,6 @@ impl Game {
                 d.arrived = true;
             }
         }
-        let _ = STUCK_AFTER;
         // (pulling straight on before its turn: the wheel straight along the way it faced, slowly,
         // stopping for anything that comes into that way; there, it looks and turns afresh)
         // (what it pulled on past is looked past again once it is well round)
