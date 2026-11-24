@@ -41,6 +41,8 @@ use crate::scenario::policy_path;
 /// down, and none of the shoves it recovered from did (the lowest they reached was 0.62,
 /// the gaits alone 0.71).
 const TIP_UPRIGHT: f32 = 0.5;
+/// Braced on someone its hands hold (bite5): the chest may tip to this before it is a fall.
+const BRACED_UPRIGHT: f32 = 0.2;
 const TIP_FOR: f32 = 0.1;
 /// Or down: the head under this share of its standing height, for `DOWN_FOR` seconds.
 const DOWN_HEAD: f32 = 0.5;
@@ -411,6 +413,8 @@ pub struct Brain<'a> {
     /// last told it: the way to go, the speed (a share of the walk's), and the target's numbers
     /// past the walk's observation (`lab::bite::TARGET_OBS`).
     bite: Option<&'a Policy>,
+    /// Its hands hold someone (bite5, `set_braced`).
+    braced: bool,
     biting: bool,
     lunge: (Vec3, f32, Vec<f32>),
     /// Bites handed over, and those that ended in a fall.
@@ -459,6 +463,7 @@ impl<'a> Brain<'a> {
             stepped: 0,
             step_falls: 0,
             bite: None,
+            braced: false,
             biting: false,
             lunge: (Vec3::Z, 0.0, Vec::new()),
             lunges: 0,
@@ -470,6 +475,13 @@ impl<'a> Brain<'a> {
     pub fn with_bite(mut self, bite: Option<&'a Policy>) -> Self {
         self.bite = bite;
         self
+    }
+
+    /// Braced (bite5's grippy hands): its hands hold someone, so its chest may lean to
+    /// `BRACED_UPRIGHT` and its head go low without a fall; the hold carries what the walk's
+    /// balance would.
+    pub fn set_braced(&mut self, braced: bool) {
+        self.braced = braced;
     }
 
     /// Whether the learned bite is at the controls.
@@ -756,12 +768,17 @@ impl<'a> Brain<'a> {
                 // lying, its head within `lab::bite::REACH_FALL` of them, has not fallen: it is
                 // reaching them, its motors on, as its training let it)
                 let reaching = self.biting && self.lunge_reaching();
-                if state.upright() < TIP_UPRIGHT && !reaching {
+                let tip = if self.braced {
+                    BRACED_UPRIGHT
+                } else {
+                    TIP_UPRIGHT
+                };
+                if state.upright() < tip && !reaching {
                     self.held_for += DT;
                 } else {
                     self.held_for = 0.0;
                 }
-                if reaching {
+                if reaching || self.braced {
                     self.down_for = 0.0;
                 } else if state.pos[h::HEAD].y < DOWN_HEAD * head_up {
                     self.down_for += DT;

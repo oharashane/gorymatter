@@ -707,17 +707,23 @@ impl Game {
     /// (D-101): only a point of them with nothing of the car between it and the zombie's head
     /// counts, so an intact pane or the body keeps them out.
     pub(crate) fn open_bites(&mut self) {
-        // (since D-185 the bite is contact wherever they are: `bite::contact_bites`)
-        if !self.bite.today {
-            return;
-        }
+        // (since D-185 the bite is contact wherever they are, `bite::contact_bites`; but seated in
+        // an open vehicle or behind a broken window, the owner, 2026-11-24: "attempt reach to
+        // bite": a zombie attempting the reach there, its head and arms going in, bites by this
+        // rule too, bite5)
+        let today = self.bite.today;
         let grab = self.settings.get(settings::K::GrabRange);
         let after = self.settings.get(settings::K::BiteAfter);
-        let heads: Vec<Vec3> = self
+        let heads: Vec<(BodyId, Vec3)> = self
             .zombies
             .iter()
             .filter(|z| z.settle == 0 && z.brain.is_some() && !z.body.spec.parts[h::HEAD].cut)
-            .map(|z| State::read(&self.world, &z.body).pos[h::HEAD])
+            .map(|z| {
+                (
+                    z.body.parts[h::PELVIS],
+                    State::read(&self.world, &z.body).pos[h::HEAD],
+                )
+            })
             .collect();
         let mut bitten = Vec::new();
         for j in 0..self.players.len() {
@@ -731,37 +737,82 @@ impl Game {
                 _ => None,
             };
             if (!open && closed.is_none()) || sheltered {
-                if let Some(h) = self.pvp.get_mut(&id) {
+                if today && let Some(h) = self.pvp.get_mut(&id) {
                     h.held = 0.0;
                 }
+                self.bite.reach_held.remove(&id);
                 continue;
             }
             let pts = self.body_points(j);
+            // (contact's rule: only the zombies attempting the reach at them, `bite::lunges`)
+            let attempting: Option<Vec<BodyId>> = (!today).then(|| {
+                self.bite
+                    .lunges
+                    .iter()
+                    .filter(|l| l.1 == id)
+                    .map(|l| l.0)
+                    .collect()
+            });
             // (in a closed car, only through a gap in it, a broken window: its head, or a fist
             // come in through it, D-101)
-            let holding = self.pvp.get(&id).is_some_and(|h| h.held > 0.0);
+            let holding = if today {
+                self.pvp.get(&id).is_some_and(|h| h.held > 0.0)
+            } else {
+                self.bite.reach_held.get(&id).is_some_and(|h| *h > 0.0)
+            };
             let reached = match closed {
-                Some(slot) => self.reached_in(slot, j, grab, holding),
+                Some(slot) => self.reached_in_by(slot, j, grab, holding, attempting.as_deref()),
                 None => {
                     heads
                         .iter()
-                        .flat_map(|z| pts.iter().map(move |p| z.distance(*p)))
+                        .filter(|(k, _)| attempting.as_ref().is_none_or(|a| a.contains(k)))
+                        .flat_map(|(_, z)| pts.iter().map(move |p| z.distance(*p)))
                         .fold(f32::MAX, f32::min)
                         < grab
                 }
             };
-            let h = self.pvp.entry(id).or_default();
+            #[cfg(test)]
+            if self.tick.is_multiple_of(15) && std::env::var_os("BITE_TRACE").is_some() {
+                let near = heads
+                    .iter()
+                    .filter(|(k, _)| attempting.as_ref().is_none_or(|a| a.contains(k)))
+                    .flat_map(|(_, z)| pts.iter().map(move |p| z.distance(*p)))
+                    .fold(f32::MAX, f32::min);
+                eprintln!(
+                    "REACHTRACE {:.2} s player {j}: attempting {:?}, the nearest head to their body's middles {near:.2} m (reach {grab:.2}), reached {reached}, held {:.2}",
+                    self.tick as f32 * DT,
+                    attempting.as_ref().map(|a| a.len()),
+                    self.bite.reach_held.get(&id).copied().unwrap_or(0.0)
+                );
+            }
+            // (contact's own hold runs in `pvp.held`, so the reach keeps its own, bite5)
+            let held = if today {
+                &mut self.pvp.entry(id).or_default().held
+            } else {
+                self.bite.reach_held.entry(id).or_default()
+            };
             if reached {
-                h.held += DT;
-                if h.held >= after {
-                    h.held = 0.0;
-                    bitten.push(j);
+                *held += DT;
+                if *held >= after {
+                    *held = 0.0;
+                    // (the head it bit with: the nearest of those attempting, bite5)
+                    let by = heads
+                        .iter()
+                        .filter(|(k, _)| attempting.as_ref().is_none_or(|a| a.contains(k)))
+                        .map(|(_, z)| *z)
+                        .min_by(|a, b| {
+                            let d = |z: &Vec3| {
+                                pts.iter().map(|p| z.distance(*p)).fold(f32::MAX, f32::min)
+                            };
+                            d(a).total_cmp(&d(b))
+                        });
+                    bitten.push((j, by.filter(|_| !today)));
                 }
             } else {
-                h.held = (h.held - 2.0 * DT).max(0.0);
+                *held = (*held - 2.0 * DT).max(0.0);
             }
         }
-        for j in bitten {
+        for (j, by) in bitten {
             println!(
                 "play: player {} bitten in a {}",
                 self.players[j].id,
@@ -773,7 +824,7 @@ impl Game {
             let at = self.body_at_feet(j) + Vec3::Y * 1.2;
             self.event("grab", at, json!({}));
             // (blood from where its head went in, D-88)
-            self.chomp(j);
+            self.chomp_by(j, by);
             self.injure(j, Cause::Creature, true);
         }
     }

@@ -2459,6 +2459,7 @@ impl Game {
             gore: gore::Gore::default(),
             bite: bite::Bites {
                 arm_pull: bite::arm_pull(),
+                grippy: bite::grippy(),
                 ..Default::default()
             },
             bite_demo: bite::BiteDemo::default(),
@@ -3898,6 +3899,9 @@ impl Game {
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
         // (the learned bite's targets, D-185: none while it is off)
         let lunges = self.lunge_aims();
+        // (bite5: whoever's hands hold someone, grippy hands; its walk gives way to standing, and
+        // leaning on the one it holds is no fall)
+        let gripping: Vec<BodyId> = self.bite.hands.iter().map(|g| g.zombie).collect();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3, bool)> = Vec::new();
         for (zi, z) in self.zombies.iter_mut().enumerate() {
@@ -4188,6 +4192,13 @@ impl Game {
                 }
                 None => br.stop_bite(),
             }
+            // (its hands holding someone, grippy hands: its feet plant, the walk giving way to
+            // the stand, and its arms do the closing; leaning on them it is braced, bite5)
+            let grips = gripping.contains(&z.body.parts[h::PELVIS]);
+            if grips && br.want != Gait::Crawl && !br.biting() {
+                br.ask(Gait::Idle);
+            }
+            br.set_braced(grips);
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
         }
         for (kind, at, heard) in voices {

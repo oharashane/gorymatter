@@ -81,15 +81,52 @@ pub(crate) const PULL_LOW: f32 = 0.2;
 /// middle), it bit 2 of the 10 players it bit 6 of, and fell in 9 of the 10: the player pulled
 /// into it shoved it over, as D-88 found.
 pub(crate) const PULL_IN: f32 = 0.55;
-/// Its arms' pull (N), on by default (`PLAY_ARM_PULL=0` turns it off, another number sets it):
+/// Its arms' pull on its chest (N), off since grippy hands (`PLAY_ARM_PULL=1` this, a number that many):
 /// while its hands hold someone after its head has held them and come off, on its feet, until its
 /// chest is within `ARM_PULL_TO` (m) of the spot (bite5).
 pub(crate) const ARM_PULL: f32 = 120.0;
 pub(crate) const ARM_PULL_TO: f32 = 0.3;
 /// A player's character's mass (kg, `CharacterSettings::mass` in `Game::join`).
 const PLAYER_MASS: f32 = 75.0;
+/// Grippy hands (bite5; the owner, 2026-11-23: "can the zombie arms pull its head closer to the
+/// player when trying to bite, with grippy hands? could also help with stability from falling
+/// over"): a hand that touches a player on foot holds where it touched them, a spring between
+/// the hand and that point of them (`HAND_K` N/m, `HAND_C` N·s/m), at most `HAND_MOST` N, the
+/// player pulled the other way; stretched past `HAND_BREAK` m it lets go. Its arms then curl
+/// toward its chest on their own motors (`gore::grip_pull`), drawing it in to them by the hands.
+pub(crate) const HAND_K: f32 = 1500.0;
+pub(crate) const HAND_C: f32 = 60.0;
+pub(crate) const HAND_MOST: f32 = 250.0;
+pub(crate) const HAND_BREAK: f32 = 0.3;
 
-/// The arms' pull (`PLAY_ARM_PULL`: unset or 1 `ARM_PULL`, 0 none, else N).
+/// A part's thickness about its long axis (m): a capsule's radius, a box's second half extent.
+fn geometry_half_radius(g: &h::Geometry) -> f32 {
+    match *g {
+        h::Geometry::Capsule { radius, .. } => radius,
+        h::Geometry::Box(b) => {
+            let mut e = [b.x, b.y, b.z];
+            e.sort_by(|p, q| q.total_cmp(p));
+            e[1]
+        }
+    }
+}
+
+/// Grippy hands on (`PLAY_GRIPPY`: unset or 1 on, 0 off).
+pub(crate) fn grippy() -> bool {
+    std::env::var("PLAY_GRIPPY").map_or(true, |v| v.trim() != "0")
+}
+
+/// A zombie's hand holding a player (bite5): the zombie (its pelvis), which forearm, the player,
+/// and where it holds them (from their feet, m).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HandGrip {
+    pub(crate) zombie: BodyId,
+    pub(crate) part: usize,
+    pub(crate) player: u32,
+    pub(crate) at: Vec3,
+}
+
+/// The chest pull (`PLAY_ARM_PULL`: unset or 0 none, 1 `ARM_PULL`, else N).
 pub(crate) fn arm_pull() -> f32 {
     match std::env::var("PLAY_ARM_PULL")
         .ok()
@@ -97,7 +134,7 @@ pub(crate) fn arm_pull() -> f32 {
     {
         Some(v) if v == 1.0 => ARM_PULL,
         Some(v) if v >= 0.0 => v,
-        _ => ARM_PULL,
+        _ => 0.0,
     }
 }
 /// At someone in a vehicle a zombie lunges from this many times the world's `grab_range` (its head
@@ -152,6 +189,12 @@ pub(crate) struct Bites {
     /// Its arms' pull while its hands hold someone and its head is not on them (N, bite5; 0 none,
     /// `arm_pull`).
     pub(crate) arm_pull: f32,
+    /// Grippy hands on (bite5, `grippy`), and the hands holding someone now.
+    pub(crate) grippy: bool,
+    pub(crate) hands: Vec<HandGrip>,
+    /// The reach's hold on each seated player (s, by id), the owner's "attempt reach to bite"
+    /// (`wounds::open_bites`, bite5).
+    pub(crate) reach_held: HashMap<u32, f32>,
     /// The learned bite (D-185's night, `lab::bite`), when switched on (`PLAY_BITE_POLICY`, a GMPL
     /// path under the repo; off by default until a policy is good): the brains of whole zombies
     /// made from then on hand their bodies to it near whoever they are after.
@@ -323,7 +366,7 @@ impl Game {
         let tick = self.tick;
         // (with its arms pulling, through the tick `SHAKEN` s after: one struck was held again on
         // the very tick its shake ended, bite5)
-        let late = u64::from(self.bite.arm_pull > 0.0);
+        let late = u64::from(self.bite.arm_pull > 0.0 || self.bite.grippy);
         self.bite.shaken.retain(|s| s.1 + late > tick);
         // who can be bitten: a body of theirs, not in the refuge (D-86)
         let open: Vec<usize> = (0..self.players.len())
@@ -568,7 +611,7 @@ impl Game {
         }
         self.bite.holds = holds;
         self.bite.grips = grips;
-        // its arms pull (bite5, `PLAY_ARM_PULL`, on by default): a zombie whose hands are
+        // its arms pull on its chest (bite5, `PLAY_ARM_PULL`, off since grippy hands): a zombie whose hands are
         // on someone while its head is not draws its chest toward the spot it bites and them toward
         // it, as an arm pull would, `Bites::arm_pull` N each way (the coordinator's ask, as D-189's
         // robot grip draws a player in), until its chest is within `ARM_PULL_TO` of the spot
@@ -723,7 +766,183 @@ impl Game {
                 b.stop_bite();
             }
         }
+        if self.bite.grippy && !self.bite.today {
+            self.grip_hands();
+        } else {
+            self.bite.hands.clear();
+        }
         let _ = tick;
+    }
+
+    /// The gap (m) from a ball at `at` of radius `r` to player `j`'s body as drawn on foot (their
+    /// posed parts), if they are drawn so.
+    pub(crate) fn drawn_gap(&self, j: usize, at: Vec3, r: f32) -> Option<f32> {
+        let (posed, kit) = (self.players[j].stride.pose.as_ref()?, self.pkit.as_ref()?);
+        posed
+            .iter()
+            .enumerate()
+            .take(h::PART_COUNT)
+            .filter(|(i, (p, _))| p.is_finite() && !kit.spec.parts[*i].cut)
+            .map(|(i, &(p, rot))| {
+                let (b0, b1, br) = capsule_of(&kit.spec.parts[i].geometry, p, rot);
+                segments(at, at, b0, b1) - br - r
+            })
+            .reduce(f32::min)
+    }
+
+    /// Where zombie `zi`'s hand is: the end of its forearm `part` away from its elbow.
+    pub(crate) fn hand_point(&self, zi: usize, part: usize) -> Option<Vec3> {
+        let z = &self.zombies[zi];
+        if z.body.spec.parts[part].cut {
+            return None;
+        }
+        let (at, rot) = pose(&self.world, z.body.parts[part])?;
+        let (elbow, _) = pose(&self.world, z.body.parts[part - 1])?;
+        let (a0, a1, _) = capsule_of(&z.body.spec.parts[part].geometry, at, rot);
+        Some(if a0.distance(elbow) > a1.distance(elbow) {
+            a0
+        } else {
+            a1
+        })
+    }
+
+    /// Grippy hands, each tick (bite5): holds let go (the zombie gone, down, shaken off or run
+    /// from; the player gone or off their feet; stretched past `HAND_BREAK`), new ones taken where
+    /// a hand of a zombie on its feet touches a player on foot, and each held by its spring.
+    fn grip_hands(&mut self) {
+        let tick = self.tick;
+        let feet_of = |g: &Game, pid: u32| -> Option<(usize, Vec3)> {
+            let j = g.players.iter().position(|p| p.id == pid)?;
+            let c = g.players[j].character?;
+            g.world
+                .character(c)
+                .ok()
+                .map(|c| (j, Vec3::from(c.position())))
+        };
+        let zombie_of = |g: &Game, key: BodyId| -> Option<usize> {
+            g.zombies.iter().position(|z| {
+                z.body.parts[h::PELVIS] == key
+                    && z.brain
+                        .as_ref()
+                        .is_some_and(|b| b.now == brain::Now::Skill && b.want != Gait::Crawl)
+            })
+        };
+        let shaken =
+            |g: &Game, key: BodyId| g.bite.shaken.iter().any(|s| s.0 == key && s.1 + 1 > tick);
+        let hands = std::mem::take(&mut self.bite.hands);
+        let mut kept = Vec::new();
+        for hg in hands {
+            let (Some(zi), Some((_, feet))) =
+                (zombie_of(self, hg.zombie), feet_of(self, hg.player))
+            else {
+                continue;
+            };
+            if shaken(self, hg.zombie) {
+                continue;
+            }
+            let Some(hand) = self.hand_point(zi, hg.part) else {
+                continue;
+            };
+            if hand.distance(feet + hg.at) > HAND_BREAK {
+                continue;
+            }
+            kept.push(hg);
+        }
+        // new holds: a hand on a player's capsule (the same 5 cm)
+        for zi in 0..self.zombies.len() {
+            let z = &self.zombies[zi];
+            let key = z.body.parts[h::PELVIS];
+            if z.settle != 0 || zombie_of(self, key).is_none() || shaken(self, key) {
+                continue;
+            }
+            for part in [h::FOREARM_L, h::FOREARM_R] {
+                if kept.iter().any(|g| g.zombie == key && g.part == part) {
+                    continue;
+                }
+                let Some(hand) = self.hand_point(zi, part) else {
+                    continue;
+                };
+                for j in 0..self.players.len() {
+                    let Some(c) = self.players[j]
+                        .character
+                        .and_then(|c| self.world.character(c).ok())
+                    else {
+                        continue;
+                    };
+                    let feet = Vec3::from(c.position());
+                    // (its hand's surface, the forearm's own thickness off its end, on their body
+                    // as drawn, the posed parts everyone sees: the capsule they walk in is 0.3 m
+                    // round, fatter than they are drawn)
+                    let r = geometry_half_radius(&self.zombies[zi].body.spec.parts[part].geometry);
+                    if self.drawn_gap(j, hand, r).is_some_and(|g| g <= CONTACT) {
+                        kept.push(HandGrip {
+                            zombie: key,
+                            part,
+                            player: self.players[j].id,
+                            at: hand - feet,
+                        });
+                        break;
+                    }
+                }
+            }
+        }
+        #[cfg(test)]
+        if tick.is_multiple_of(15) && std::env::var_os("BITE_TRACE").is_some() {
+            for zi in 0..self.zombies.len() {
+                for part in [h::FOREARM_L, h::FOREARM_R] {
+                    let Some(hand) = self.hand_point(zi, part) else {
+                        continue;
+                    };
+                    for j in 0..self.players.len() {
+                        let Some(c) = self.players[j]
+                            .character
+                            .and_then(|c| self.world.character(c).ok())
+                        else {
+                            continue;
+                        };
+                        let feet = Vec3::from(c.position());
+                        let d = segments(
+                            hand,
+                            hand,
+                            feet + Vec3::Y * RADIUS,
+                            feet + Vec3::Y * (HEIGHT - RADIUS),
+                        ) - RADIUS;
+                        if d < 0.5 {
+                            eprintln!(
+                                "HANDTRACE {:.2} s zombie {zi} part {part} player {j}: hand {d:.2} m off their capsule, holding {}",
+                                tick as f32 * DT,
+                                kept.iter().any(|g| g.part == part
+                                    && g.zombie == self.zombies[zi].body.parts[h::PELVIS])
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        // each held by its spring, the player pulled the other way
+        for hg in &kept {
+            let (Some(zi), Some((j, feet))) =
+                (zombie_of(self, hg.zombie), feet_of(self, hg.player))
+            else {
+                continue;
+            };
+            let Some(hand) = self.hand_point(zi, hg.part) else {
+                continue;
+            };
+            let b = self.zombies[zi].body.parts[hg.part];
+            let v = self
+                .world
+                .body(b)
+                .map(|x| Vec3::from(x.linear_velocity()))
+                .unwrap_or(Vec3::ZERO);
+            let f = (feet + hg.at - hand) * HAND_K - (v - self.players[j].vel) * HAND_C;
+            let f = f.clamp_length_max(HAND_MOST);
+            if let Ok(mut body) = self.world.body_mut(b) {
+                let _ = body.add_force_at_point(f.into(), v3(hand));
+            }
+            self.players[j].vel -= f.with_y(0.0) / PLAYER_MASS * DT;
+        }
+        self.bite.hands = kept;
     }
 
     /// Every zombie's head (its body), which the players' characters do not collide with (D-185):
@@ -732,10 +951,29 @@ impl Game {
         if self.bite.today {
             return Vec::new();
         }
+        // (bite5, grippy hands: its arms and upper chest go in too, as its head does, so its hands
+        // hold you as you are drawn and its chest comes in past them; its hips and legs still
+        // meet you, and push)
+        let parts: &[usize] = if self.bite.grippy {
+            &[
+                h::HEAD,
+                h::CHEST,
+                h::UPPER_ARM_L,
+                h::FOREARM_L,
+                h::UPPER_ARM_R,
+                h::FOREARM_R,
+            ]
+        } else {
+            &[h::HEAD]
+        };
         self.zombies
             .iter()
-            .filter(|z| !z.body.spec.parts[h::HEAD].cut)
-            .map(|z| z.body.parts[h::HEAD])
+            .flat_map(|z| {
+                parts
+                    .iter()
+                    .filter(|&&p| !z.body.spec.parts[p].cut)
+                    .map(|&p| z.body.parts[p])
+            })
             .collect()
     }
 

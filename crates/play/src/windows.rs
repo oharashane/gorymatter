@@ -642,6 +642,19 @@ impl Game {
     /// fist of its come in through a gap (within `HAND_GRAB`, the arm from the shoulder to the
     /// fist clear of the car, as it must be to be in there): whether any is in reach.
     pub(crate) fn reached_in(&self, slot: usize, j: usize, grab: f32, holding: bool) -> bool {
+        self.reached_in_by(slot, j, grab, holding, None)
+    }
+
+    /// `reached_in`, by the zombies `only` names (their pelvises) when given (bite5: those
+    /// attempting the reach, the owner's "attempt reach to bite").
+    pub(crate) fn reached_in_by(
+        &self,
+        slot: usize,
+        j: usize,
+        grab: f32,
+        holding: bool,
+        only: Option<&[BodyId]>,
+    ) -> bool {
         // (once it has hold, as on foot (D-18, `LET_GO`), it keeps it a little further off:
         // its fist's hold, through a hole at the edge of its reach, came and went, and seldom
         // lasted the bite's 1.2 s)
@@ -659,6 +672,9 @@ impl Game {
         };
         for z in &self.zombies {
             if z.settle != 0 || z.brain.is_none() || z.body.spec.parts[h::HEAD].cut {
+                continue;
+            }
+            if only.is_some_and(|o| !o.contains(&z.body.parts[h::PELVIS])) {
                 continue;
             }
             let state = State::read(&self.world, &z.body);
