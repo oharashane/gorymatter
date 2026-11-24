@@ -173,6 +173,7 @@ mod tests {
             oxijolt::ObjectLayer::NON_MOVING,
             oxijolt::ObjectLayer::MOVING,
             vehicle::PANEL,
+            vehicle::CABIN,
         ];
         let ray = |from: Vec3, d: Vec3, far: f32| {
             let r = oxijolt::RayCast::new(v3(from), (d * far).into());

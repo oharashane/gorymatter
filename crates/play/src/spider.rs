@@ -1859,7 +1859,7 @@ impl Game {
             return touched;
         }
         // (moving things only: a leg on the ground costs more to ask)
-        let layers = [oxijolt::ObjectLayer::MOVING, vehicle::PANEL];
+        let layers = [oxijolt::ObjectLayer::MOVING, vehicle::PANEL, vehicle::CABIN];
         for &(b, k) in &s.parts {
             let Some((p, q)) = pose(&self.world, b) else {
                 continue;

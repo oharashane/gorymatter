@@ -79,6 +79,7 @@ pub fn ledge(world: &PhysicsWorld, feet: Vec3, h: Vec3, dt: f32) -> Vec3 {
         ObjectLayer::NON_MOVING,
         ObjectLayer::MOVING,
         gmat::vehicle::PANEL,
+        gmat::vehicle::CABIN,
     ];
     let filter = QueryFilter::new().object_layers(&layers);
     let ground = |d: Vec3| {

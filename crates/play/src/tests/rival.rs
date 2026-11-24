@@ -619,6 +619,16 @@ fn set_car(g: &mut Game, slot: usize, at: Vec3, heading: f32) {
             .filter(|p| p.weld.is_some())
             .map(|p| p.body),
     );
+    // (and whoever sits in it, the driver's seat body and the riders': a teleport moves everything;
+    // left behind, a seat body was dragged after the car into its cabin and its weld broke under
+    // the cabin cage's stiff panels, D-202 step two)
+    bodies.extend(g.vehs[slot].seat.as_ref().map(|s| s.body));
+    bodies.extend(
+        g.riders
+            .iter()
+            .filter(|r| r.car == crate::seats::Car::Jolt(slot))
+            .filter_map(|r| r.seat.as_ref().map(|s| s.body)),
+    );
     for b in bodies {
         let Some((p, q)) = pose(&g.world, b) else {
             continue;

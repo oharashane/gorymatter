@@ -1563,7 +1563,12 @@ impl Game {
             if let Ok(shape) = Shape::new_sphere(far) {
                 let q = oxijolt::CollideShape::new(&shape, v3(at), Quat::IDENTITY.into());
                 // (what moves only: the town's static compounds answer a hit for every child)
-                let layers = [oxijolt::ObjectLayer::MOVING, vehicle::PANEL, vehicle::FLESH];
+                let layers = [
+                    oxijolt::ObjectLayer::MOVING,
+                    vehicle::PANEL,
+                    vehicle::CABIN,
+                    vehicle::FLESH,
+                ];
                 if let Ok(hits) = self
                     .world
                     .collide_shape(&q, &QueryFilter::new().object_layers(&layers))

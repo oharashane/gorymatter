@@ -53,6 +53,7 @@ impl Game {
             oxijolt::ObjectLayer::NON_MOVING,
             oxijolt::ObjectLayer::MOVING,
             vehicle::PANEL,
+            vehicle::CABIN,
         ];
         let cast = oxijolt::RayCast::new(v3(from), ray.into());
         let hit = self

@@ -22,6 +22,7 @@ mod bubble;
 mod bus;
 mod cab;
 mod cabshell;
+mod cagecar;
 mod city;
 mod coaster;
 mod collide;
@@ -1458,6 +1459,9 @@ struct Game {
     /// Mesh cars (D-202's addition, behind `PLAY_CRASH_MESH`): a Jolt car's panels as points and
     /// beams on its chassis.
     meshcars: Vec<meshcar::MeshCar>,
+    /// Cabin cages (D-202 step two, behind `PLAY_CAGE`): a beam frame in a Jolt car's cabin, its
+    /// cabin panels welded to frames it poses.
+    cagecars: Vec<cagecar::CageCar>,
     built_beams: Vec<(usize, u64)>,
     /// The 18-wheeler the pit garage's terminal built (D-136): its tractor's and trailer's slots.
     pit_rig: Option<(usize, usize)>,
@@ -2472,6 +2476,7 @@ impl Game {
             worker: None,
             beams: Vec::new(),
             meshcars: Vec::new(),
+            cagecars: Vec::new(),
             built_beams: Vec::new(),
             pit_rig: None,
             dealer_limo: None,
@@ -5946,6 +5951,11 @@ impl Game {
             self.van_doors(slot, van::VanDoor::Side, false);
             self.van_doors(slot, van::VanDoor::Back, false);
         }
+        // (a cabin cage, D-202 step two: behind `PLAY_CAGE`)
+        self.remove_cage_car(slot);
+        if let Some(strength) = cagecar::strength_for(model, &self.vehs[slot].file) {
+            self.add_cage_car(slot, strength);
+        }
         Ok(slot)
     }
 
@@ -5971,6 +5981,8 @@ impl Game {
             p.detach(&mut self.world);
         }
         v.built.remove_sheets(&mut self.world);
+        // (its cabin cage's frames, D-202's addition)
+        self.remove_cage_car(slot);
         for id in self.vehs[slot].objs.clone() {
             self.sheets_sent.remove(&id);
             self.remove_obj(id);
@@ -7291,11 +7303,22 @@ impl Game {
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
         self.meshes_before();
+        #[cfg(test)]
+        let cages_from = Instant::now();
+        self.cages_before();
+        #[cfg(test)]
+        let cages_before = cages_from.elapsed();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
+        #[cfg(test)]
+        let cages_from = Instant::now();
         // (the mesh cars' meshes after their chassis's step, D-202's addition)
         self.meshes_after();
+        #[cfg(test)]
+        {
+            self.sleep.cages_spent += cages_before + cages_from.elapsed();
+        }
         // (what hit the robots' bubbles or the robots holding them: a friend's rescue, D-194)
         self.bubble_after();
         let mut snapped = Vec::new();

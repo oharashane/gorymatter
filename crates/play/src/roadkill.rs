@@ -381,6 +381,9 @@ pub(crate) struct FleshContacts {
     apart: std::sync::RwLock<HashSet<(BodyId, BodyId)>>,
     /// The bodies fading out (D-130's addition) and what moves near them.
     sinking: std::sync::RwLock<Sinking>,
+    /// Cage cars' cabin panels and every vehicle's parts (D-202 step two): the two never meet,
+    /// a vehicle's parts meet the cage's points instead.
+    cabins: std::sync::RwLock<(HashSet<BodyId>, std::sync::Arc<HashSet<BodyId>>)>,
 }
 
 /// A fading body's parts meet only the things that move near it (`near`, found by the game
@@ -443,6 +446,17 @@ impl FleshContacts {
 }
 
 impl FleshContacts {
+    /// The cabin panels and the vehicles' parts that do not meet them (D-202 step two).
+    pub(crate) fn set_cabins(
+        &self,
+        cabins: HashSet<BodyId>,
+        parts: std::sync::Arc<HashSet<BodyId>>,
+    ) {
+        if let Ok(mut c) = self.cabins.write() {
+            *c = (cabins, parts);
+        }
+    }
+
     /// `a` and `b` pass through each other until `release` (D-102).
     pub(crate) fn keep_apart(&self, a: BodyId, b: BodyId) {
         if let Ok(mut p) = self.apart.write() {
@@ -485,7 +499,13 @@ impl oxijolt::ContactListener for FleshContacts {
         let apart = self.apart.read().is_ok_and(|p| {
             !p.is_empty() && (p.contains(&(c.body1, c.body2)) || p.contains(&(c.body2, c.body1)))
         });
-        if apart {
+        let cabin = !apart
+            && self.cabins.read().is_ok_and(|k| {
+                !k.0.is_empty()
+                    && ((k.0.contains(&c.body1) && k.1.contains(&c.body2))
+                        || (k.0.contains(&c.body2) && k.1.contains(&c.body1)))
+            });
+        if apart || cabin {
             oxijolt::ValidateResult::RejectAllContactsForThisBodyPair
         } else {
             oxijolt::ValidateResult::AcceptAllContactsForThisBodyPair
