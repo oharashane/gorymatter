@@ -164,13 +164,33 @@ pub(crate) fn lean(want: &mut [Quat], s: &State, spot: Vec3, share: f32) {
 /// `lean`, the trunk bending at most `most` degrees, all of it from `from` m away across the
 /// ground (D-185's lunge at a body it holds: `bite::LUNGE_BEND`, `bite::LUNGE_FROM`).
 pub(crate) fn lean_by(want: &mut [Quat], s: &State, spot: Vec3, share: f32, most: f32, from: f32) {
+    lean_how(want, s, spot, share, most, from, false);
+}
+
+/// `lean_by`; with `over` the head's height over the spot counts as distance to go too (bite5:
+/// a zombie holding someone from behind, its head over their shoulder, bent none and its head
+/// stayed 0.1 to 0.3 m off them).
+pub(crate) fn lean_how(
+    want: &mut [Quat],
+    s: &State,
+    spot: Vec3,
+    share: f32,
+    most: f32,
+    from: f32,
+    over: bool,
+) {
     let k = share.clamp(0.0, 1.0);
     if k <= 0.0 || want.len() < h::PART_COUNT {
         return;
     }
     // (the trunk bends only as far as the head has to go: none with the spot under its chin,
     // all of `BEND_MOST` from `BEND_FROM` m away across the ground)
-    let gap = (spot - s.pos[h::HEAD]).with_y(0.0).length();
+    let to = spot - s.pos[h::HEAD];
+    let gap = if over {
+        to.with_y(0.0).length().hypot((-to.y).max(0.0))
+    } else {
+        to.with_y(0.0).length()
+    };
     let need = ((gap - BEND_NONE) / (from - BEND_NONE).max(0.01)).clamp(0.0, 1.0);
     let (lc, lw, la, lh, bend) = (LEAN_CHEST, LEAN_WAIST, LEAN_ARMS, LEAN_FACE, most * need);
     let local = |part: usize, d: Vec3| (s.rot[part].inverse() * d).normalize_or_zero();
@@ -704,13 +724,14 @@ impl Game {
                         state.upright()
                     );
                 }
-                lean_by(
+                lean_how(
                     &mut want,
                     &state,
                     spot,
                     share * ahead,
                     most,
                     bite::LUNGE_FROM,
+                    true,
                 );
                 // (grippy hands: each arm whose hand holds them reaches to where it holds and
                 // curls toward the chest on its own motors, drawing it in by the hands)
