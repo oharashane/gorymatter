@@ -457,3 +457,8 @@ size = [1.64, 0.03, 0.26]
 mass = 3
 breaks = 8000
 colour = "black"
+
+# --- its cabin cage (D-202 step two, play's cagecar; only behind PLAY_CAGE so far): its metal as a
+# share of the softcar lab cage's, sturdier the heavier and sturdier the car
+[cage]
+strength = 1.0

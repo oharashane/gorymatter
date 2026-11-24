@@ -144,6 +144,8 @@ fn picked() -> Vec<Exp> {
             .iter()
             .copied()
             .chain([Exp::Mesh, Exp::CageCar])
+            // (and the stage A cars by name, as their files are: caged with `SOFTCAR_CAGED`)
+            .chain((0..CARS.len() as u8).map(|i| Exp::Car(i, false)))
             .filter(|e| s.split(',').any(|n| n.trim() == e.name()))
             .collect(),
         Err(_) => EXPS.to_vec(),
@@ -326,10 +328,11 @@ fn make(g: &mut Game, exp: Exp, at: Vec3, heading: f32) -> Ours {
             }
             None => g.vehs.len() as u32 + 1,
         };
-        return Ours::Jolt(
-            g.spawn_vehicle(model, exp.file(), group, at, heading, false, None)
-                .unwrap(),
-        );
+        let slot = g
+            .spawn_vehicle(model, exp.file(), group, at, heading, false, None)
+            .unwrap();
+        cage_if_asked(g, slot);
+        return Ours::Jolt(slot);
     }
     if let Some(model) = exp.beam() {
         let c = g
@@ -355,6 +358,17 @@ fn make(g: &mut Game, exp: Exp, at: Vec3, heading: f32) -> Ours {
         assert!(g.add_cage_car(slot, cage_strength()), "a cage");
     }
     Ours::Jolt(slot)
+}
+
+/// A car of the stage A list given its file's cabin cage, with `SOFTCAR_CAGED` set (D-202 step
+/// two, the sedan family measured).
+fn cage_if_asked(g: &mut Game, slot: usize) {
+    if std::env::var_os("SOFTCAR_CAGED").is_none() || g.cage_of(slot).is_some() {
+        return;
+    }
+    if let Some(c) = g.vehs[slot].file.cage {
+        assert!(g.add_cage_car(slot, c.strength), "a cage");
+    }
 }
 
 /// The game cage's strength in the lab, `SOFTCAR_CAGE_STRENGTH` (1 if not set).
@@ -1488,6 +1502,10 @@ fn rig_with_cage(exp: Exp) -> (super::fishtail::Rig, Option<Cage>) {
     if exp == Exp::CageCar && r.g.cage_of(r.slot).is_none() {
         let slot = r.slot;
         assert!(r.g.add_cage_car(slot, cage_strength()), "a cage");
+    }
+    if let Exp::Car(..) = exp {
+        let slot = r.slot;
+        cage_if_asked(&mut r.g, slot);
     }
     let cage = match exp.beam() {
         None => cage_for(&r.g, exp, Ours::Jolt(r.slot)),
@@ -3049,8 +3067,12 @@ fn softcar_cage_town() {
         let mut g = game();
         let mut n = 0;
         if caged {
+            // (every car of the town whose file has a cage: the sedan family)
             for s in 0..g.vehs.len() {
-                if g.vehs[s].model == "sedan" && g.cage_of(s).is_none() && g.add_cage_car(s, 1.0) {
+                let Some(c) = g.vehs[s].file.cage else {
+                    continue;
+                };
+                if g.cage_of(s).is_none() && g.add_cage_car(s, c.strength) {
                     n += 1;
                 }
             }
@@ -3138,7 +3160,7 @@ fn softcar_cage_town() {
         }
     }
     println!(
-        "SOFTCAR CAGETOWN {} sedans caged | the town's ms a tick, none / caged: standing {:.3} / {:.3}, two sedans parked on the far floor {:.3} / {:.3}, one struck in the door at 30 mph {:.3} / {:.3}",
+        "SOFTCAR CAGETOWN {} cars caged | the town's ms a tick, none / caged: standing {:.3} / {:.3}, two sedans parked on the far floor {:.3} / {:.3}, one struck in the door at 30 mph {:.3} / {:.3}",
         best[1].0, best[0].1, best[1].1, best[0].2, best[1].2, best[0].3, best[1].3
     );
 }

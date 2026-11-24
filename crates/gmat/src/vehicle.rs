@@ -186,6 +186,19 @@ pub struct VehicleFile {
     /// panels have all come off is open too.
     #[serde(default)]
     pub open: bool,
+    /// Its cabin's cage (D-202 step two, play's `cagecar`): how strong, as a share of the softcar
+    /// lab's cage's metal. None: no cage. Only behind play's `PLAY_CAGE` so far.
+    #[serde(default)]
+    pub cage: Option<CageSpec>,
+}
+
+/// A cabin cage's spec (D-202 step two): its beams' bending and breaking forces as a share of the
+/// lab cage's (a heavier, sturdier car a harder cage; the owner, 2026-11-21: "cage strength maybe
+/// should depend on the car").
+#[derive(Debug, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct CageSpec {
+    pub strength: f32,
 }
 
 /// A vehicle's petrol tank (D-188's addition): what it holds full (litres), its middle against the
@@ -1569,6 +1582,11 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
 pub fn parse(text: &str) -> Result<VehicleFile, Vec<String>> {
     let mut v: VehicleFile = toml::from_str(text).map_err(|e| vec![e.to_string()])?;
     let mut errors = Vec::new();
+    if let Some(c) = v.cage
+        && !(c.strength.is_finite() && c.strength > 0.0)
+    {
+        errors.push(format!("cage.strength: {} is not positive", c.strength));
+    }
     // (a panel welded all round by a seam: its rating from its metal and its size, D-187)
     for p in v.panels.iter_mut() {
         let Some(metal) = p.seam.clone() else {

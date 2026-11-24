@@ -71,7 +71,7 @@ const OFF: f32 = 0.002;
 const CARRY_LEAST: f32 = 0.5;
 /// A free point's tremble against its chassis slower than this (m/s) is damped by `QUIET_SHARE`
 /// a tick.
-const QUIET_SPEED: f32 = 0.3;
+const QUIET_SPEED: f32 = 1.0;
 const QUIET_SHARE: f32 = 0.5;
 
 /// How a panel's frame body is moved: kinematic (posed each tick, infinitely stiff within it), or
@@ -101,14 +101,11 @@ fn env_num(k: &str, or: f32) -> f32 {
 const SPRING_K: f32 = 1.0e6;
 const SPRING_C: f32 = 5.0e3;
 
-/// The cage's strength for a car of `model`, if it has one: for now only behind `PLAY_CAGE`
-/// (its value the strength, 1 if not a number), only the sedan.
-pub(crate) fn strength_for(model: &str, _file: &VehicleFile) -> Option<f32> {
-    let v = std::env::var("PLAY_CAGE").ok()?;
-    if model != "sedan" {
-        return None;
-    }
-    Some(v.parse().unwrap_or(1.0))
+/// The cage's strength for a car, if it has one: its file's `[cage] strength`, only behind
+/// `PLAY_CAGE` for now (D-202 step two: the sedan family's files have it, measured each).
+pub(crate) fn strength_for(_model: &str, file: &VehicleFile) -> Option<f32> {
+    std::env::var_os("PLAY_CAGE")?;
+    file.cage.map(|c| c.strength)
 }
 
 /// The frame one cabin panel is welded to.
