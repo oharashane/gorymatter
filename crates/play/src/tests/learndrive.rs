@@ -266,6 +266,30 @@ impl Rect {
         }
         true
     }
+
+    /// How far apart two rectangles are (m), 0 when they meet: the nearest corner of either to
+    /// the other's sides.
+    fn gap(&self, o: &Rect) -> f32 {
+        if self.meets(o) {
+            return 0.0;
+        }
+        let (a, b) = (self.corners(), o.corners());
+        let to_seg = |p: Vec2, s: Vec2, e: Vec2| {
+            let se = e - s;
+            let t = ((p - s).dot(se) / se.length_squared().max(1e-9)).clamp(0.0, 1.0);
+            (s + se * t).distance(p)
+        };
+        let mut m = f32::INFINITY;
+        for k in 0..4 {
+            for p in a {
+                m = m.min(to_seg(p, b[k], b[(k + 1) % 4]));
+            }
+            for p in b {
+                m = m.min(to_seg(p, a[k], a[(k + 1) % 4]));
+            }
+        }
+        m
+    }
 }
 
 fn xz(v: Vec3) -> Vec2 {
@@ -312,6 +336,8 @@ pub(super) struct Run {
     /// A stop's gap to the block (m), a kerb stop's miss along and across (m).
     pub(super) gap: f32,
     pub(super) miss: Vec2,
+    /// The nearest it came to a parked car (m, its footprint to theirs), when the piece has any.
+    pub(super) car_gap: Option<f32>,
     pub(super) half: Vec2,
     pub(super) frames: Vec<[f32; 5]>,
 }
@@ -325,7 +351,8 @@ impl Run {
                        "top_mph": r(self.top_mph), "lane_rms": r(self.lane_rms),
                        "lane_max": r(self.lane_max), "kerb_hits": self.kerb_hits,
                        "kerb_secs": r(self.kerb_secs), "hit": self.hit, "gap": r(self.gap),
-                       "miss": [r(self.miss.x), r(self.miss.y)]},
+                       "miss": [r(self.miss.x), r(self.miss.y)],
+                       "car_gap": self.car_gap.map(r)},
             "frames": self.frames.iter().map(|f| f.map(r)).collect::<Vec<_>>(),
         })
     }
@@ -513,6 +540,10 @@ pub(super) fn drive_piece(g: &mut Game, p: &Piece, cell: usize, model: &str) -> 
                 if moved || footprint(g, s, 0.0).is_some_and(|o| o.meets(&grown)) {
                     run.hit = true;
                 }
+                if let (Some(o), Some(me)) = (footprint(g, s, 0.0), footprint(g, slot, 0.0)) {
+                    let gap = o.gap(&me);
+                    run.car_gap = Some(run.car_gap.map_or(gap, |m: f32| m.min(gap)));
+                }
             }
         }
         if (rot * Vec3::Y).y < 0.5 {
@@ -650,7 +681,7 @@ fn baseline_for(model: &str) {
         ticks += g.tick - tick0;
         wall += t0.elapsed().as_secs_f32();
         println!(
-            "LEARNDRIVE {model} {}: {} in {:.1} s, {:.1} mph (top {:.1}), lane {:.2} m rms {:.2} max, kerb {} ({:.1} s), gap {:.2}, miss {:.2},{:.2}",
+            "LEARNDRIVE {model} {}: {} in {:.1} s, {:.1} mph (top {:.1}), lane {:.2} m rms {:.2} max, kerb {} ({:.1} s), gap {:.2}, miss {:.2},{:.2}, cars {}",
             r.piece,
             r.outcome,
             r.secs,
@@ -662,7 +693,9 @@ fn baseline_for(model: &str) {
             r.kerb_secs,
             r.gap,
             r.miss.x,
-            r.miss.y
+            r.miss.y,
+            r.car_gap
+                .map_or("-".to_string(), |g| format!("{g:.2} m away"))
         );
         runs.push(r);
     }
@@ -737,6 +770,7 @@ fn learned_for(model: &'static str) {
             hit: end == crate::gym::End::Hit,
             gap: t.gap,
             miss: t.miss,
+            car_gap: None,
             half: Vec2::new((hi.x - lo.x) / 2.0, (hi.z - lo.z) / 2.0),
             frames: t.frames.clone(),
         };
@@ -881,4 +915,102 @@ fn the_road_driver_takes_a_random_bend_and_turn() {
         );
         assert_eq!(r.outcome, "done", "{}", r.piece);
     }
+}
+
+/// A cab's shape as the planner sees it (its wheelbase, lock and box from the rear axle), for the
+/// planner's own tests without a game.
+fn cab_shape() -> crate::manoeuvre::Shape {
+    let (base, lock) = (2.7f32, 35f32.to_radians());
+    crate::manoeuvre::Shape {
+        base,
+        lock,
+        most_curv: (lock * 0.88).tan() / base,
+        lo: Vec2::new(-0.95, -0.9),
+        hi: Vec2::new(0.95, 3.8),
+    }
+}
+
+/// Its footprint at pose `q` as a `Rect`.
+fn shape_rect(shape: &crate::manoeuvre::Shape, q: crate::manoeuvre::Pose) -> Rect {
+    let c = shape.corners(q);
+    let (f, r) = (c[0] - c[3], c[1] - c[0]);
+    Rect {
+        c: (c[0] + c[1] + c[2] + c[3]) / 4.0,
+        f: f.normalize(),
+        r: r.normalize(),
+        h: Vec2::new(r.length() / 2.0, f.length() / 2.0),
+    }
+}
+
+#[test]
+fn a_turn_round_keeps_off_a_car_standing_in_its_sweep() {
+    // (a 10 m street along +Z, the cab in its right lane; a car parked at the far kerb where
+    // the first sweep on full left lock would take its nose)
+    use crate::manoeuvre::{Pose, Road, advance, turn_round};
+    let shape = cab_shape();
+    let road = Road {
+        mid: Vec2::ZERO,
+        u: Vec2::new(0.0, 1.0),
+        half: 5.0,
+    };
+    let q = Pose {
+        p: Vec2::new(-2.5, 0.0),
+        h: 0.0,
+    };
+    let back = std::f32::consts::PI;
+    let free = turn_round(&shape, &road, q, back, &[]);
+    assert!(!free.is_empty());
+    // where the first sweep's nose ends: the car stands just beyond it
+    let end = advance(q, free[0].curv, free[0].len);
+    let nose = shape.corners(end)[0];
+    let car = Rect {
+        c: nose + Vec2::new(0.6, 0.0),
+        f: Vec2::new(0.0, 1.0),
+        r: Vec2::new(-1.0, 0.0),
+        h: Vec2::new(0.9, 2.2),
+    };
+    let block = {
+        let (f, r) = (car.f * car.h.y, car.r * car.h.x);
+        [car.c + f - r, car.c + f + r, car.c - f + r, car.c - f - r]
+    };
+    let segs = turn_round(&shape, &road, q, back, &[block]);
+    assert!(!segs.is_empty(), "it still moves");
+    assert!(
+        segs[0].len < free[0].len - 0.3,
+        "the car cuts its first sweep short: {:.2} m against {:.2} m free",
+        segs[0].len,
+        free[0].len
+    );
+    // every pose along the plan clear of the car
+    let mut p = q;
+    for s in &segs {
+        let n = (s.len / 0.05).ceil() as usize;
+        for _ in 0..n {
+            p = advance(p, s.curv, if s.back { -0.05 } else { 0.05 });
+            assert!(
+                !shape_rect(&shape, p).meets(&car),
+                "it met the car at {p:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_turn_round_over_goes_on_to_its_goal() {
+    // (the cab gives its goal again every tick: that keeps a turn round going; its end goes on)
+    let to = Goal::To(Vec3::new(10.0, 0.0, 40.0));
+    let mut d = Driver::new(
+        Goal::Round {
+            then: Box::new(to.clone()),
+        },
+        crate::cab::CRUISE,
+        crate::cab::KEEP_RIGHT,
+        1,
+    );
+    d.rounds = 1;
+    d.set(to.clone());
+    assert!(matches!(d.goal, Goal::Round { .. }), "set keeps it turning");
+    d.end_round();
+    assert_eq!(d.goal, to, "over, on to its goal");
+    assert_eq!(d.rounds, 1, "its turns round counted on");
 }

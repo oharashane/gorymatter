@@ -1989,11 +1989,43 @@ pub(crate) fn demo_city(p: &Piece, at: Vec3) -> city::City {
             });
         }
     }
+    let s = off_road(p) + at;
     city::City {
         streets: vec![-123.0, -41.0, 41.0, 123.0],
         parts,
+        start: s.to_array(),
         ..Default::default()
     }
+}
+
+/// Where the film's page stands (its player, whom the road driver drives through, D-148's
+/// addition): near the piece's start, 4 m clear of every carriageway and 3 m of every parked car
+/// and block. The origin it stood on before lay in round-2's lane, and the cab ran it down.
+pub(crate) fn off_road(p: &Piece) -> Vec3 {
+    let xz = |v: Vec3| glam::Vec2::new(v.x, v.z);
+    let clear = |q: glam::Vec2| {
+        p.edges.iter().zip(&p.half).all(|(e, h)| {
+            let (a, b) = (xz(p.nodes[e[0]]), xz(p.nodes[e[1]]));
+            let ab = b - a;
+            let t = ((q - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            (a + ab * t).distance(q) > h + 4.0
+        }) && p
+            .parked
+            .iter()
+            .chain(&p.blocks)
+            .all(|c| xz(c.at).distance(q) > 3.0)
+    };
+    let o = xz(p.start);
+    for r in (6..=40).step_by(2) {
+        for k in 0..24 {
+            let a = k as f32 * std::f32::consts::TAU / 24.0;
+            let q = o + glam::Vec2::new(a.cos(), a.sin()) * r as f32;
+            if clear(q) {
+                return Vec3::new(q.x, p.ground.at(q.x, q.y) + 0.05, q.y);
+            }
+        }
+    }
+    Vec3::new(o.x, p.ground.at(o.x, o.y) + 0.05, o.y)
 }
 
 /// The film's driver (`PLAY_DRIVE_DEMO=PIECE,MODEL,POLICY`, e.g. `turn-3,sedan,/path/best.gmpl`):
