@@ -1157,6 +1157,34 @@ pub fn measure(policy: Option<&Policy>, seed: u64, n: usize, trace: bool) -> Vec
                                 .collect::<Vec<_>>()
                                 .join(" ")
                         );
+                        if let (Some(c), Some(p)) = (e.crest.as_ref(), e.poise.as_ref()) {
+                            eprintln!(
+                                "      turned: the body {:.2} rad from lying on the face, its goal {:.2}, its aim {:.2}; the body {:.2} from the goal",
+                                c.on_face.angle_between(rot),
+                                c.on_face.angle_between(p.goal.1),
+                                c.on_face.angle_between(p.rot),
+                                rot.angle_between(p.goal.1)
+                            );
+                        }
+                        if std::env::var("LAB_CLIMB_TRACE_ANGLES").is_ok() {
+                            let want = e.poise.as_ref().map(|p| p.q).unwrap_or([0.0; sp::JOINTS]);
+                            eprintln!(
+                                "      hinges (swing lift knee, set / now): {}",
+                                (0..sp::LEGS)
+                                    .map(|l| format!(
+                                        "{}: {:.2} {:.2} {:.2} / {:.2} {:.2} {:.2}",
+                                        l,
+                                        want[l * 3],
+                                        want[l * 3 + 1],
+                                        want[l * 3 + 2],
+                                        q[l * 3],
+                                        q[l * 3 + 1],
+                                        q[l * 3 + 2]
+                                    ))
+                                    .collect::<Vec<_>>()
+                                    .join(" | ")
+                            );
+                        }
                     }
                 }
                 if s.done {

@@ -181,6 +181,17 @@ pub(crate) enum Walker {
     Gait(Build),
 }
 
+/// The town's build with its hips lowering a femur to `lab::spider::REACH_LIFT` (D-187's fourth
+/// addition, `Build::reaching`; the owner, 2026-11-24: "more bend is fine, and wider knee fine"), or
+/// as before with `PLAY_SPIDER_REACH=0`.
+fn reach(b: Build) -> Build {
+    if std::env::var("PLAY_SPIDER_REACH").is_ok_and(|v| v.trim() == "0") {
+        b
+    } else {
+        b.reaching()
+    }
+}
+
 impl Walker {
     /// A walker by name: `gait`, or a policy file under the repo (loaded once and kept).
     pub(crate) fn named(name: &str) -> Result<Self, Box<dyn std::error::Error>> {
@@ -220,8 +231,9 @@ impl Walker {
             if std::env::var("PLAY_SPIDER_FOLD").is_ok_and(|v| v.trim() == "0") {
                 b.heavier(HEAVY)
             } else {
-                // (and its fangs solid, D-182)
-                b.heavier(HEAVY).squeezing().fanged()
+                // (and its fangs solid, D-182; its hips lowering a femur further, to reach over a
+                // roof's edge, D-187's fourth addition: `PLAY_SPIDER_REACH=0` as before)
+                reach(b.heavier(HEAVY).squeezing().fanged())
             }
         }
     }
@@ -2074,7 +2086,7 @@ pub(crate) mod tests {
         let b = if std::env::var("PLAY_SPIDER_FOLD").is_ok_and(|v| v.trim() == "0") {
             b
         } else {
-            let b = b.squeezing();
+            let b = reach(b.squeezing());
             if std::env::var("PLAY_SPIDER_FANGS").is_ok_and(|v| v.trim() == "0") {
                 b
             } else {
