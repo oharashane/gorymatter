@@ -767,6 +767,7 @@ impl Game {
         }
         let mut carry = meshcar::Carry::new(&body, &self.world, chassis);
         carry.least = CARRY_LEAST;
+
         // (its chassis carries it from the start: a car made again, a kit fitted, weighs at once
         // what it will)
         meshcar::install(self, slot, &mut carry);
@@ -1180,21 +1181,44 @@ impl Game {
             // rang at about 48 Hz, above what a tick can follow, and the frames posed from them
             // shook a door hung open on its hinge at 16 rad/s; faster, it is a crash's give and
             // left alone)
-            if let Some(m) = self.cagecars[i].left {
+            // (against the chassis's own motion about its centre of mass, where its speed is: about
+            // its body's place, a turning car's points were dragged toward a motion it did not
+            // have, 0.24 m/s at the muscle car's held turn, and the cage, handing that on, turned it)
+            let com = self
+                .world
+                .body(self.cagecars[i].chassis)
+                .ok()
+                .map(|b| Vec3::from(b.center_of_mass()));
+            if let (Some(m), Some(com)) = (self.cagecars[i].left, com) {
                 let held: Vec<u32> = self.cagecars[i]
                     .body
                     .anchors
                     .iter()
                     .map(|a| a.node)
                     .collect();
+                // (a dashpot between each point and its chassis: what a point's tremble loses, its
+                // chassis gains, at the point; taken from the points alone, it was a drag on the
+                // car, the hatch's top 72.8 mph against 77.2, and a turn on it, the muscle car spun)
+                let (mut imp, mut turn) = (Vec3::ZERO, Vec3::ZERO);
                 for (k, n) in self.cagecars[i].body.nodes.iter_mut().enumerate() {
                     if held.contains(&(k as u32)) {
                         continue;
                     }
-                    let rel = n.v - (m.v + m.w.cross(n.x - m.p));
+                    let rel = n.v - (m.v + m.w.cross(n.x - com));
                     if rel.length() < QUIET_SPEED {
-                        n.v -= rel * QUIET_SHARE;
+                        let dv = rel * QUIET_SHARE;
+                        n.v -= dv;
+                        imp += dv * n.m;
+                        turn += (n.x - com).cross(dv * n.m);
                     }
+                }
+                if (imp.length() >= CARRY_LEAST || turn.length() >= CARRY_LEAST)
+                    && imp.is_finite()
+                    && turn.is_finite()
+                    && let Ok(mut b) = self.world.body_mut(self.cagecars[i].chassis)
+                {
+                    let _ = b.add_impulse(imp.into());
+                    let _ = b.add_angular_impulse(turn.into());
                 }
             }
         }

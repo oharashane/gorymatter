@@ -1016,8 +1016,18 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
             others.push(other(&mut g, at.with_y(AT.y), heading));
         }
         Scene::Side(_) => {
-            // a sedan facing our left side, its nose 0.5 m off it, square on our driver's door
-            let at = c0 + left * (hi.x + gap + 2.24) + fwd * 0.6;
+            // a sedan facing our left side, its nose 0.5 m off it, square on our driver's door (its
+            // middle along the car, from the car's own file: the sedan's 0.6 m ahead of its middle)
+            let door_z = match ours {
+                Ours::Jolt(sl) => g.vehs[sl]
+                    .file
+                    .panels
+                    .iter()
+                    .find(|p| p.id == "door_l")
+                    .map_or(0.6, |p| p.at[2]),
+                Ours::Beam(_) => 0.6,
+            };
+            let at = c0 + left * (hi.x + gap + 2.24) + fwd * door_z;
             others.push(other(&mut g, at.with_y(AT.y), heading - 90.0));
         }
         Scene::Scrape(_) => {
@@ -3163,4 +3173,104 @@ fn softcar_cage_town() {
         "SOFTCAR CAGETOWN {} cars caged | the town's ms a tick, none / caged: standing {:.3} / {:.3}, two sedans parked on the far floor {:.3} / {:.3}, one struck in the door at 30 mph {:.3} / {:.3}",
         best[1].0, best[0].1, best[1].1, best[0].2, best[1].2, best[0].3, best[1].3
     );
+}
+
+/// D-202 step two: what a cage adds to a car's handling, plain against caged, `SOFTCAR_CARS` (the
+/// muscle car unless given): the mass and inertia the car's chassis carries with what hangs on it,
+/// and a coast down from 30 m/s in neutral (its drag), and from rest at full throttle 5 s (how far).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_adds -- --ignored --nocapture"]
+fn softcar_cage_adds() {
+    let cars = std::env::var("SOFTCAR_CARS").unwrap_or("muscle".into());
+    for model in cars.split(',') {
+        let i = CARS.iter().position(|c| *c == model.trim()).expect("a car") as u8;
+        for caged in [false, true] {
+            let mut g = game();
+            let ours = make(
+                &mut g,
+                Exp::Car(i, false),
+                AT + Vec3::new(0.0, 0.0, -150.0),
+                0.0,
+            );
+            let Ours::Jolt(s) = ours else { unreachable!() };
+            if caged {
+                let k = g.vehs[s].file.cage.map_or(1.0, |c| c.strength);
+                g.add_cage_car(s, k);
+            }
+            for _ in 0..60 {
+                g.step();
+            }
+            let ch = g.vehs[s].built.chassis;
+            let b = g.world.body(ch).unwrap();
+            let (m, inv_i, com) = (
+                b.mass().unwrap_or(0.0),
+                b.inverse_inertia_diagonal()
+                    .map(|v| Vec3::new(v.x, v.y, v.z))
+                    .unwrap_or(Vec3::ONE),
+                Vec3::from(b.center_of_mass()) - Vec3::from(b.position()),
+            );
+            let welded: f32 = g.vehs[s]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_some() && p.base == ch)
+                .map(|p| p.mass_of(&g.world))
+                .sum();
+            let on_frames: f32 = g.vehs[s]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_some() && p.base != ch)
+                .map(|p| p.mass_of(&g.world))
+                .sum();
+            let springs: Vec<String> = match g.vehs[s].built.vehicle {
+                Ride::Car(id) => g
+                    .world
+                    .vehicle_mut(id)
+                    .map(|c| {
+                        (0..4u32)
+                            .filter_map(|w| c.suspension_spring(w))
+                            .map(|(a, b, f)| {
+                                format!("{a:.1}/{b:.2}/{}", if f { "freq" } else { "stiff" })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            let loads: Vec<f32> = match g.vehs[s].built.vehicle {
+                Ride::Car(id) => g
+                    .world
+                    .vehicle(id)
+                    .map(|v| {
+                        v.wheels()
+                            .iter()
+                            .map(|w| w.suspension_lambda.max(0.0) / DT / 9.81)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            println!("CAGEADDS {model} caged {caged} wheel loads (kg) {loads:.0?}");
+            let ride_y = frame_of(&g, ours).0.y;
+            println!("CAGEADDS {model} caged {caged} springs {springs:?} riding at {ride_y:.3}");
+            let (p0, _, _) = frame_of(&g, ours);
+            // full throttle from rest, 5 s
+            g.enter_running(0, s).expect("at the wheel");
+            g.set_gear(s, 1);
+            for _ in 0..300 {
+                g.players[0].input.f = 1.0;
+                g.step();
+            }
+            let (p1, _, v1) = frame_of(&g, ours);
+            println!(
+                "CAGEADDS {model} caged {caged} | chassis in Jolt {m:.0} kg (inertia {:.0} {:.0} {:.0}, centre {com:.3?}), welded to it {welded:.0} kg, on frames {on_frames:.0} kg | 5 s full throttle from rest: {:.1} m, {:.1} mph",
+                1.0 / inv_i.x,
+                1.0 / inv_i.y,
+                1.0 / inv_i.z,
+                (p1 - p0).with_y(0.0).length(),
+                v1.length() / MPH * 3.6
+            );
+        }
+    }
 }
