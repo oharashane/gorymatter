@@ -586,3 +586,75 @@ pub const HOSPITAL_SITES: [Site; 4] = [
 pub fn hospital_site(k: u8) -> Site {
     HOSPITAL_SITES[(k % HOSPITAL_SITES.len() as u8) as usize]
 }
+
+/// Near home (D-180's stage 4b, second addition; the owner, 2026-11-25: "hospital should be near
+/// home"): a site whose block's middle stands within this of the block's middle at home (m). Home
+/// is the north district, where the hospital and the spawn stood before they moved; the spawn moves
+/// with the hospital's block, so home is that place, not the spawn's.
+pub const HOSPITAL_NEAR: f32 = 200.0;
+
+/// How far site `k`'s block's middle stands from the block's middle at home (m).
+pub fn hospital_from_home(k: u8) -> f32 {
+    let [x0, z0, x1, z1] = super::north::HOSPITAL_BLOCK;
+    let m = Vec3::new((x0 + x1) / 2.0, 0.0, (z0 + z1) / 2.0);
+    hospital_site(k).point(m).distance(m)
+}
+
+/// Whether site `k` is free for the hospital's block (D-180's stage 4b, second addition): its
+/// ground and its sidewalk clear of the town's blocks and of every place beyond the town that stands
+/// where it always stands (the dealership, the auto shop's block, the factory and its yard, the
+/// range, the junk yard, the freight and works yards and Dock Road, the off-road ground, the jump
+/// ramps' run-up and run-out), and inside the highway. The places beyond the town do not move with a
+/// layout or the town's turn, so neither does this; `layout_the_hospital_stands_whole_on_each_site`
+/// checks it against every solid of every layout.
+pub fn hospital_site_valid(k: u8) -> bool {
+    let g = hospital_site(k).rect(super::north::HOSPITAL_GROUND);
+    let meets = |r: [f32; 4]| g[0] < r[2] && g[2] > r[0] && g[1] < r[3] && g[3] > r[1];
+    let ramps = {
+        let z = super::north::RAMPS.map(|r| r[1]);
+        let w = RAMP_WIDE / 2.0 + 2.0;
+        [-300.0, z[0].min(z[1]) - w, -80.0, z[0].max(z[1]) + w]
+    };
+    let town = 112.0;
+    let inside = HW_VERGE + 134.0 - 1.0;
+    let taken = [
+        [-town, -town, town, town],
+        super::dealer::DEALER,
+        super::north::SHOP_BLOCK,
+        super::grow::FACTORY,
+        super::base::YARD,
+        super::base::RANGE_YARD,
+        super::north::JUNK_YARD,
+        super::grow::YARD,
+        super::homes::WORKS_YARD,
+        [
+            -300.0,
+            super::grow::DOCK_ROAD.0 - super::grow::DOCK_ROAD.1 / 2.0,
+            300.0,
+            super::grow::DOCK_ROAD.0 + super::grow::DOCK_ROAD.1 / 2.0,
+        ],
+        super::grow::OFFROAD[0],
+        super::grow::OFFROAD[1],
+        ramps,
+    ];
+    taken.iter().all(|r| !meets(*r)) && g.iter().all(|v| v.abs() < inside)
+}
+
+/// The hospital's site for a town made after one with it on `was` (D-180's stage 4b, second
+/// addition): the nearest valid site to home within `HOSPITAL_NEAR` but the one it had (a full
+/// regeneration still moves it, never twice running on one site, as stage 4b's addition has it);
+/// if none, the nearest valid site but the one it had; if none, the one it had. Chosen by distance
+/// alone, never by the seed: at home and the nearest place west it takes them in turn.
+pub fn hospital_after(was: u8) -> u8 {
+    let n = HOSPITAL_SITES.len() as u8;
+    let mut order: Vec<u8> = (0..n)
+        .filter(|&k| k != was && hospital_site_valid(k))
+        .collect();
+    order.sort_by(|a, b| hospital_from_home(*a).total_cmp(&hospital_from_home(*b)));
+    order
+        .iter()
+        .copied()
+        .find(|&k| hospital_from_home(k) <= HOSPITAL_NEAR)
+        .or_else(|| order.first().copied())
+        .unwrap_or(was)
+}

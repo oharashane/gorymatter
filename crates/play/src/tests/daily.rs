@@ -582,6 +582,28 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
             dot(p.x, p.z, 4, [230, 200, 60]);
         }
     }
+    // (`TOWN_MARK=1`: home and the hospital marked, D-180's stage 4b, second addition: a cyan ring
+    // round home, where the hospital's doors stand at home, and a red one round its doors where they
+    // stand now, each 12 m across, and the start a white dot)
+    if std::env::var_os("TOWN_MARK").is_some()
+        && let Some(h) = &g.city.hospital
+    {
+        let site = g.city.sites.hospital;
+        let now = Vec3::from(h.doors);
+        let home = site.undo().point(now);
+        let start = Vec3::from(g.city.start);
+        let mut ring = |c: Vec3, rgb: [u8; 3]| {
+            for k in 0..240 {
+                let a = k as f32 / 240.0 * std::f32::consts::TAU;
+                for r in [11.0f32, 12.0, 13.0] {
+                    dot(c.x + a.cos() * r, c.z + a.sin() * r, 1, rgb);
+                }
+            }
+        };
+        ring(home, [60, 230, 255]);
+        ring(now, [255, 60, 60]);
+        dot(start.x, start.z, 3, [255, 255, 255]);
+    }
     // the hills (D-186): up warmer, down bluer, and a line every quarter metre of height (up gold,
     // down blue), every metre brighter (none at the level it always had)
     if let Some(hills) = &g.city.hills {

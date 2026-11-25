@@ -434,9 +434,18 @@ pub fn regen_turn(turn: u8, seed: u32) -> u8 {
 }
 
 /// The hospital's site after a full regeneration makes the town of `seed` (D-180's stage 4b
-/// addition): never the site it had (`hospital`), another of the four by the seed, so the spawn and
-/// the hospital stand somewhere else from the factory and the track every time.
+/// addition): never the site it had (`hospital`); since its second addition the nearest valid site
+/// to home (`sites::hospital_after`; the owner: "hospital should be near home"), so `seed` no longer
+/// picks it.
 pub fn regen_hospital(hospital: u8, seed: u32) -> u8 {
+    let _ = seed;
+    sites::hospital_after(hospital)
+}
+
+/// The hospital's site as stage 4b's addition chose it, by the seed (kept for the measure of
+/// before and after, `layout_the_hospital_stays_near_home`).
+#[cfg(test)]
+pub fn regen_hospital_by_seed(hospital: u8, seed: u32) -> u8 {
     let n = sites::HOSPITAL_SITES.len() as u8;
     (hospital + 1 + (mix(seed as u64, 1, 0x686f_7370) % (n as u64 - 1)) as u8) % n
 }
