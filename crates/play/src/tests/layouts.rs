@@ -654,3 +654,113 @@ fn layout_the_hospital_stands_whole_on_each_site() {
         }
     }
 }
+
+/// D-180's stage 4b, second addition (the owner, 2026-11-25: "hospital should be near home"): every
+/// layout, every turn, the towns of 1987 and 7. Each of the four sites measured from home (the
+/// hospital's doors as they stand at home, where it and the spawn stood before they moved): how far
+/// its doors and the start stand from home's. Then six regenerations from home, as stage 4b's
+/// addition chose (by the seed, `regen_hospital_by_seed`) and as now (`regen_hospital`, the nearest
+/// valid site to home but the one it had): every site now chosen is valid and within
+/// `HOSPITAL_NEAR` of home, its ground clear of every solid of that town, never the same site twice
+/// running.
+#[test]
+fn layout_the_hospital_stays_near_home() {
+    use crate::city::sites::{
+        HOSPITAL_NEAR, HOSPITAL_SITES, hospital_from_home, hospital_site, hospital_site_valid,
+    };
+    let n = HOSPITAL_SITES.len() as u8;
+    for k in 0..n {
+        println!(
+            "NEAR site {k}: valid {}, its block {:.0} m from home's",
+            hospital_site_valid(k),
+            hospital_from_home(k)
+        );
+    }
+    let solid_mid = |p: &Part| -> Option<Vec3> {
+        match p {
+            Part::Box { b, .. } if b[4] - b[1] > 0.3 => {
+                Some(Vec3::new(b[0] + b[3], 0.0, b[2] + b[5]) * 0.5)
+            }
+            Part::Rbox { c, h, .. } if h[1] > 0.15 => Some(Vec3::new(c[0], 0.0, c[2])),
+            _ => None,
+        }
+    };
+    let (mut before_most, mut after_most) = (0.0f32, 0.0f32);
+    for layout in Layout::ALL {
+        for seed in [1987u32, 7] {
+            for turn in 0..4u8 {
+                let made: Vec<city::City> = (0..n)
+                    .map(|k| {
+                        city::generate_layout_placed(seed, city::HW_BANK, true, layout, turn, k)
+                    })
+                    .collect();
+                let home_doors = Vec3::from(made[0].hospital.as_ref().unwrap().doors).with_y(0.0);
+                let home_start = Vec3::from(made[0].start).with_y(0.0);
+                let doors = |k: u8| {
+                    Vec3::from(made[k as usize].hospital.as_ref().unwrap().doors)
+                        .with_y(0.0)
+                        .distance(home_doors)
+                };
+                let starts = |k: u8| {
+                    Vec3::from(made[k as usize].start)
+                        .with_y(0.0)
+                        .distance(home_start)
+                };
+                // six regenerations from home, then and now
+                let (mut then, mut now) = (vec![0u8], vec![0u8]);
+                for i in 0..6 {
+                    let s = daily::regen_seed(seed, 1_800_000_000 + i as i64 * DAY);
+                    then.push(daily::regen_hospital_by_seed(*then.last().unwrap(), s));
+                    now.push(daily::regen_hospital(*now.last().unwrap(), s));
+                }
+                for w in now.windows(2) {
+                    assert_ne!(w[0], w[1], "the same site twice running: {now:?}");
+                }
+                for &k in &now {
+                    assert!(hospital_site_valid(k));
+                    assert!(
+                        hospital_from_home(k) <= HOSPITAL_NEAR,
+                        "{} site {k}: far from home",
+                        layout.name()
+                    );
+                    // (its ground clear of every other solid of this town)
+                    if k > 0 {
+                        let on = hospital_site(k).rect(city::HOSPITAL_BLOCK);
+                        let taken = made[0]
+                            .parts
+                            .iter()
+                            .filter_map(|p| solid_mid(p))
+                            .filter(|m| m.x > on[0] && m.x < on[2] && m.z > on[1] && m.z < on[3])
+                            .count();
+                        assert_eq!(
+                            taken,
+                            0,
+                            "{} turned {turn} site {k}: {taken} solids on its ground",
+                            layout.name()
+                        );
+                    }
+                }
+                let far = |v: &[u8]| v.iter().map(|&k| doors(k)).fold(0.0f32, f32::max);
+                before_most = before_most.max(far(&then));
+                after_most = after_most.max(far(&now));
+                println!(
+                    "NEAR {} seed {seed} turned {turn}: the doors from home's by site {:.0}, {:.0}, {:.0}, {:.0} m (the start {:.0}, {:.0}, {:.0}, {:.0} m); six regenerations then {then:?}, at most {:.0} m from home; now {now:?}, at most {:.0} m",
+                    layout.name(),
+                    doors(0),
+                    doors(1),
+                    doors(2),
+                    doors(3),
+                    starts(0),
+                    starts(1),
+                    starts(2),
+                    starts(3),
+                    far(&then),
+                    far(&now)
+                );
+            }
+        }
+    }
+    println!(
+        "NEAR in all: the doors at most {before_most:.0} m from home's then, {after_most:.0} m now"
+    );
+}

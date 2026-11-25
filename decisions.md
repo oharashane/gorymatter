@@ -21185,6 +21185,44 @@ play's `tests/layouts.rs` and `tests/streets.rs`.
   no district round them); whether a regeneration should keep the hospital at home now and then
   (it may go home, never twice running).
 
+### Stage 4(b), second addition: the hospital near home (2026-11-25)
+
+The owner, 2026-11-25, on the overheads of the four sites: "map looks good so far without playing
+yet", and to stage 4(b)'s addition's question (may a regeneration bring the hospital home now and
+then, never twice running): "hospital should be near home". The coordinator: "when the city lays out
+its sites, the hospital goes on a valid site close to home ... Don't leave it to chance. If no site near
+home is valid, take the nearest valid one. That has to hold after a city turn and in every layout ...
+leave the home behaviour as it is." Built in `city/sites.rs` (`HOSPITAL_NEAR`, `hospital_from_home`,
+`hospital_site_valid`, `hospital_after`) and `city/daily.rs` (`regen_hospital`); measured in play's
+`tests/layouts.rs`.
+
+- **What home is.** The spawn moves with the hospital's block (the start is on its plaza, 22.5 m from
+  its doors on every site), so near the spawn it always is; home is read as where the hospital and
+  the spawn stood before they moved, the north district.
+- **The choice** (`hospital_after`, from `regen_hospital`): of the sites valid for the block
+  (`hospital_site_valid`: its ground and sidewalk clear of the town's blocks and of every place beyond
+  the town, all of which stand where they always do whatever the layout or the turn, and inside the
+  highway), the nearest to home within `HOSPITAL_NEAR` (200 m, block middle to block middle) but the
+  one it had; if none, the nearest valid one but the one it had; if none, the one it had. By distance
+  alone, no seed. The four sites' blocks stand 0, 183, 232 and 296 m from home's, all four valid, so
+  it goes home and to the place west by z 41 to 123 in turn. Home behaviour as before: it may go home,
+  never twice running on one site. The rule "never twice running" (stage 4b's addition) is kept over
+  "nearest": with home the nearest, staying there would be nearer still, but a regeneration moves it,
+  as the owner left it.
+- **Measured** (`layout_the_hospital_stays_near_home`, every layout, every turn, the towns of 1987 and
+  7, 48 towns): the doors from home's by site 0, 188, 235 and 297 m (the start 0, 180, 236 and 304 m),
+  the same in every layout and turn (the sites are the ring's). Six regenerations from home, as chosen
+  until now by the seed: [0, 1, 0, 2, 1, 3, 0] from 1987's seeds and [0, 2, 3, 2, 3, 0, 3] from 7's, the
+  doors up to 297 m from home; as now: [0, 1, 0, 1, 0, 1, 0] in every town, at most 188 m. Every site
+  now chosen valid, within 200 m of home and its ground clear of every solid of its town, never the
+  same twice running. The regeneration test goes round site 1, 0, 1, 0, 1 (308 and 119 m from the
+  factory). The test pins it.
+- **Tests and checks.** RESULTS
+- **Pictures** (`train/runs/citysites/`, `TOWN_MARK=1` in `town_overhead` rings home in cyan and the
+  hospital's doors in red, the start a white dot): the avenue turned 2 and the quarter turned 1, the
+  hospital on the site west of the town's north, 188 m from home (`near-home-avenue-turn2-hospital1.png`,
+  `near-home-quarter-turn1-hospital1.png`).
+
 ## D-181 — Bats: small black bats hanging asleep in the dark under the bridge and on the dark alleys' walls, a few inside the junk yard's hulks and some abandoned cars; out all night near players, most while the moon is down, swooping round the lamps; home under the sun; a burst squeaks loud enough for zombies to hear; a body that flies on its two wings' forces and dies of a blow (2026-11-15)
 
 The owner, 2026-11-14: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." Bats are harmless; spiders will spin webs to catch and eat them (spiders v2, later). Asked whether they should fly only while the moon is down, the owner (2026-11-15): "bats should be out all night, maybe most active during darkest part of the night, and go away during sun". Shown the first cost, he second-guessed them, "they probably serve no purpose other than wasting cpu and network", and then: "keep the bats for now, but let's keep a close eye on impact". Built in `crates/play/src/bats.rs` and `crates/play/src/bats/flight.rs` (new), the page (`index.html`: the bats instanced, their wings beating, their eyes, their sounds; a flying bat drawn between the snapshots that carried it), `hear.rs` (the bats hear what the zombies hear, and the zombies hear a burst), `loud.rs` (the burst's loudness), `guns.rs` (a knock on a bat), `daily.rs` (the day's plots), play's `main.rs` (made, stepped, the blade, a bat sent every other snapshot); measured in play's `tests/bats.rs` (new); pictures by `train/runs/bats/`.
