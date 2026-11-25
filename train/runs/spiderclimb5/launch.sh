@@ -4,7 +4,10 @@
 # 2026-11-24: "more bend is fine, and wider knee fine", then "let's give a shot to spiders getting on
 # the roof"). From the third night's pick (climb-f it023700; on the new legs it held 1.5 m 3 s in 13
 # of 24 lab walls, 20 on the old), the deck pay (LAB_CLIMB_PAY=deck: feet stuck to a deck's top count
-# as the face's, its middle in over the deck paid, more on it), no hand-written move over the top:
+# as the face's, its middle in over the deck paid, more on it), no hand-written move over the top,
+# its feet gripping (a ball joint at each stuck foot, broken past 4 times its weight, `GRIP`; the
+# owner, 2026-11-24: "i don't understand how individually grippy feet don't solve this? how is
+# falling even possible?"):
 #   climb-i  walls 2 to 6 m, decks in 0.75 of the episodes                    (core 8)
 #   climb-j  walls 2 to 3.5 m, decks in 0.9: most of an episode at the edge   (core 9)
 # seed 7, share 0.5, 16 environments each, nice 19.

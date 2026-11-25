@@ -62,6 +62,9 @@ pub const STICK_GAP: f32 = 0.08;
 pub const SHEAR: f32 = 0.6;
 pub const SHEAR_K: f32 = 150_000.0;
 pub const SHEAR_C: f32 = 15_000.0;
+/// Feet grip (D-187's fourth addition, `StickKnobs::grip`): a stuck foot held to its spot by a ball
+/// joint that breaks past this many times the spider's weight; 0 for D-182's pull and capped hold.
+pub const GRIP: f32 = 4.0;
 /// A foot lifting to step stays stuck until at least `STICK_KEEP` others are (it peels only when
 /// the spider is held).
 pub const STICK_KEEP: u32 = 4;
@@ -85,6 +88,14 @@ pub struct Climb {
     /// owner, 2026-11-17, "some voluntary attachment the spider can turn on and off at will per
     /// leg to pull itself up"); `None` for a foot, or for all: as its walk or poise says.
     pub choose: Option<[Option<bool>; sp::LEGS]>,
+    /// What each stuck foot's hold asked this tick (D-187's fourth addition, for a trace): the share
+    /// of its cap the hold against sliding needed (over 1 capped), and whether it was torn from its
+    /// hold (dragged more than 0.3 m) or its grip broke.
+    pub need: [f32; sp::LEGS],
+    pub torn: [bool; sp::LEGS],
+    /// Each foot's grip, where feet grip (`StickKnobs::grip`): a ball joint holding the foot to its
+    /// spot on what it stands on.
+    pub grips: [Option<oxijolt::ConstraintId<oxijolt::PointConstraint>>; sp::LEGS],
 }
 
 impl Default for Climb {
@@ -99,6 +110,9 @@ impl Default for Climb {
             seen: None,
             anchor: [None; sp::LEGS],
             choose: None,
+            need: [0.0; sp::LEGS],
+            torn: [false; sp::LEGS],
+            grips: [None; sp::LEGS],
         }
     }
 }
@@ -135,6 +149,11 @@ pub struct StickKnobs {
     pub shear: f32,
     pub shear_k: f32,
     pub shear_c: f32,
+    /// Feet that grip (D-187's fourth addition; the owner, 2026-11-24: "i don't understand how
+    /// individually grippy feet don't solve this? how is falling even possible?"): over 0, a stuck
+    /// foot is held to its spot by a ball joint (`grips`) that breaks only past this many times its
+    /// weight, and lets go when the foot is lifted on purpose; 0, D-182's pull and capped hold.
+    pub grip: f32,
 }
 
 impl Default for StickKnobs {
@@ -145,6 +164,7 @@ impl Default for StickKnobs {
             shear: SHEAR,
             shear_k: SHEAR_K,
             shear_c: SHEAR_C,
+            grip: GRIP,
         }
     }
 }
@@ -191,6 +211,14 @@ pub fn stick_feet(
         if !spider.has_joint(leg * 3 + 2) || !planted || !foot.is_finite() {
             continue;
         }
+        // (a gripping foot holds where it took hold)
+        if k.grip > 0.0
+            && climb.grips[leg].is_some()
+            && let Some((_, n, b)) = climb.feet[leg]
+        {
+            found[leg] = Some((foot, n, b));
+            continue;
+        }
         let query = oxijolt::CollideShape::new(probe, v3(foot), Quat::IDENTITY.into())
             .max_separation_distance(0.0);
         let Ok(hits) = world.collide_shape(&query, &filter) else {
@@ -205,6 +233,12 @@ pub fn stick_feet(
         }
     }
     let tibias: Vec<BodyId> = (0..sp::LEGS).map(|l| spider.segments[l * 3 + 2]).collect();
+    climb.need = [0.0; sp::LEGS];
+    climb.torn = [false; sp::LEGS];
+    if k.grip > 0.0 {
+        grip_feet(world, spider, &tibias, &mut found, climb, k);
+        return;
+    }
     let shear_most = k.shear * spider.build.mass() * GRAVITY;
     let motion = spider.feet_motion(world);
     let mut anchor = climb.anchor;
@@ -233,6 +267,7 @@ pub fn stick_feet(
         let slide = motion[leg].1 - surface_v;
         let slide = slide - normal * slide.dot(normal);
         let mut shear = -(off * k.shear_k + slide * k.shear_c);
+        climb.need[leg] = shear.length() / shear_most.max(1.0);
         if shear.length() > shear_most {
             shear = shear.normalize() * shear_most;
         }
@@ -240,6 +275,7 @@ pub fn stick_feet(
         if off.length() > 0.3 {
             anchor[leg] = Some(oq.inverse() * (at - op));
             shear = Vec3::ZERO;
+            climb.torn[leg] = true;
         }
         let force = -normal * pull + shear;
         if let Ok(mut b) = world.body_mut(tibias[leg]) {
@@ -261,6 +297,76 @@ pub fn stick_feet(
     };
     climb.feet = found;
     climb.anchor = anchor;
+}
+
+/// Feet that grip (`StickKnobs::grip`): each foot to stick (`found`) held to its spot by a ball joint
+/// between its tibia and what it touches, made as it takes hold; a joint whose foot is no longer to
+/// stick (lifted on purpose) is let go, and one that carried more than `grip` times the spider's
+/// weight in the last step breaks (`Climb::torn`). `Climb::need` is the share of that each carried.
+pub fn grip_feet(
+    world: &mut PhysicsWorld,
+    spider: &Spider,
+    tibias: &[BodyId],
+    found: &mut [Option<(Vec3, Vec3, BodyId)>; sp::LEGS],
+    climb: &mut Climb,
+    k: &StickKnobs,
+) {
+    let most = k.grip * spider.build.mass() * GRAVITY;
+    let mut sum = Vec3::ZERO;
+    let mut n = 0;
+    for leg in 0..sp::LEGS {
+        // (let go: lifted on purpose, or broken by more than it holds)
+        if let Some(j) = climb.grips[leg] {
+            let force = world
+                .constraint(j)
+                .map_or(0.0, |c| Vec3::from(c.total_lambda_position()).length() / DT);
+            climb.need[leg] = force / most.max(1.0);
+            let broke = force > most;
+            if found[leg].is_none() || broke {
+                let _ = world.remove_constraint(j);
+                climb.grips[leg] = None;
+                climb.torn[leg] = broke;
+                if broke {
+                    found[leg] = None;
+                }
+            }
+        }
+        // (taking hold: a joint at the foot)
+        if climb.grips[leg].is_none()
+            && let Some((at, _, other)) = found[leg]
+        {
+            if let Ok(j) = world.create_constraint(
+                tibias[leg],
+                other,
+                &oxijolt::PointConstraintSettings::new(v3(at)),
+            ) {
+                climb.grips[leg] = Some(j);
+            } else {
+                found[leg] = None;
+            }
+        }
+        if let Some((_, normal, _)) = found[leg] {
+            sum += normal;
+            n += 1;
+        }
+    }
+    climb.stuck = n;
+    climb.below = if n > 0 {
+        sum.normalize_or(Vec3::Y)
+    } else {
+        Vec3::Y
+    };
+    climb.feet = *found;
+    climb.anchor = [None; sp::LEGS];
+}
+
+/// Every grip let go (the spider no longer sticks, is dead or is gone).
+pub fn release_grips(world: &mut PhysicsWorld, climb: &mut Climb) {
+    for g in climb.grips.iter_mut() {
+        if let Some(j) = g.take() {
+            let _ = world.remove_constraint(j);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- the climbing walk
@@ -1137,6 +1243,8 @@ const CREST_FRONT_UP: Vec3 = Vec3::new(1.1, 0.0, 0.9);
 const CREST_LOST: f32 = 0.25;
 /// A held foot stuck farther than this (m) from its hold is held where it is.
 const CREST_REHOLD: f32 = 0.1;
+/// The second pair swung over the edge this many times at most before it lets go of the move.
+const CREST_TRIES: u32 = 3;
 /// The second pair holds the face this far under the edge (m).
 const CREST_LIP: f32 = 0.4;
 const CREST_OVER: f32 = 1.8;
@@ -1195,6 +1303,10 @@ pub struct Crest {
     /// middle was from the edge as the turn began: turned over, its middle goes round the edge.
     pub axis: Vec3,
     pub pivot_from: Vec3,
+    /// How often a held foot was found stuck away from its hold and held where it was (a trace's).
+    pub reheld: u32,
+    /// How many times the second pair has been swung over and missed the top.
+    pub tries: u32,
 }
 
 /// Its own left along the edge (the across that points the way its +x does).
@@ -1368,6 +1480,8 @@ pub fn crest_begin(
         turn: PITCH_TURN,
         axis,
         pivot_from: pos - edge,
+        reheld: 0,
+        tries: 0,
     };
     let goal_rot = on_face;
     let goal_at = pos + top * ((edge - pos).dot(top) - CREST_FROM);
@@ -1418,6 +1532,7 @@ pub fn crest_tick(
         {
             let (on, at) = hold_on(world, body, feet[leg]);
             p.feet[leg] = Foot::Held { on, at };
+            c.reheld += 1;
         }
     }
     let mut next = None;
@@ -1441,6 +1556,17 @@ pub fn crest_tick(
                     }
                     c.hooked += 1;
                 } else if p.settled() {
+                    // (the second pair not both stuck to the top: swung over again, a few times, then
+                    // it lets go of the move)
+                    let on_top = |leg: usize| climb.feet[leg].is_some_and(|f| f.1.dot(c.top) > 0.8);
+                    if !(on_top(1) && on_top(5)) {
+                        if c.tries + 1 >= CREST_TRIES {
+                            return Mounted::GaveUp;
+                        }
+                        c.tries += 1;
+                        c.hooked = 0;
+                        return Mounted::Going;
+                    }
                     // (turned over the edge, its middle going round it)
                     next = Some(CrestPhase::Pitch);
                     c.pivot_from = pos - c.edge;

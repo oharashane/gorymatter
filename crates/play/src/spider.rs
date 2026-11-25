@@ -120,6 +120,18 @@ const STRIKE_EASE: f32 = 0.4;
 
 /// A climbing number, or the test's own (`S2K_<NAME>`, tests only: the climbing measures try
 /// several in one build).
+/// Feet that grip (D-187's fourth addition, `StickKnobs::grip`): `lab::spider_climb::GRIP` times
+/// its weight a foot, `PLAY_SPIDER_GRIP=k` another, 0 as before.
+fn grip_knob() -> f32 {
+    static G: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *G.get_or_init(|| {
+        std::env::var("PLAY_SPIDER_GRIP")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(lab::spider_climb::GRIP)
+    })
+}
+
 fn knob(name: &str, d: f32) -> f32 {
     if cfg!(test) {
         std::env::var(format!("S2K_{name}"))
@@ -1282,6 +1294,7 @@ impl Game {
     fn stick_feet(&mut self, i: usize) {
         let s = &mut self.spiders[i];
         if !s.climb.on() || s.dead.is_some() {
+            lab::spider_climb::release_grips(&mut self.world, &mut s.climb);
             s.climb.clear();
             return;
         }
@@ -1291,6 +1304,8 @@ impl Game {
             shear: knob("SHEAR", SHEAR),
             shear_k: knob("SHEAR_K", SHEAR_K),
             shear_c: knob("SHEAR_C", SHEAR_C),
+            // (feet that grip, D-187's fourth addition: `PLAY_SPIDER_GRIP=0` as before)
+            grip: grip_knob(),
         };
         let striking = s.rage.strike_in > 0.0;
         lab::spider_climb::stick_feet(
@@ -1608,6 +1623,8 @@ impl Game {
             at.z,
         );
         let turn = Quat::from_rotation_y(yaw);
+        // (its feet's grips let go first: set down elsewhere, a held foot would drag it back)
+        lab::spider_climb::release_grips(&mut self.world, &mut self.spiders[i].climb);
         let s = &mut self.spiders[i];
         for &(b, p, q) in &s.rest {
             if !all && s.spider.is_off(b) {
