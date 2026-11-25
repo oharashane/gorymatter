@@ -67,12 +67,31 @@ const WOKEN: f32 = 0.03;
 /// A still frame further than this from its points' pose (m, rad) is set on it again: nearer, it
 /// is left, so its panel is not moved a hair each tick and can sleep.
 const OFF: f32 = 0.002;
+/// The share of its free points' mass and inertia its chassis carries rigidly in Jolt
+/// (`meshcar::Carry::share`; `PLAY_CAGE_CARRY` for a measure): the rest reaches it through the
+/// cage's feet, a tick late, as a welded-on panel's weight reaches a plain car through welds that
+/// give. Measured on the muscle car's held turn at 37 mph (plain 5.7° of slip): all of it, 11.2°;
+/// three quarters, 17.4°; half, 20.5°; a quarter, 26.3° (D-202 step two, round seven). All of it.
+const CARRY_SHARE: f32 = 1.0;
 /// The least push a cage hands its chassis (N·s): about 2% of its weight a tick; less is a tremble.
 const CARRY_LEAST: f32 = 0.5;
 /// A free point's tremble against its chassis slower than this (m/s) is damped by `QUIET_SHARE`
 /// a tick.
 const QUIET_SPEED: f32 = 1.0;
 const QUIET_SHARE: f32 = 0.5;
+
+/// Whether the points' damped speed is handed to the chassis (`PLAY_CAGE_QUIET_MODE=handed`, round
+/// six's dashpot, a measure) rather than kept within the cage.
+fn handed_quiet() -> bool {
+    static HANDED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *HANDED.get_or_init(|| std::env::var("PLAY_CAGE_QUIET_MODE").is_ok_and(|v| v == "handed"))
+}
+
+/// `QUIET_SHARE`, or `PLAY_CAGE_QUIET` (a measure).
+fn quiet_share() -> f32 {
+    static SHARE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *SHARE.get_or_init(|| env_num("PLAY_CAGE_QUIET", QUIET_SHARE))
+}
 
 /// How a panel's frame body is moved: kinematic (posed each tick, infinitely stiff within it), or
 /// (`PLAY_CAGE_MODE=spring`) a light body of its own pulled by a stiff spring to a kinematic body
@@ -774,6 +793,8 @@ impl Game {
         }
         let mut carry = meshcar::Carry::new(&body, &self.world, chassis);
         carry.least = CARRY_LEAST;
+        carry.share = env_num("PLAY_CAGE_CARRY", CARRY_SHARE).clamp(0.0, 1.0);
+        carry.drag = self.vehs[slot].file.chassis.drag.unwrap_or(0.05);
 
         // (its chassis carries it from the start: a car made again, a kit fitted, weighs at once
         // what it will)
@@ -1218,29 +1239,70 @@ impl Game {
                     .iter()
                     .map(|a| a.node)
                     .collect();
-                // (a dashpot between each point and its chassis: what a point's tremble loses, its
-                // chassis gains, at the point; taken from the points alone, it was a drag on the
-                // car, the hatch's top 72.8 mph against 77.2, and a turn on it, the muscle car spun)
-                let (mut imp, mut turn) = (Vec3::ZERO, Vec3::ZERO);
-                for (k, n) in self.cagecars[i].body.nodes.iter_mut().enumerate() {
+                // (a dashpot between each point and its chassis: taken from the points alone, it
+                // was a drag on the car, the hatch's top 72.8 mph against 77.2, and a turn on it,
+                // the muscle car spun; what a point lost handed to its chassis, a car standing
+                // with its driver in crept forward, 0.1 m/s and gaining, its points' damped speed
+                // and the chassis's carrying the same mass feeding each other. Now only the cage's
+                // own give is damped: what the points lose is taken back off them as the whole
+                // cage's motion, so nothing is gained or lost between it and its chassis)
+                let nodes = &mut self.cagecars[i].body.nodes;
+                let mut dvs: Vec<(usize, Vec3)> = Vec::new();
+                for (k, n) in nodes.iter().enumerate() {
                     if held.contains(&(k as u32)) {
                         continue;
                     }
                     let rel = n.v - (m.v + m.w.cross(n.x - com));
                     if rel.length() < QUIET_SPEED {
-                        let dv = rel * QUIET_SHARE;
+                        dvs.push((k, rel * quiet_share()));
+                    }
+                }
+                if handed_quiet() {
+                    let (mut imp, mut turn) = (Vec3::ZERO, Vec3::ZERO);
+                    for &(k, dv) in &dvs {
+                        let n = &mut nodes[k];
                         n.v -= dv;
                         imp += dv * n.m;
                         turn += (n.x - com).cross(dv * n.m);
                     }
-                }
-                if (imp.length() >= CARRY_LEAST || turn.length() >= CARRY_LEAST)
-                    && imp.is_finite()
-                    && turn.is_finite()
-                    && let Ok(mut b) = self.world.body_mut(self.cagecars[i].chassis)
-                {
-                    let _ = b.add_impulse(imp.into());
-                    let _ = b.add_angular_impulse(turn.into());
+                    if (imp.length() >= CARRY_LEAST || turn.length() >= CARRY_LEAST)
+                        && imp.is_finite()
+                        && turn.is_finite()
+                        && let Ok(mut b) = self.world.body_mut(self.cagecars[i].chassis)
+                    {
+                        let _ = b.add_impulse(imp.into());
+                        let _ = b.add_angular_impulse(turn.into());
+                    }
+                } else {
+                    // (the damped points' whole motion in what they lose: its push and turn about
+                    // their middle, given back to them as one body's)
+                    let (mut mass, mut mid) = (0.0f32, Vec3::ZERO);
+                    for &(k, _) in &dvs {
+                        mass += nodes[k].m;
+                        mid += nodes[k].x * nodes[k].m;
+                    }
+                    if mass > 0.0 {
+                        mid /= mass;
+                        let (mut p, mut l) = (Vec3::ZERO, Vec3::ZERO);
+                        let mut inertia = glam::Mat3::from_diagonal(Vec3::splat(1e-4));
+                        for &(k, dv) in &dvs {
+                            let (x, mk) = (nodes[k].x - mid, nodes[k].m);
+                            p += dv * mk;
+                            l += x.cross(dv * mk);
+                            inertia += (glam::Mat3::from_diagonal(Vec3::splat(x.length_squared()))
+                                - glam::Mat3::from_cols(x * x.x, x * x.y, x * x.z))
+                                * mk;
+                        }
+                        let (u, w) = (p / mass, inertia.inverse() * l);
+                        for &(k, dv) in &dvs {
+                            let n = &mut nodes[k];
+                            let rigid = u + w.cross(n.x - mid);
+                            let d = dv - rigid;
+                            if d.is_finite() {
+                                n.v -= d;
+                            }
+                        }
+                    }
                 }
             }
         }

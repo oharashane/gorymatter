@@ -3282,7 +3282,26 @@ fn softcar_cage_adds() {
 fn softcar_cage_seat() {
     let (mut g, car) = crate::seats::tests::two_aboard("sedan");
     let Car::Jolt(slot) = car else { unreachable!() };
+    let start = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+    // (`SOFTCAR_SEAT_E=1`: the passenger gets in as the passenger's round's test has it)
+    if std::env::var_os("SOFTCAR_SEAT_E").is_some() {
+        crate::seats::tests::press_e(&mut g, 1);
+    }
     for t in 0..180 {
+        if t % 10 == 0 {
+            let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let v = g
+                .world
+                .body(g.vehs[slot].built.chassis)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            println!(
+                "CAGECREEP caged {} t {:.2} s | chassis moved {:.3?} | speed {:.3} m/s",
+                g.cage_of(slot).is_some(),
+                t as f32 * DT,
+                cp - start,
+                v.length()
+            );
+        }
         if t % 30 == 0 {
             let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
             let seat = g.vehs[slot].seat.as_ref().map(|s| s.body);
@@ -3298,5 +3317,97 @@ fn softcar_cage_seat() {
             );
         }
         g.step();
+    }
+}
+
+/// D-202 step two, round seven: how hard a parked sedan is to shove, caged or plain (the limo's
+/// turn round the corner shoves one). A 2500 kg block without gravity pushed by a steady
+/// `SOFTCAR_SHOVE_N` N (6000) into its tail (`SOFTCAR_SHOVE_SIDE=1`: its driver's door) from
+/// 0.3 m off; each half second the block's speed, the sedan's travel and speed, and the
+/// momentum the block gave against what the sedan took. `SOFTCAR_SHOVE_CAGED=1` cages it.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_shove -- --ignored --nocapture"]
+fn softcar_cage_shove() {
+    let mut g = game();
+    let caged = std::env::var_os("SOFTCAR_SHOVE_CAGED").is_some();
+    let side = std::env::var_os("SOFTCAR_SHOVE_SIDE").is_some();
+    let force: f32 = std::env::var("SOFTCAR_SHOVE_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6000.0);
+    let exp = if caged { Exp::CageCar } else { Exp::Today };
+    let ours = make(&mut g, exp, AT + Vec3::new(0.0, 0.0, -20.0), 0.0);
+    let Ours::Jolt(slot) = ours else {
+        unreachable!()
+    };
+    for _ in 0..120 {
+        g.step();
+    }
+    let (lo, hi) = reach(&g, ours);
+    let (cp, cr, _) = frame_of(&g, ours);
+    let half = Vec3::new(0.9, 0.3, 0.6);
+    let (at, dir) = if side {
+        (
+            cp + cr * Vec3::new(lo.x - half.z - 0.3, 0.0, 0.3),
+            cr * Vec3::X,
+        )
+    } else {
+        (
+            cp + cr * Vec3::new(0.0, 0.0, lo.z - half.z - 0.3),
+            cr * Vec3::Z,
+        )
+    };
+    let _ = hi;
+    let at = at.with_y(0.65);
+    let rot = Quat::from_rotation_arc(Vec3::Z, dir);
+    let block = g
+        .world
+        .create_body(
+            &Shape::new_box(half.into()).unwrap(),
+            &BodySettings::new_dynamic()
+                .position(v3(at))
+                .rotation(rot.into())
+                .mass(2500.0)
+                .gravity_factor(0.0)
+                .friction(0.5),
+        )
+        .unwrap();
+    let start = frame_of(&g, ours).0;
+    let mut given = 0.0f32;
+    let mass = g
+        .world
+        .body(g.vehs[slot].built.chassis)
+        .ok()
+        .and_then(|b| b.mass())
+        .unwrap_or(0.0);
+    for t in 0..240 {
+        if let Ok(mut b) = g.world.body_mut(block) {
+            let _ = b.add_force((dir * force).into());
+            let _ = b.activate();
+        }
+        let v0 = g
+            .world
+            .body(block)
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+        g.step();
+        let v1 = g
+            .world
+            .body(block)
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+        // (what the sedan took from it this tick: the force's push less what the block kept)
+        given += force * DT - 2500.0 * (v1 - v0).dot(dir);
+        if t % 30 == 29 {
+            let (p, _, v) = frame_of(&g, ours);
+            println!(
+                "CAGESHOVE caged {caged} side {side} {force} N t {:.1} s | block {:.2} m/s | sedan moved {:.2} m, {:.2} m/s | momentum given {:.0} N·s, the chassis's ({mass:.0} kg) {:.0} | cage {}",
+                (t + 1) as f32 * DT,
+                v1.dot(dir),
+                (p - start).dot(dir),
+                v.dot(dir),
+                given,
+                mass * v.dot(dir),
+                g.cage_of(slot).is_some()
+            );
+        }
     }
 }

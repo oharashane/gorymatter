@@ -235,6 +235,18 @@ const SEAT: [f32; 3] = [0.27, 0.73, -0.3];
 const DRIVER_HALF: [f32; 3] = [0.2, 0.35, 0.15];
 const DRIVER_MASS: f32 = 75.0;
 const SEAT_BREAKS: f32 = 9000.0;
+
+/// `SEAT_BREAKS`, or in a test `PLAY_SEAT_BREAKS` (a measure: whoever is thrown kept seated).
+fn seat_breaks() -> f32 {
+    #[cfg(test)]
+    if let Some(v) = std::env::var("PLAY_SEAT_BREAKS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        return v;
+    }
+    SEAT_BREAKS
+}
 const SEAT_TWIST: f32 = 3000.0;
 const SEAT_SETTLE: u32 = 30;
 /// Thrown: back on your feet once the body has been slower than this for `STILL_FOR` s.
@@ -7348,6 +7360,13 @@ impl Game {
                 if panel == "rider" {
                     println!("play: the rider's mount gave: {why}");
                 }
+                #[cfg(test)]
+                if std::env::var_os("PLAY_TEAR_TRACE").is_some() {
+                    println!(
+                        "TEAR {} {} {panel}: {why}",
+                        self.tick, self.vehs[slot].model
+                    );
+                }
                 if let Some(b) = self.vehs[slot]
                     .built
                     .panels
@@ -10297,7 +10316,7 @@ impl Game {
         let n = seat.recent.len() as f32;
         let force = seat.recent.iter().map(|r| r.0).sum::<f32>() / n;
         let torque = seat.recent.iter().map(|r| r.1).sum::<f32>() / n;
-        if force > SEAT_BREAKS || torque > SEAT_TWIST {
+        if force > seat_breaks() || torque > SEAT_TWIST {
             let _ = self.world.remove_constraint(seat.weld);
             println!(
                 "play: driver thrown from the {} ({:.1} kN, {:.1} kN·m)",

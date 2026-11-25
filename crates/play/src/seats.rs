@@ -761,7 +761,7 @@ impl Game {
             let n = seat.recent.len() as f32;
             let force = seat.recent.iter().map(|q| q.0).sum::<f32>() / n;
             let torque = seat.recent.iter().map(|q| q.1).sum::<f32>() / n;
-            if force > SEAT_BREAKS || torque > SEAT_TWIST {
+            if force > seat_breaks() || torque > SEAT_TWIST {
                 let _ = self.world.remove_constraint(seat.weld);
                 let (body, obj) = (seat.body, seat.obj);
                 println!(
