@@ -110,6 +110,26 @@ pub struct Hospital {
     pub pad: [f32; 3],
 }
 
+impl Hospital {
+    /// Set down on `site` with its block (D-180's stage 4b addition): all but `ground`, the lots
+    /// downtown it stood on, which stay with the middle block.
+    pub fn moved(&mut self, site: super::sites::Site) {
+        self.lobby = site.rect(self.lobby);
+        self.doors = site.at(self.doors);
+        self.facing = site.yaw(self.facing);
+        for p in self.spawns.iter_mut() {
+            *p = site.at(*p);
+        }
+        self.apron = site.rect(self.apron);
+        self.bay = site.rect(self.bay);
+        for p in self.stairs.iter_mut() {
+            *p = site.point(*p);
+        }
+        self.pits_button = site.point(self.pits_button);
+        self.pad = site.at(self.pad);
+    }
+}
+
 impl Gen {
     /// A quad facing `n`, drawn and lit, felt by nothing (glass on a wall, a stripe).
     fn pane(&mut self, p0: [f32; 3], u: [f32; 3], v: [f32; 3], n: [f32; 3], s: &str) {

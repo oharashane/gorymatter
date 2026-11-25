@@ -40,6 +40,14 @@ use super::*;
 /// north (their middles at x −41 and 41), either side of the cross street.
 pub const HOSPITAL_BLOCK: [f32; 4] = [-30.0, 134.0, 30.0, 194.0];
 pub const SHOP_BLOCK: [f32; 4] = [-30.0, 216.0, 30.0, 262.0];
+/// The hospital's block with its sidewalk and a metre and a half round (x0, z0, x1, z1): what is
+/// set down on the hospital's site with it (D-180's stage 4b addition).
+pub const HOSPITAL_GROUND: [f32; 4] = [
+    HOSPITAL_BLOCK[0] - SIDEWALK - 1.5,
+    HOSPITAL_BLOCK[1] - SIDEWALK - 1.5,
+    HOSPITAL_BLOCK[2] + SIDEWALK + 1.5,
+    HOSPITAL_BLOCK[3] + SIDEWALK + 1.5,
+];
 /// The auto shop's lot on its block (its door on its east side, to the east street).
 pub const SHOP_LOT: [f32; 4] = [-30.0, 222.0, 30.0, 250.0];
 /// The cross street's middle (z) between them.
@@ -107,6 +115,22 @@ pub const RUNOUT: f32 = 100.0;
 const PLAZA_LAMPS: [[f32; 2]; 4] = [[-22.0, 150.0], [-22.0, 184.0], [-2.0, 186.0], [-2.0, 146.0]];
 
 impl Gen {
+    /// What the hospital's block keeps of itself set down on `site` with it (D-180's stage 4b
+    /// addition): the hospital's record, where players start and the sedan beside them.
+    pub(super) fn hospital_moved(&mut self, site: super::sites::Site) {
+        if site.is_home() {
+            return;
+        }
+        if let Some(h) = self.c.hospital.as_mut() {
+            h.moved(site);
+        }
+        self.c.start = site.at(self.c.start);
+        for car in self.c.start_cars.iter_mut() {
+            car.1 = site.at(car.1);
+            car.2 = site.heading(car.2);
+        }
+    }
+
     /// The plaza's benches and trees (D-140's addition): things that move and break as the
     /// parks' are, generated among the town's things before the places made last and made with
     /// them (`ThingMark::last`); nothing drawn from the town's random numbers.
@@ -274,10 +298,12 @@ impl Gen {
     pub(super) fn north_moves(&mut self) {
         let jeep = self.c.parked.iter().position(|p| p.model == "jeep");
         let bike = self.c.parked.iter().position(|p| p.model == "motorbike");
+        // (by the fountain where the hospital's site has it, D-180's stage 4b addition)
+        let site = self.c.sites.hospital;
         for (i, [x, z, h]) in [(jeep, START_JEEP), (bike, START_BIKE)] {
             if let Some(i) = i {
-                self.c.parked[i].at = Vec3::new(x, KERB_HEIGHT, z);
-                self.c.parked[i].heading = h;
+                self.c.parked[i].at = site.point(Vec3::new(x, KERB_HEIGHT, z));
+                self.c.parked[i].heading = site.heading(h);
             }
         }
         // the crates: a pyramid of ten and a block of the rest, two wide, on the factory's floor

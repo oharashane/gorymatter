@@ -585,12 +585,14 @@ pub fn sites(layout: Layout, seed: u32) -> sites::Sites {
             court: sites::Site::shifted(82.0, 82.0),
             middle: sites::Site::shifted(82.0, 0.0),
             town: 0,
+            hospital: sites::Site::HOME,
         },
         // (the quarter's two places side by side along the north edge, D-180's stage 4 addition)
         Layout::Quarter => sites::Sites {
             court: sites::Site::shifted(0.0, 82.0),
             middle: sites::Site::shifted(0.0, 82.0),
             town: 0,
+            hospital: sites::Site::HOME,
         },
         _ => sites::Sites::default(),
     }

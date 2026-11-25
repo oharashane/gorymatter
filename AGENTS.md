@@ -1040,6 +1040,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   layout must also pass `layout_every_layout_turns_inside_the_ring` and
   `streets_every_layout_reaches_everything_at_every_turn` (both take every `Layout::ALL`). A layout's
   plots draw their kinds from `daily::kind_weights` (its own mix; the four older layouts' as they were).
+- The hospital's block (the hospital, its plaza, fountain, car park and the players' start) is a site
+  of its own (D-180's stage 4b addition, `Sites::hospital`, `sites::HOSPITAL_SITES`: at home in the
+  north district or on one of three places on the open band west of the town; the ring's, not turned
+  with the town). Read anything of it through its site or its record: `City::hospital` (moved whole,
+  `Hospital::moved`), `City::start`, `cab::ranks`/`cab::place_at` (the fountain's rank, the HOSPITAL
+  and FOUNTAIN stops), `ebike::racks`. `PLAY_TOWN_HOSPITAL=0..3` (`Game::new`, a server) or
+  `Game::new_placed(seed, layout, turn, hospital, root)`. A test laid out by the grid of 1987's
+  numbers lays them out in the town's frame (`g.city.sites.town_site()`) or the hospital's
+  (`g.city.sites.hospital`), so it passes at every turn and site.
 - The town may stand on gentle hills (D-186, `crates/play/src/city/hills.rs`, the world's `hills`
   setting, off; `PLAY_HILLS=1` for a test, a measure or a scene): `City::hills` is its ground
   (`Hills::height`, 0 at the town's edge and beyond), and `Gen::drape` sets everything the town made

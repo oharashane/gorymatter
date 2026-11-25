@@ -310,8 +310,10 @@ fn press_e(g: &mut Game, k: usize) {
 fn a_cab_takes_its_rider_to_the_dealership_and_drives_off_for_hire() {
     let mut g = town(1.0);
     let (slot, p0, _) = cab_at(&g, 0);
-    let rank = Vec3::from(crate::cab::RANKS[0].0);
-    crate::tests::smart::put(&mut g, rank + Vec3::new(3.2, 0.0, 0.0));
+    // (the fountain's rank where the hospital's site has it, D-180's stage 4b addition)
+    let rank = Vec3::from(crate::cab::ranks(&g.city)[0].0);
+    let out = g.city.sites.hospital.way(Vec3::new(3.2, 0.0, 0.0));
+    crate::tests::smart::put(&mut g, rank + out);
     steps(&mut g, 0.5);
     g.enter_vehicle(0, slot).expect("in");
     steps(&mut g, 1.0);
@@ -404,7 +406,8 @@ fn a_resting_cab_sleeps_and_wakes_to_a_hail_and_to_drive_off() {
     let crept = (p1 - p0).length();
     let still_asleep = cab_awake(&g, 0) + cab_awake(&g, 1);
     // hailed from 40 m down the street (as `looking_at_a_cab_...`): it wakes and comes
-    let stand = Vec3::new(-31.0, 0.0, 147.0);
+    // (40 m down the street from the fountain's rank, where the hospital's site has it)
+    let stand = g.city.sites.hospital.point(Vec3::new(-31.0, 0.0, 147.0));
     crate::tests::smart::put(&mut g, stand);
     steps(&mut g, 0.3);
     look_at_cab(&mut g, 0);
@@ -461,7 +464,8 @@ fn look_at_cab(g: &mut Game, n: usize) {
 fn looking_at_a_cab_from_the_sidewalk_hails_it_and_it_pulls_over_beside_you() {
     let mut g = town(1.0);
     let (slot, _, _) = cab_at(&g, 0);
-    let stand = Vec3::new(-31.0, 0.0, 147.0);
+    // (40 m down the street from the fountain's rank, where the hospital's site has it)
+    let stand = g.city.sites.hospital.point(Vec3::new(-31.0, 0.0, 147.0));
     crate::tests::smart::put(&mut g, stand);
     steps(&mut g, 0.3);
     look_at_cab(&mut g, 0);
@@ -613,8 +617,10 @@ fn cab_hail_times() {
 fn a_new_pick_on_the_way_plans_again_and_x_pulls_over() {
     let mut g = town(1.0);
     let (slot, _, _) = cab_at(&g, 0);
-    let rank = Vec3::from(crate::cab::RANKS[0].0);
-    crate::tests::smart::put(&mut g, rank + Vec3::new(3.2, 0.0, 0.0));
+    // (the fountain's rank where the hospital's site has it, D-180's stage 4b addition)
+    let rank = Vec3::from(crate::cab::ranks(&g.city)[0].0);
+    let out = g.city.sites.hospital.way(Vec3::new(3.2, 0.0, 0.0));
+    crate::tests::smart::put(&mut g, rank + out);
     steps(&mut g, 0.5);
     g.enter_vehicle(0, slot).expect("in");
     g.cab_pick(0, "8");
@@ -625,12 +631,27 @@ fn a_new_pick_on_the_way_plans_again_and_x_pulls_over() {
         matches!(g.cabs.cabs[0].job, crate::cab::Job::Wait(Some(0)))
     });
     let (_, at, _) = cab_at(&g, 0);
-    let off = (at - Vec3::from(crate::cab::PLACES[0].at))
+    let off = (at - Vec3::from(crate::cab::place_at(&g.city, 0).0))
         .with_y(0.0)
         .length();
-    // downtown again, and X on the way
+    // downtown again, and X on the way (in the town and running along a street, not turning a
+    // corner, wherever the hospital's site sent it from, D-180's stage 4b addition)
     g.cab_pick(0, "8");
     steps(&mut g, 10.0);
+    let h = g.city.half - 10.0;
+    let moved = !g.city.sites.hospital.is_home();
+    let st = g.city.streets.clone();
+    until(&mut g, 60.0, |g| {
+        let (_, p, v) = cab_at(g, 0);
+        // (from a moved hospital, mid-block too: well clear of the crossings, where it pulls in
+        // at a kerb ahead and not round a corner)
+        let clear = !moved
+            || st.iter().all(|&x| {
+                st.iter()
+                    .all(|&z| p.with_y(0.0).distance(Vec3::new(x, 0.0, z)) > 30.0)
+            });
+        p.x.abs() < h && p.z.abs() < h && v > 9.0 && clear
+    });
     let (_, b, v_b) = cab_at(&g, 0);
     g.cab_pick(0, "stop");
     let over = until(&mut g, 30.0, |g| {
@@ -779,7 +800,7 @@ fn a_wrecked_cab_is_replaced_at_its_rank() {
     let t = 2.0 + until(&mut g, 80.0, |g| g.cabs.cabs[0].fresh > 0);
     steps(&mut g, 1.0);
     let (_, p, _) = cab_at(&g, 0);
-    let r = Vec3::from(crate::cab::RANKS[0].0);
+    let r = Vec3::from(crate::cab::ranks(&g.city)[0].0);
     println!(
         "CAB WRECKED: {wrecked}; a fresh one {t:.1} s on, {:.2} m from its rank's place",
         (p - r).with_y(0.0).length()
@@ -929,10 +950,13 @@ fn the_stops_and_ranks_stand_clear() {
         if on_street(p, q) {
             continue;
         }
+        // (where they stand in this town, D-180's stage 4)
+        let ranks = crate::cab::ranks(&g.city);
         for (name, at) in crate::cab::PLACES
             .iter()
-            .map(|p| (p.name, p.at))
-            .chain(crate::cab::RANKS.iter().map(|r| ("a rank", r.0)))
+            .enumerate()
+            .map(|(i, p)| (p.name, crate::cab::place_at(&g.city, i).0))
+            .chain(ranks.iter().map(|r| ("a rank", r.0)))
         {
             let at = Vec3::from(at).with_y(0.0);
             let d = q - p;
@@ -1009,9 +1033,9 @@ fn cab_step_time() {
         measure(&mut g, &format!("{cabs} cabs at their ranks, {how}"));
         if cabs > 1.0 && !awake {
             for (k, i) in [(0usize, 9usize), (1, 5)] {
-                let p = &crate::cab::PLACES[i];
+                let (p_at, p_way) = crate::cab::place_at(&g.city, i);
                 g.cabs.cabs[k].job = crate::cab::Job::Told;
-                g.cabs.cabs[k].driver.set(crate::cab::stop(p.at, p.way));
+                g.cabs.cabs[k].driver.set(crate::cab::stop(p_at, p_way));
             }
             measure(&mut g, &format!("{cabs} cabs, two on rides"));
         }
@@ -1201,21 +1225,33 @@ fn cabs_doze_at_a_kerb_with_nobody_in_town_and_one_comes_to_a_player() {
     g.step();
     steps(&mut g, 1.0);
     let out_of_town = g.cabs.summons.len();
-    let p = &crate::cab::PLACES[0];
+    let (p_at, p_way) = crate::cab::place_at(&g.city, 0);
     crate::tests::smart::put(
         &mut g,
-        Vec3::from(p.at) + crate::autodrive::right_of(Vec3::from(p.way)) * 4.0,
+        Vec3::from(p_at) + crate::autodrive::right_of(Vec3::from(p_way)) * 4.0,
     );
     g.step();
     let feet = crate::tests::smart::feet(&g).expect("standing");
     let sent: Vec<usize> = g.cabs.summons.iter().map(|s| s.1).collect();
+    // (the nearest by road, as the cabs reckon it: how far it would drive to the kerb beside
+    // them; the hospital's site may set its stop far round from one and near the other, D-180's
+    // stage 4b addition)
+    let by_road = |g: &Game, n: usize| -> f32 {
+        let (slot, p, _) = cab_at(g, n);
+        let straight = (p - feet).with_y(0.0).length();
+        if straight < crate::cab::GREET_HERE {
+            return straight;
+        }
+        let c = &g.cabs.cabs[n];
+        let Some(goal) = g.kerb_beside(feet, c.driver.kerb_in) else {
+            return f32::MAX;
+        };
+        let (_, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+        c.driver.way_to(&g.cabs.roads, p, f, goal)
+    };
     let near = (0..2)
-        .min_by(|&a, &b| {
-            cab_at(&g, a)
-                .1
-                .distance(feet)
-                .total_cmp(&cab_at(&g, b).1.distance(feet))
-        })
+        .min_by(|&a, &b| by_road(&g, a).total_cmp(&by_road(&g, b)))
         .unwrap();
     let (_, from, _) = cab_at(&g, near);
     let off = from.distance(feet);
@@ -1278,7 +1314,8 @@ fn cab_doze_measure() {
         g.step();
         steps(&mut g, 1.0);
         let p = &crate::cab::PLACES[i];
-        let stand = Vec3::from(p.at) + crate::autodrive::right_of(Vec3::from(p.way)) * 4.0;
+        let (p_at, p_way) = crate::cab::place_at(&g.city, i);
+        let stand = Vec3::from(p_at) + crate::autodrive::right_of(Vec3::from(p_way)) * 4.0;
         crate::tests::smart::put(&mut g, stand);
         g.step();
         let Some(&(_, n, _)) = g.cabs.summons.first() else {
@@ -1388,9 +1425,9 @@ fn cab_stuck_measured() {
     let (mut stuck, mut rounds, mut gaps) = (0u32, 0u32, 0u32);
     let mut held_most: f32 = 0.0;
     let send = |g: &mut Game, k: usize, i: usize| {
-        let p = &crate::cab::PLACES[i % places];
+        let (p_at, p_way) = crate::cab::place_at(&g.city, i % places);
         g.cabs.cabs[k].job = crate::cab::Job::Told;
-        g.cabs.cabs[k].driver.set(crate::cab::stop(p.at, p.way));
+        g.cabs.cabs[k].driver.set(crate::cab::stop(p_at, p_way));
     };
     for k in 0..cabs {
         next[k] = (k * 3) % places;

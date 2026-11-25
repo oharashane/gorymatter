@@ -62,8 +62,8 @@ pub use lot::DEALER_LOT;
 pub use lot::{Bay, CarLot};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use north::{
-    BAY_W, COURT_HOUSE, CROSS as NORTH_CROSS, FOUNTAIN, JUNK_YARD, PARK as HOSPITAL_PARK,
-    START_BIKE, START_JEEP,
+    BAY_W, COURT_HOUSE, CROSS as NORTH_CROSS, FOUNTAIN, HOSPITAL_BLOCK, HOSPITAL_GROUND, JUNK_YARD,
+    PARK as HOSPITAL_PARK, START_BIKE, START_JEEP,
 };
 pub use pits::{CHARGE_WALL, PIT_WALL_RUN, Pits};
 pub use places::{AutoShop, Diner};
@@ -3908,6 +3908,26 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     generate_layout_turned(seed, bank, places, layout, 0)
 }
 
+/// `generate_layout_turned`, the hospital's block on its site numbered `hospital`
+/// (`sites::HOSPITAL_SITES`, D-180's stage 4b addition; 0 at home).
+pub fn generate_layout_placed(
+    seed: u32,
+    bank: f32,
+    places: bool,
+    layout: layouts::Layout,
+    turn: u8,
+    hospital: u8,
+) -> City {
+    generate_layout_all(
+        seed,
+        bank,
+        places,
+        layout,
+        turn,
+        sites::hospital_site(hospital),
+    )
+}
+
 /// `generate_layout_with`, the town turned `turn` quarter turns inside the ring (D-180's stage
 /// 4b): the town made as it always is, then turned whole about the world's origin before the
 /// highway is made; the highway, the race track, the north district, the factory, the dealership
@@ -3918,6 +3938,18 @@ pub fn generate_layout_turned(
     places: bool,
     layout: layouts::Layout,
     turn: u8,
+) -> City {
+    generate_layout_all(seed, bank, places, layout, turn, sites::Site::HOME)
+}
+
+/// The town as `layout`, turned `turn`, the hospital's block on `hospital`.
+fn generate_layout_all(
+    seed: u32,
+    bank: f32,
+    places: bool,
+    layout: layouts::Layout,
+    turn: u8,
+    hospital: sites::Site,
 ) -> City {
     let grid = layout == layouts::Layout::Grid;
     // (where the places that may move stand: at home in the grid, D-180's stage 4; `at_home` the
@@ -3932,6 +3964,7 @@ pub fn generate_layout_turned(
         court: at_home.court.then(town),
         middle: at_home.middle.then(town),
         town: turn % 4,
+        hospital,
     };
     let mut g = Gen {
         r: Rng(seed),
@@ -4538,8 +4571,11 @@ pub fn generate_layout_turned(
         let corner_since = g.since();
         g.corner_things();
         g.move_since(&corner_since, None, sites.middle);
-        // (the north district's plaza's benches and trees, D-140's addition)
+        // (the north district's plaza's benches and trees, D-140's addition, on the hospital's
+        // site, D-180's stage 4b addition)
+        let plaza_since = g.since();
         g.plaza_things();
+        g.move_since(&plaza_since, Some(north::HOSPITAL_GROUND), sites.hospital);
         g.last = false;
         // (and the race track's leaderboard and timing tower by its start line, D-135: made at
         // the first step after everything else, the helicopter included)
@@ -4565,6 +4601,10 @@ pub fn generate_layout_turned(
         );
         // (and the north district's blocks round it, its plaza and fountain, D-140)
         g.north_blocks();
+        // (the hospital's block, its plaza, fountain and start, on its site, D-180's stage 4b
+        // addition: what stands on its ground, not the auto shop's block or the cross street)
+        g.move_since(&paving_since, Some(north::HOSPITAL_GROUND), sites.hospital);
+        g.hospital_moved(sites.hospital);
         g.c.hospital_parts = g.c.parts.len() - before;
         // (the ground thrown away downtown for the car lot and the hospital, turned with the
         // town: the hospital paved what the lot had not, as made)
@@ -4601,7 +4641,7 @@ pub fn generate_layout_turned(
         if grid {
             g.alleys(&blocks, SW);
         } else {
-            // (the places' two blocks where their sites set them down, the town's turn with them)
+            // (the places' two blocks where their sites set them down)
             let mut ground = vec![
                 sites.court.rect(blocks[1]),
                 sites.middle.rect(blocks[N as usize + 1]),
@@ -4677,7 +4717,19 @@ pub fn generate_town(seed: u32, layout: layouts::Layout, high: f32) -> City {
 
 /// `generate_town`, the town turned `turn` quarter turns inside the ring (D-180's stage 4b).
 pub fn generate_town_turned(seed: u32, layout: layouts::Layout, turn: u8, high: f32) -> City {
-    let c = generate_layout_turned(seed, HW_BANK, true, layout, turn);
+    generate_town_placed(seed, layout, turn, 0, high)
+}
+
+/// `generate_town_turned`, the hospital's block on its site numbered `hospital` (D-180's stage 4b
+/// addition).
+pub fn generate_town_placed(
+    seed: u32,
+    layout: layouts::Layout,
+    turn: u8,
+    hospital: u8,
+    high: f32,
+) -> City {
+    let c = generate_layout_placed(seed, HW_BANK, true, layout, turn, hospital);
     if high <= 0.0 {
         return c;
     }

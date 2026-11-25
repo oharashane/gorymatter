@@ -233,14 +233,18 @@ fn trash_drive_probe() {
 pub(crate) fn on_south_street(g: &mut Game, n: usize) -> (usize, Vec3, Vec3) {
     let s = g.city.streets.clone();
     let lane = s[0] + crate::trash::KEEP_RIGHT;
+    // (the same street of the town where its turn has it, D-180's stage 4b: the town as made,
+    // turned)
+    let town = g.city.sites.town_site();
     let (a, b) = (
-        Vec3::new(s[0] + 14.0, 0.0, lane),
-        Vec3::new(s[2] - 20.0, 0.0, lane),
+        town.point(Vec3::new(s[0] + 14.0, 0.0, lane)),
+        town.point(Vec3::new(s[2] - 20.0, 0.0, lane)),
     );
+    let along = town.way(Vec3::X);
     let slot = g.trash.trucks[n].slot.unwrap_or(usize::MAX);
-    let wrecks = clear_street(g, a - Vec3::X * 10.0, b + Vec3::X * 10.0, 11.0, slot);
+    let wrecks = clear_street(g, a - along * 10.0, b + along * 10.0, 11.0, slot);
     assert_eq!(wrecks, 0, "a burnt-out wreck in the street");
-    let slot = g.place_truck(n, a, 90.0).unwrap();
+    let slot = g.place_truck(n, a, town.heading(90.0)).unwrap();
     (slot, a, b)
 }
 
@@ -249,6 +253,12 @@ fn bumper(g: &Game, slot: usize) -> Vec3 {
     let (p, r) = frame(g, slot);
     let front = g.vehs[slot].bounds.1.z;
     (p + r * Vec3::new(0.0, 0.0, front)).with_y(0.0)
+}
+
+/// A way in the town's frame set down where its turn has it (D-180's stage 4b: the streets the
+/// tests use turned with the town).
+pub(crate) fn tw(g: &Game, v: Vec3) -> Vec3 {
+    g.city.sites.town_site().way(v)
 }
 
 /// Truck `slot`'s speed along the ground (m/s).
@@ -266,8 +276,9 @@ pub(crate) fn speed(g: &Game, slot: usize) -> f32 {
 fn a_trash_truck_follows_a_street_and_drives_through_a_player() {
     let mut g = town(1.0);
     let (slot, a, b) = on_south_street(&mut g, FRONT);
+    let (ax, az) = (tw(&g, Vec3::X), tw(&g, Vec3::Z));
     // a player standing in its lane 70 m on
-    let stand = a + Vec3::X * 70.0;
+    let stand = a + ax * 70.0;
     put(&mut g, stand);
     tell(&mut g, FRONT, b);
     let (mut off, mut fastest, mut slowest) = (0.0f32, 0.0f32, f32::MAX);
@@ -275,14 +286,14 @@ fn a_trash_truck_follows_a_street_and_drives_through_a_player() {
     for _ in 0..(60.0 / DT) as usize {
         g.step();
         let (p, _) = frame(&g, slot);
-        off = off.max((p.z - a.z).abs());
+        off = off.max((p - a).dot(az).abs());
         fastest = fastest.max(speed(&g, slot));
-        let front = bumper(&g, slot).x;
+        let front = (bumper(&g, slot) - a).dot(ax);
         // (its speed over the 20 m up to where the player stood)
-        if front > stand.x - 20.0 && front < stand.x && !passed {
+        if front > 70.0 - 20.0 && front < 70.0 && !passed {
             slowest = slowest.min(speed(&g, slot));
         }
-        passed |= front > stand.x + 2.0;
+        passed |= front > 70.0 + 2.0;
         if g.trash.trucks[FRONT].driver.arrived {
             break;
         }
@@ -316,13 +327,16 @@ fn a_trash_truck_picks_up_a_body_and_gibs_from_the_road() {
     only(&mut g, REAR);
     g.settings.set_for_test(settings::K::DeadLies, 2.0);
     let (slot, a, _) = on_south_street(&mut g, REAR);
+    let (ax, az) = (tw(&g, Vec3::X), tw(&g, Vec3::Z));
+    let yaw = |y: f32| g.city.sites.town_site().yaw(y);
+    let (h0, h1) = (yaw(0.3), yaw(1.2));
     // a zombie dead in its lane 45 m on, and another come apart beside it (its head, arms and legs
     // off: the gibs)
-    let at = a + Vec3::X * 45.0;
-    let body = dead_at(&mut g, at, 0.3);
-    let gib = dead_at(&mut g, at + Vec3::new(0.6, 0.0, 0.5), 1.2);
+    let at = a + ax * 45.0;
+    let body = dead_at(&mut g, at, h0);
+    let gib = dead_at(&mut g, at + ax * 0.6 + az * 0.5, h1);
     let pieces0 = g.pieces.len();
-    g.gib_zombie(gib, Vec3::new(0.3, 0.0, 0.2), None).unwrap();
+    g.gib_zombie(gib, ax * 0.3 + az * 0.2, None).unwrap();
     let mut mess: Vec<BodyId> = vec![
         crate::trash::ref_part(&g.zombies[body].body),
         crate::trash::ref_part(&g.zombies[gib].body),
@@ -1007,11 +1021,14 @@ fn loader_probe() {
 /// A zombie dead 45 m ahead of truck `n` in its lane on the south street and another come apart
 /// beside it: the bodies (each by its reference part), the whole one first.
 fn dead_ahead(g: &mut Game, a: Vec3) -> Vec<BodyId> {
-    let at = a + Vec3::X * 45.0;
-    let body = dead_at(g, at, 0.3);
-    let gib = dead_at(g, at + Vec3::new(0.6, 0.0, 0.5), 1.2);
+    // (in the town's frame where its turn has it, D-180's stage 4b)
+    let (ax, az) = (tw(g, Vec3::X), tw(g, Vec3::Z));
+    let town = g.city.sites.town_site();
+    let at = a + ax * 45.0;
+    let body = dead_at(g, at, town.yaw(0.3));
+    let gib = dead_at(g, at + ax * 0.6 + az * 0.5, town.yaw(1.2));
     let pieces0 = g.pieces.len();
-    g.gib_zombie(gib, Vec3::new(0.3, 0.0, 0.2), None).unwrap();
+    g.gib_zombie(gib, ax * 0.3 + az * 0.2, None).unwrap();
     let mut mess: Vec<BodyId> = vec![
         crate::trash::ref_part(&g.zombies[body].body),
         crate::trash::ref_part(&g.zombies[gib].body),
@@ -1166,7 +1183,9 @@ fn the_front_loader_picks_up_a_wrecks_debris() {
     let (slot, a, _) = on_south_street(&mut g, FRONT);
     g.trash.trucks[FRONT].job = Job::Told;
     g.trash.trucks[FRONT].driver.set(Goal::Halt);
-    let car = sedan_at(&mut g, a + Vec3::new(55.0, 0.0, 1.5), 90.0);
+    let (ax, az) = (tw(&g, Vec3::X), tw(&g, Vec3::Z));
+    let heading = g.city.sites.town_site().heading(90.0);
+    let car = sedan_at(&mut g, a + ax * 55.0 + az * 1.5, heading);
     g.blow_up_vehicle(car, None);
     steps(&mut g, crate::trash::DEBRIS_LIES + 5.0);
     let torn: Vec<BodyId> = g.vehs[car]
@@ -1337,7 +1356,9 @@ fn debris_scene(n: usize) -> (Game, usize, Vec<BodyId>, Vec3) {
     let (slot, a, _) = on_south_street(&mut g, n);
     g.trash.trucks[n].job = Job::Told;
     g.trash.trucks[n].driver.set(Goal::Halt);
-    let car = sedan_at(&mut g, a + Vec3::new(55.0, 0.0, 1.5), 90.0);
+    let (ax, az) = (tw(&g, Vec3::X), tw(&g, Vec3::Z));
+    let heading = g.city.sites.town_site().heading(90.0);
+    let car = sedan_at(&mut g, a + ax * 55.0 + az * 1.5, heading);
     g.blow_up_vehicle(car, None);
     steps(&mut g, crate::trash::DEBRIS_LIES + 5.0);
     let torn: Vec<BodyId> = g.vehs[car]
@@ -1677,7 +1698,9 @@ fn a_trash_truck_pulls_on_past_a_car_parked_on_its_corner() {
     // beside it facing north, its line the lanes it had then, north to the corner and west)
     const CAR: Vec3 = Vec3::new(-39.0, 0.0, -42.3);
     const TRUCK: Vec3 = Vec3::new(-35.15, 0.0, -42.6);
-    let line = vec![
+    // (`CAR`, `TRUCK` and the line in the town's frame, set down where its turn has them, D-180's
+    // stage 4b: the town as made, turned)
+    const LINE: [Vec3; 3] = [
         Vec3::new(-45.0, 0.0, -123.0),
         Vec3::new(-45.0, 0.0, -45.0),
         Vec3::new(-119.0, 0.0, -45.0),
@@ -1720,20 +1743,33 @@ fn a_trash_truck_pulls_on_past_a_car_parked_on_its_corner() {
         ] {
             let mut g = town(1.0);
             only(&mut g, FRONT);
+            let town = g.city.sites.town_site();
+            let undo = town.undo();
+            let line: Vec<Vec3> = LINE.map(|p| town.point(p)).to_vec();
             let car = (0..g.vehs.len())
                 .find(|&k| {
                     pose(&g.world, g.vehs[k].built.chassis)
-                        .is_some_and(|(p, _)| p.with_y(0.0).distance(CAR) < 2.0)
+                        .is_some_and(|(p, _)| p.with_y(0.0).distance(town.point(CAR)) < 2.0)
                 })
                 .expect("the car parked on the corner");
             let (model, group) = (g.vehs[car].model, g.vehs[car].group);
             let file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
-            let at = CAR + Vec3::new(dx, 0.0, dz);
+            let at = town.point(CAR + Vec3::new(dx, 0.0, dz));
             let y = g.floor_at(at.x, at.z, 3.0);
             let car = g
-                .spawn_vehicle(model, file, group, at.with_y(y), turn, false, None)
+                .spawn_vehicle(
+                    model,
+                    file,
+                    group,
+                    at.with_y(y),
+                    town.heading(turn),
+                    false,
+                    None,
+                )
                 .unwrap();
-            let slot = g.place_truck(FRONT, TRUCK, 10.0).unwrap();
+            let slot = g
+                .place_truck(FRONT, town.point(TRUCK), town.heading(10.0))
+                .unwrap();
             // (held where it is set down while the car settles)
             g.trash.trucks[FRONT].job = Job::Told;
             g.trash.trucks[FRONT].driver.set(Goal::Halt);
@@ -1747,12 +1783,13 @@ fn a_trash_truck_pulls_on_past_a_car_parked_on_its_corner() {
                 g.step();
                 nearest = nearest.min(gap(footprint(&g, slot), footprint(&g, car)));
                 let (p, _) = frame(&g, slot);
-                if p.x < CAR.x - 12.0 {
+                if undo.point(p).x < CAR.x - 12.0 {
                     past = Some(i as f32 * DT);
                     break;
                 }
             }
             let (p, _) = frame(&g, slot);
+            let p = undo.point(p);
             println!(
                 "TRASH CORNER car {dx:+.2}/{dz:+.2} m turned {turn:.0}°: past it {past:?} s, the truck at ({:.1}, {:.1}); the footprints came within {nearest:.2} m",
                 p.x, p.z

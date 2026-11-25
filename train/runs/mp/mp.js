@@ -172,7 +172,21 @@ async function placeEveryone() {
   const toPad = [pad[0] - k[0], pad[2] - k[2]], n = Math.hypot(toPad[0], toPad[1]);
   const cSpot = [k[0] + (toPad[0] / n) * 1.2, k[2] + (toPad[1] / n) * 1.2];
   note(`the sedan in slot ${best.slot} at (${f2(best.p[0])}, ${f2(best.p[2])}), ${f2(best.d)} m from the start; the dealership's terminal at (${f2(k[0])}, ${f2(k[2])})`);
-  return { slot: best.slot, start: [a, b, cSpot, d].map((p) => `${f2(p[0])},${f2(p[1])}`).join(';'), dealer: city.dealer };
+  return { slot: best.slot, start: [a, b, cSpot, d].map((p) => `${f2(p[0])},${f2(p[1])}`).join(';'), dealer: city.dealer, sedan: best.p };
+}
+
+// A point laid out round the hospital's plaza as it stands at home (D-140: the sedan in its bay at
+// (-26, 159.5) facing west, heading 270), found in the town the server sent: in the sedan's frame,
+// set down where the sedan by the start stands (`placeEveryone`), so it follows the hospital's
+// block onto whichever site the town has it (D-180's stage 4b addition).
+const HOME_SEDAN = [-26.0, 159.5, 270.0];
+function byPlaza(sedan, at) {
+  const h = (HOME_SEDAN[2] * Math.PI) / 180;
+  const dx = at[0] - HOME_SEDAN[0], dz = at[2] - HOME_SEDAN[1];
+  // (the home frame undone: R(-h), x' = x cos h - z sin h, z' = x sin h + z cos h)
+  const local = [dx * Math.cos(h) - dz * Math.sin(h), 0, dx * Math.sin(h) + dz * Math.cos(h)];
+  const o = rot(sedan.slice(3), local);
+  return [sedan[0] + o[0], 0, sedan[2] + o[2]];
 }
 
 // ---------------------------------------------------------------- in each page
@@ -778,7 +792,9 @@ async function phase(pages, track, who) {
       check('wand: A joined with none (2 picked, nothing in her hand for B and C)', before.a === false && before.b === 0 && before.c === 0, `A's page holds a wand: ${before.a}; B draws code ${before.b} in her hand, C ${before.c}`);
       const m = await machineAt(A, 1.0);
       // (round the plaza's bench and fountain and the canopy's posts)
-      if (m) for (const at of [[-10.0, 0, 156.5], [-1.5, 0, 162.0]]) await walkToPoint(A, at, 0.8);
+      const plaza = [[-10.0, 0, 156.5], [-1.5, 0, 162.0]].map((at) => byPlaza(where.sedan, at));
+      note(`round the plaza by (${plaza.map((p) => `${f2(p[0])}, ${f2(p[2])}`).join('), (')})`);
+      if (m) for (const at of plaza) await walkToPoint(A, at, 0.8);
       const walked = m ? await walkToPoint(A, m.stand, 0.5) : Infinity;
       // (the walk's pace 4.5 m/s, the run's 8: the server's `WALK`, `RUN`; a run the server had for
       // under half a second is too short to measure)
@@ -836,7 +852,7 @@ async function phase(pages, track, who) {
       // posts: the fight later is where it was before the machine, the fountain never between her and
       // B, D-169's mpfix2)
       const [ax, az] = where.start.split(';')[0].split(',').map(Number);
-      for (const at of [[-1.5, 0, 162.0], [-10.0, 0, 156.5]]) await walkToPoint(A, at, 0.8);
+      for (const at of [[-1.5, 0, 162.0], [-10.0, 0, 156.5]].map((at) => byPlaza(where.sedan, at))) await walkToPoint(A, at, 0.8);
       const home = await walkToPoint(A, [ax, 0, az], 0.4);
       note(`A back ${f2(home)} m from her spot at (${f2(ax)}, ${f2(az)})`);
     }

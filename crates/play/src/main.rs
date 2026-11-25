@@ -747,6 +747,14 @@ const STUCK_MS: u64 = 10_000;
 /// How high the town's gentle hills are (D-186 and its addition, m; 0 level): `PLAY_HILLS=m` (a
 /// scene's, a measure's: `PLAY_HILLS=1` is the metre the owner asked to try), else the world's
 /// `hills` setting.
+/// The hospital's site asked for by `PLAY_TOWN_HOSPITAL` (a scene's or a test's), if any.
+fn town_hospital_asked() -> Option<u8> {
+    std::env::var("PLAY_TOWN_HOSPITAL")
+        .ok()
+        .and_then(|v| v.trim().parse::<u8>().ok())
+        .map(|k| k % city::sites::HOSPITAL_SITES.len() as u8)
+}
+
 fn hills_high() -> f32 {
     match std::env::var("PLAY_HILLS") {
         Ok(v) => v.trim().parse::<f32>().unwrap_or(0.0).clamp(0.0, 2.0),
@@ -2185,8 +2193,11 @@ impl Game {
             .and_then(|v| v.trim().parse::<u8>().ok())
             .unwrap_or(0)
             % 4;
-        if hills_high() > 0.0 || turn > 0 {
-            return Self::new_town(seed, city::layouts::Layout::Grid, turn, root);
+        // (`PLAY_TOWN_HOSPITAL=1..3`: the hospital's block on another site, D-180's stage 4b
+        // addition)
+        let hospital = town_hospital_asked().unwrap_or(0);
+        if hills_high() > 0.0 || turn > 0 || hospital > 0 {
+            return Self::new_placed(seed, city::layouts::Layout::Grid, turn, hospital, root);
         }
         Self::with_city(seed, root, city::generate(seed))
     }
@@ -2208,10 +2219,22 @@ impl Game {
         turn: u8,
         root: &Path,
     ) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::new_placed(seed, layout, turn, 0, root)
+    }
+
+    /// The game in the town of `seed` as `layout`, turned `turn`, the hospital's block on its site
+    /// numbered `hospital` (D-180's stage 4b addition).
+    fn new_placed(
+        seed: u32,
+        layout: city::layouts::Layout,
+        turn: u8,
+        hospital: u8,
+        root: &Path,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         Self::with_city(
             seed,
             root,
-            city::generate_town_turned(seed, layout, turn, hills_high()),
+            city::generate_town_placed(seed, layout, turn, hospital, hills_high()),
         )
     }
 
@@ -3121,7 +3144,14 @@ impl Game {
             (Vec3::new(mid(st[2], st[3]), 0.0, st[2]), Vec3::X),
             (Vec3::new(mid(st[1], st[2]), 0.0, st[0]), Vec3::X),
             (Vec3::new(st[3], 0.0, mid(st[1], st[2])), Vec3::Z),
-            (Vec3::new(st[1], 0.0, city::FOUNTAIN[1] - 26.0), Vec3::Z),
+            // (where the hospital's site has the fountain, D-180's stage 4b addition)
+            (
+                game.city
+                    .sites
+                    .hospital
+                    .point(Vec3::new(st[1], 0.0, city::FOUNTAIN[1] - 26.0)),
+                game.city.sites.hospital.way(Vec3::Z),
+            ),
         ] {
             // (a layout's on its nearest street to where the grid's stood, D-180)
             let (at, along) = game.city.on_street(at).unwrap_or((at, along));
@@ -11147,8 +11177,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .and_then(|v| v.trim().parse::<u8>().ok()),
         daily::kept_plan().as_ref(),
     );
+    // (and the hospital's site, D-180's stage 4b addition: `PLAY_TOWN_HOSPITAL` a scene's)
+    let hospital = daily::hospital_to_start(
+        seed,
+        frozen.is_some(),
+        town_hospital_asked(),
+        daily::kept_plan().as_ref(),
+    );
     println!(
-        "play: the town of seed {town_seed} as the {}, turned {turn}",
+        "play: the town of seed {town_seed} as the {}, turned {turn}, the hospital on site {hospital}",
         layout.name()
     );
     // (`PLAY_DRIVE_DEMO`: a film's town of one road piece and a learned driver on it, D-201)
@@ -11157,7 +11194,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (g, d) = gym::Demo::game(town_seed, piece, model, policy)?;
             (g, Some(d))
         }
-        None => (Game::new_town(town_seed, layout, turn, &root)?, None),
+        None => (
+            Game::new_placed(town_seed, layout, turn, hospital, &root)?,
+            None,
+        ),
     };
     // deaths by name, kept across sessions and builds (D-72)
     game.stats = stats::Stats::open(stats::path_from_env());
