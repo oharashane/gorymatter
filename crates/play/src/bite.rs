@@ -86,6 +86,24 @@ pub(crate) const PULL_IN: f32 = 0.55;
 /// chest is within `ARM_PULL_TO` (m) of the spot (bite5).
 pub(crate) const ARM_PULL: f32 = 120.0;
 pub(crate) const ARM_PULL_TO: f32 = 0.3;
+/// A holding zombie whose head has been off them `GRACE` steps in for this long (s), at most
+/// once in `SHUFFLE_EVERY` (bite5).
+pub(crate) const SHUFFLE: f32 = 0.4;
+pub(crate) const SHUFFLE_EVERY: f32 = 2.0;
+
+/// `SHUFFLE` and `SHUFFLE_EVERY`, or `PLAY_SHUFFLE=secs,every` for a measure.
+pub(crate) fn shuffle_secs() -> (f32, f32) {
+    static K: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
+    *K.get_or_init(|| {
+        std::env::var("PLAY_SHUFFLE")
+            .ok()
+            .and_then(|v| {
+                let (a, b) = v.split_once(',')?;
+                Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+            })
+            .unwrap_or((SHUFFLE, SHUFFLE_EVERY))
+    })
+}
 /// A player's character's mass (kg, `CharacterSettings::mass` in `Game::join`).
 const PLAYER_MASS: f32 = 75.0;
 /// Grippy hands (bite5; the owner, 2026-11-23: "can the zombie arms pull its head closer to the
@@ -195,6 +213,9 @@ pub(crate) struct Bites {
     /// The reach's hold on each seated player (s, by id), the owner's "attempt reach to bite"
     /// (`wounds::open_bites`, bite5).
     pub(crate) reach_held: HashMap<u32, f32>,
+    /// Each holding zombie's shuffle in: until when it steps, and when it may step again (ticks,
+    /// by its pelvis; bite5).
+    pub(crate) shuffle: HashMap<BodyId, (u64, u64)>,
     /// The learned bite (D-185's night, `lab::bite`), when switched on (`PLAY_BITE_POLICY`, a GMPL
     /// path under the repo; off by default until a policy is good): the brains of whole zombies
     /// made from then on hand their bodies to it near whoever they are after.

@@ -4194,9 +4194,32 @@ impl Game {
             }
             // (its hands holding someone, grippy hands: its feet plant, the walk giving way to
             // the stand, and its arms do the closing; leaning on them it is braced, bite5)
-            let grips = gripping.contains(&z.body.parts[h::PELVIS]);
+            let key = z.body.parts[h::PELVIS];
+            let grips = gripping.contains(&key);
             if grips && br.want != Gait::Crawl && !br.biting() {
-                br.ask(Gait::Idle);
+                // (its head off them `bite::GRACE` while its hands still hold: a short step in
+                // toward them, then planted again, as a grabber shuffles in rather than leaning
+                // on locked arms, the coordinator's, bite5)
+                let off = self
+                    .bite
+                    .holds
+                    .iter()
+                    .filter(|h| h.zombie == key)
+                    .map(|h| h.head_off)
+                    .fold(f32::MAX, f32::min);
+                let (until, next) = self.bite.shuffle.get(&key).copied().unwrap_or((0, 0));
+                if off >= bite::GRACE && self.tick >= next {
+                    self.bite.shuffle.insert(
+                        key,
+                        (
+                            self.tick + (bite::shuffle_secs().0 / DT) as u64,
+                            self.tick + (bite::shuffle_secs().1 / DT) as u64,
+                        ),
+                    );
+                }
+                let stepping = self.bite.shuffle.get(&key).is_some_and(|s| self.tick < s.0);
+                let _ = until;
+                br.ask(if stepping { Gait::Walk } else { Gait::Idle });
             }
             br.set_braced(grips);
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);

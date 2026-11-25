@@ -272,6 +272,8 @@ const AHEAD_ALL: f32 = 60.0;
 const AHEAD_NONE: f32 = 105.0;
 /// Within this of its hips across the ground (m) a spot is ahead whichever way.
 const AHEAD_NEAR: f32 = 0.35;
+/// A hold within this of the hips' facing (degrees) is in front of it (`grip_pull`).
+const HOLD_FRONT: f32 = 45.0;
 /// How far a gripping arm's forearm turns toward its chest (of the way) to curl it in.
 const GRIP_CURL: f32 = 0.7;
 /// How far a gripping arm's upper arm turns toward its hips (of the way), drawing the elbow down.
@@ -289,7 +291,15 @@ pub(crate) fn grip_pull(want: &mut [Quat], s: &State, fore: usize, held: Vec3) {
     if how == "none" {
         return;
     }
-    if how == "mouth" {
+    // (by where the hold is, the coordinator's, bite5: in front of its chest the hold is drawn
+    // toward its mouth; to its side or behind, the curl to its chest, each the better on its own
+    // side)
+    let fwd = (s.rot[h::PELVIS] * Vec3::Z).with_y(0.0).normalize_or_zero();
+    let to_hold = (held - s.pos[h::CHEST]).with_y(0.0).normalize_or_zero();
+    // (`PLAY_GRIP_ARM=front`: measured, the blood test and spawnzs failed with it, so the curl
+    // is used on every side unless asked)
+    let in_front = how == "front" && fwd.dot(to_hold) >= HOLD_FRONT.to_radians().cos();
+    if how == "mouth" || in_front {
         // (`PLAY_GRIP_ARM=mouth`, the coordinator's, bite5, measured worse: draw the hold toward its mouth, wherever its head is: the
         // forearm turned from its elbow toward its head, so with the hand held the head comes
         // to the hand, from in front drawing them in and its head down, from behind still
@@ -1800,9 +1810,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// D-88 and D-86: a zombie beside the driver of an open jeep leans in and bites him there as
-    /// on foot: the spray from the spot bitten, that part bloody.
-    #[test]
     /// Bite5's probe of the jeep film's stagger: the jeep's driver and a zombie set down 0.9 m
     /// off their side facing them, as `PLAY_BITE_DEMO=..,jeep` does; every quarter second its
     /// hips, its gait asked and driving, its wish, whom it is after and where, its lean.
@@ -1886,6 +1893,9 @@ pub(crate) mod tests {
         }
     }
 
+    /// D-88 and D-86: a zombie beside the driver of an open jeep leans in and bites him there as
+    /// on foot: the spray from the spot bitten, that part bloody.
+    #[test]
     fn a_bite_in_an_open_jeep_bleeds_too() {
         let mut g = bitten_scene(200.0);
         let slot = g.vehs.iter().position(|v| v.model == "jeep2").expect("one");
