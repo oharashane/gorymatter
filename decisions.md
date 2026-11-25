@@ -21158,8 +21158,10 @@ play's `tests/layouts.rs` and `tests/streets.rs`.
   billboard, and the town of 7; the regeneration test the hospital's site. On this branch from staging
   cb232241: the full suites, play 961 passed, 0 failed, 438 ignored; gmat 64 passed, 0 failed, 11
   ignored. The multiplayer check at turn 0 and at turn 1: 49 passed, 0 failed, 0 waived each; at turn
-  1 with the hospital west (site 2), 48 and 1 failed: its walks to the hospital's lobby go to the
-  lobby at home by fixed points (`mp.js`), the run there blocked; not changed here. The page check on
+  1 with the hospital west (site 2) first 48 and 1 failed: its walk round the plaza to the wand
+  machine went by two fixed points at home. They are laid out now in the frame of the sedan by the
+  start, which `placeEveryone` finds in the town the server sends (`byPlaza`), and at turn 1 with the
+  hospital on site 1, on site 2 and at home: 49 passed, 0 failed, 0 waived each. The page check on
   the quarter turned 1 with the hospital on site 1 and the diagonal turned 2 with it on site 3: 40
   snapshots, no errors.
 - **Pictures** (`train/runs/citysites/`, `hospitals.sh` tracked, `TOWN_HOSPITAL` in `town_overhead`):
