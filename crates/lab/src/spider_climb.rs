@@ -1335,6 +1335,9 @@ const CREST_IN: [f32; 2] = [0.9, 0.6];
 const CREST_LAT: [f32; 2] = [1.2, 1.5];
 /// The front pair set down on the top once it has turned this far over (rad).
 const CREST_FRONT: f32 = 0.15;
+/// Turned this far, the front pair set again this much farther in (m), one foot then the other.
+const CREST_FRONT_AGAIN: f32 = 0.4;
+const CREST_FRONT_DEEPER: f32 = 0.5;
 /// The front pair held up out of the way meanwhile, in its own frame from its hips (m).
 const CREST_FRONT_UP: Vec3 = Vec3::new(1.1, 0.0, 0.9);
 /// Turning over, a foot on the face dragged this far (m) from its hold is re-planted first.
@@ -1359,6 +1362,16 @@ const CREST_SPEED: f32 = 0.3;
 /// by 20 degrees and of the third pair's by 40); raised to `CREST_TUCK` out from their hips.
 const CREST_LAG: f32 = 0.35;
 const CREST_LET: f32 = 0.7;
+/// (`LAB_CREST_LET=rad` another, for a measure)
+fn crest_let() -> f32 {
+    static C: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *C.get_or_init(|| {
+        std::env::var("LAB_CREST_LET")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(CREST_LET)
+    })
+}
 const CREST_LET_BACK: f32 = 0.35;
 /// Turning over, its aim leads its body by this (rad) along the turn; turned this far (rad) it lies
 /// on the top.
@@ -1705,7 +1718,7 @@ pub fn crest_tick(
             let aim = (turned + CREST_LEAD).min(std::f32::consts::FRAC_PI_2);
             let q = Quat::from_axis_angle(c.axis, aim);
             p.goal = (c.edge + q * c.pivot_from, q * c.on_face);
-            if turned > CREST_LET && p.holds(2) && p.holds(6) {
+            if turned > crest_let() && p.holds(2) && p.holds(6) {
                 for leg in [2usize, 6] {
                     crest_tuck(world, spider, p, leg);
                 }
@@ -1723,6 +1736,15 @@ pub fn crest_tick(
                     poise_step(world, spider, p, leg, None, to, 0.3, CREST_SWING);
                 }
                 c.hooked = 3;
+            }
+            // (turned further, the front pair set farther in, one at a time: its hold where it first
+            // took it left its hips' swing at their stops, and the turn stalled at about 0.55 rad)
+            if turned > CREST_FRONT_AGAIN && (c.hooked == 3 || c.hooked == 4) && p.settled() {
+                let leg = if c.hooked == 3 { 0usize } else { 4 };
+                let left = crest_left(c, rot);
+                let to = crest_spot(p, c, left, leg, false) - c.n * CREST_FRONT_DEEPER;
+                poise_step(world, spider, p, leg, None, to, 0.3, CREST_SWING);
+                c.hooked += 1;
             }
             // (its body not turning over: it lets go of the move)
             if elapsed > CREST_TURN_BY && turned < CREST_LET_BACK {

@@ -343,6 +343,7 @@ pub struct WallEnv {
     crest_retry: u64,
     crest_on: bool,
     deck_pay: bool,
+    crest_pay: bool,
     /// At the top, told to stand (`top_hold`).
     at_top: bool,
     unpoise: Option<([f32; sp::JOINTS], f32)>,
@@ -428,7 +429,9 @@ impl WallEnv {
             crest_retry: 0,
             crest_on: crest_on(),
             at_top: false,
-            deck_pay: std::env::var("LAB_CLIMB_PAY").is_ok_and(|v| v.trim() == "deck"),
+            deck_pay: std::env::var("LAB_CLIMB_PAY")
+                .is_ok_and(|v| v.trim() == "deck" || v.trim() == "crest"),
+            crest_pay: std::env::var("LAB_CLIMB_PAY").is_ok_and(|v| v.trim() == "crest"),
             unpoise: None,
             phase: Phase::Walk,
             since: 0,
@@ -449,7 +452,7 @@ impl WallEnv {
             high_secs: 0.0,
             low_most: 0.0,
             sustain: std::env::var("LAB_CLIMB_PAY")
-                .is_ok_and(|v| matches!(v.trim(), "sustain" | "front" | "deck")),
+                .is_ok_and(|v| matches!(v.trim(), "sustain" | "front" | "deck" | "crest")),
             front: std::env::var("LAB_CLIMB_PAY").is_ok_and(|v| v.trim() == "front"),
             low_was: 0.0,
             front_now: [None; 2],
@@ -523,6 +526,27 @@ impl WallEnv {
             self.reference_tick(&[0.0; sp::ACT_LEN], 0.0);
         }
         self.settling = false;
+        // (a warm start, `LAB_CLIMB_WARM`: a climbing policy takes it up the face to where the move
+        // over the top begins, and the episode starts there)
+        if let Some(w) = warm_policy()
+            && self.wall.deck
+        {
+            let limit = self.tick + (WARM_MOST / DT) as u64;
+            while self.tick < limit
+                && !matches!(self.phase, Phase::Rise | Phase::Pitch | Phase::Over)
+                && !(self.phase == Phase::Up && sc::at_top(&self.world, &self.spider, Vec3::NEG_Z))
+            {
+                let obs = self.observe();
+                let act = w.act(&obs);
+                for _ in 0..w.repeat.max(1) {
+                    self.reference_tick(&act, w.share);
+                }
+                self.last = act[..act.len().min(sp::ACT_LEN)].to_vec();
+            }
+            self.trace.clear();
+            self.high_secs = 0.0;
+            self.low_most = 0.0;
+        }
         self.t0 = self.tick;
         self.since = self.tick;
         let (pos, _, _, _) = self.spider.torso_state(&self.world);
@@ -1009,6 +1033,14 @@ impl WallEnv {
                 self.fell_off = true;
             }
         }
+        if self.crest_pay
+            && self.wall.deck
+            && pos.y > self.wall.high - TURN_NEAR
+            && self.holding() >= 2
+        {
+            // (its back turned over toward the deck's top)
+            reward += TURN_PAY * up.y.clamp(0.0, 1.0);
+        }
         if self.deck_pay && over {
             // (in over the deck, its body up there, and on it)
             reward += OVER_PAY * ((pos.z - self.wall.ahead) / OVER_IN).clamp(0.0, 1.0);
@@ -1048,11 +1080,11 @@ impl WallEnv {
             self.deck_at = Some(secs);
         }
         self.last = act[..act.len().min(sp::ACT_LEN)].to_vec();
-        let long = if self.sustain {
+        let long = episode_secs().unwrap_or(if self.sustain {
             SUSTAIN_SECS
         } else {
             EPISODE_SECS
-        };
+        });
         let done = fallen || fell_off || secs >= long;
         Step {
             obs: self.observe(),
@@ -1070,6 +1102,38 @@ fn trace_every() -> u32 {
         .unwrap_or(30u32)
         .max(1)
 }
+
+/// An episode's length given (`LAB_CLIMB_SECS`, s; D-187's fourth addition: the climb takes about
+/// 10 s to a wall's top and the move over it more than the 20 s measure leaves), else as the pay says.
+pub fn episode_secs() -> Option<f32> {
+    static S: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_CLIMB_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|s| *s > 0.0)
+    })
+}
+
+/// A warm start (D-187's fourth addition, `LAB_CLIMB_WARM=FILE`): on a wall with a deck, the policy in
+/// FILE drives the climb (its correction on the hand-written climb) from the floor to where the move
+/// over the top begins, or to the top where there is none (`spider_climb::at_top`), `WARM_MOST` s at most, and the episode starts from there: training spends its
+/// episodes at the edge. None: from the floor.
+const WARM_MOST: f32 = 25.0;
+fn warm_policy() -> Option<&'static Policy> {
+    static P: std::sync::OnceLock<Option<Policy>> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let f = std::env::var("LAB_CLIMB_WARM").ok()?;
+        Policy::load(std::path::Path::new(f.trim())).ok()
+    })
+    .as_ref()
+}
+
+/// The pay for turning over the top (`LAB_CLIMB_PAY=crest`: the deck pay and this): its back's way up
+/// (toward the deck's top) times `TURN_PAY` a decision while its middle is within `TURN_NEAR` m under
+/// the deck's top or over it and two feet or more hold on to the face or the top.
+const TURN_PAY: f32 = 1.0;
+const TURN_NEAR: f32 = 1.5;
 
 /// What one episode of the climb came to (`measure`).
 #[derive(Clone, Debug)]
