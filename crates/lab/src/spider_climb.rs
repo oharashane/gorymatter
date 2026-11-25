@@ -1022,6 +1022,41 @@ pub struct Mount {
     pub phase: MountPhase,
     pub since: u64,
     pub began: u64,
+    /// Lying on: the most feet it has had stuck to the face, and since when (`LIE_STALL`).
+    pub best: u32,
+    pub best_at: u64,
+    /// The draw-in (`DRAW_OUT`): 0 not begun, 1 its back two pairs raised since `draw_at`, 2 they
+    /// have been set on the face.
+    pub drawn: u8,
+    pub draw_at: u64,
+}
+
+/// Lying on, still `DRAW_OUT` m or more farther out from the face than the lie's `ON_OUT` after
+/// `DRAW_AFTER` s, its front pair stuck to the face (the town's walls: hung 1.8 m out, its back feet
+/// propping it off the face from the floor, out of the face's reach): its back two pairs are raised
+/// off what they stand on, so its gripping front pairs draw its body in to the lie; after `DRAW_FOR`
+/// s, or once within `DRAW_IN` m of the lie's distance, they are set on the face where they would
+/// stand. `LAB_CLIMB_DRAW=0` does without (as before).
+const DRAW_OUT: f32 = 0.5;
+const DRAW_AFTER: f32 = 1.0;
+const DRAW_FOR: f32 = 1.5;
+const DRAW_IN: f32 = 0.25;
+fn draw_in() -> bool {
+    static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *C.get_or_init(|| !std::env::var("LAB_CLIMB_DRAW").is_ok_and(|v| v.trim() == "0"))
+}
+
+/// Lying on, its stuck feet on the face no more for this long (s), it is on with what it has, three
+/// or more, its back within `ON_UP` of the face's way out (D-187's fourth addition: on four of the
+/// town's twelve walls it hung 1.8 m out from the face for 8 s, its back feet out of the face's
+/// reach, waiting for five until `WALL_MOST`). Off unless `LAB_CLIMB_LIE_STALL=1`: measured, it took
+/// one wall's wait away and left others at the foot longer (the town's 12: up 11, held 3 s 9, down 2,
+/// against 12, 10 and 1; the lab's 24: held 3 s 16, down 6, against 20 and 3).
+pub const LIE_STALL: f32 = 1.5;
+const LIE_STALL_FEET: u32 = 3;
+fn lie_stall() -> bool {
+    static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *C.get_or_init(|| std::env::var("LAB_CLIMB_LIE_STALL").is_ok_and(|v| v.trim() == "1"))
 }
 
 /// What a tick of the mount came to.
@@ -1089,6 +1124,10 @@ pub fn mount_begin(
         phase: MountPhase::Plant,
         since: tick,
         began: tick,
+        best: 0,
+        best_at: tick,
+        drawn: 0,
+        draw_at: tick,
     };
     // the front pair up onto the face, either side of where its front meets it
     let across = below.cross(n).normalize_or(rot * Vec3::X);
@@ -1179,7 +1218,49 @@ pub fn mount_tick(
         }
         MountPhase::Lie => {
             let up = (rot * Vec3::Y).dot(m.n);
-            if up > ON_UP && stuck_on_face >= ON_FEET && p.planted() {
+            // (hung out from the face on its front pair: drawn in, then its back feet on the face)
+            let out = (pos - m.face).dot(m.n);
+            let front = [0usize, 4]
+                .iter()
+                .all(|&l| climb.feet[l].is_some_and(|f| f.1.dot(m.n) > 0.8));
+            if draw_in()
+                && m.drawn == 0
+                && elapsed > DRAW_AFTER
+                && out > ON_OUT + DRAW_OUT
+                && front
+            {
+                let b = spider.build;
+                for leg in [2usize, 3, 6, 7] {
+                    if spider.has_joint(leg * 3 + 2) {
+                        let side = if leg < 4 { 1.0 } else { -1.0 };
+                        let to = b.hip(leg) + Vec3::new(side * 1.1, -0.2, 0.0);
+                        poise_raise(world, spider, p, leg, to, 0.4, 0.0);
+                    }
+                }
+                m.drawn = 1;
+                m.draw_at = tick;
+            } else if m.drawn == 1
+                && (tick >= m.draw_at + (DRAW_FOR / DT) as u64 || out < ON_OUT + DRAW_IN)
+            {
+                for leg in [2usize, 3, 6, 7] {
+                    if !matches!(p.feet[leg], Foot::Up { .. }) {
+                        continue;
+                    }
+                    let spot = stance_along(world, spider, leg, p.goal.0, p.goal.1, FOLLOW_OUT, -m.n);
+                    if let Some((on, to)) = spot {
+                        poise_step(world, spider, p, leg, on, to, 0.2, STEP_TIME);
+                    }
+                }
+                m.drawn = 2;
+            }
+            if stuck_on_face > m.best {
+                m.best = stuck_on_face;
+                m.best_at = tick;
+            }
+            let stalled = lie_stall()
+                && stuck_on_face >= LIE_STALL_FEET
+                && tick >= m.best_at + (LIE_STALL / DT) as u64;
+            if up > ON_UP && (stuck_on_face >= ON_FEET || stalled) && p.planted() {
                 return Mounted::On {
                     secs: (tick - m.began) as f32 * DT,
                     up: pos.dot(m.below) - m.floor,
