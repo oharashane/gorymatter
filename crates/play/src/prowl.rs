@@ -235,6 +235,23 @@ pub(crate) struct Wits {
     /// (D-182).
     pub(crate) back_out: u64,
     last_stall: Option<(Vec3, u64)>,
+    /// What it knows of the players (spawnzs2; the owner, 2026-11-23: "all creatures should use
+    /// sight and sound to see player"): the one it sees or feels now (the player's index), when it
+    /// looks again, and a sound it heard or where it last saw someone (the place, since when).
+    pub(crate) sensed: Option<usize>,
+    look_next: u64,
+    pub(crate) heard: Option<(Vec3, u64)>,
+    /// Where it last made a metre of way going to it (place, tick), and where it went and found
+    /// nothing lately (a sound there not heard again for `BEEN_FOR` s).
+    heard_way: (Vec3, u64),
+    been: Option<(Vec3, u64)>,
+    /// Searching round where it heard or last saw someone, found nobody there: the place and until
+    /// when (`SEARCH_FOR`).
+    pub(crate) search: Option<(Vec3, u64)>,
+    /// For the tests: times it saw or felt someone it had not, lost them, heard something.
+    pub(crate) saw: u32,
+    pub(crate) lost: u32,
+    pub(crate) heard_n: u32,
     /// What it did, for the tests.
     pub(crate) plans: u32,
     pub(crate) waits: u32,
@@ -370,11 +387,39 @@ impl Den {
     }
 }
 
+/// A spider sees a player this far (m: as far as it hunted, D-100), any way it faces (eight eyes),
+/// in any light, while nothing of the town's structure, no vehicle and nothing loose stands between
+/// its eyes and their chest; one it sees it keeps seeing to `SEE_KEEP` times that. It feels anyone
+/// within `FEEL` of its middle (`FEEL_UP` up or down: its legs spread 2.3 m). It looks every
+/// `LOOK_EVERY` ticks, at one it sees every `WATCH_EVERY`. A sound or the place it lost someone it
+/// goes to, letting it go there (within `THERE_SOUND`) or after `LISTEN_FOR` s.
+pub(crate) const SEE: f32 = 50.0;
+const SEE_KEEP: f32 = 1.25;
+pub(crate) const FEEL: f32 = 3.0;
+const FEEL_UP: f32 = 2.5;
+const LOOK_EVERY: u64 = 15;
+const WATCH_EVERY: u64 = 6;
+const LISTEN_FOR: f32 = 30.0;
+const THERE_SOUND: f32 = 3.0;
+/// Going to a sound and making no metre of way in `HEARD_STALL` s, it lets it go; a place it let
+/// go is not gone to again for `BEEN_FOR` s (within `BEEN_NEAR` m of it): an engine left running is
+/// heard every half second (the zombies' D-107).
+const HEARD_STALL: f32 = 8.0;
+/// Come to where it heard or last saw someone and found nobody, it searches round there this long
+/// (s), going to points `SEARCH_R` m round it in turn, `SEARCH_EACH` s each.
+const SEARCH_FOR: f32 = 10.0;
+const SEARCH_R: f32 = 5.0;
+const SEARCH_EACH: f32 = 2.0;
+const BEEN_FOR: f32 = 15.0;
+const BEEN_NEAR: f32 = 4.0;
+
 /// A player a spider may hunt: where, how fast they move.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Prey {
     pub(crate) at: Vec3,
     pub(crate) vel: Vec3,
+    /// Which player.
+    pub(crate) k: usize,
 }
 
 /// The way from `a` to `b` along the ground (a unit vector; zero if they are one place).
@@ -413,7 +458,7 @@ impl Game {
                 _ => Vec3::ZERO,
             };
             self.den.motion[k] = Some((at, vel));
-            out.push(Prey { at, vel });
+            out.push(Prey { at, vel, k });
         }
         out
     }
@@ -844,6 +889,223 @@ impl Game {
             }
         }
         (self.spider_way(i, at, goal), speed)
+    }
+
+    /// Before the spiders decide, each tick (spawnzs2; the owner, 2026-11-23: "all creatures should
+    /// use sight and sound to see player"): who each living spider sees or feels of `prey` (those
+    /// outside the hospital's refuge), and what it hears of this tick's sounds while it senses
+    /// nobody; losing someone, the place it last saw them is a sound it goes to.
+    pub(crate) fn spider_senses(&mut self, prey: &[Prey]) {
+        let tick = self.tick;
+        let noises = std::mem::take(&mut self.ears.last);
+        let walls = self.settings.get(crate::settings::K::HearWalls);
+        let refuge = self.refuge();
+        let mut told: Vec<(usize, Vec3, Vec3)> = Vec::new();
+        let out: Vec<&Prey> = prey
+            .iter()
+            .filter(|p| !refuge.is_some_and(|r| r.has(p.at)))
+            .collect();
+        for i in 0..self.spiders.len() {
+            let s = &self.spiders[i];
+            if s.dead.is_some() || s.told.is_some() {
+                self.spiders[i].wits.sensed = None;
+                continue;
+            }
+            let (pos, rot, _, _) = s.spider.torso_state(&self.world);
+            if !pos.is_finite() {
+                continue;
+            }
+            let eye = pos + rot * Vec3::new(0.0, 0.12, lab::spider::CEPH_HALF.z);
+            let was = s.wits.sensed;
+            let flat = |p: &Prey| (p.at - pos).with_y(0.0).length();
+            // touch: anyone within its legs' reach
+            let felt = out
+                .iter()
+                .filter(|p| flat(p) < FEEL && (p.at.y - pos.y).abs() < FEEL_UP)
+                .min_by(|a, b| flat(a).total_cmp(&flat(b)))
+                .map(|p| p.k);
+            let mut now = felt;
+            if now.is_none() {
+                let keeps = was.filter(|k| out.iter().any(|p| p.k == *k));
+                if tick < s.wits.look_next {
+                    // (between looks: one it sees is followed where they are now)
+                    now = keeps;
+                } else {
+                    let mut order: Vec<&Prey> = out
+                        .iter()
+                        .copied()
+                        .filter(|p| {
+                            flat(p) <= SEE * if Some(p.k) == keeps { SEE_KEEP } else { 1.0 }
+                        })
+                        .collect();
+                    order.sort_by(|a, b| {
+                        let first = |p: &Prey| Some(p.k) == keeps;
+                        first(b).cmp(&first(a)).then(flat(a).total_cmp(&flat(b)))
+                    });
+                    let mine: Vec<BodyId> = [s.spider.torso, s.spider.abdomen]
+                        .into_iter()
+                        .chain(s.spider.segments.iter().copied())
+                        .collect();
+                    for p in order {
+                        let (chest, mut skip) = self.chest_of(p.k, p.at);
+                        skip.extend(mine.iter().copied());
+                        // (any of them it can see: their chest, or their head over a car's roof)
+                        let head = (self.players[p.k].character.is_some())
+                            .then(|| p.at + Vec3::Y * (HEIGHT - 0.1));
+                        if self.sees_point(eye, chest, &skip)
+                            || head.is_some_and(|h| self.sees_point(eye, h, &skip))
+                        {
+                            now = Some(p.k);
+                            break;
+                        }
+                    }
+                    self.spiders[i].wits.look_next = tick
+                        + if now.is_some() {
+                            WATCH_EVERY
+                        } else {
+                            LOOK_EVERY
+                        };
+                }
+            }
+            let w = &mut self.spiders[i].wits;
+            if now.is_some() && now != was {
+                w.saw += 1;
+            }
+            if let (Some(k), None) = (was, now) {
+                // (lost: to where it last saw them)
+                if let Some(p) = prey.iter().find(|p| p.k == k) {
+                    w.heard = Some((p.at, tick));
+                    w.heard_way = (pos, tick);
+                    w.lost += 1;
+                }
+            }
+            w.sensed = now;
+            if now.is_some() {
+                w.heard = None;
+                w.search = None;
+                continue;
+            }
+            // a sound heard there, long enough, or no way made to it: let go
+            if (pos - w.heard_way.0).with_y(0.0).length() > 1.0 {
+                w.heard_way = (pos, tick);
+            }
+            if let Some((at, since)) = w.heard
+                && ((at - pos).with_y(0.0).length() < THERE_SOUND
+                    || tick >= since + (LISTEN_FOR / DT) as u64
+                    || tick >= w.heard_way.1.max(since) + (HEARD_STALL / DT) as u64)
+            {
+                // (there, nobody: it searches round it a while)
+                if (at - pos).with_y(0.0).length() < THERE_SOUND {
+                    w.search = Some((at, tick + (SEARCH_FOR / DT) as u64));
+                }
+                w.heard = None;
+                w.been = Some((at, tick));
+            }
+            if w.search.is_some_and(|(_, until)| tick >= until) {
+                w.search = None;
+            }
+            let been = w.been.filter(|b| tick < b.1 + (BEEN_FOR / DT) as u64);
+            // what it hears now: the nearest sound that reaches it (walls muffle)
+            let heard = noises
+                .iter()
+                .filter(|n| !been.is_some_and(|b| b.0.distance(n.at) < BEEN_NEAR))
+                .filter(|n| {
+                    let d = (n.at - pos).with_y(0.0).length();
+                    d <= n.reach
+                        && (d <= n.reach * walls || self.clear_sight(n.at + Vec3::Y * 0.3, eye))
+                })
+                .min_by(|a, b| {
+                    (a.at - pos)
+                        .with_y(0.0)
+                        .length()
+                        .total_cmp(&(b.at - pos).with_y(0.0).length())
+                })
+                .map(|n| {
+                    #[cfg(test)]
+                    if std::env::var("SPAWNZS2_TRACE").is_ok() {
+                        eprintln!(
+                            "TRACE spider {i} heard {} at {:?}, {:.0} m",
+                            n.what, n.at, n.reach
+                        );
+                    }
+                    n.at
+                });
+            if let Some(at) = heard {
+                let w = &mut self.spiders[i].wits;
+                if w.heard.is_none() {
+                    w.heard_way = (pos, tick);
+                }
+                w.heard = Some((at, tick));
+                w.search = None;
+                w.heard_n += 1;
+                told.push((i, at, eye));
+            }
+        }
+        // (one that heard something shows it to the spiders that see it and sense nobody, as the
+        // smart zombies pass on what they heard, D-105: no telepathy, and only once)
+        for (i, at, eye) in told {
+            for j in 0..self.spiders.len() {
+                let o = &self.spiders[j];
+                if j == i || o.dead.is_some() || o.told.is_some() || o.wits.sensed.is_some() {
+                    continue;
+                }
+                if o.wits.heard.is_some() {
+                    continue;
+                }
+                let (p, q, _, _) = o.spider.torso_state(&self.world);
+                let other = p + q * Vec3::new(0.0, 0.12, lab::spider::CEPH_HALF.z);
+                if other.distance(eye) <= SEE && self.clear_sight(eye, other) {
+                    let w = &mut self.spiders[j].wits;
+                    w.heard = Some((at, tick));
+                    w.heard_way = (p, tick);
+                    w.search = None;
+                    w.heard_n += 1;
+                }
+            }
+        }
+    }
+
+    /// Where spider `i` goes searching now (spawnzs2): round the place it searches, a point in
+    /// turn; none while it searches nowhere.
+    pub(crate) fn search_point(&self, i: usize) -> Option<Vec3> {
+        let (at, until) = self.spiders[i].wits.search?;
+        let left = until.saturating_sub(self.tick) as f32 * DT;
+        let n = ((SEARCH_FOR - left) / SEARCH_EACH).floor();
+        let a = n * std::f32::consts::FRAC_PI_2 + i as f32;
+        Some(at + Vec3::new(a.sin(), 0.0, a.cos()) * SEARCH_R)
+    }
+
+    /// Where a spider looks at player `k` standing at `at` (their chest on foot; a car's middle), and
+    /// what its look passes through (their own bodies: the car they sit in, their character's).
+    pub(crate) fn chest_of(&self, k: usize, at: Vec3) -> (Vec3, Vec<BodyId>) {
+        let p = &self.players[k];
+        match p.character {
+            Some(c) => {
+                let inner = self.world.character(c).ok().and_then(|c| c.inner_body());
+                (
+                    at + Vec3::Y * crate::eyes::CHEST,
+                    inner.into_iter().collect(),
+                )
+            }
+            None => {
+                let mut skip = self.own_bodies(k);
+                if let Some(crate::seats::Car::Jolt(slot)) = self.aboard(k) {
+                    skip.extend(self.car_bodies(slot));
+                }
+                (at + Vec3::Y * 0.5, skip)
+            }
+        }
+    }
+
+    /// Spider `i` at `at` going to a sound it heard (or where it last saw someone) at `goal`, along
+    /// its route hating light by `w` (spawnzs2): the way.
+    pub(crate) fn seek_way(&mut self, i: usize, at: Vec3, goal: Vec3, w: f32) -> Vec3 {
+        if !self.den.tune.wits {
+            return flat_dir(at, goal);
+        }
+        self.spiders[i].wits.mode = Mode::Hunt;
+        self.spider_plan(i, at, goal, w, false);
+        self.spider_way(i, at, goal)
     }
 
     /// A cell near `p` (within 4 m) a spider fits, if the grid there is looked at.

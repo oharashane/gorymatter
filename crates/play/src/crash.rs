@@ -1156,7 +1156,7 @@ impl Game {
 
     /// A body dead in a seat gone (faded, or its car gone): its objects and its seat body out of
     /// the world; whoever watched from it looks from where it was.
-    fn seated_gone(&mut self, s: Seated) {
+    pub(crate) fn seated_gone(&mut self, s: Seated) {
         for p in self.players.iter_mut() {
             if let Mode::Dead { obj, t } = p.mode
                 && s.parts.contains(&obj)

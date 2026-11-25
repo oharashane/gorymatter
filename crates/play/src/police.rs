@@ -876,6 +876,14 @@ impl Game {
         })
     }
 
+    /// Unit `u`'s robot on foot taken away by a spell (spawnzs2): the unit made again later, as when
+    /// it loses its vehicle.
+    pub(crate) fn police_robot_despawned(&mut self, u: usize) {
+        if u < self.police.units.len() {
+            self.unit_lost(u, "its robot despawned");
+        }
+    }
+
     /// Unit `u` lost its vehicle (`why`): its drawn robot gone with it; made again later.
     fn unit_lost(&mut self, u: usize, why: &str) {
         let tick = self.tick;

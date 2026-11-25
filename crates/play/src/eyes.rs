@@ -198,27 +198,8 @@ impl Game {
                 continue;
             };
             let was = z.eyes.on;
-            // (spawned by a spell and berserk, D-177's addition: it knows where the nearest player
-            // is, however far, whatever it sees; the owner, 2026-11-15: "zombies and spiders should
-            // be spawnable, and they should be in berserk/run mode quickly")
-            if z.berserk_at.is_some_and(|t| tick >= t) {
-                let near = seen
-                    .iter()
-                    .map(|s| (s, (s.at - mid).with_y(0.0).length()))
-                    .min_by(|a, b| a.1.total_cmp(&b.1));
-                let e = &mut self.zombies[zi].eyes;
-                e.on = near.map(|(s, d)| Spot {
-                    k: s.k,
-                    id: s.id,
-                    at: s.at,
-                    touch: d < TOUCH && (s.at.y - mid.y).abs() < TOUCH_UP,
-                    t: s.t,
-                });
-                if e.on.is_some_and(|o| !was.is_some_and(|w| w.id == o.id)) {
-                    e.saw += 1;
-                }
-                continue;
-            }
+            // (spawned by a spell and berserk, D-177's addition, it sees and feels as every zombie
+            // does: spawnzs2, the owner's "all creatures should use sight and sound to see player")
             // (the game before D-179, for a test's comparison: the nearest within its reach)
             if telepathy {
                 let reach = z.reach(aggro);
@@ -386,6 +367,7 @@ impl Game {
         let z = &mut self.zombies[zi];
         z.eyes.lost += 1;
         z.wits.heard = Some(crate::hear::Heard::new(at, tick));
+        z.wits.searching = None;
         #[cfg(test)]
         self.ears
             .log

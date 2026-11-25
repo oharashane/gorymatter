@@ -333,6 +333,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   ticks must be moved up there (the webs, the fires' `Key::Spider`, the stuck rule's clocks, the wand's
   `shock::Target::Spider` are); a loop that may take one out walks the list from the end. A spider's
   collision group is `GROUP + Game::spiders_made`, never reused. `berserk_at` set marks one spawned.
+- Creatures know players only by their senses (D-177's second addition): zombies by `eyes.rs` and
+  `hear.rs` (D-179), spiders by `prowl::spider_senses` (sight to 50 m all round, touch within 3 m, the
+  tick's sounds from `Ears::last`, which the zombies' listening fills), a spider's car by
+  `Game::senses_car`; bats are disturbed by a player only in sight. Robots alone may know where
+  players are (`base.rs`'s chase; police by the roads). Code that hands a creature a player's place
+  without a sense is a bug.
 - The world's settings (D-75) are `crates/play/src/settings.rs`: a tunable is a row of `SPECS`
   (default, range, what it does, decision, when it applies) read as `self.settings.get(K::..)`
   (`settings::now` in the two free functions no game is handed). Anyone reads them at

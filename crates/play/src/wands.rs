@@ -355,7 +355,7 @@ impl Game {
     }
 
     /// Loose wand `i` taken out of the world (left long, past the cap, fallen out of it).
-    fn wand_gone(&mut self, i: usize, why: &str) {
+    pub(crate) fn wand_gone(&mut self, i: usize, why: &str) {
         let w = self.loose.remove(i);
         let at = self.body_at(w.body);
         self.remove_obj(w.obj);

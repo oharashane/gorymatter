@@ -48,6 +48,8 @@ const GROUP: u32 = 1000;
 /// It hunts the nearest player within this far (m), at full speed from `FULL_FROM` m out,
 /// slowing to `CLOSE_SPEED` (a share of its top speed) as it reaches them.
 const HUNT_RANGE: f32 = 50.0;
+/// Going to a sound it heard (or where it lost someone), this share of its top speed (spawnzs2).
+const HEARD_SPEED: f32 = 0.7;
 pub(crate) const FULL_FROM: f32 = 10.0;
 pub(crate) const CLOSE_SPEED: f32 = 0.4;
 /// How fast it walks away from the hospital when someone it would be after is in its refuge (a
@@ -917,9 +919,11 @@ impl Game {
         self.den.light.sync(&self.dead_lights);
         let prey = self.prey();
         let targets: Vec<Vec3> = prey.iter().map(|p| p.at).collect();
-        // who each is after (the nearest player in its reach, not in the hospital's refuge), and
-        // each one's side when two or more are after one player (D-100)
-        let refuge = self.refuge();
+        // what each sees, feels and hears (spawnzs2: by sight and sound, not by knowing)
+        self.spider_senses(&prey);
+        // who each is after (whoever it sees or feels; before, the nearest player in its reach, not
+        // in the hospital's refuge), and each one's side when two or more are after one player
+        // (D-100)
         let mut after: Vec<Option<usize>> = vec![None; self.spiders.len()];
         let mut at: Vec<Vec3> = vec![Vec3::ZERO; self.spiders.len()];
         for (i, s) in self.spiders.iter().enumerate() {
@@ -928,20 +932,10 @@ impl Game {
             }
             let pos = s.spider.torso_state(&self.world).0;
             at[i] = pos;
-            // (a spawned one berserk: whoever is nearest, however far, D-177's addition)
-            let range = if s.berserk(self.tick) {
-                f32::INFINITY
-            } else {
-                HUNT_RANGE
-            };
-            after[i] = prey
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| !refuge.is_some_and(|r| r.has(p.at)))
-                .map(|(k, p)| (k, (p.at - pos).with_y(0.0).length()))
-                .filter(|(_, d)| *d < range)
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .map(|(k, _)| k);
+            after[i] = s
+                .wits
+                .sensed
+                .and_then(|k| prey.iter().position(|p| p.k == k));
         }
         let mut side: Vec<Option<(f32, Vec3)>> = vec![None; self.spiders.len()];
         for k in 0..prey.len() {
@@ -1051,15 +1045,19 @@ impl Game {
             // told: the way to the nearest player in range (not in the hospital's refuge,
             // D-86), or to stand
             let refuge = self.refuge();
-            // (a spawned one berserk: the nearest however far, D-177's addition)
+            // (spawned and berserk, D-177's addition: its eyes hot from its moment on)
             let berserk = self.spiders[i].berserk(self.tick);
-            let range = if berserk { f32::INFINITY } else { HUNT_RANGE };
-            let near = targets
-                .iter()
-                .filter(|t| !refuge.is_some_and(|r| r.has(**t)))
-                .map(|t| (*t - pos).with_y(0.0))
-                .filter(|d| d.length() < range)
-                .min_by(|a, b| a.length().total_cmp(&b.length()));
+            if berserk {
+                self.berserk_eyes(i);
+            }
+            // whoever it sees or feels (spawnzs2; before, the nearest within `HUNT_RANGE`, the
+            // berserk one's however far), else a sound it heard or where it last saw someone
+            let near = after[i].map(|j| (prey[j].at - pos).with_y(0.0));
+            let heard = self.spiders[i]
+                .wits
+                .heard
+                .map(|h| h.0)
+                .or_else(|| self.search_point(i));
             // someone in range is in the refuge and nobody else is: it walks away from the
             // hospital to `LEAVE_TO` m from it (`LEAVE_FOR` s at most), then stands (D-86)
             let hid = near.is_none()
@@ -1078,7 +1076,11 @@ impl Game {
                 None
             };
             // (its webs, after nobody: spinning one, or called by one shaking, D-184)
-            let web = if self.spiders[i].told.is_none() && rage.is_none() && near.is_none() {
+            let web = if self.spiders[i].told.is_none()
+                && rage.is_none()
+                && near.is_none()
+                && heard.is_none()
+            {
                 self.spider_webs(i, pos)
             } else {
                 // (called off its spinning: what it spun stays, and it comes back to it)
@@ -1096,7 +1098,11 @@ impl Game {
                 && refuge.is_some_and(|r| r.off(pos) < crate::refuge::LEAVE_TO);
             // (spawned, before its moment it stands where it was set down, D-177's addition)
             let waits = s.berserk_at.is_some_and(|t| tick < t);
-            s.hunting = !waits && (s.told.map_or(near.is_some(), |t| t.1 > 0.0) || rage.is_some());
+            s.hunting = !waits
+                && (s
+                    .told
+                    .map_or(near.is_some() || heard.is_some(), |t| t.1 > 0.0)
+                    || rage.is_some());
             match (s.told, near) {
                 (Some((dir, speed)), _) => (s.dir, s.speed) = (dir, speed),
                 (None, _) if waits => s.speed = 0.0,
@@ -1132,6 +1138,22 @@ impl Game {
                 (None, Some(d)) if d.length() > 0.05 => {
                     s.dir = d.normalize();
                     s.speed = CLOSE_SPEED + (1.0 - CLOSE_SPEED) * (d.length() / FULL_FROM).min(1.0);
+                }
+                // (to a sound it heard, or where it last saw someone: along its route, hating the
+                // light as it does hunting; berserk, at its top speed, spawnzs2)
+                (None, None) if heard.is_some() => {
+                    let goal = heard.unwrap_or(pos);
+                    let w = if berserk {
+                        0.0
+                    } else {
+                        self.den.tune.light_hunt
+                    };
+                    let dir = self.seek_way(i, pos, goal, w);
+                    let s = &mut self.spiders[i];
+                    if dir.length() > 0.5 {
+                        s.dir = dir;
+                    }
+                    s.speed = if berserk { 1.0 } else { HEARD_SPEED };
                 }
                 (None, None) if web.is_some() => {
                     if let Some((dir, speed)) = web {
@@ -1481,6 +1503,42 @@ impl Game {
             "play: a new spider at ({:.1}, {:.1}), the nearest player {near:.0} m off",
             at.x, at.z
         );
+    }
+
+    /// One of the town's spiders made again after a spell took it away (spawnzs2): in a dark alley
+    /// away from every player, else on open ground away from them, as `spider_again` stands one
+    /// after a death. Whether it stood one.
+    pub(crate) fn town_spider_anew(&mut self) -> bool {
+        let start = Vec3::from(self.city.spawn);
+        let away = self.player_spots();
+        let taken: Vec<Vec3> = self
+            .spiders
+            .iter()
+            .filter(|h| h.dead.is_none())
+            .map(|h| h.spider.torso_state(&self.world).0)
+            .collect();
+        let spot = self.lair_for(&taken, &away).or_else(|| {
+            self.spider_spot(start, &taken, &away).map(|at| {
+                let to = (start - at).with_y(0.0);
+                (at, to.x.atan2(to.z))
+            })
+        });
+        let Some((at, yaw)) = spot else {
+            return false;
+        };
+        match self.spawn_spider(at, yaw) {
+            Ok(()) => {
+                println!(
+                    "play: a new spider at ({:.1}, {:.1}) after one was despawned",
+                    at.x, at.z
+                );
+                true
+            }
+            Err(e) => {
+                eprintln!("play: a spider anew: {e}");
+                false
+            }
+        }
     }
 
     /// Spider `i` taken out of the world and the list for good (a spawned one despawned, or dead its

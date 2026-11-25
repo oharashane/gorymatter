@@ -1155,7 +1155,7 @@ impl Game {
     }
 
     /// Whoever holds body `b` lets it go.
-    fn let_go_of(&mut self, b: BodyId) {
+    pub(crate) fn let_go_of(&mut self, b: BodyId) {
         for p in self.players.iter_mut() {
             if p.held == Some(b) {
                 p.held = None;

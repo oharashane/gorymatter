@@ -174,6 +174,9 @@ pub(crate) enum Took {
         rot: Quat,
         inset: f32,
         fixture: Option<usize>,
+        /// Held to the world where it stood when taken (a tree, a board, a lamp; spawnzs2): welded
+        /// at its anchor again when it comes back.
+        welded: bool,
     },
     /// A vehicle (or the limo's halves, or the rig's tractor and trailer): its slots, its model,
     /// paint and factory numbers, the way it faced (degrees).
@@ -204,6 +207,9 @@ pub(crate) struct Spells {
     pub(crate) casters: Vec<Caster>,
     pub(crate) back: Vec<Taken>,
     pub(crate) free: Vec<usize>,
+    /// The town's spiders a spell took away: when each one's next stands in a lair of its own
+    /// (spawnzs2; the world's `spider_again` on, as after a death).
+    pub(crate) spiders_due: Vec<u64>,
 }
 
 /// Why a cast did nothing (the page shows the words in its list, the caster alone).
@@ -331,9 +337,24 @@ impl Spells {
 pub(crate) enum Target {
     Vehicle(usize),
     Thing(usize),
-    /// A spawned zombie by its serial, a spawned spider by its (D-177's addition).
+    /// A zombie by its serial, a spider by its (D-177's addition; any, spawned or the town's, since
+    /// spawnzs2).
     Zombie(u64),
     Spider(u32),
+    /// What despawn takes since spawnzs2 (the owner, 2026-11-23: "despawn should remove anything
+    /// including town zombies"), each gone for good: a black robot (its index), a beam car, the
+    /// dead (a body lying, a piece, a body in a seat), a fire barrel, a lamp's post, a gun or a wand
+    /// lying, a wheel knocked off.
+    Robot(usize),
+    Beam(usize),
+    Corpse(usize),
+    Piece(usize),
+    Seated(usize),
+    Barrel(usize),
+    Post(usize),
+    Gun(usize),
+    Wand(usize),
+    Wheel(usize),
 }
 
 impl Game {
@@ -1038,14 +1059,24 @@ impl Game {
         }
     }
 
-    /// What a ray meets that a despawn may take, or why not.
+    /// What a ray meets that a despawn may take, or why not: anything that moves but a player
+    /// (spawnzs2; the owner, 2026-11-23: "despawn should remove anything including town zombies").
+    /// Refused still: a player ("never a player"), what stands fast (buildings, the ground: "it is
+    /// held fast"), and what is not a thing: the range's steel, what flies (a thrown sword, a pulse,
+    /// an eraser's ball), what is fading out already.
     pub(crate) fn spell_target(&self, k: usize, eye: Vec3, look: Vec3) -> Result<Target, Refused> {
-        let Some((body, _, _, far)) = self.spell_ray(k, eye, look) else {
-            return Err("nothing there within reach");
-        };
+        let hit = self.spell_ray(k, eye, look);
+        let far = hit.map_or(REACH, |h| h.3);
         if self.player_in_the_way(k, eye, look, far) {
             return Err("never a player");
         }
+        // (a beam car has no body of Jolt's: its frame near the look, nearer than what it meets)
+        if let Some(c) = self.beam_on_look(k, eye, look, far) {
+            return Ok(Target::Beam(c));
+        }
+        let Some((body, _, _, _)) = hit else {
+            return Err("nothing there within reach");
+        };
         let Ok(b) = self.world.body(body) else {
             return Err("nothing there");
         };
@@ -1062,31 +1093,59 @@ impl Game {
         }) {
             return Ok(Target::Vehicle(s));
         }
-        // (a creature a spell spawned, alive or dead, D-177's addition; never the town's own)
         if let Some(z) = self.zombies.iter().find(|z| z.body.parts.contains(&body)) {
-            return match z.berserk_at {
-                Some(_) => Ok(Target::Zombie(z.serial)),
-                None => Err("not a creature"),
-            };
+            return Ok(Target::Zombie(z.serial));
         }
         if let Some(h) = self.spiders.iter().find(|h| {
             let sp = &h.spider;
             [sp.torso, sp.abdomen].contains(&body) || sp.segments.contains(&body)
         }) {
-            return match h.berserk_at {
-                Some(_) => Ok(Target::Spider(h.serial)),
-                None => Err("not a creature"),
-            };
+            return Ok(Target::Spider(h.serial));
         }
-        if self.corpses.iter().any(|c| c.parts.contains(&body))
-            || self.pieces.iter().any(|c| c.parts.contains(&body))
-            || self.crash.seated.iter().any(|s| s.body == body)
+        if let Some(t) = self
+            .troopers
+            .list
+            .iter()
+            .position(|t| t.body.parts.contains(&body))
         {
-            return Err("not the dead");
+            return Ok(Target::Robot(t));
         }
-        let skip = self.spell_skip();
-        if skip.contains(&body) {
-            return Err("not that");
+        if let Some(c) = self.corpses.iter().position(|c| c.parts.contains(&body)) {
+            return Ok(Target::Corpse(c));
+        }
+        if let Some(p) = self.pieces.iter().position(|c| c.parts.contains(&body)) {
+            return Ok(Target::Piece(p));
+        }
+        if let Some(i) = self.crash.seated.iter().position(|s| s.body == body) {
+            return Ok(Target::Seated(i));
+        }
+        if let Some(i) = self.barrels.iter().position(|b| b.body == body) {
+            return Ok(Target::Barrel(i));
+        }
+        if let Some(i) = self.posts.iter().position(|p| p.body == body) {
+            return Ok(Target::Post(i));
+        }
+        let obj_body = |o: usize| self.objs.get(o).and_then(|o| o.body);
+        if let Some(i) = self.guns.iter().position(|g| obj_body(g.0) == Some(body)) {
+            return Ok(Target::Gun(i));
+        }
+        if let Some(i) = self.loose.iter().position(|w| w.body == body) {
+            return Ok(Target::Wand(i));
+        }
+        if let Some(i) = self.wheels.loose.iter().position(|w| w.body == body) {
+            return Ok(Target::Wheel(i));
+        }
+        if self.range.plates.iter().any(|p| p.body == body) {
+            return Err("not the range's steel");
+        }
+        if self.thrown.iter().any(|t| t.body == body)
+            || self.pulses.iter().any(|p| p.body == body)
+            || self.balls.iter().any(|b| b.body == body)
+        {
+            return Err("not what flies");
+        }
+        if self.fading_parts().any(|b| b == body) {
+            return Err("it is going already");
         }
         let Some(o) = self
             .objs
@@ -1096,44 +1155,182 @@ impl Game {
             return Err("not that");
         };
         let ob = &self.objs[o];
-        if ob.puppet.is_some()
-            || ob.fixed.is_some()
-            || ob.sheet.is_some()
-            || ob.mesh.is_some()
-            || ob.wheel.is_some()
-            || self
-                .vehs
-                .iter()
-                .any(|v| v.objs.contains(&o) || v.built.panels.iter().any(|p| p.body == body))
-        {
-            return Err("not that");
+        if ob.puppet.is_some() {
+            return Err("never a player");
         }
-        if let Some(f) = self.things.iter().find(|f| f.obj == o) {
-            if f.weld.is_some() {
-                return Err("it is held fast");
-            }
-            if f.kind == city::Thing::Billboard || breakables::MENDS.contains(&f.kind) {
-                return Err("never the boards");
-            }
+        if let Some((slot, _)) = ob.sheet {
+            return Ok(Target::Vehicle(slot));
+        }
+        if let Some(car) = ob.mesh {
+            return Ok(Target::Beam(car));
+        }
+        if let Some(s) = self
+            .vehs
+            .iter()
+            .position(|v| v.objs.contains(&o) || v.built.panels.iter().any(|p| p.body == body))
+        {
+            return Ok(Target::Vehicle(s));
+        }
+        if ob.fixed.is_some() {
+            return Err("it is held fast");
         }
         Ok(Target::Thing(o))
     }
 
-    /// What a despawn never takes though it moves: the eraser's (barrels, the lamps' posts, guns and
-    /// wands lying, the range's steel, what flies) and the robots' pieces.
-    fn spell_skip(&self) -> Vec<BodyId> {
-        let obj_body = |o: usize| self.objs.get(o).and_then(|o| o.body);
-        self.barrels
-            .iter()
-            .map(|b| b.body)
-            .chain(self.posts.iter().map(|p| p.body))
-            .chain(self.guns.iter().filter_map(|g| obj_body(g.0)))
-            .chain(self.range.plates.iter().map(|p| p.body))
-            .chain(self.thrown.iter().map(|t| t.body))
-            .chain(self.loose_bodies())
-            .chain(self.pulses.iter().map(|p| p.body))
-            .chain(self.balls.iter().map(|b| b.body))
-            .chain(self.fading_parts())
+    /// The beam car standing across the look from `eye` along `look` within `far` (its frame's
+    /// middle within `BEAM_NEAR` m of the line), nearest along it; none for the one player `k` sits
+    /// in.
+    fn beam_on_look(&self, k: usize, eye: Vec3, look: Vec3, far: f32) -> Option<usize> {
+        const BEAM_NEAR: f32 = 1.4;
+        let mine = match self.players[k].mode {
+            Mode::Beam { car } => Some(car),
+            _ => None,
+        };
+        (0..self.beams.len())
+            .filter(|&c| !self.beams[c].gone && Some(c) != mine)
+            .filter_map(|c| {
+                let p = self.beams[c].body.frame().0;
+                let along = (p - eye).dot(look);
+                (along > 0.0 && along < far && (eye + look * along).distance(p) < BEAM_NEAR)
+                    .then_some((c, along))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(c, _)| c)
+    }
+
+    /// Where target `t` is (for the spell's trail and its puff).
+    fn target_place(&self, t: Target) -> Vec3 {
+        let obj_at = |o: usize| {
+            self.objs
+                .get(o)
+                .and_then(|o| o.body)
+                .map(|b| self.body_at(b))
+        };
+        match t {
+            Target::Robot(i) => self
+                .troopers
+                .list
+                .get(i)
+                .map(|t| self.body_at(t.body.parts[h::PELVIS])),
+            Target::Beam(c) => self.beams.get(c).map(|c| c.body.frame().0),
+            Target::Corpse(c) => self
+                .corpses
+                .get(c)
+                .and_then(|b| b.parts.first())
+                .map(|&b| self.body_at(b)),
+            Target::Piece(c) => self
+                .pieces
+                .get(c)
+                .and_then(|b| b.parts.first())
+                .map(|&b| self.body_at(b)),
+            Target::Seated(i) => self.crash.seated.get(i).map(|s| self.body_at(s.body)),
+            Target::Barrel(i) => self.barrels.get(i).map(|b| self.body_at(b.body)),
+            Target::Post(i) => self.posts.get(i).map(|p| self.body_at(p.body)),
+            Target::Gun(i) => self.guns.get(i).and_then(|g| obj_at(g.0)),
+            Target::Wand(i) => self.loose.get(i).map(|w| self.body_at(w.body)),
+            Target::Wheel(i) => self.wheels.loose.get(i).map(|w| self.body_at(w.body)),
+            Target::Thing(o) => obj_at(o),
+            Target::Vehicle(s) => Some(self.body_at(self.vehs[s].built.chassis)),
+            Target::Zombie(_) | Target::Spider(_) => None,
+        }
+        .unwrap_or(Vec3::ZERO)
+    }
+
+    /// Target `t`, one of those a despawn takes for good (spawnzs2), out of the world: its kind for
+    /// the puff.
+    fn despawn_other(&mut self, t: Target) -> &'static str {
+        match t {
+            Target::Robot(i) => {
+                self.robot_despawned(i);
+                "robot"
+            }
+            Target::Beam(c) => {
+                for k in 0..self.players.len() {
+                    if self.players[k].mode == (Mode::Beam { car: c }) {
+                        self.exit_beam(k);
+                    }
+                }
+                self.clear_beam(c);
+                "vehicle"
+            }
+            Target::Corpse(c) => {
+                let body = self.corpses.remove(c);
+                let objs = self.objs_of(&body.parts);
+                // (whoever still watches from it looks from where it was, as the eraser has it)
+                for p in self.players.iter_mut() {
+                    if let Mode::Dead { obj, t } = p.mode
+                        && objs.contains(&obj)
+                    {
+                        p.mode = Mode::Dead { obj: usize::MAX, t };
+                    }
+                }
+                self.erase_body_quiet(body, objs);
+                "body"
+            }
+            Target::Piece(c) => {
+                let body = self.pieces.remove(c);
+                let objs = self.objs_of(&body.parts);
+                self.erase_body_quiet(body, objs);
+                "body"
+            }
+            Target::Seated(i) => {
+                let s = self.crash.seated.remove(i);
+                self.seated_gone(s);
+                "body"
+            }
+            Target::Barrel(i) => {
+                let b = self.barrels.remove(i);
+                self.let_go_of(b.body);
+                self.remove_obj(b.obj);
+                "thing"
+            }
+            Target::Post(i) => {
+                if let Some(w) = self.posts[i].weld.take() {
+                    let _ = self.world.remove_constraint(w);
+                }
+                let lights = std::mem::take(&mut self.posts[i].lights);
+                self.dead_lights.extend(&lights);
+                let (obj, body) = (self.posts[i].obj, self.posts[i].body);
+                let at = self.body_at(body);
+                // (its lamps out on every page, as when it goes down)
+                self.event_unheard("post_down", at, json!({"obj": obj, "lights": lights}));
+                self.let_go_of(body);
+                self.remove_obj(obj);
+                self.posts.remove(i);
+                "thing"
+            }
+            Target::Gun(i) => {
+                let o = self.guns[i].0;
+                self.guns.remove(i);
+                if let Some(b) = self.objs[o].body {
+                    self.let_go_of(b);
+                }
+                self.remove_obj(o);
+                "thing"
+            }
+            Target::Wand(i) => {
+                self.wand_gone(i, "despawned");
+                "thing"
+            }
+            Target::Wheel(i) => {
+                let w = self.wheels.loose.remove(i);
+                self.wheels.fits.retain(|f| f.body != w.body);
+                self.let_go_of(w.body);
+                self.remove_obj(w.obj);
+                "thing"
+            }
+            Target::Thing(_) | Target::Vehicle(_) | Target::Zombie(_) | Target::Spider(_) => {
+                "thing"
+            }
+        }
+    }
+
+    /// The live objects drawing bodies `parts`.
+    fn objs_of(&self, parts: &[BodyId]) -> Vec<usize> {
+        (0..self.objs.len())
+            .filter(|&o| {
+                self.objs[o].alive && self.objs[o].body.is_some_and(|b| parts.contains(&b))
+            })
             .collect()
     }
 
@@ -1171,12 +1368,24 @@ impl Game {
             Target::Thing(o) => Made::Thing(o),
             Target::Zombie(s) => Made::Zombie(s),
             Target::Spider(s) => Made::Spider(s),
-            Target::Vehicle(s) => {
-                let group = self.group_of(s);
-                if !group.iter().all(|&s| self.vehicle_empty(s)) {
-                    return Err("never an occupied vehicle");
-                }
-                Made::Vehicles(group)
+            Target::Vehicle(s) => Made::Vehicles(self.group_of(s)),
+            other => {
+                // (gone for good, spawnzs2: the robots, the beam cars, the dead, the barrels, the
+                // lamps' posts, guns, wands and wheels lying)
+                let at = self.target_place(other);
+                self.event(
+                    "spell",
+                    from,
+                    json!({"by": id, "spell": "despawn", "to": [at.x, at.y, at.z]}),
+                );
+                let kind = self.despawn_other(other);
+                self.event(
+                    "vanished",
+                    at,
+                    json!({"by": id, "why": "despawned", "kind": kind}),
+                );
+                println!("play: player {id} despawned {other:?}");
+                return Ok(());
             }
         };
         let at = self.made_at(&made);
@@ -1185,6 +1394,17 @@ impl Game {
             from,
             json!({"by": id, "spell": "despawn", "to": [at.x, at.y, at.z]}),
         );
+        // (a vehicle someone is in: they get out first, spawnzs2; its riders and the dead in its
+        // seats go with it as the eraser has it)
+        if let Made::Vehicles(group) = &made {
+            for &s in group {
+                for j in 0..self.players.len() {
+                    if self.players[j].mode == (Mode::Drive { veh: s }) {
+                        self.exit_vehicle(j);
+                    }
+                }
+            }
+        }
         // anyone's spawned thing: gone for good, counted for nobody
         if let Some((c, i)) = self.spells.spawned_by(&made) {
             let s = self.spells.casters[c]
@@ -1195,10 +1415,17 @@ impl Game {
             println!("play: player {id} despawned a spawned {}", s.what);
             return Ok(());
         }
-        // a spawned creature no longer on anyone's list (dead since): gone for good all the same
+        // a creature not on anyone's list (the town's, or a spawned one dead since): gone for good;
+        // the town's spider stands again in a lair of its own after its while, as after a death
         if matches!(made, Made::Zombie(_) | Made::Spider(_)) {
+            let town_spider = matches!(made, Made::Spider(n)
+                if self.spiders.iter().any(|h| h.serial == n && h.berserk_at.is_none()));
             self.vanish(&made, "despawned", id);
-            println!("play: player {id} despawned a spawned creature");
+            if town_spider {
+                let due = self.tick + self.settings.ticks(settings::K::SpiderAgain);
+                self.spells.spiders_due.push(due);
+            }
+            println!("play: player {id} despawned a creature");
             return Ok(());
         }
         // a world thing: kept in the caster's list, the earliest back past `DESPAWN_MOST`
@@ -1249,6 +1476,25 @@ impl Game {
             )
         };
         let fixture = self.things.iter().position(|f| f.obj == o);
+        // (one held to the world: its weld let go and its lamps out, spawnzs2)
+        let mut welded = false;
+        if let Some(i) = fixture
+            && let Some(w) = self.things[i].weld.take()
+        {
+            let _ = self.world.remove_constraint(w);
+            welded = true;
+            let lights = std::mem::take(&mut self.things[i].lights);
+            self.dead_lights.extend(&lights);
+            let kind = self.things[i].kind.name();
+            let mat = self.objs[o].mat;
+            self.event_unheard(
+                "gave",
+                at,
+                json!({"obj": o, "kind": kind, "lights": lights, "mat": mat}),
+            );
+            self.let_go_of(body);
+            self.flesh_contacts.release(body);
+        }
         let ob = &self.objs[o];
         let took = Took::Thing {
             parts: ob.parts.clone(),
@@ -1263,6 +1509,7 @@ impl Game {
                 0.0
             },
             fixture,
+            welded,
         };
         self.let_go_of_obj(o);
         self.remove_obj(o);
@@ -1309,6 +1556,7 @@ impl Game {
                 rot,
                 inset,
                 fixture,
+                welded,
             } => {
                 let Ok(shape) = shape_of_parts(parts, *inset) else {
                     return true;
@@ -1354,6 +1602,13 @@ impl Game {
                 {
                     self.things[i].body = body;
                     self.things[i].obj = o;
+                    // (held where it stood again, its lamps lit, spawnzs2)
+                    if *welded
+                        && self.things[i].anchor.is_some()
+                        && let Err(e) = self.mend(i)
+                    {
+                        eprintln!("play: a despawned thing back on its weld: {e}");
+                    }
                 }
                 self.event("came_back", t.at, json!({"what": "thing", "kind": "thing"}));
                 true
@@ -1460,6 +1715,18 @@ impl Game {
                 })
                 .collect();
             self.spells.casters[c].taken = kept;
+        }
+        // (the town's spiders a spell took away: the next stands in a lair of its own, spawnzs2)
+        let tick = self.tick;
+        let due: Vec<usize> = (0..self.spells.spiders_due.len())
+            .filter(|&i| self.spells.spiders_due[i] <= tick)
+            .collect();
+        for &i in due.iter().rev() {
+            if self.town_spider_anew() {
+                self.spells.spiders_due.remove(i);
+            } else {
+                self.spells.spiders_due[i] = tick + (5.0 / DT) as u64;
+            }
         }
         let back = std::mem::take(&mut self.spells.back);
         let mut wait = Vec::new();

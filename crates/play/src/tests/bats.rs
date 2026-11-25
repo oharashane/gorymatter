@@ -378,20 +378,99 @@ fn bats_burst_when_a_player_comes_near_and_go_back() {
     }
     let (c, at) = bridge_colony(&g);
     let n0 = hanging_in(&g, c);
-    super::smart::put(&mut g, at.with_y(0.0) + Vec3::new(0.0, 0.0, -3.0));
+    // (the player walks in from 30 m off, out of their hearing, to 3 m from under it: a setup for
+    // the senses of spawnzs2, where bats hear a player coming near rather than know of one set down
+    // there; the bar as it was, half out within 4 s of their coming)
+    let goal = at.with_y(0.0) + Vec3::new(0.0, 0.0, -3.0);
+    // (from whichever way the ground to it is open: nothing at knee or chest height along the 30 m,
+    // across a body's width)
+    let open = |g: &Game, from: Vec3| {
+        let side = (goal - from).with_y(0.0).normalize_or_zero().cross(Vec3::Y) * 0.35;
+        [0.25f32, 0.4, 1.3].iter().all(|&h| {
+            [-1.0f32, 0.0, 1.0].iter().all(|&k| {
+                let a = from.with_y(g.floor_at(from.x, from.z, 3.0) + h) + side * k;
+                let b = goal.with_y(g.floor_at(goal.x, goal.z, 3.0) + h) + side * k;
+                let ray = oxijolt::RayCast::new(v3(a), (b - a).into());
+                g.world
+                    .cast_ray(&ray, &QueryFilter::new())
+                    .ok()
+                    .flatten()
+                    .is_none()
+            })
+        })
+    };
+    // (the ways in, the open ones first; one the player stalls on, 2 s without half a metre, is
+    // given up for the next)
+    let mut ways: Vec<Vec3> = [
+        Vec3::new(0.0, 0.0, -30.0),
+        Vec3::new(30.0, 0.0, 0.0),
+        Vec3::new(-30.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 30.0),
+    ]
+    .into_iter()
+    .map(|d| goal + d)
+    .collect();
+    ways.sort_by_key(|&p| !open(&g, p));
+    let feet_of = |g: &Game| {
+        g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .unwrap_or(goal)
+    };
     let mut first = None;
-    for t in 0..240 {
+    let mut walked = 0u64;
+    let mut arrived = None;
+    let mut t = 0u64;
+    let mut way = 0usize;
+    let mut from = ways[0];
+    super::smart::put(&mut g, from);
+    let mut made = (feet_of(&g), 0u64);
+    while arrived.is_none_or(|a| t < a + 240) && t < 120 * 60 {
+        let feet = feet_of(&g);
+        let d = (goal - feet).with_y(0.0);
+        if arrived.is_none() && d.length() > 0.5 {
+            if (feet - made.0).with_y(0.0).length() > 0.5 {
+                made = (feet, t);
+            } else if t > made.1 + 120 && way + 1 < ways.len() {
+                way += 1;
+                from = ways[way];
+                super::smart::put(&mut g, from);
+                made = (feet_of(&g), t);
+                first = None;
+            }
+            g.players[0].input.yaw = (-d.x).atan2(-d.z);
+            g.players[0].input.f = 1.0;
+            walked += 1;
+        } else {
+            g.players[0].input.f = 0.0;
+            arrived.get_or_insert(t);
+        }
         g.step();
+        if std::env::var("BATS_TRACE").is_ok() && t % 60 == 0 {
+            eprintln!(
+                "TRACE {:.0} s: feet {feet:?}, to go {:.1} m, from {from:?}",
+                t as f32 * DT,
+                d.length()
+            );
+        }
         if first.is_none() && hanging_in(&g, c) < n0 {
             first = Some(t);
         }
+        t += 1;
     }
     let out = n0 - hanging_in(&g, c);
+    let rel = |x: Option<u64>| match (x, arrived) {
+        (Some(x), Some(a)) => (x as f32 - a as f32) * DT,
+        _ => f32::NAN,
+    };
     println!(
-        "BATS a player under colony {c} ({n0} hanging): the first let go {:.2} s after, {out} out 4 s after; {}",
-        first.map_or(f32::NAN, |t| t as f32 * DT),
+        "BATS a player walking in under colony {c} ({n0} hanging), {:.1} s walking: the first let go {:.2} s from their coming, {out} out 4 s after it; {}",
+        walked as f32 * DT,
+        rel(first),
         counts(&g)
     );
+    assert!(arrived.is_some(), "the player came");
     assert!(out * 2 >= n0, "the colony burst out");
     // the player goes away; they come home
     super::smart::put(&mut g, Vec3::new(0.0, 0.0, 120.0));

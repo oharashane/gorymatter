@@ -45,6 +45,12 @@ use std::sync::OnceLock;
 /// The yardstick (D-179): a pistol shot carries this far (m, D-105's), and the threshold every
 /// other sound is heard down to is where the page's pistol falls to here.
 pub(crate) const PISTOL: f32 = 120.0;
+/// Come to where it heard or last saw someone and found nobody, a zombie searches round there this
+/// long (s), going to points `SEARCH_R` m round it in turn, `SEARCH_EACH` s each (spawnzs2, as the
+/// spiders do; before, it stood there).
+pub(crate) const SEARCH_FOR: f32 = 10.0;
+const SEARCH_R: f32 = 5.0;
+const SEARCH_EACH: f32 = 2.5;
 /// The share of a reach heard through walls (D-105).
 pub(crate) const WALLS: f32 = 0.6;
 /// D-105's reaches (m), each a floor for the sounds it carried (D-179: the owner's "zombies should
@@ -259,6 +265,9 @@ pub(crate) fn cost_taken() -> (f64, f64) {
 #[derive(Default)]
 pub(crate) struct Ears {
     pub(crate) noises: Vec<Noise>,
+    /// This tick's sounds once the zombies have listened, for the spiders (spawnzs2: "all creatures
+    /// should use sight and sound to see player").
+    pub(crate) last: Vec<Noise>,
     /// Each walking player's feet (`steps`).
     pub(crate) feet: Vec<Feet>,
     /// Footsteps and thuds heard (made) so far, for the tests.
@@ -468,7 +477,7 @@ impl Game {
             self.ears.noises.push(Noise { at, reach, what });
             // (and the bats, D-181)
             if self.bats.made {
-                self.bats.heard.push((at, what));
+                self.bats.heard.push((at, what, reach));
             }
         }
     }
@@ -648,6 +657,10 @@ impl Game {
         let _ = id;
         if reach >= 1.0 {
             self.ears.noises.push(Noise { at, reach, what });
+            // (and the bats, spawnzs2: they hunt by ear)
+            if self.bats.made {
+                self.bats.heard.push((at, what, reach));
+            }
         }
     }
 
@@ -671,6 +684,7 @@ impl Game {
         let tick = self.tick;
         if !self.smart_tune.hear {
             self.ears.noises.clear();
+            self.ears.last.clear();
             for z in &mut self.zombies {
                 z.wits.heard = None;
             }
@@ -680,6 +694,7 @@ impl Game {
             self.goings_on();
         }
         let noises = std::mem::take(&mut self.ears.noises);
+        self.ears.last = noises.clone();
         let walls = self.settings.get(settings::K::HearWalls);
         // who listens: whoever sees or feels nobody (D-179; before, nobody in its reach); and what
         // it heard let go when it is there, has gone to it long enough, or makes no way
@@ -708,6 +723,7 @@ impl Game {
             };
             if busy {
                 z.wits.heard = None;
+                z.wits.searching = None;
                 continue;
             }
             let down = z.brain.as_ref().is_some_and(|b| b.now != brain::Now::Skill);
@@ -724,9 +740,30 @@ impl Game {
                 let stalled = tick >= h.made_way.1 + (STALL_FOR / DT) as u64;
                 if there {
                     z.wits.been = Some((h.at, tick));
+                    // (nobody there: it searches round it a while, spawnzs2; before, it stood; not
+                    // in the game before D-179, the telepathy knob, which a test turns)
+                    if z.wits.searching.is_none() && !telepathy {
+                        z.wits.searching = Some((h.at, tick));
+                    }
                 }
                 if there || long || stalled {
                     z.wits.heard = None;
+                }
+            }
+            // searching: the next point round the place, in turn, until its while is up (none in
+            // the game before D-179)
+            if telepathy {
+                z.wits.searching = None;
+            }
+            if let Some((at, since)) = z.wits.searching {
+                let gone = tick.saturating_sub(since) as f32 * DT;
+                if gone >= SEARCH_FOR {
+                    z.wits.searching = None;
+                } else if z.wits.heard.is_none() {
+                    let n = (gone / SEARCH_EACH).floor();
+                    let a = n * std::f32::consts::FRAC_PI_2 + i as f32;
+                    let to = at + Vec3::new(a.sin(), 0.0, a.cos()) * SEARCH_R;
+                    z.wits.heard = Some(Heard::new(to, tick));
                 }
             }
             if noises.is_empty() {
@@ -807,6 +844,7 @@ impl Game {
             since: tick,
             made_way,
         });
+        z.wits.searching = None;
         #[cfg(test)]
         self.ears
             .log

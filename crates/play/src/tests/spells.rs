@@ -547,13 +547,16 @@ fn despawn_takes_loose_things_and_empty_vehicles() {
     assert!(b.is_none() && car_gone);
     assert_eq!(taken, 2);
     assert_eq!(at_player.as_deref(), Some("never a player"));
-    assert_eq!(at_driven.as_deref(), Some("never an occupied vehicle"));
-    assert!(g.standing(driven));
+    // (spawnzs2, the owner: "despawn should remove anything including town zombies": the driven
+    // sedan is taken, its driver out on foot; D-177 refused it)
+    assert_eq!(at_driven, None);
+    assert!(!g.standing(driven));
+    assert!(g.players[1].mode == Mode::Walk, "its driver out on foot");
     assert_eq!(at_wall.as_deref(), Some("it is held fast"));
     assert_eq!(at_floor.as_deref(), Some("it is held fast"));
     assert!(c.is_none() && !g.objs[mine].alive);
     assert_eq!(caster(&g, 0).spawned.len(), 0);
-    assert_eq!(caster(&g, 0).taken.len(), 2);
+    assert_eq!(caster(&g, 0).taken.len(), 3);
 }
 
 /// The eleventh world thing despawned brings the earliest back where it stood, with a puff: ten
@@ -720,8 +723,9 @@ fn the_daily_change_brings_back_or_forgets() {
     assert_eq!(caster(&g, 0).taken.len(), 0);
 }
 
-/// In the town: the things held fast and the boards are never taken, nor a creature; a loose block
-/// of rubble and a bench are.
+/// In the town: since spawnzs2 (the owner: "despawn should remove anything including town zombies")
+/// a tree on its weld, the billboard, a lamp's post, a bench and a zombie are all taken (D-177
+/// refused the first three and the zombie).
 #[test]
 fn in_the_town_what_despawn_takes() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
@@ -750,17 +754,17 @@ fn in_the_town_what_despawn_takes() {
         }
         None
     };
-    let held = g
+    let (held, tree_obj) = g
         .things
         .iter()
         .find(|f| f.weld.is_some() && f.kind == city::Thing::Tree)
-        .map(|f| f.body)
+        .map(|f| (f.body, f.obj))
         .expect("a tree");
-    let board = g
+    let (board, board_obj) = g
         .things
         .iter()
         .find(|f| f.kind == city::Thing::Billboard)
-        .map(|f| f.body)
+        .map(|f| (f.body, f.obj))
         .expect("the billboard");
     let post = g.posts.first().map(|p| p.body).expect("a lamp post");
     let bench = g
@@ -770,6 +774,7 @@ fn in_the_town_what_despawn_takes() {
         .map(|f| (f.body, f.obj))
         .expect("a bench");
     let zombie = g.zombies.first().map(|z| z.body.parts[0]);
+    let serial = g.zombies.first().map(|z| z.serial);
     let r_tree = judge(&g, held);
     let r_board = judge(&g, board);
     let r_post = judge(&g, post);
@@ -778,12 +783,12 @@ fn in_the_town_what_despawn_takes() {
     println!(
         "SPELLS in the town: a tree {r_tree:?}, the billboard {r_board:?}, a lamp post {r_post:?}, a bench {r_bench:?}, a zombie {r_zombie:?}"
     );
-    assert_eq!(r_tree, Some(Err("it is held fast")));
-    assert_eq!(r_board, Some(Err("it is held fast")));
-    assert_eq!(r_post, Some(Err("not that")));
+    assert_eq!(r_tree, Some(Ok(Target::Thing(tree_obj))));
+    assert_eq!(r_board, Some(Ok(Target::Thing(board_obj))));
+    assert_eq!(r_post, Some(Ok(Target::Post(0))));
     assert_eq!(r_bench, Some(Ok(Target::Thing(bench.1))));
-    if zombie.is_some() {
-        assert_eq!(r_zombie, Some(Err("not a creature")));
+    if let Some(s) = serial {
+        assert_eq!(r_zombie, Some(Ok(Target::Zombie(s))));
     }
 }
 

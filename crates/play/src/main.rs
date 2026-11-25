@@ -4045,6 +4045,8 @@ impl Game {
                     // to a sound it heard with nobody in its reach (D-105): a smart one along its
                     // route, a dumb one straight there
                     _ if z.wits.heard.is_some() => {
+                        // (spawned and berserk, it runs there, D-177's addition, spawnzs2)
+                        let berserk = z.berserk_at.is_some_and(|t| self.tick >= t);
                         let to = (z.wits.heard.unwrap().at - at).with_y(0.0);
                         let setting_off = br.want == Gait::Idle || br.now != brain::Now::Skill;
                         let facing = setting_off.then(|| state.rot[h::CHEST] * Vec3::Z);
@@ -4059,7 +4061,7 @@ impl Game {
                         {
                             br.ask(Gait::Idle);
                         } else {
-                            br.ask(Gait::Walk);
+                            br.ask(if berserk { Gait::Run } else { Gait::Walk });
                         }
                     }
                     // the one nearest a player, having noticed nobody, wanders (D-168's

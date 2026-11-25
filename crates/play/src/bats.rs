@@ -334,7 +334,7 @@ pub(crate) struct Bats {
     #[cfg(test)]
     pub(crate) cpu: Vec<u32>,
     /// The sounds since last tick (where, what kind), from `Game::sound`.
-    pub(crate) heard: Vec<(Vec3, &'static str)>,
+    pub(crate) heard: Vec<(Vec3, &'static str, f32)>,
     /// For pictures (`PLAY_BATS_DEMO`): when it began, whether it is set up, the lamp every flock
     /// circles, and a car's door to open (the tick, its slot, the door).
     pub(crate) demo_from: Option<u64>,
@@ -1054,13 +1054,24 @@ impl Game {
             return;
         }
         let tick = self.tick;
+        // (what is heard is muffled by the town's structure between, spawnzs2: D-179's walls)
+        let muffled = why == "a player near" || why == "a sound";
+        let walls = self.settings.get(settings::K::HearWalls);
         let mut hit: Vec<usize> = Vec::new();
         for i in 0..self.bats.list.len() {
             let b = &self.bats.list[i];
             if !matches!(b.doing, Doing::Hang) || b.out_at.is_some() {
                 continue;
             }
-            if self.bat_at(i).is_some_and(|p| p.distance(at) < reach) {
+            if self.bat_at(i).is_some_and(|p| {
+                // (from just off what it hangs from: from its feet the ray met the deck it hangs
+                // under)
+                let d = p.distance(at);
+                d < reach
+                    && (!muffled
+                        || d < reach * walls
+                        || self.clear_sight(p + (at - p).normalize_or_zero() * 0.3, at))
+            }) {
                 hit.push(i);
             }
         }
@@ -1388,6 +1399,8 @@ impl Game {
             let Some(p) = self.player_at(k) else {
                 continue;
             };
+            // (heard and echoed, spawnzs2: through the town's structure only within `hear_walls`
+            // of it, as D-179's hearing is muffled; before, within `NEAR` through anything)
             at.push((p + Vec3::Y * 1.0, NEAR, "a player near"));
             if self.players[k].blade.is_some() {
                 at.push((p + Vec3::Y * 1.2, BLADE_NEAR, "a lit blade"));
@@ -1433,8 +1446,10 @@ impl Game {
     /// blast, a crash, a knock, each within its reach of a colony disturbing it.
     fn bats_heard(&mut self) {
         let heard = std::mem::take(&mut self.bats.heard);
-        for (at, what) in heard {
+        for (at, what, reach) in heard {
             let r = match what {
+                // (a player's footsteps and thuds as far as they carry, spawnzs2)
+                "step" | "thud" => reach,
                 "pistol" | "rifle" | "shotgun" => HEAR_SHOT,
                 "blast" => HEAR_BLAST,
                 "crash" => HEAR_CRASH,
