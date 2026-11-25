@@ -10106,8 +10106,8 @@ impl Game {
                 .map(|p| Vec3::from(p.at) + Vec3::Y * (p.size[1] / 2.0 + DRIVER_HALF[1]))
                 .unwrap_or(Vec3::from(SEAT));
             let at = cp + cr * seat;
-            let table = GroupFilterTableBuilder::new(1)?.build();
-            let collision = CollisionGroup::new(&table, v.group, 0)?;
+            let collision = self.seated_group(slot)?;
+            let v = &self.vehs[slot];
             let body = self.world.create_body(
                 &Shape::new_box(Vec3::from(DRIVER_HALF).into())?,
                 &BodySettings::new_dynamic()

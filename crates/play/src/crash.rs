@@ -224,6 +224,25 @@ impl Game {
         )?)
     }
 
+    /// The collision group of a body held in a seat of vehicle `slot`: of a cage car, its table's
+    /// `SEATED`, which meets the cage's panels (D-202 step two, round eight); else a group of its
+    /// own in the car's, which meets nothing of it.
+    pub(crate) fn seated_group(
+        &self,
+        slot: usize,
+    ) -> Result<CollisionGroup, Box<dyn std::error::Error>> {
+        let v = &self.vehs[slot];
+        if self.cage_of(slot).is_some() {
+            return Ok(CollisionGroup::new(
+                v.built.collision.table(),
+                v.group,
+                vehicle::SEATED,
+            )?);
+        }
+        let table = GroupFilterTableBuilder::new(1)?.build();
+        Ok(CollisionGroup::new(&table, v.group, 0)?)
+    }
+
     /// Seat body `body` in vehicle `slot` let go of by its weld (the hold torn, its sitter dead, or
     /// pulled out): from now a body loose in the car, which meets its panels (`occupant_group`), swept
     /// so it does not pass through a pane between ticks. Held, it met nothing of the car: the weld

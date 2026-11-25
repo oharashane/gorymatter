@@ -415,10 +415,8 @@ impl Game {
         };
         let rider = match car {
             Car::Jolt(slot) => {
-                let group = self.vehs[slot].group;
                 let chassis = self.vehs[slot].built.chassis;
-                let table = GroupFilterTableBuilder::new(1)?.build();
-                let collision = CollisionGroup::new(&table, group, 0)?;
+                let collision = self.seated_group(slot)?;
                 let body = self.world.create_body(
                     &Shape::new_box(Vec3::from(DRIVER_HALF).into())?,
                     &BodySettings::new_dynamic()

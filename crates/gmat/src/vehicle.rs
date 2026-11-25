@@ -64,13 +64,24 @@ pub const CABIN: ObjectLayer = ObjectLayer::new(7);
 pub const PANELS: u32 = 0;
 pub const OCCUPANT: u32 = 1;
 pub const CHASSIS: u32 = 2;
+/// A cage car's (D-202 step two, round eight): whoever sits in it, held in their seat, and its
+/// cabin's panels on the cage. The seated meet the cage's panels and whoever is loose in the car,
+/// nothing else of it (its seats they rest on, its chassis); the cage's panels meet the seated and
+/// the loose, as its other panels do, and neither its other panels nor its chassis. So the door and
+/// roof coming in push those sitting there, and a body let go of is never inside them.
+pub const SEATED: u32 = 3;
+pub const CAGED: u32 = 4;
 
 /// A vehicle's own table: `PANELS`, `OCCUPANT` and `CHASSIS`, the chassis meeting neither of the
-/// others.
+/// others; a cage car's `SEATED` and `CAGED`.
 pub fn vehicle_table() -> Result<oxijolt::GroupFilterTable, Box<dyn std::error::Error>> {
-    let mut table = GroupFilterTableBuilder::new(3)?;
+    let mut table = GroupFilterTableBuilder::new(5)?;
     table.disable_collision(PANELS, CHASSIS)?;
     table.disable_collision(OCCUPANT, CHASSIS)?;
+    table.disable_collision(SEATED, PANELS)?;
+    table.disable_collision(SEATED, CHASSIS)?;
+    table.disable_collision(CAGED, PANELS)?;
+    table.disable_collision(CAGED, CHASSIS)?;
     Ok(table.build())
 }
 

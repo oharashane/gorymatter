@@ -731,10 +731,21 @@ impl Game {
             }
             // (it and what rides on it on the cabin's layer: people, zombies and loose things meet
             // them, other vehicles and the static world meet the cage)
+            // (and in its table's `CAGED`: whoever sits in the car meets them, D-202 step two,
+            // round eight)
+            let caged = CollisionGroup::new(
+                self.vehs[slot].built.collision.table(),
+                self.vehs[slot].group,
+                vehicle::CAGED,
+            )
+            .ok();
             for &j in &group {
                 let b = self.vehs[slot].built.panels[j].body;
                 if let Ok(mut b) = self.world.body_mut(b) {
                     let _ = b.set_object_layer(vehicle::CABIN);
+                    if let Some(c) = caged.as_ref() {
+                        let _ = b.set_collision_group(c);
+                    }
                 }
             }
             // (the spring mode: a kinematic body where the frame should be, the frame sprung to
