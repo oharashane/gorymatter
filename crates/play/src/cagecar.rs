@@ -788,7 +788,9 @@ impl Game {
                 // (the roof both ways, D-202 step two, round nine: pushed out by those inside, it
                 // presses on its rails as one pushed in does; a hand's pry, D-196, makes its seam a
                 // latch and turns this off, `peel`, so the pried roof still lets go)
-                if self.vehs[slot].built.panels[k].id == "roof" {
+                if self.vehs[slot].built.panels[k].id == "roof"
+                    && std::env::var("PLAY_CAGE_ROOF_BOTH").as_deref() != Ok("0")
+                {
                     self.vehs[slot].built.panels[k].bears_both = true;
                 }
             }

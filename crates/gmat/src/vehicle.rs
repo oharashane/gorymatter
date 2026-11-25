@@ -2241,8 +2241,8 @@ pub struct PanelBody {
     /// along is a load on its weld or its latch.
     pub bears: Option<Vec3>,
     /// It bears on what holds it both ways along `bears` (D-202 step two, round nine: a cage
-    /// car's roof, pushed out by the car's own people as pushed in; off while a hand pries it,
-    /// D-196).
+    /// car's roof, pushed out by the car's own people as pushed in, its turn a load as a pushed-in
+    /// panel's is; off while a hand pries it, D-196).
     pub bears_both: bool,
     /// Its speed as the last step began, when it is carried by what holds it (D-202 step two: a
     /// cage car's cabin panel on its frame): what its weld pushed to keep it going with that is
@@ -2408,25 +2408,6 @@ fn carried_part(world: &PhysicsWorld, body: BodyId, was: Option<(Vec3, Vec3)>) -
         _ => Vec3::ZERO,
     };
     (lin, ang)
-}
-
-/// What a weld's turn on its panel (`t`, N·m·s) loads it with, a panel that bears both ways on
-/// what holds it (`PanelBody::bears_both`): pressed on its rails, they hold its rocking too, so
-/// only its twist about its outward way is a load.
-fn borne_turn(
-    world: &PhysicsWorld,
-    base: BodyId,
-    bears: Option<Vec3>,
-    both: bool,
-    t: Vec3,
-) -> Vec3 {
-    let (Some(out), true) = (bears, both) else {
-        return t;
-    };
-    let out = world
-        .body(base)
-        .map_or(out, |b| Quat::from(b.rotation()) * out);
-    out * t.dot(out)
 }
 
 fn borne(world: &PhysicsWorld, base: BodyId, bears: Option<Vec3>, both: bool, f: Vec3) -> Vec3 {
@@ -4795,7 +4776,6 @@ impl Built {
                     let f = glam::Vec3::from(c.total_lambda_position()) - held.0;
                     let f = borne(world, base, bears, both, f);
                     let t = glam::Vec3::from(c.total_lambda_rotation()) - held.1;
-                    let t = borne_turn(world, base, bears, both, t);
                     (f.length() + t.length() / l.reach) / DT
                 });
                 l.recent.push_back(now);
@@ -4949,15 +4929,7 @@ impl Built {
                         };
                         (
                             f.length() / DT,
-                            borne_turn(
-                                world,
-                                p.base,
-                                p.bears,
-                                p.bears_both,
-                                glam::Vec3::from(c.total_lambda_rotation()) - held.1,
-                            )
-                            .length()
-                                / DT,
+                            (glam::Vec3::from(c.total_lambda_rotation()) - held.1).length() / DT,
                         )
                     }
                     Err(_) => continue,
