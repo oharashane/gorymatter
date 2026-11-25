@@ -796,17 +796,19 @@ impl Game {
                 if *held >= after {
                     *held = 0.0;
                     // (the head it bit with: the nearest of those attempting, bite5)
+                    let d = |z: &Vec3| pts.iter().map(|p| z.distance(*p)).fold(f32::MAX, f32::min);
                     let by = heads
                         .iter()
                         .filter(|(k, _)| attempting.as_ref().is_none_or(|a| a.contains(k)))
-                        .map(|(_, z)| *z)
-                        .min_by(|a, b| {
-                            let d = |z: &Vec3| {
-                                pts.iter().map(|p| z.distance(*p)).fold(f32::MAX, f32::min)
-                            };
-                            d(a).total_cmp(&d(b))
-                        });
-                    bitten.push((j, by.filter(|_| !today)));
+                        .min_by(|a, b| d(&a.1).total_cmp(&d(&b.1)))
+                        .copied();
+                    // (logged as contact's bites are, for the tests: the head's distance to the
+                    // nearest middle of them, the reach's hold)
+                    #[cfg(test)]
+                    if let (false, Some((k, z))) = (today, by) {
+                        self.bite.log.push((self.tick, id, k, d(&z), after, false));
+                    }
+                    bitten.push((j, by.map(|b| b.1).filter(|_| !today)));
                 }
             } else {
                 *held = (*held - 2.0 * DT).max(0.0);

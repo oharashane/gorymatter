@@ -1843,7 +1843,7 @@ pub(crate) mod tests {
             crate::Variant::default(),
             false,
             zat,
-            (-to.x).atan2(-to.z),
+            to.x.atan2(to.z),
         )
         .expect("a zombie");
         let z = g.zombies.len() - 1;
