@@ -1628,7 +1628,22 @@ impl Game {
                     }
                 }
                 let seen_now = !seen_by.is_empty();
+                // (the chase gives up `COOL` s after any robot last saw them, though they know where
+                // they are: the owner, 2026-11-25, "keep robot chase give up at 60s"; a robot seeing
+                // them again, or a fresh provocation, starts the clock again; a sound does not)
+                let cooled = !seen_now && (tick - w.seen) as f32 * DT > COOL;
                 if held {
+                } else if cooled && !self.base.doomed.contains(&id) {
+                    self.forgive(id, "out of sight for a minute");
+                } else if cooled {
+                    // (the doomed stay doomed; the robots go back to their work)
+                    for tr in self.troopers.list.iter_mut() {
+                        if let Some(b) = tr.brain.as_deref_mut()
+                            && b.task == (Task::Terminate { who: id })
+                        {
+                            b.task = Task::Back;
+                        }
+                    }
                 } else if !near_by.is_empty() {
                     let doomed = self.base.doomed.contains(&id);
                     for t in near_by {
@@ -1641,20 +1656,6 @@ impl Game {
                                 Task::Chase { who: id }
                             };
                             b.resting = false;
-                        }
-                    }
-                } else if !seen_now
-                    && (tick - w.seen) as f32 * DT > COOL
-                    && !self.base.doomed.contains(&id)
-                {
-                    self.forgive(id, "out of sight for a minute");
-                } else if !seen_now && (tick - w.seen) as f32 * DT > COOL {
-                    // (the doomed stay doomed; the robots go back to their work)
-                    for tr in self.troopers.list.iter_mut() {
-                        if let Some(b) = tr.brain.as_deref_mut()
-                            && b.task == (Task::Terminate { who: id })
-                        {
-                            b.task = Task::Back;
                         }
                     }
                 }

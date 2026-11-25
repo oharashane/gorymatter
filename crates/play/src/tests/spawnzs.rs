@@ -779,3 +779,160 @@ fn spawnzs2_bite_measure() {
         }
     }
 }
+
+/// The town with one player joined, the horde away, a step taken.
+fn town_game() -> Game {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    g
+}
+
+/// Lamp post `i` knocked down as its mount gives: its weld gone, its lamps out, pushed over.
+fn knock_post(g: &mut Game, i: usize) {
+    let w = g.posts[i].weld.take().expect("standing");
+    let _ = g.world.remove_constraint(w);
+    g.posts[i].down = Some(g.tick);
+    let l = std::mem::take(&mut g.posts[i].lights);
+    g.dead_lights.extend(&l);
+    let push = g.posts[i].reach.normalize_or_zero();
+    if let Ok(mut b) = g.world.body_mut(g.posts[i].body) {
+        b.activate();
+        let _ = b.set_angular_velocity((push.cross(Vec3::Y) * -2.0).into());
+    }
+}
+
+/// Player 0 set down far off, out of sight of `home` (the far floor's corner of the town).
+fn away_from(g: &mut Game, home: Vec3) {
+    for d in [300.0f32, 400.0, 500.0] {
+        for a in 0..8 {
+            let an = a as f32 * std::f32::consts::FRAC_PI_4;
+            let p = home + Vec3::new(an.sin(), 0.0, an.cos()) * d;
+            crate::tests::smart::put(g, p);
+            g.step();
+            if g.post_unseen(home) {
+                return;
+            }
+        }
+    }
+    panic!("nowhere out of sight of the post");
+}
+
+/// D-177's third addition (the owner, 2026-11-25: "lamp posts can come back, not sure when"): a lamp
+/// post knocked down lies while a player is near it (40 s, its while 30 s here), and stands again at
+/// its foot, upright, welded, its lamps lit, within a second or two of that player going out of
+/// sight of it; a post despawned comes back the same way.
+#[test]
+fn a_lamp_post_stands_again_unseen() {
+    let mut g = town_game();
+    g.settings.set_for_test(crate::settings::K::PostBack, 30.0);
+    let me = feet(&g, 0);
+    let i = (0..g.posts.len())
+        .filter(|&i| !g.posts[i].lit.is_empty())
+        .min_by(|&a, &b| {
+            (g.posts[a].home - me)
+                .length()
+                .total_cmp(&(g.posts[b].home - me).length())
+        })
+        .expect("a lit post");
+    let (home, lit) = (g.posts[i].home, g.posts[i].lit.clone());
+    knock_post(&mut g, i);
+    crate::tests::smart::put(&mut g, home + Vec3::new(0.0, 0.0, 12.0));
+    let down_at = g.tick;
+    steps(&mut g, (40.0 / DT) as u64);
+    let lying = g.posts[i].weld.is_none();
+    let fallen_to = g.body_at(g.posts[i].body).distance(home);
+    g.events.clear();
+    away_from(&mut g, home);
+    let gone_at = g.tick;
+    let mut stood = g.posts[i].weld.is_some().then_some(0.0);
+    while g.tick < gone_at + (10.0 / DT) as u64 {
+        g.step();
+        if stood.is_none() && g.posts[i].weld.is_some() {
+            stood = Some((g.tick - gone_at) as f32 * DT);
+        }
+    }
+    let (p, q) = pose(&g.world, g.posts[i].body).unwrap();
+    let lit_again = lit.iter().all(|l| !g.dead_lights.contains(l)) && g.posts[i].lights == lit;
+    let told = g
+        .events
+        .iter()
+        .any(|e| e["k"] == "mended" && e["what"] == "post");
+    println!(
+        "SPAWNZS3 POST knocked down: lying after 40 s with a player 12 m off {lying} (its middle {fallen_to:.1} m from its foot); stood again {stood:?} s after they went out of sight ({:.0} s after it fell), {:.3} m from its foot, up {:.4}, lit {lit_again}, told {told}",
+        (gone_at - down_at) as f32 * DT,
+        p.distance(home),
+        (q * Vec3::Y).y
+    );
+    assert!(lying, "it waits while seen");
+    assert!(stood.is_some_and(|s| s <= 2.0), "it stands again unseen");
+    assert!(p.distance(home) < 0.05 && (q * Vec3::Y).y > 0.999);
+    assert!(lit_again && told);
+    // despawned: kept, and made again the same way
+    let n = g.posts.len();
+    stand_at(&mut g, 0, home + Vec3::new(0.0, 0.0, 8.0));
+    ready(&mut g, 0, DESPAWN, "");
+    let why = cast(&mut g, 0, home + Vec3::Y * 2.5);
+    let taken = (g.posts.len(), g.posts_gone.len());
+    steps(&mut g, (35.0 / DT) as u64);
+    let waited = g.posts_gone.len();
+    away_from(&mut g, home);
+    let gone_at = g.tick;
+    while g.tick < gone_at + (5.0 / DT) as u64 && !g.posts_gone.is_empty() {
+        g.step();
+    }
+    let back = g.posts.iter().position(|p| p.home.distance(home) < 0.01);
+    let welded = back.is_some_and(|j| g.posts[j].weld.is_some());
+    let lit_back = lit.iter().all(|l| !g.dead_lights.contains(l));
+    println!(
+        "SPAWNZS3 POST despawned: {why:?}, posts {n} then {} with {} kept; still kept after 35 s with a player 8 m off: {waited}; made again {:.2} s after they went out of sight: {back:?}, welded {welded}, lit {lit_back}",
+        taken.0,
+        taken.1,
+        (g.tick - gone_at) as f32 * DT
+    );
+    assert!(why.is_none() && taken == (n - 1, 1));
+    assert_eq!(waited, 1, "it waits while seen");
+    assert!(back.is_some() && welded && lit_back);
+    assert_eq!(g.posts.len(), n);
+}
+
+/// D-177's third addition: at the city's turn every post down stands again whatever its while (the
+/// default 600 s), unseen.
+#[test]
+fn the_citys_turn_stands_the_lamp_posts_again() {
+    let mut g = town_game();
+    let me = feet(&g, 0);
+    let mut by: Vec<usize> = (0..g.posts.len()).collect();
+    by.sort_by(|&a, &b| {
+        (g.posts[a].home - me)
+            .length()
+            .total_cmp(&(g.posts[b].home - me).length())
+    });
+    let three: Vec<usize> = by.into_iter().take(3).collect();
+    for &i in &three {
+        knock_post(&mut g, i);
+    }
+    steps(&mut g, 120);
+    let homes: Vec<Vec3> = three.iter().map(|&i| g.posts[i].home).collect();
+    // (what a look costs with three down and seen: the town's 170-odd posts gone through)
+    let t0 = Instant::now();
+    let none = g.posts_back(false);
+    let seen_us = t0.elapsed().as_secs_f64() * 1e6;
+    away_from(&mut g, homes[0]);
+    let unseen = homes.iter().filter(|h| g.post_unseen(**h)).count();
+    let before = three.iter().filter(|&&i| g.posts[i].weld.is_some()).count();
+    let t0 = Instant::now();
+    let stood = g.posts_back(true);
+    let turn_us = t0.elapsed().as_secs_f64() * 1e6;
+    steps(&mut g, 2);
+    let after = three.iter().filter(|&&i| g.posts[i].weld.is_some()).count();
+    println!(
+        "SPAWNZS3 POST the city's turn: three down, {unseen} unseen; standing {before} before, {stood} stood, {after} standing after; a look with them down and seen {seen_us:.0} µs ({none} stood), the turn's {turn_us:.0} µs"
+    );
+    assert_eq!(before, 0);
+    assert_eq!(after, unseen);
+    assert!(unseen >= 1);
+}

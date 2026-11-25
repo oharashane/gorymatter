@@ -81,6 +81,7 @@ mod pickup;
 mod plow;
 mod poise;
 mod police;
+mod posts;
 mod prowl;
 mod pryout;
 mod pulse;
@@ -1497,6 +1498,8 @@ struct Game {
     /// How many spiders were ever made: each one's collision group and its number for the spells
     /// (D-177's addition), never used twice though a spawned one is taken away.
     spiders_made: u32,
+    /// Lamps' posts a spell took away, to stand again (D-177's third addition, `posts.rs`).
+    posts_gone: Vec<posts::Gone>,
     den: prowl::Den,
     /// Who has not moved, for the rule that kills the stuck (D-61).
     watch: stuck::Watch,
@@ -1781,6 +1784,11 @@ struct PostState {
     weld: Option<ConstraintId<FixedConstraint>>,
     recent: VecDeque<(f32, f32)>,
     lights: Vec<usize>,
+    /// Where it stands (its foot, as made) and the lights it carries standing, and the tick it went
+    /// down while it lies (D-177's third addition: it stands again, `posts.rs`).
+    home: Vec3,
+    lit: Vec<usize>,
+    down: Option<u64>,
 }
 
 struct ZombieKit {
@@ -2518,6 +2526,7 @@ impl Game {
             lot: Vec::new(),
             spiders: Vec::new(),
             spiders_made: 0,
+            posts_gone: Vec::new(),
             den,
             watch: stuck::Watch::default(),
             barrels: Vec::new(),
@@ -2759,6 +2768,9 @@ impl Game {
                 weld: Some(weld),
                 recent: VecDeque::new(),
                 lights: post.lights.clone(),
+                home: origin,
+                lit: post.lights.clone(),
+                down: None,
             });
         }
         // The jeeps and the motorbikes, parked; a bike with no rider falls over.
@@ -4394,6 +4406,7 @@ impl Game {
             if force > p.hold.0 || torque > p.hold.1 {
                 let _ = self.world.remove_constraint(weld);
                 p.weld = None;
+                p.down = Some(self.tick);
                 if let Ok(mut b) = self.world.body_mut(p.body) {
                     b.activate();
                 }
@@ -7070,6 +7083,7 @@ impl Game {
         self.comebacks();
         // (what spells took and made, D-177: homes' fresh ones, places cleared)
         self.spells_tick();
+        self.posts_tick();
         // (dark magic's answers and what is due, D-203: nothing while none waits)
         self.dark_tick();
         // (an e-bike's rack lets it go to a hard knock, D-119)
