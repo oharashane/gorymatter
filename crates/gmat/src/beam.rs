@@ -1474,6 +1474,14 @@ impl BeamBody {
             .map(|t| (t.at.body, -t.imp))
     }
 
+    /// What its points and edges touched in the last tick: the two points (the same twice for a
+    /// point's own sphere), the body, where on it, and the impulse handed back to that body (N·s).
+    pub fn touched(&self) -> impl Iterator<Item = (u32, u32, BodyId, Vec3, Vec3)> + '_ {
+        self.touches
+            .iter()
+            .map(|t| (t.a, t.b, t.at.body, t.at.p, -t.imp))
+    }
+
     /// An impulse on wheel `i`'s hub (N·s), shared by its two points (D-93: a tyre's press on
     /// the flesh under it, which its wheels do not stand on).
     pub fn push_wheel(&mut self, i: usize, imp: Vec3) {

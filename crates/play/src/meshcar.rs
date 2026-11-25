@@ -454,6 +454,14 @@ pub(crate) struct Carry {
     installed: bool,
     /// The least push it hands (N·s, and N·m·s turning): 0 for a mesh, more for a cage.
     pub(crate) least: f32,
+    /// The share of the free points' mass and inertia given the chassis in Jolt (1: all, rigidly);
+    /// the rest reaches it only through its held points, a tick late (a compliant carry, D-202
+    /// step two's measure).
+    pub(crate) share: f32,
+    /// Its chassis's linear damping in Jolt (1/s): what the share it does not carry would have been
+    /// damped by there is taken off it by hand (left out, the police car's top was 117 mph against
+    /// plain's 98).
+    pub(crate) drag: f32,
     /// The chassis's centre of mass, turn, speed and spin as the tick began.
     start: Option<(Vec3, Quat, Vec3, Vec3)>,
 }
@@ -485,13 +493,19 @@ impl Carry {
             inertia,
             installed: false,
             least: 0.0,
+            share: 1.0,
+            drag: 0.0,
             start: None,
         }
     }
 
     /// The mass it gives its chassis in Jolt (kg), once installed.
     pub(crate) fn carried(&self) -> f32 {
-        if self.installed { self.mass } else { 0.0 }
+        if self.installed {
+            self.mass * self.share
+        } else {
+            0.0
+        }
     }
 
     /// Before Jolt's step: the chassis given its mesh's mass (once), and where it starts.
@@ -530,13 +544,17 @@ impl Carry {
             Vec3::from(b.angular_velocity()),
         );
         let p0 = host.p;
-        let m = self.mass;
+        let m = self.mass * self.share;
+        let inertia = self.inertia * self.share;
         let weight = Vec3::new(0.0, -9.81, 0.0) * m * DT;
-        let spun = |r: Quat, w: Vec3| r * (self.inertia * (r.inverse() * w));
-        let imp = body.anchor_imp - weight + m * (v1 - v0);
+        let spun = |r: Quat, w: Vec3| r * (inertia * (r.inverse() * w));
+        // (the share it does not carry damped as Jolt damps the chassis, at its centre of mass)
+        let damped = -(self.mass - m) * self.drag * v1 * DT;
+        let imp = body.anchor_imp - weight + m * (v1 - v0) + damped;
         let turn = body.anchor_turn_p + spun(r1, w1) - spun(r0, w0) + (c1 - p0).cross(m * v1)
             - (c0 - p0).cross(m * v0)
-            - ((c0 + c1) / 2.0 - p0).cross(weight);
+            - ((c0 + c1) / 2.0 - p0).cross(weight)
+            + (c1 - p0).cross(damped);
         // (a push too small to move it is not handed: every impulse wakes a body, and a car at rest
         // whose frame trembles a hair would never sleep, D-168)
         if imp.length() < self.least && (turn - (c1 - p0).cross(imp)).length() < self.least {
@@ -594,11 +612,14 @@ pub(crate) fn install(g: &mut Game, slot: usize, carry: &mut Carry) {
             let _ = c.set_suspension_spring(i, m_eff * w * w, 2.0 * zeta * m_eff * w, false);
         }
     }
-    let added = axes.transpose() * glam::Mat3::from_diagonal(carry.inertia) * axes;
+    let added = axes.transpose() * glam::Mat3::from_diagonal(carry.inertia * carry.share) * axes;
     let own = Vec3::new(inv_i.x, inv_i.y, inv_i.z).recip();
     let inertia = own + Vec3::new(added.x_axis.x, added.y_axis.y, added.z_axis.z);
     if let Ok(mut b) = g.world.body_mut(chassis) {
-        let _ = b.set_inverse_mass_and_inertia(1.0 / (m + carry.mass), inertia.recip().into());
+        let _ = b.set_inverse_mass_and_inertia(
+            1.0 / (m + carry.mass * carry.share),
+            inertia.recip().into(),
+        );
     }
 }
 

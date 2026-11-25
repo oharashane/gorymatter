@@ -384,6 +384,9 @@ pub(crate) struct FleshContacts {
     /// Cage cars' cabin panels and every vehicle's parts (D-202 step two): the two never meet,
     /// a vehicle's parts meet the cage's points instead.
     cabins: std::sync::RwLock<(HashSet<BodyId>, std::sync::Arc<HashSet<BodyId>>)>,
+    /// A test's bodies whose new contacts are printed (`CONTACT`), with their names.
+    #[cfg(test)]
+    pub(crate) trace: std::sync::RwLock<std::collections::HashMap<BodyId, String>>,
 }
 
 /// A fading body's parts meet only the things that move near it (`near`, found by the game
@@ -496,6 +499,17 @@ impl FleshContacts {
 
 impl oxijolt::ContactListener for FleshContacts {
     fn contact_validate(&self, c: &oxijolt::ContactCandidate) -> oxijolt::ValidateResult {
+        #[cfg(test)]
+        if let Ok(t) = self.trace.read()
+            && !t.is_empty()
+            && [c.body1, c.body2]
+                .iter()
+                .any(|b| t.get(b).is_some_and(|n| !n.starts_with('~')))
+        {
+            // (a name starting `~` only names its body)
+            let name = |b: &BodyId| t.get(b).cloned().unwrap_or(format!("{b:?}"));
+            println!("CONTACT {} with {}", name(&c.body1), name(&c.body2));
+        }
         let apart = self.apart.read().is_ok_and(|p| {
             !p.is_empty() && (p.contains(&(c.body1, c.body2)) || p.contains(&(c.body2, c.body1)))
         });

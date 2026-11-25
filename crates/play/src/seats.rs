@@ -415,10 +415,8 @@ impl Game {
         };
         let rider = match car {
             Car::Jolt(slot) => {
-                let group = self.vehs[slot].group;
                 let chassis = self.vehs[slot].built.chassis;
-                let table = GroupFilterTableBuilder::new(1)?.build();
-                let collision = CollisionGroup::new(&table, group, 0)?;
+                let collision = self.seated_group(slot)?;
                 let body = self.world.create_body(
                     &Shape::new_box(Vec3::from(DRIVER_HALF).into())?,
                     &BodySettings::new_dynamic()
@@ -761,7 +759,7 @@ impl Game {
             let n = seat.recent.len() as f32;
             let force = seat.recent.iter().map(|q| q.0).sum::<f32>() / n;
             let torque = seat.recent.iter().map(|q| q.1).sum::<f32>() / n;
-            if force > SEAT_BREAKS || torque > SEAT_TWIST {
+            if force > seat_breaks() || torque > SEAT_TWIST {
                 let _ = self.world.remove_constraint(seat.weld);
                 let (body, obj) = (seat.body, seat.obj);
                 println!(

@@ -543,6 +543,10 @@ pub(super) struct Out {
     pub driver_lost: f32,
     pub died: bool,
     pub thrown: bool,
+    /// The most its driver's and its passenger's seat holds carried, over three ticks as the hold's
+    /// own rule takes it (kN), and what they carried standing before the crash.
+    pub seats: [f32; 2],
+    pub seats_rest: [f32; 2],
     /// The most and the last the front or rear bumper stood pushed in (m).
     pub bumper_peak: f32,
     pub bumper_end: f32,
@@ -583,9 +587,26 @@ fn fmt_mm(x: f32) -> String {
     format!("{:.0} cm", x * 100.0)
 }
 
+/// What car `slot`'s driver's seat hold and its first passenger's carry now (N): 0 for an empty
+/// seat or a torn hold.
+fn seat_holds(g: &Game, slot: usize) -> [f32; 2] {
+    let force = |w: Option<ConstraintId<FixedConstraint>>| {
+        w.and_then(|w| g.world.constraint(w).ok())
+            .map_or(0.0, |c| Vec3::from(c.total_lambda_position()).length() / DT)
+    };
+    let driver = force(g.vehs[slot].seat.as_ref().map(|s| s.weld));
+    let rider = force(
+        g.riders
+            .iter()
+            .filter(|r| r.car == Car::Jolt(slot))
+            .find_map(|r| r.seat.as_ref().map(|s| s.weld)),
+    );
+    [driver, rider]
+}
+
 pub(super) fn line(exp: Exp, s: Scene, o: &Out) -> String {
     format!(
-        "SOFTCAR {} | {} | met {:.1} mph | car {:.0} g | driver {:.0} g, lost {:.0} mph{}{} | bumper in {} at most, {} left | crumple {} | nose {} ({}) | cabin {} ({}) | tail {} ({}) | headroom -{} | door in {} | off [{}] | swung open [{}] | tilted {:.0} deg | joints gave {} | glass broke {} | backed {:.1} m turning {:.1} deg | step {:.2} ms",
+        "SOFTCAR {} | {} | met {:.1} mph | car {:.0} g | driver {:.0} g, lost {:.0} mph{}{} | seats held {:.1}/{:.1} kN at most, {:.2}/{:.2} standing | bumper in {} at most, {} left | crumple {} | nose {} ({}) | cabin {} ({}) | tail {} ({}) | headroom -{} | door in {} | off [{}] | swung open [{}] | tilted {:.0} deg | joints gave {} | glass broke {} | backed {:.1} m turning {:.1} deg | step {:.2} ms",
         exp.name(),
         s.word(),
         o.met / MPH,
@@ -594,6 +615,10 @@ pub(super) fn line(exp: Exp, s: Scene, o: &Out) -> String {
         o.driver_lost / MPH,
         if o.died { ", DIED" } else { "" },
         if o.thrown { ", thrown" } else { "" },
+        o.seats[0],
+        o.seats[1],
+        o.seats_rest[0],
+        o.seats_rest[1],
         fmt_mm(o.bumper_peak),
         fmt_mm(o.bumper_end),
         fmt_mm(o.crumple),
@@ -1126,6 +1151,27 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
     let mut vels: VecDeque<Vec3> = VecDeque::new();
     let mut dvels: VecDeque<Vec3> = VecDeque::new();
     let mut dspeeds: VecDeque<f32> = VecDeque::new();
+    let mut seat_recent: [VecDeque<f32>; 2] = [VecDeque::new(), VecDeque::new()];
+    // (`SOFTCAR_CONTACTS=1`: every new contact of its panels and its seated people printed)
+    if std::env::var_os("SOFTCAR_CONTACTS").is_some()
+        && let Some(slot) = jslot
+        && let Ok(mut t) = g.flesh_contacts.trace.write()
+    {
+        for p in &g.vehs[slot].built.panels {
+            t.insert(p.body, format!("{}:{}", g.vehs[slot].model, p.id));
+        }
+        if let Some(s) = g.vehs[slot].seat.as_ref() {
+            t.insert(s.body, "driver".into());
+        }
+        for r in g.riders.iter().filter(|r| r.car == Car::Jolt(slot)) {
+            if let Some(s) = r.seat.as_ref() {
+                t.insert(s.body, "passenger".into());
+            }
+        }
+    }
+    if let Some(slot) = jslot {
+        out.seats_rest = seat_holds(&g, slot).map(|f| f / 1000.0);
+    }
     let secs = match s {
         Scene::Roll(_) => 6.0,
         _ => 4.0,
@@ -1134,6 +1180,9 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
     for i in 0..(secs / DT) as usize {
         if i % 6 == 0 {
             film.take(&g, ours, &others, &statics, cage.as_ref());
+        }
+        if std::env::var_os("SOFTCAR_CONTACTS").is_some() {
+            println!("TICK {}", g.tick);
         }
         let t0 = std::time::Instant::now();
         tick(&mut g, &mut cage, jslot);
@@ -1172,6 +1221,17 @@ pub(super) fn crash(exp: Exp, s: Scene) -> Out {
         let _ = was;
         if matches!(g.players[0].mode, Mode::Thrown { .. }) {
             out.thrown = true;
+        }
+        if let Some(slot) = jslot {
+            for (k, f) in seat_holds(&g, slot).into_iter().enumerate() {
+                let r = &mut seat_recent[k];
+                r.push_back(f);
+                if r.len() > 3 {
+                    r.pop_front();
+                }
+                let avg = r.iter().sum::<f32>() / r.len() as f32 / 1000.0;
+                out.seats[k] = out.seats[k].max(avg);
+            }
         }
         if matches!(g.players[0].mode, Mode::Dead { .. }) {
             out.died = true;
@@ -3272,5 +3332,183 @@ fn softcar_cage_adds() {
                 v1.length() / MPH * 3.6
             );
         }
+    }
+}
+
+/// D-202 step two: where a caged sedan's driver sits against a plain one's (the seat body's middle
+/// and the driver's eye in the car's frame), with `PLAY_CAGE` set or not, over 3 s seated.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_seat -- --ignored --nocapture"]
+fn softcar_cage_seat() {
+    let (mut g, car) = crate::seats::tests::two_aboard("sedan");
+    let Car::Jolt(slot) = car else { unreachable!() };
+    let start = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+    // (`SOFTCAR_SEAT_E=1`: the passenger gets in as the passenger's round's test has it)
+    if std::env::var_os("SOFTCAR_SEAT_E").is_some() {
+        crate::seats::tests::press_e(&mut g, 1);
+    }
+    for t in 0..180 {
+        if t % 10 == 0 {
+            let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let v = g
+                .world
+                .body(g.vehs[slot].built.chassis)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            println!(
+                "CAGECREEP caged {} t {:.2} s | chassis moved {:.3?} | speed {:.3} m/s",
+                g.cage_of(slot).is_some(),
+                t as f32 * DT,
+                cp - start,
+                v.length()
+            );
+        }
+        if t % 30 == 0 {
+            let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let seat = g.vehs[slot].seat.as_ref().map(|s| s.body);
+            let sl = seat
+                .and_then(|b| pose(&g.world, b))
+                .map(|(p, _)| cr.inverse() * (p - cp));
+            let eye = g.hand_eye(0).map(|e| cr.inverse() * (e - cp));
+            println!(
+                "CAGESEAT caged {} t {:.1} s | seat body {sl:.3?} | driver's eye {eye:.3?} | chassis y {:.3}",
+                g.cage_of(slot).is_some(),
+                t as f32 * DT,
+                cp.y
+            );
+        }
+        g.step();
+    }
+}
+
+/// D-202 step two, round seven: how hard a parked sedan is to shove, caged or plain (the limo's
+/// turn round the corner shoves one). A 2500 kg block without gravity pushed by a steady
+/// `SOFTCAR_SHOVE_N` N (6000) into its tail (`SOFTCAR_SHOVE_SIDE=1`: its driver's door) from
+/// 0.3 m off; each half second the block's speed, the sedan's travel and speed, and the
+/// momentum the block gave against what the sedan took. `SOFTCAR_SHOVE_CAGED=1` cages it.
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_shove -- --ignored --nocapture"]
+fn softcar_cage_shove() {
+    let mut g = game();
+    let caged = std::env::var_os("SOFTCAR_SHOVE_CAGED").is_some();
+    let side = std::env::var_os("SOFTCAR_SHOVE_SIDE").is_some();
+    let force: f32 = std::env::var("SOFTCAR_SHOVE_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6000.0);
+    let exp = if caged { Exp::CageCar } else { Exp::Today };
+    let ours = make(&mut g, exp, AT + Vec3::new(0.0, 0.0, -20.0), 0.0);
+    let Ours::Jolt(slot) = ours else {
+        unreachable!()
+    };
+    for _ in 0..120 {
+        g.step();
+    }
+    let (lo, hi) = reach(&g, ours);
+    let (cp, cr, _) = frame_of(&g, ours);
+    let half = Vec3::new(0.9, 0.3, 0.6);
+    let (at, dir) = if side {
+        (
+            cp + cr * Vec3::new(lo.x - half.z - 0.3, 0.0, 0.3),
+            cr * Vec3::X,
+        )
+    } else {
+        (
+            cp + cr * Vec3::new(0.0, 0.0, lo.z - half.z - 0.3),
+            cr * Vec3::Z,
+        )
+    };
+    let _ = hi;
+    let at = at.with_y(0.65);
+    let rot = Quat::from_rotation_arc(Vec3::Z, dir);
+    let block = g
+        .world
+        .create_body(
+            &Shape::new_box(half.into()).unwrap(),
+            &BodySettings::new_dynamic()
+                .position(v3(at))
+                .rotation(rot.into())
+                .mass(2500.0)
+                .gravity_factor(0.0)
+                .friction(0.5),
+        )
+        .unwrap();
+    let start = frame_of(&g, ours).0;
+    let mut given = 0.0f32;
+    let mass = g
+        .world
+        .body(g.vehs[slot].built.chassis)
+        .ok()
+        .and_then(|b| b.mass())
+        .unwrap_or(0.0);
+    for t in 0..240 {
+        if let Ok(mut b) = g.world.body_mut(block) {
+            let _ = b.add_force((dir * force).into());
+            let _ = b.activate();
+        }
+        let v0 = g
+            .world
+            .body(block)
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+        g.step();
+        let v1 = g
+            .world
+            .body(block)
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+        // (what the sedan took from it this tick: the force's push less what the block kept)
+        given += force * DT - 2500.0 * (v1 - v0).dot(dir);
+        if t % 30 == 29 {
+            let (p, _, v) = frame_of(&g, ours);
+            println!(
+                "CAGESHOVE caged {caged} side {side} {force} N t {:.1} s | block {:.2} m/s | sedan moved {:.2} m, {:.2} m/s | momentum given {:.0} N·s, the chassis's ({mass:.0} kg) {:.0} | cage {}",
+                (t + 1) as f32 * DT,
+                v1.dot(dir),
+                (p - start).dot(dir),
+                v.dot(dir),
+                given,
+                mass * v.dot(dir),
+                g.cage_of(slot).is_some()
+            );
+        }
+    }
+}
+
+/// D-202 step two, round eight: a launch at full throttle, caged (`SOFTCAR_CAGED=1`) or not, each
+/// half second its speed, gear and pitch, and the time to 30 mph and from there to 60 (the police
+/// car's 0 to 60 mph was 0.8 s slower caged, the sedan's not).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_launch -- --ignored --nocapture"]
+fn softcar_cage_launch() {
+    for exp in picked() {
+        let (mut r, mut cage) = rig_with_cage(exp);
+        let t0 = r.t;
+        let (mut to30, mut to60) = (f32::NAN, f32::NAN);
+        let mut line = String::new();
+        for i in 0..(12.0 / DT) as usize {
+            let t = rig_step(&mut r, &mut cage, 1.0, 0.0);
+            if to30.is_nan() && t.kmh >= 30.0 * MPH {
+                to30 = t.t - t0;
+            }
+            if to60.is_nan() && t.kmh >= 60.0 * MPH {
+                to60 = t.t - t0;
+            }
+            if i % 30 == 29 {
+                let (_, q) = pose(&r.g.world, r.g.vehs[r.slot].built.chassis).unwrap();
+                let nose = q * Vec3::Z;
+                let pitch = nose.y.asin().to_degrees();
+                line += &format!(
+                    " {:.1}s {:.0}mph g{} {:+.2}°",
+                    t.t - t0,
+                    t.kmh / MPH,
+                    t.gear,
+                    pitch
+                );
+            }
+        }
+        println!(
+            "CAGELAUNCH {} caged {} | to 30 mph {to30:.2} s, 30 to 60 {:.2} s |{line}",
+            exp.name(),
+            r.g.cage_of(r.slot).is_some(),
+            to60 - to30
+        );
     }
 }
