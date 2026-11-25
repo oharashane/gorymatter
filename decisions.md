@@ -21217,7 +21217,11 @@ leave the home behaviour as it is." Built in `city/sites.rs` (`HOSPITAL_NEAR`, `
   now chosen valid, within 200 m of home and its ground clear of every solid of its town, never the
   same twice running. The regeneration test goes round site 1, 0, 1, 0, 1 (308 and 119 m from the
   factory). The test pins it.
-- **Tests and checks.** RESULTS
+- **Tests and checks.** New: `layout_the_hospital_stays_near_home`. On this branch from staging
+  49c05487: play's tests filtered by layout_, streets_every, the_town_is and the_props_come: 16
+  passed, 0 failed, 1 ignored; the full play suite 963 passed, 0 failed, 440 ignored. The
+  multiplayer check at turn 0 and at turn 1 with the hospital on site 1: 49 passed, 0 failed, 0
+  waived each.
 - **Pictures** (`train/runs/citysites/`, `TOWN_MARK=1` in `town_overhead` rings home in cyan and the
   hospital's doors in red, the start a white dot): the avenue turned 2 and the quarter turned 1, the
   hospital on the site west of the town's north, 188 m from home (`near-home-avenue-turn2-hospital1.png`,
