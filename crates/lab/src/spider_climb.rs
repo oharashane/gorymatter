@@ -194,6 +194,10 @@ pub fn stick_feet(
     climb: &mut Climb,
     k: &StickKnobs,
 ) {
+    // (no longer gripping: whatever grips it had let go)
+    if k.grip <= 0.0 {
+        release_grips(world, climb);
+    }
     let pull = k.stick * spider.build.mass() * GRAVITY;
     let feet = spider.feet(world);
     let mine = mine(spider);
@@ -349,7 +353,18 @@ pub fn grip_feet(
                 found[leg] = None;
             }
         }
-        if let Some((_, normal, _)) = found[leg] {
+        if let Some((at, normal, other)) = found[leg] {
+            // (and pulled into its surface as D-182's feet are, the surface pulled back where it
+            // moves: the walk leans on it to hug the face)
+            let force = -normal * k.stick * spider.build.mass() * GRAVITY;
+            if let Ok(mut b) = world.body_mut(tibias[leg]) {
+                let _ = b.add_force_at_point(force.into(), v3(at));
+            }
+            if let Ok(mut b) = world.body_mut(other)
+                && b.motion_type() == oxijolt::MotionType::Dynamic
+            {
+                let _ = b.add_force_at_point((-force).into(), v3(at));
+            }
             sum += normal;
             n += 1;
         }

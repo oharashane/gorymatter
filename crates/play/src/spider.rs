@@ -1304,8 +1304,14 @@ impl Game {
             shear: knob("SHEAR", SHEAR),
             shear_k: knob("SHEAR_K", SHEAR_K),
             shear_c: knob("SHEAR_C", SHEAR_C),
-            // (feet that grip, D-187's fourth addition: `PLAY_SPIDER_GRIP=0` as before)
-            grip: grip_knob(),
+            // (feet that grip, D-187's fourth addition: `PLAY_SPIDER_GRIP=0` as before; while it
+            // climbs the learned way or is poised: on its climbing walk alone, gripping, it made no
+            // way up a wall, `sticky_feet_hold_it_on_a_wall_and_under_a_ceiling`)
+            grip: if s.learn.is_some() || s.poise.is_some() {
+                grip_knob()
+            } else {
+                0.0
+            },
         };
         let striking = s.rage.strike_in > 0.0;
         lab::spider_climb::stick_feet(
