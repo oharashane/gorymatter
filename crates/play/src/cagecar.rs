@@ -80,11 +80,23 @@ const CARRY_LEAST: f32 = 0.5;
 const QUIET_SPEED: f32 = 1.0;
 const QUIET_SHARE: f32 = 0.5;
 
-/// Whether the points' damped speed is handed to the chassis (`PLAY_CAGE_QUIET_MODE=handed`, round
-/// six's dashpot, a measure) rather than kept within the cage.
-fn handed_quiet() -> bool {
-    static HANDED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *HANDED.get_or_init(|| std::env::var("PLAY_CAGE_QUIET_MODE").is_ok_and(|v| v == "handed"))
+/// What the points' damped speed does (D-202 step two, round seven): `Turn`, its turn handed to
+/// the chassis and its push kept within the cage; `PLAY_CAGE_QUIET_MODE=handed` all of it handed
+/// (round six's dashpot) or `internal` none of it, measures.
+#[derive(Clone, Copy, PartialEq)]
+enum Quiet {
+    Turn,
+    Handed,
+    Internal,
+}
+
+fn quiet_mode() -> Quiet {
+    static MODE: std::sync::OnceLock<Quiet> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| match std::env::var("PLAY_CAGE_QUIET_MODE").as_deref() {
+        Ok("handed") => Quiet::Handed,
+        Ok("internal") => Quiet::Internal,
+        _ => Quiet::Turn,
+    })
 }
 
 /// `QUIET_SHARE`, or `PLAY_CAGE_QUIET` (a measure).
@@ -1243,9 +1255,11 @@ impl Game {
                 // was a drag on the car, the hatch's top 72.8 mph against 77.2, and a turn on it,
                 // the muscle car spun; what a point lost handed to its chassis, a car standing
                 // with its driver in crept forward, 0.1 m/s and gaining, its points' damped speed
-                // and the chassis's carrying the same mass feeding each other. Now only the cage's
-                // own give is damped: what the points lose is taken back off them as the whole
-                // cage's motion, so nothing is gained or lost between it and its chassis)
+                // and the chassis's carrying the same mass feeding each other. Now the push the
+                // points lose is taken back off them as the whole cage's going, so none passes to
+                // the chassis, and the turn they lose is handed to it: kept within the cage too,
+                // the cage rocked on its feet and the hatch's open door would not let its
+                // passenger in)
                 let nodes = &mut self.cagecars[i].body.nodes;
                 let mut dvs: Vec<(usize, Vec3)> = Vec::new();
                 for (k, n) in nodes.iter().enumerate() {
@@ -1257,7 +1271,30 @@ impl Game {
                         dvs.push((k, rel * quiet_share()));
                     }
                 }
-                if handed_quiet() {
+                let mode = quiet_mode();
+                if mode == Quiet::Turn {
+                    // (what they lose less its push spread over them by mass: its turn, about
+                    // the chassis's centre of mass, handed)
+                    let (mut mass, mut push) = (0.0f32, Vec3::ZERO);
+                    for &(k, dv) in &dvs {
+                        mass += nodes[k].m;
+                        push += dv * nodes[k].m;
+                    }
+                    let u = if mass > 0.0 { push / mass } else { Vec3::ZERO };
+                    let mut turn = Vec3::ZERO;
+                    for &(k, dv) in &dvs {
+                        let n = &mut nodes[k];
+                        let d = dv - u;
+                        n.v -= d;
+                        turn += (n.x - com).cross(d * n.m);
+                    }
+                    if turn.length() >= CARRY_LEAST
+                        && turn.is_finite()
+                        && let Ok(mut b) = self.world.body_mut(self.cagecars[i].chassis)
+                    {
+                        let _ = b.add_angular_impulse(turn.into());
+                    }
+                } else if mode == Quiet::Handed {
                     let (mut imp, mut turn) = (Vec3::ZERO, Vec3::ZERO);
                     for &(k, dv) in &dvs {
                         let n = &mut nodes[k];
