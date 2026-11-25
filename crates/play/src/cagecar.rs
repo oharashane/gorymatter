@@ -1091,7 +1091,7 @@ impl Game {
                     }
                     continue;
                 }
-                // (moving, a frame its panel swings on is moved from where it is to where its
+                // (moving, a frame its roof swings on is moved from where it is to where its
                 // points will be, never set there: set each tick on its points and moved on by
                 // their speeds, a panel hinged to it was carried by speeds it never kept, and a
                 // pried roof on its hinge turned down onto the one prying it at 4°/s against its
@@ -1101,10 +1101,13 @@ impl Game {
                 // a frame whose panel is welded or latched to it is still set: moved there instead,
                 // its panels were yanked to it and tore, a sedan into the spider lost both doors
                 // and its glass)
+                // (the roof folded back on its hinge, D-196; every other frame set as before:
+                // doors swung on theirs moved so too, the monster truck no longer went over a
+                // parked sedan upright)
                 let swings = matches!(
                     self.vehs[slot].built.panels[f.panel].weld,
                     Some(vehicle::Mount::Hinge(_))
-                );
+                ) && self.vehs[slot].built.panels[f.panel].id == "roof";
                 let far = if frames_set() || !swings {
                     off
                 } else {
