@@ -122,6 +122,18 @@ const STRIKE_EASE: f32 = 0.4;
 
 /// A climbing number, or the test's own (`S2K_<NAME>`, tests only: the climbing measures try
 /// several in one build).
+/// Feet that grip (D-187's fourth addition, `StickKnobs::grip`): `lab::spider_climb::GRIP` times
+/// its weight a foot, `PLAY_SPIDER_GRIP=k` another, 0 as before.
+fn grip_knob() -> f32 {
+    static G: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *G.get_or_init(|| {
+        std::env::var("PLAY_SPIDER_GRIP")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(lab::spider_climb::GRIP)
+    })
+}
+
 fn knob(name: &str, d: f32) -> f32 {
     if cfg!(test) {
         std::env::var(format!("S2K_{name}"))
@@ -183,6 +195,17 @@ pub(crate) enum Walker {
     Gait(Build),
 }
 
+/// The town's build with its hips lowering a femur to `lab::spider::REACH_LIFT` (D-187's fourth
+/// addition, `Build::reaching`; the owner, 2026-11-24: "more bend is fine, and wider knee fine"), or
+/// as before with `PLAY_SPIDER_REACH=0`.
+fn reach(b: Build) -> Build {
+    if std::env::var("PLAY_SPIDER_REACH").is_ok_and(|v| v.trim() == "0") {
+        b
+    } else {
+        b.reaching()
+    }
+}
+
 impl Walker {
     /// A walker by name: `gait`, or a policy file under the repo (loaded once and kept).
     pub(crate) fn named(name: &str) -> Result<Self, Box<dyn std::error::Error>> {
@@ -222,8 +245,9 @@ impl Walker {
             if std::env::var("PLAY_SPIDER_FOLD").is_ok_and(|v| v.trim() == "0") {
                 b.heavier(HEAVY)
             } else {
-                // (and its fangs solid, D-182)
-                b.heavier(HEAVY).squeezing().fanged()
+                // (and its fangs solid, D-182; its hips lowering a femur further, to reach over a
+                // roof's edge, D-187's fourth addition: `PLAY_SPIDER_REACH=0` as before)
+                reach(b.heavier(HEAVY).squeezing().fanged())
             }
         }
     }
@@ -1292,6 +1316,7 @@ impl Game {
     fn stick_feet(&mut self, i: usize) {
         let s = &mut self.spiders[i];
         if !s.climb.on() || s.dead.is_some() {
+            lab::spider_climb::release_grips(&mut self.world, &mut s.climb);
             s.climb.clear();
             return;
         }
@@ -1301,6 +1326,14 @@ impl Game {
             shear: knob("SHEAR", SHEAR),
             shear_k: knob("SHEAR_K", SHEAR_K),
             shear_c: knob("SHEAR_C", SHEAR_C),
+            // (feet that grip, D-187's fourth addition: `PLAY_SPIDER_GRIP=0` as before; while it
+            // climbs the learned way or is poised: on its climbing walk alone, gripping, it made no
+            // way up a wall, `sticky_feet_hold_it_on_a_wall_and_under_a_ceiling`)
+            grip: if s.learn.is_some() || s.poise.is_some() {
+                grip_knob()
+            } else {
+                0.0
+            },
         };
         let striking = s.rage.strike_in > 0.0;
         lab::spider_climb::stick_feet(
@@ -1654,6 +1687,8 @@ impl Game {
             at.z,
         );
         let turn = Quat::from_rotation_y(yaw);
+        // (its feet's grips let go first: set down elsewhere, a held foot would drag it back)
+        lab::spider_climb::release_grips(&mut self.world, &mut self.spiders[i].climb);
         let s = &mut self.spiders[i];
         for &(b, p, q) in &s.rest {
             if !all && s.spider.is_off(b) {
@@ -2132,7 +2167,7 @@ pub(crate) mod tests {
         let b = if std::env::var("PLAY_SPIDER_FOLD").is_ok_and(|v| v.trim() == "0") {
             b
         } else {
-            let b = b.squeezing();
+            let b = reach(b.squeezing());
             if std::env::var("PLAY_SPIDER_FANGS").is_ok_and(|v| v.trim() == "0") {
                 b
             } else {

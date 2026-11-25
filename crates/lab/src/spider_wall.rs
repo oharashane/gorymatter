@@ -33,7 +33,7 @@ use oxijolt::{BodyId, BodySettings, PhysicsWorld, QueryFilter, RVec3, Shape};
 use crate::env::Step;
 use crate::policy::{Mode, Policy};
 use crate::spider::{self as sp, Build, Spider};
-use crate::spider_climb::{self as sc, Climb, Mount, Mounted, Poise, StickKnobs};
+use crate::spider_climb::{self as sc, Climb, Crest, Mount, Mounted, Poise, StickKnobs};
 use crate::spider_gait::Gait;
 use crate::world::{DT, env_world, floor};
 
@@ -112,6 +112,37 @@ pub fn lie_up() -> Option<f32> {
     })
 }
 
+/// Over the top (D-187's fourth addition, `LAB_CLIMB_CREST=1`): once up a face whose top is a
+/// deck, the hand-written climb goes over its edge onto it (`spider_climb::crest_begin`), looked
+/// for every `CREST_EVERY` ticks and tried again `CREST_RETRY` s after it gave up. Off: as the
+/// first three nights trained, the climbing walk alone at the top.
+pub fn crest_on() -> bool {
+    static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *C.get_or_init(|| std::env::var("LAB_CLIMB_CREST").is_ok_and(|v| v.trim() == "1"))
+}
+/// With `LAB_CLIMB_CREST_BARE=1` a policy's correction is not put on the crest (a measure's knob).
+pub fn crest_bare() -> bool {
+    std::env::var("LAB_CLIMB_CREST_BARE").is_ok_and(|v| v.trim() == "1")
+}
+pub const CREST_EVERY: u64 = 6;
+
+/// Held at the top (D-187's fourth addition, `LAB_CLIMB_TOP_HOLD=1`): up a face to where it runs out
+/// (`spider_climb::at_top`, looked at every `CREST_EVERY` ticks), it is told to stand there on the
+/// face, not up into nothing. Off: told up all the way, as the first three nights trained.
+pub fn top_hold() -> bool {
+    static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *C.get_or_init(|| std::env::var("LAB_CLIMB_TOP_HOLD").is_ok_and(|v| v.trim() == "1"))
+}
+pub const CREST_RETRY: f32 = 2.0;
+
+/// The fourth night's pay (`LAB_CLIMB_PAY=deck`): the sustain pay with feet stuck to the deck's
+/// top counted as the face's, `OVER_PAY` a decision for how far its middle is in over the deck
+/// (to `OVER_IN` m, its body up there), and `DECK_MORE` a decision more on the deck. Measured on
+/// the third night's pick, lying on a deck paid about what hanging under its edge did.
+const OVER_PAY: f32 = 1.0;
+const OVER_IN: f32 = 1.5;
+const DECK_MORE: f32 = 1.0;
+
 /// A policy that also chooses which feet hold (D-187's second addition, `LAB_CLIMB_CHOOSE=1`; the
 /// owner, 2026-11-17: "would it help if the spider feet were stickier? i really like the idea of
 /// some voluntary attachment the spider can turn on and off at will per leg to pull itself up"):
@@ -141,6 +172,7 @@ pub fn stick_knobs() -> StickKnobs {
     StickKnobs {
         stick: get("LAB_CLIMB_STICK", sc::STICK),
         shear: get("LAB_CLIMB_SHEAR", sc::SHEAR),
+        grip: get("LAB_CLIMB_GRIP", sc::GRIP),
         ..StickKnobs::default()
     }
 }
@@ -175,15 +207,19 @@ pub enum Phase {
     Lie,
     /// On: the climbing walk, up the face and over.
     Up,
+    /// Over the top (`spider_climb::CrestPhase`, `crest_on`): read by a policy as the mount's three.
+    Rise,
+    Pitch,
+    Over,
 }
 
 impl Phase {
     fn index(self) -> usize {
         match self {
             Phase::Walk => 0,
-            Phase::Plant => 1,
-            Phase::Mid => 2,
-            Phase::Lie => 3,
+            Phase::Plant | Phase::Rise => 1,
+            Phase::Mid | Phase::Pitch => 2,
+            Phase::Lie | Phase::Over => 3,
             Phase::Up => 4,
         }
     }
@@ -303,6 +339,12 @@ pub struct WallEnv {
     legs: [Shape; 3],
     poise: Option<Poise>,
     mount: Option<Mount>,
+    crest: Option<Crest>,
+    crest_retry: u64,
+    crest_on: bool,
+    deck_pay: bool,
+    /// At the top, told to stand (`top_hold`).
+    at_top: bool,
     unpoise: Option<([f32; sp::JOINTS], f32)>,
     phase: Phase,
     since: u64,
@@ -341,6 +383,8 @@ pub struct WallEnv {
     /// Whether its decisions choose which feet hold (`choose`), and its sticky feet's numbers.
     pub choosing: bool,
     knobs: StickKnobs,
+    /// The angles last set (held to the hinges' travel), for a trace of the legs giving way.
+    set_q: [f32; sp::JOINTS],
 }
 
 impl WallEnv {
@@ -380,6 +424,11 @@ impl WallEnv {
             ],
             poise: None,
             mount: None,
+            crest: None,
+            crest_retry: 0,
+            crest_on: crest_on(),
+            at_top: false,
+            deck_pay: std::env::var("LAB_CLIMB_PAY").is_ok_and(|v| v.trim() == "deck"),
             unpoise: None,
             phase: Phase::Walk,
             since: 0,
@@ -400,7 +449,7 @@ impl WallEnv {
             high_secs: 0.0,
             low_most: 0.0,
             sustain: std::env::var("LAB_CLIMB_PAY")
-                .is_ok_and(|v| v.trim() == "sustain" || v.trim() == "front"),
+                .is_ok_and(|v| matches!(v.trim(), "sustain" | "front" | "deck")),
             front: std::env::var("LAB_CLIMB_PAY").is_ok_and(|v| v.trim() == "front"),
             low_was: 0.0,
             front_now: [None; 2],
@@ -409,6 +458,7 @@ impl WallEnv {
             lie_on: 0,
             choosing: choose(),
             knobs: stick_knobs(),
+            set_q: [0.0; sp::JOINTS],
         };
         e.start();
         e
@@ -445,6 +495,9 @@ impl WallEnv {
         };
         self.poise = None;
         self.mount = None;
+        self.crest = None;
+        self.crest_retry = 0;
+        self.at_top = false;
         self.unpoise = None;
         self.phase = Phase::Walk;
         self.since = 0;
@@ -515,7 +568,10 @@ impl WallEnv {
     fn told(&self) -> (Vec3, f32) {
         match self.phase {
             _ if self.settling => (Vec3::Z, 0.0),
-            Phase::Up => ((Vec3::Y + Vec3::Z).normalize(), UP_SPEED),
+            Phase::Up if self.at_top => ((Vec3::Y + Vec3::Z).normalize(), 0.0),
+            Phase::Up | Phase::Rise | Phase::Pitch | Phase::Over => {
+                ((Vec3::Y + Vec3::Z).normalize(), UP_SPEED)
+            }
             _ => (Vec3::Z, AT_SPEED),
         }
     }
@@ -575,6 +631,12 @@ impl WallEnv {
             self.unpoise = Some((p.q, 1.0));
         }
         self.mount = None;
+        self.crest = None;
+    }
+
+    /// Whether it is going over the top (`crest_on`).
+    pub fn cresting(&self) -> bool {
+        self.crest.is_some()
     }
 
     /// One tick of the hand-written climb with the correction `act` (`share` of each hinge's half
@@ -679,6 +741,66 @@ impl WallEnv {
                 self.lie_on = 0;
             }
         }
+        // (at the top: told to stand there, `top_hold`)
+        if top_hold() && self.tick.is_multiple_of(CREST_EVERY) {
+            self.at_top =
+                self.phase == Phase::Up && sc::at_top(&self.world, &self.spider, Vec3::NEG_Z);
+        }
+        // (up the face, its top a deck within reach: over it, `crest_on`)
+        if self.crest_on
+            && self.phase == Phase::Up
+            && self.poise.is_none()
+            && self.tick >= self.crest_retry
+            && self.tick.is_multiple_of(CREST_EVERY)
+            && let Some((edge, top)) =
+                sc::crest_ahead(&self.world, &self.spider, &self.climb, Vec3::NEG_Z)
+        {
+            let (c, p) = sc::crest_begin(
+                &self.world,
+                &self.spider,
+                &self.climb,
+                edge,
+                Vec3::NEG_Z,
+                top,
+                self.tick,
+            );
+            self.climb.held = Some(true);
+            self.crest = Some(c);
+            self.poise = Some(p);
+            self.phase = Phase::Rise;
+            self.since = self.tick;
+        }
+        if let (Some(c), Some(p)) = (self.crest.as_mut(), self.poise.as_mut()) {
+            let was = c.phase;
+            match sc::crest_tick(&self.world, &self.spider, &self.climb, c, p, self.tick) {
+                Mounted::Going => {
+                    if c.phase != was {
+                        self.since = self.tick;
+                    }
+                    self.phase = match c.phase {
+                        sc::CrestPhase::Rise => Phase::Rise,
+                        sc::CrestPhase::Hook | sc::CrestPhase::Pitch => Phase::Pitch,
+                        sc::CrestPhase::Lie => Phase::Over,
+                    };
+                }
+                Mounted::On { .. } => {
+                    let top = c.top;
+                    self.climb.seen = Some((top, self.tick));
+                    self.unpoised();
+                    self.climb.held = Some(true);
+                    self.phase = Phase::Up;
+                    self.since = self.tick;
+                    self.crest_retry = u64::MAX;
+                }
+                Mounted::GaveUp => {
+                    self.unpoised();
+                    self.climb.held = Some(true);
+                    self.phase = Phase::Up;
+                    self.since = self.tick;
+                    self.crest_retry = self.tick + (CREST_RETRY / DT) as u64;
+                }
+            }
+        }
         // (not mounting: up by the climbing walk once its feet hold it on the face; fallen back onto
         // the floor from it, at the wall again)
         if self.phase == Phase::Walk && self.on_face() {
@@ -719,12 +841,22 @@ impl WallEnv {
             }
         };
         self.ref_q = q;
+        // (going over the top the hand-written way alone, `LAB_CLIMB_CREST_BARE=1`)
+        let share = if self.crest.is_some() && crest_bare() {
+            0.0
+        } else {
+            share
+        };
         let b = self.spider.build;
         for (j, a) in q.iter_mut().enumerate() {
             let d = act.get(j).copied().filter(|d| d.is_finite()).unwrap_or(0.0);
             *a += share * d.clamp(-1.0, 1.0) * b.half(j % 3);
         }
         self.spider.set_angles(&mut self.world, &q);
+        for (j, a) in q.iter().enumerate() {
+            let (lo, hi) = b.fold[j % 3];
+            self.set_q[j] = a.clamp(lo.to_radians(), hi.to_radians());
+        }
         let _ = self.world.step(DT);
         self.gait.advance(DT);
         self.tick += 1;
@@ -825,7 +957,17 @@ impl WallEnv {
             self.trace.push(low);
         }
         self.low_most = self.low_most.max(low);
-        let on_face_feet = self.climb.stuck_on(Vec3::NEG_Z);
+        let on_face_feet = self.climb.stuck_on(Vec3::NEG_Z)
+            + if self.deck_pay {
+                self.climb
+                    .feet
+                    .iter()
+                    .flatten()
+                    .filter(|f| f.1.y > 0.8 && f.0.y > 0.5)
+                    .count() as u32
+            } else {
+                0
+            };
         let fell_off = self.sustain
             && self.low_most >= OFF_FROM
             && low < self.low_most - OFF_DROP
@@ -866,6 +1008,11 @@ impl WallEnv {
                 reward -= FALL_OFF;
                 self.fell_off = true;
             }
+        }
+        if self.deck_pay && over {
+            // (in over the deck, its body up there, and on it)
+            reward += OVER_PAY * ((pos.z - self.wall.ahead) / OVER_IN).clamp(0.0, 1.0);
+            reward += DECK_MORE * deck;
         }
         if self.front {
             // (the front pair stuck high on the face pulling it up, and re-planted higher)
@@ -915,6 +1062,15 @@ impl WallEnv {
     }
 }
 
+/// How often a trace line is written while it goes over the top (decisions; `LAB_CLIMB_TRACE_EVERY`).
+fn trace_every() -> u32 {
+    std::env::var("LAB_CLIMB_TRACE_EVERY")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(30u32)
+        .max(1)
+}
+
 /// What one episode of the climb came to (`measure`).
 #[derive(Clone, Debug)]
 pub struct Climbed {
@@ -949,6 +1105,12 @@ pub fn measure(policy: Option<&Policy>, seed: u64, n: usize, trace: bool) -> Vec
             e.choosing = policy.is_some_and(|p| p.act_len > sp::ACT_LEN);
             let mut obs = e.observe();
             let mut ret = 0.0;
+            // (the falls traced: the last 1.5 s of each foot before its whole body first drops a
+            // metre below the most it held, once that was 1.2 m or more; `LAB_CLIMB_TRACE_FEET=1`)
+            let feet_trace = std::env::var("LAB_CLIMB_TRACE_FEET").is_ok_and(|v| v.trim() == "1");
+            let mut ring: std::collections::VecDeque<String> = std::collections::VecDeque::new();
+            let mut most_low = 0.0f32;
+            let mut told_fall = false;
             loop {
                 let act = match policy {
                     Some(p) => p.act(&obs),
@@ -957,7 +1119,58 @@ pub fn measure(policy: Option<&Policy>, seed: u64, n: usize, trace: bool) -> Vec
                 let s = e.step(&act);
                 ret += s.reward;
                 obs = s.obs;
-                if trace && e.decisions % 30 == 0 {
+                if feet_trace && !told_fall {
+                    let low = body_low(&e.world, &e.spider);
+                    let q = e.spider.angles(&e.world);
+                    let legs: Vec<String> = (0..sp::LEGS)
+                        .map(|l| {
+                            let how = match e.poise.as_ref().map(|p| p.feet[l]) {
+                                Some(sc::Foot::Held { .. }) => 'h',
+                                Some(sc::Foot::Swing { .. }) => 'w',
+                                Some(sc::Foot::Up { .. }) => 'u',
+                                None if e.gait.planted(l) => 'P',
+                                None => 'l',
+                            };
+                            let st = if e.climb.torn[l] {
+                                "X".to_string()
+                            } else if e.climb.feet[l].is_none() {
+                                ".".to_string()
+                            } else if e.climb.need[l] >= 1.0 {
+                                "!".to_string()
+                            } else {
+                                format!("{}", (e.climb.need[l] * 10.0) as u32)
+                            };
+                            let give = (0..3)
+                                .map(|k| (q[l * 3 + k] - e.set_q[l * 3 + k]).abs())
+                                .fold(0.0f32, f32::max)
+                                .to_degrees();
+                            format!("{how}{st}{:02.0}", give.min(99.0))
+                        })
+                        .collect();
+                    ring.push_back(format!(
+                        "{:5.2} s {:?} whole body {:.2} m, stuck {}: {}",
+                        (e.tick - e.t0) as f32 * DT,
+                        e.phase,
+                        low,
+                        e.climb.stuck,
+                        legs.join(" ")
+                    ));
+                    if ring.len() > 45 {
+                        ring.pop_front();
+                    }
+                    most_low = most_low.max(low);
+                    if most_low >= 1.2 && low < most_low - 1.0 {
+                        told_fall = true;
+                        eprintln!(
+                            "  {k} FELL from {most_low:.2} m (each foot: how it is moved [P planted, l lifting, h held, w swung, u raised], its stick [. none, 0-9 tenths of its hold's cap, ! capped, X torn], its legs' joints off their aim, degrees):"
+                        );
+                        for line in &ring {
+                            eprintln!("    {line}");
+                        }
+                    }
+                }
+                let every = if e.crest.is_some() { trace_every() } else { 30 };
+                if trace && e.decisions % every == 0 {
                     let (pos, rot, _, _) = e.spider.torso_state(&e.world);
                     let up = rot * Vec3::Y;
                     eprintln!(
@@ -974,6 +1187,86 @@ pub fn measure(policy: Option<&Policy>, seed: u64, n: usize, trace: bool) -> Vec
                         e.climb.stuck_on(Vec3::Y),
                         e.pressed > 0 && e.tick < e.pressed + (PRESS_HOLD / DT) as u64
                     );
+                    if e.crest.is_some() {
+                        let f = e.spider.feet(&e.world);
+                        let q = e.spider.angles(&e.world);
+                        eprintln!(
+                            "      over the top {:?}: front feet over the wall's top ({:.2}, {:.2}) m, past the face ({:.2}, {:.2}) m, held {} {}; aim {:.2} rad off the body, {:.2} m; front legs' hinges ({:.2} {:.2} {:.2}) ({:.2} {:.2} {:.2}); feet {}",
+                            e.crest.map(|c| (c.phase, c.hooked)),
+                            f[0].y - e.wall.high,
+                            f[4].y - e.wall.high,
+                            f[0].z - e.wall.ahead,
+                            f[4].z - e.wall.ahead,
+                            e.poise.as_ref().is_some_and(|p| p.holds(0)),
+                            e.poise.as_ref().is_some_and(|p| p.holds(4)),
+                            e.poise.as_ref().map_or(0.0, |p| p.rot.angle_between(rot)),
+                            e.poise.as_ref().map_or(0.0, |p| (p.at - pos).length()),
+                            q[0], q[1], q[2], q[12], q[13], q[14],
+                            (0..sp::LEGS)
+                                .map(|l| {
+                                    let st = match e.poise.as_ref().map(|p| p.feet[l]) {
+                                        Some(sc::Foot::Held { .. }) => 'H',
+                                        Some(sc::Foot::Swing { .. }) => 'S',
+                                        Some(sc::Foot::Up { .. }) => 'U',
+                                        None => '-',
+                                    };
+                                    let k = match e.climb.feet[l] {
+                                        Some(f) if f.1.dot(Vec3::NEG_Z) > 0.8 => 'f',
+                                        Some(f) if f.1.y > 0.8 => 't',
+                                        Some(_) => 'o',
+                                        None => '.',
+                                    };
+                                    format!("{st}{k}")
+                                })
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        );
+                        if let (Some(c), Some(p)) = (e.crest.as_ref(), e.poise.as_ref()) {
+                            eprintln!(
+                                "      turned: the body {:.2} rad from lying on the face, its goal {:.2}, its aim {:.2}; the body {:.2} from the goal",
+                                c.on_face.angle_between(rot),
+                                c.on_face.angle_between(p.goal.1),
+                                c.on_face.angle_between(p.rot),
+                                rot.angle_between(p.goal.1)
+                            );
+                        }
+                        if let Some(p) = e.poise.as_ref() {
+                            let f = e.spider.feet(&e.world);
+                            eprintln!(
+                                "      feet from their holds (m): {}; held again where stuck {} times",
+                                (0..sp::LEGS)
+                                    .map(|l| match p.feet[l] {
+                                        sc::Foot::Held { on, at } => format!(
+                                            "{:.2}",
+                                            (sc::point_of(&e.world, on, at) - f[l]).length()
+                                        ),
+                                        _ => "-".into(),
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join(" "),
+                                e.crest.map_or(0, |c| c.reheld)
+                            );
+                        }
+                        if std::env::var("LAB_CLIMB_TRACE_ANGLES").is_ok() {
+                            let want = e.poise.as_ref().map(|p| p.q).unwrap_or([0.0; sp::JOINTS]);
+                            eprintln!(
+                                "      hinges (swing lift knee, set / now): {}",
+                                (0..sp::LEGS)
+                                    .map(|l| format!(
+                                        "{}: {:.2} {:.2} {:.2} / {:.2} {:.2} {:.2}",
+                                        l,
+                                        want[l * 3],
+                                        want[l * 3 + 1],
+                                        want[l * 3 + 2],
+                                        q[l * 3],
+                                        q[l * 3 + 1],
+                                        q[l * 3 + 2]
+                                    ))
+                                    .collect::<Vec<_>>()
+                                    .join(" | ")
+                            );
+                        }
+                    }
                 }
                 if s.done {
                     break;

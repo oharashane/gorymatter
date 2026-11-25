@@ -350,3 +350,126 @@ fn climbship_up_high() {
         }
     }
 }
+
+/// What knocks a climbing spider off a wall (D-187's fourth addition; the owner, 2026-11-24: "i do
+/// want it to be just barely, because i want to be able to knock it off a wall or ceiling"): at each
+/// of `CS_TOWN` town walls (6) it climbs the learned way until its whole body is 2.5 m up on the
+/// face (25 s at most), settles 1 s, then is struck, the lightest first, until it comes off: a
+/// pistol's seven rounds into its cephalothorax, the wand's tap (the pulse's knock), a crate flung at
+/// the wand's `FLING` into its body, three taps 0.2 s apart. Off: its whole body 1.5 m below where it
+/// was within 4 s (it climbs on meanwhile). The grip as `PLAY_SPIDER_GRIP` says.
+#[test]
+#[ignore]
+fn climbship_knock() {
+    let want: usize = std::env::var("CS_TOWN")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(6);
+    let mut g = crate::tests::smart::quiet();
+    let walls = crate::wall::town_walls(&g, Vec3::ZERO, 3.2, 7.0);
+    let crate_body = g
+        .objs
+        .iter()
+        .find(|o| o.alive && o.mat == "wood")
+        .and_then(|o| o.body);
+    let mut tally: Vec<String> = Vec::new();
+    for (k, &(at, n)) in walls.iter().take(want).enumerate() {
+        let look = -n.with_y(0.0).normalize_or_zero();
+        let yaw = look.x.atan2(look.z);
+        if g.spiders.is_empty() {
+            g.spawn_spider(at, yaw).expect("a spider");
+        }
+        g.place_spider(0, at, yaw, true);
+        g.spiders[0].told = Some((look, 0.0));
+        for _ in 0..60 {
+            g.step();
+            g.events.clear();
+        }
+        g.learn_begin(0, n);
+        let low = |g: &Game| lab::spider_wall::body_low(&g.world, &g.spiders[0].spider) - at.y;
+        let mut up = false;
+        for _ in 0..(25.0 / DT) as u32 {
+            g.step();
+            g.events.clear();
+            if low(&g) >= 2.5 && g.learn_on_face(0) {
+                up = true;
+                break;
+            }
+        }
+        if !up {
+            eprintln!("KNOCK wall {k}: never 2.5 m up on the face");
+            g.learn_end(0);
+            continue;
+        }
+        for _ in 0..60 {
+            g.step();
+            g.events.clear();
+        }
+        let mut off_by = "nothing";
+        for knock in ["pistol", "tap", "crate", "three taps"] {
+            let before = low(&g);
+            let torso = g.spiders[0].spider.torso;
+            let abdomen = g.spiders[0].spider.abdomen;
+            let (tp, _, _, _) = g.spiders[0].spider.torso_state(&g.world);
+            let into = -n;
+            match knock {
+                "pistol" => {
+                    for _ in 0..7 {
+                        g.shot_hit(torso, tp + n * 0.1, into, 1);
+                        for _ in 0..crate::FIRE_TICKS {
+                            g.step();
+                            g.events.clear();
+                        }
+                    }
+                }
+                "tap" => g.knock_over(torso, tp, n),
+                "crate" => {
+                    if let Some(c) = crate_body {
+                        let ap = g
+                            .world
+                            .body(abdomen)
+                            .map_or(tp, |b| Vec3::from(b.position()));
+                        if let Ok(mut b) = g.world.body_mut(c) {
+                            let _ = b.set_position(v3(ap + n * 2.2), oxijolt::Activation::Activate);
+                            let _ = b.set_linear_velocity((into * crate::FLING).into());
+                            let _ = b.set_angular_velocity(oxijolt::Vec3::ZERO);
+                        }
+                    }
+                }
+                _ => {
+                    for _ in 0..3 {
+                        let (tp, _, _, _) = g.spiders[0].spider.torso_state(&g.world);
+                        g.knock_over(torso, tp, n);
+                        for _ in 0..12 {
+                            g.step();
+                            g.events.clear();
+                        }
+                    }
+                }
+            }
+            let mut fell = false;
+            for _ in 0..(4.0 / DT) as u32 {
+                g.step();
+                g.events.clear();
+                if low(&g) < before - 1.5 {
+                    fell = true;
+                    break;
+                }
+            }
+            eprintln!(
+                "KNOCK wall {k}: {knock}: {} (its whole body {:.2} m up before, {:.2} m after, {} feet on the face)",
+                if fell { "off" } else { "held" },
+                before,
+                low(&g),
+                g.spiders[0].climb.stuck_on(n)
+            );
+            if fell {
+                off_by = knock;
+                break;
+            }
+        }
+        tally.push(format!("wall {k} off by {off_by}"));
+        g.learn_end(0);
+    }
+    eprintln!("KNOCK: {}", tally.join("; "));
+}

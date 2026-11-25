@@ -104,6 +104,8 @@ pub fn torso_shape(build: &Build) -> Result<Shape, Box<dyn std::error::Error>> {
 /// and 23 to 57 (`spider_gait`'s `a_tuck_stays_within_the_hinges_and_narrows_the_stance`), and
 /// a couple more (D-182).
 pub const SQUEEZE_FOLD: [(f32, f32); 3] = [(-25.0, 25.0), (-33.0, 20.0), (-34.0, 60.0)];
+/// How far the town's hips lower a femur (degrees, `Build::reaching`).
+pub const REACH_LIFT: f32 = 45.0;
 /// A dead spider's legs curled (`Spider::curl`): its motors at this share of their strength, the
 /// lift raised and the knee folded this far (degrees).
 const CURL: f32 = 0.15;
@@ -222,7 +224,7 @@ impl Build {
     /// pull its legs in, its fangs solid; named `spider-town`, the build the climb is trained on
     /// (D-187's addition, `spider_wall`).
     pub fn town() -> Build {
-        let mut b = Build::GAIT.heavier(10.0).squeezing().fanged();
+        let mut b = Build::GAIT.heavier(10.0).squeezing().fanged().reaching();
         b.name = "spider-town";
         b
     }
@@ -319,6 +321,18 @@ impl Build {
         // strong there as its lift, D-182; the town's measures were made so, and without it the
         // wall and the squeeze measured as well)
         self.torques[0] = self.torques[0].max(self.torques[1]);
+        self
+    }
+
+    /// The same spider with its hips free to lower its femurs to `REACH_LIFT` degrees, so a foot
+    /// reaches down over an outside edge onto a roof (D-187's fourth addition; the owner, 2026-11-24:
+    /// "more bend is fine, and wider knee fine"): lying on a wall's face its feet reached the top
+    /// about 0.5 m in from the edge with the lift's 20 degrees, about 0.95 m with 45, and turned over
+    /// the edge about it, the front pair's hold 0.6 m in and the second pair's on the face under the
+    /// edge stay in reach all the way over (worked out from `foot_angles`; a wider knee alone reaches
+    /// no further). The town's spider (`town`). Its walk and a policy's units are as they were.
+    pub fn reaching(mut self) -> Build {
+        self.fold[1].1 = self.fold[1].1.max(REACH_LIFT);
         self
     }
 
