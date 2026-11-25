@@ -21070,6 +21070,106 @@ and play's `tests/layouts.rs` and `tests/streets.rs`.
   cover 44 to 56% of its blocks, the corner buildings some of the rest); the houses and terraces; whether the town turning inside the
   ring is variation enough, or the spawn and the hospital should become a site of their own.
 
+### Stage 4(b) addition: the spawn and the hospital as a site of their own; glowing triangles moved whole; turned towns' tests (2026-11-24)
+
+The owner, 2026-11-23, answering stage 4(b, c)'s open question: "spawn and hospital move as their own
+piece yes". The coordinator: "Make spawn and the hospital their own movable site, so their place (and
+so their distance from the factory and the track) changes with each regeneration. It keeps the
+hospital's stairwell, refuge and doors whole, its approach roads joined to the network, and the spawn
+street working", and of the tests that failed in turned towns because their set-ups used the grid of
+1987's places: "make their set-ups find their places from the sites, so they pass at every turn.
+Don't move bars." Built in `city/sites.rs` (`Sites::hospital`, `HOSPITAL_SITES`), `city.rs`
+(`generate_layout_placed`, `generate_town_placed`), `city/north.rs` (`HOSPITAL_GROUND`,
+`hospital_moved`), `city/hospital.rs` (`Hospital::moved`), `city/daily.rs` (`regen_hospital`,
+`Plan::hospital`), `city/helipads.rs`, `cab.rs`, `ebike.rs`, `daily.rs` and `main.rs`; measured in
+play's `tests/layouts.rs` and `tests/streets.rs`.
+
+- **Where it may stand** (`HOSPITAL_SITES`): at home in the north district, between the two streets
+  that run north, its front on the west one; or turned a quarter onto the open band west of the town,
+  between the streets that run west from it there (by those at z 41 and 123, at -41 and 41, and at
+  -123 and -41), its front on the south one. Each is a grid block's ground with streets on three
+  sides and its back to open ground; nothing else of the world stands on them (measured: no solid on
+  any of the three, every layout). The north district's other block, its cross street and the
+  streets to the pits stay; the hospital's block at home is open ground when it has gone west. The
+  south and east bands have no such ground (the freight yard, Dock Road and the off-road ground).
+- **What goes with it**: everything made on its block (the hospital, its stairwell and rooms, its
+  plaza, fountain, benches, trees, lamps and car park, `HOSPITAL_GROUND`), its record (doors, lobby,
+  apron, bay, the stairs' marks, the button to the pits, the roof's pad; `Hospital::moved`), where
+  players start and the sedan, jeep and motorbike in its bays, the first e-bike rack, the fountain's
+  cab rank and the cabs' HOSPITAL and FOUNTAIN stops (`cab::ranks`, `cab::place_at`), the manhole up
+  the street to the fountain, the roof pad's floods and heading. It is the ring's, not the town's: the
+  town's turn does not turn it.
+- **A full regeneration moves it on** (`regen_hospital`): another of the four by the new seed, never
+  the one it had; kept in `town.json` (`Plan::hospital`). The world's first town has it at home.
+  `PLAY_TOWN_HOSPITAL=0..3` sets it for a scene or any test (`Game::new`).
+- **Measured: it stands whole on every site** (`layout_the_hospital_stands_whole_on_each_site`, every
+  layout, the towns of 1987 and 7, each at a turn of its own): every box of it turn 0's set down on
+  the site to a millimetre (185 of them); the stairs, the doors, the lobby, the apron and the pad with
+  it; players start 22.5 m from its doors on every site; the track's start line as it was. Its doors
+  from the factory's middle, the pits' pad and the start line: at home 119, 118 and 185 m; west by z
+  41 to 123, 308, 257 and 241 m; west by -41 to 41, 351, 324 and 320 m; west by -123 to -41, 406, 397
+  and 401 m.
+- **Measured: across regenerations** (`layout_a_full_regen_...`): the grid of 1987 at home, then the
+  avenue with it on site 1 (308 m from the factory), the crescent on site 3 (406 m), the old town on
+  site 1, the diagonal on site 3, the quarter at home (119 m): never the same site twice running.
+- **Measured: the roads reach it** (`streets_every_layout_reaches_everything_at_every_turn`, now
+  every layout at every turn 0 to 3 with the hospital on each of its four sites twice over, the towns
+  of 1987 and 7): the whole roads one piece, the trash trucks' and the factory's too; every lane clear
+  of the sidewalks; every kerb home, rank and manhole on the roads, and now every cab stop too, the
+  hospital's and the fountain's among them. In the 48 towns: the whole roads 163 to 229 nodes and 182 to
+  254 edges, one piece; 1,800 to 2,370 points along the town's streets, each lane 1.50 m clear of
+  every sidewalk at the nearest; 27 or 28 kerb homes, ranks, manholes and cab stops on the roads in
+  each (one town of the grid makes one manhole or home fewer, as at stage 4(b, c)).
+- **Glowing triangles moved whole.** `Gen::move_since` (stage 4(a)) moved only the first corner of
+  each glowing triangle (the marks count triangles, nine numbers each; it stepped three): in every
+  moved place (the crescent's and the quarter's places, every turned town) lit windows and lamps were
+  stretched across the town as long triangles, and their boxes stood in the way of the billboard (the
+  grid of 7 turned 2 had none), the raised places and the alleys. Now each triangle moves whole, by
+  its middle. `layout_every_layout_turns_inside_the_ring` asks the longest glowing triangle at every
+  turn to be turn 0's, and the billboard to stand wherever it stood at turn 0, in the towns of 1987
+  and 7. The corner building's roof pad's floods stood where it was built; they stand on its site.
+- **The quarter's raised places with the glows whole**: its seed 42 came to 9 where its test asks
+  11; the coordinator: "leave the bar at 11 ... Make the quarter place enough raised places with the
+  glows whole: more tries, or more candidate spots per block, keeping their clearances". A planter
+  is tried on every 18 m of the quarter's square sides (one in two chances every 25 m elsewhere), with
+  the same clearances. Measured (`the_quarter_builds`, six towns): 31 to 37 raised
+  places where it had 11 to 18, the bar at 11 as it was.
+- **Turned towns' tests set up from the sites.** The trash trucks' street (`on_south_street`) and
+  what the tests set on it, the car parked on a corner, set in the town's frame where its turn has it
+  (`tw`); the police car of the bubble's tow and the robot's bail started where the town as made
+  starts it (`start_as_made`: the police start on a stretch drawn in the world's order); the police's
+  homes looked for in the town's frame (the homes still differ at a turn: the raised places and the
+  bus's home they keep clear of are drawn in the world's order; making those turn with the town was
+  tried and set aside, a glowing box or two out of place in the town's frame left them different). The cab tests, the north district's, the hospital's and the
+  pits' read the ranks, stops, car park, doors and button where the hospital's site has them. A cab dispatched to a player is
+  the nearest by road, as the cabs reckon it, in its test too; from a moved hospital the X is pressed
+  mid-block, clear of the crossings; the hospital's step test makes its town without the hospital as
+  `Game::new` makes the one with it, and compares what stands on the town's side of the hospital's
+  band. With `PLAY_TOWN_TURN=1..3` (trash::, robot::, the bubble's tow, the robot's bail, the
+  broadcast, cabs::) every test passes at every turn; with `PLAY_TOWN_HOSPITAL=1..3` (hospital,
+  refuge, north::, stairs, cabs::, ebike, rack, spawn, respawn, heal) every test passes on every site,
+  the last three (the cab's X, the doze, the hospital's step) rerun after their fixes. The police's
+  homes are looked for in the town's frame, but they still differ at a turn: the raised places and
+  the bus's home they keep clear of are drawn in the world's order. Making those turn with the town
+  (the whole world turned back to the town's frame round them) was tried and set aside: the raised
+  places still came out otherwise, for want of finding why.
+- **Tests and checks.** New: `layout_the_hospital_stands_whole_on_each_site`; the every-turn streets
+  test takes the hospital's sites and the cab stops; the turn test takes the glowing triangles and the
+  billboard, and the town of 7; the regeneration test the hospital's site. On this branch from staging
+  cb232241: the full suites, play 961 passed, 0 failed, 438 ignored; gmat 64 passed, 0 failed, 11
+  ignored. The multiplayer check at turn 0 and at turn 1: 49 passed, 0 failed, 0 waived each; at turn
+  1 with the hospital west (site 2), 48 and 1 failed: its walks to the hospital's lobby go to the
+  lobby at home by fixed points (`mp.js`), the run there blocked; not changed here. The page check on
+  the quarter turned 1 with the hospital on site 1 and the diagonal turned 2 with it on site 3: 40
+  snapshots, no errors.
+- **Pictures** (`train/runs/citysites/`, `hospitals.sh` tracked, `TOWN_HOSPITAL` in `town_overhead`):
+  the whole world from above with the hospital on each of its four sites, the grid
+  (`overhead-grid-day00.png`, `overhead-grid-hospital1-day00.png` …) and the quarter turned 1
+  (`overhead-quarter-turn1-hospital1-day00.png` …).
+- **For the owner**: the four sites' look (the three on the west band have open ground behind them,
+  no district round them); whether a regeneration should keep the hospital at home now and then
+  (it may go home, never twice running).
+
 ## D-181 — Bats: small black bats hanging asleep in the dark under the bridge and on the dark alleys' walls, a few inside the junk yard's hulks and some abandoned cars; out all night near players, most while the moon is down, swooping round the lamps; home under the sun; a burst squeaks loud enough for zombies to hear; a body that flies on its two wings' forces and dies of a blow (2026-11-15)
 
 The owner, 2026-11-14: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." Bats are harmless; spiders will spin webs to catch and eat them (spiders v2, later). Asked whether they should fly only while the moon is down, the owner (2026-11-15): "bats should be out all night, maybe most active during darkest part of the night, and go away during sun". Shown the first cost, he second-guessed them, "they probably serve no purpose other than wasting cpu and network", and then: "keep the bats for now, but let's keep a close eye on impact". Built in `crates/play/src/bats.rs` and `crates/play/src/bats/flight.rs` (new), the page (`index.html`: the bats instanced, their wings beating, their eyes, their sounds; a flying bat drawn between the snapshots that carried it), `hear.rs` (the bats hear what the zombies hear, and the zombies hear a burst), `loud.rs` (the burst's loudness), `guns.rs` (a knock on a bat), `daily.rs` (the day's plots), play's `main.rs` (made, stepped, the blade, a bat sent every other snapshot); measured in play's `tests/bats.rs` (new); pictures by `train/runs/bats/`.
