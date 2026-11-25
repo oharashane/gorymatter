@@ -238,8 +238,20 @@ fn the_hospital_costs_the_step_nothing_and_moves_nothing_else() {
     // CPU time of all the process's threads is the measure (the wall clock waits on the load),
     // and only alone: tests running beside it count in it (`-- the_hospital_costs --test-threads=1`)
     let with = Game::new(1987, &repo_root()).expect("a game");
-    // (the same town, its hospital on the same site, D-180's stage 4b addition)
-    let mut c = with.city.clone();
+    // (the same town, its hospital on the same site, as `Game::new` makes it, D-180's stage 4b
+    // addition)
+    let turn = std::env::var("PLAY_TOWN_TURN")
+        .ok()
+        .and_then(|v| v.trim().parse::<u8>().ok())
+        .unwrap_or(0)
+        % 4;
+    let mut c = city::generate_town_placed(
+        1987,
+        city::layouts::Layout::Grid,
+        turn,
+        crate::town_hospital_asked().unwrap_or(0),
+        crate::hills_high(),
+    );
     let end = c.parts.len()
         - c.track_parts
         - c.last_parts
@@ -267,25 +279,27 @@ fn the_hospital_costs_the_step_nothing_and_moves_nothing_else() {
     // (but what stands on the north district's blocks round it, made with it since D-140: the
     // fountain's vehicles stand on the plaza's slab)
     let half = games[0].city.half;
-    // (and what stands on its block where its site has it, D-180's stage 4b addition)
-    let site = games[0].city.sites.hospital;
-    let ground = site.rect(city::HOSPITAL_GROUND);
-    let on_it = |p: Vec3| {
-        !site.is_home() && p.x > ground[0] && p.x < ground[2] && p.z > ground[1] && p.z < ground[3]
-    };
+    // (on the town's side of the band the hospital stands on, wherever its site has it, D-180's
+    // stage 4b addition: read in its frame)
+    let undo = games[0].city.sites.hospital.undo();
+    let moved = !games[0].city.sites.hospital.is_home();
     let print = |g: &Game| {
         let mut s = String::new();
         for o in g.objs.iter().filter(|o| o.alive) {
             if let Some((p, r)) = o
                 .body
                 .and_then(|b| pose(&g.world, b))
-                .filter(|(p, _)| p.z < half && !on_it(*p))
+                .filter(|(p, _)| undo.point(*p).z < half)
             {
                 s += &format!("{:?}{:?}", p.to_array(), r.to_array());
             }
         }
         for z in &g.zombies {
-            s += &format!("{:?}", State::read(&g.world, &z.body).pos);
+            let pos = State::read(&g.world, &z.body).pos;
+            // (on a moved hospital's band, as the objects there: at home every zombie, as ever)
+            if !moved || pos.first().is_none_or(|p| undo.point(*p).z < half) {
+                s += &format!("{:?}", pos);
+            }
         }
         s
     };

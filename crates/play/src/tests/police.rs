@@ -26,6 +26,22 @@ pub(crate) fn town(n: usize, cars: usize, bikes: usize) -> Game {
     g
 }
 
+/// Unit `u`'s car set where the town as made starts it (on the south edge street's lane, facing
+/// east, 34 m in from the west street) wherever the town's turn has that (D-180's stage 4b: the
+/// police start on a stretch of their roads drawn in the world's order, so a turned town starts
+/// them elsewhere); left where it is in the town as made.
+pub(crate) fn start_as_made(g: &mut Game, u: usize) {
+    let town = g.city.sites.town_site();
+    if town.is_home() {
+        return;
+    }
+    // (made again there as the server makes a unit, its robot at its wheel)
+    let at = town.point(Vec3::new(-86.1, 0.0, -120.0));
+    g.make_unit(u, at, town.heading(90.0))
+        .expect("the unit made again");
+    g.step();
+}
+
 fn put(g: &mut Game, k: usize, at: Vec3) {
     let cid = g.players[k].character.expect("standing");
     let y = g.floor_at(at.x, at.z, at.y + 2.5);
@@ -391,6 +407,7 @@ fn a_police_bike_bubbles_you_and_tows_you() {
 fn a_robot_bails_out_and_its_car_rolls_on() {
     let mut g = town(1, 1, 0);
     g.police.always_bail = true;
+    start_as_made(&mut g, 0);
     let slot = g.police.units[0].slot.unwrap();
     let (p, q) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let ahead = p + q * Vec3::Z * 70.0;

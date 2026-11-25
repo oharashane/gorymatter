@@ -4641,7 +4641,7 @@ fn generate_layout_all(
         if grid {
             g.alleys(&blocks, SW);
         } else {
-            // (the places' two blocks where their sites set them down, the town's turn with them)
+            // (the places' two blocks where their sites set them down)
             let mut ground = vec![
                 sites.court.rect(blocks[1]),
                 sites.middle.rect(blocks[N as usize + 1]),

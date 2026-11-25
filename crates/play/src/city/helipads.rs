@@ -70,17 +70,21 @@ impl Gen {
             self.helipad(Helipad {
                 at,
                 half: hospital::PAD_HALF,
-                heading: 0.0,
+                // (turned with the hospital's site, D-180's stage 4b addition)
+                heading: self.c.sites.hospital.heading(0.0),
                 name: "on the hospital's roof",
                 heals: true,
             });
         }
         if self.c.corner_parts > 0 {
+            // (where the middle block's site set the corner building down, the town's turn with
+            // it, D-180's stage 4: its lights stood where it was built until then)
             let [x, z] = CORNER_PAD;
+            let site = self.c.sites.middle;
             self.helipad(Helipad {
-                at: [x, corner::F[3], z],
+                at: site.at([x, corner::F[3], z]),
                 half: ROOF_HALF,
-                heading: 90.0,
+                heading: site.heading(90.0),
                 name: "on the corner building's roof",
                 heals: false,
             });

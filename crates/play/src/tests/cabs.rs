@@ -634,9 +634,24 @@ fn a_new_pick_on_the_way_plans_again_and_x_pulls_over() {
     let off = (at - Vec3::from(crate::cab::place_at(&g.city, 0).0))
         .with_y(0.0)
         .length();
-    // downtown again, and X on the way
+    // downtown again, and X on the way (in the town and running along a street, not turning a
+    // corner, wherever the hospital's site sent it from, D-180's stage 4b addition)
     g.cab_pick(0, "8");
     steps(&mut g, 10.0);
+    let h = g.city.half - 10.0;
+    let moved = !g.city.sites.hospital.is_home();
+    let st = g.city.streets.clone();
+    until(&mut g, 60.0, |g| {
+        let (_, p, v) = cab_at(g, 0);
+        // (from a moved hospital, mid-block too: well clear of the crossings, where it pulls in
+        // at a kerb ahead and not round a corner)
+        let clear = !moved
+            || st.iter().all(|&x| {
+                st.iter()
+                    .all(|&z| p.with_y(0.0).distance(Vec3::new(x, 0.0, z)) > 30.0)
+            });
+        p.x.abs() < h && p.z.abs() < h && v > 9.0 && clear
+    });
     let (_, b, v_b) = cab_at(&g, 0);
     g.cab_pick(0, "stop");
     let over = until(&mut g, 30.0, |g| {
@@ -1218,13 +1233,25 @@ fn cabs_doze_at_a_kerb_with_nobody_in_town_and_one_comes_to_a_player() {
     g.step();
     let feet = crate::tests::smart::feet(&g).expect("standing");
     let sent: Vec<usize> = g.cabs.summons.iter().map(|s| s.1).collect();
+    // (the nearest by road, as the cabs reckon it: how far it would drive to the kerb beside
+    // them; the hospital's site may set its stop far round from one and near the other, D-180's
+    // stage 4b addition)
+    let by_road = |g: &Game, n: usize| -> f32 {
+        let (slot, p, _) = cab_at(g, n);
+        let straight = (p - feet).with_y(0.0).length();
+        if straight < crate::cab::GREET_HERE {
+            return straight;
+        }
+        let c = &g.cabs.cabs[n];
+        let Some(goal) = g.kerb_beside(feet, c.driver.kerb_in) else {
+            return f32::MAX;
+        };
+        let (_, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+        c.driver.way_to(&g.cabs.roads, p, f, goal)
+    };
     let near = (0..2)
-        .min_by(|&a, &b| {
-            cab_at(&g, a)
-                .1
-                .distance(feet)
-                .total_cmp(&cab_at(&g, b).1.distance(feet))
-        })
+        .min_by(|&a, &b| by_road(&g, a).total_cmp(&by_road(&g, b)))
         .unwrap();
     let (_, from, _) = cab_at(&g, near);
     let off = from.distance(feet);

@@ -264,6 +264,7 @@ fn a_robot_on_foot_bubbles_you_and_floats_you_into_a_cell() {
 fn a_police_car_tows_your_bubble() {
     let mut g = crate::tests::police::town(1, 1, 0);
     g.police.no_bail = true;
+    crate::tests::police::start_as_made(&mut g, 0);
     let slot_p = g.police.units[0].slot.unwrap();
     let (pp, f) = {
         let (p, q) = pose(&g.world, g.vehs[slot_p].built.chassis).unwrap();

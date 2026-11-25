@@ -316,13 +316,22 @@ fn town_overhead() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
+    // (`TOWN_HOSPITAL=1..3` the hospital's block on another site, D-180's stage 4b addition)
+    let hospital: u8 = std::env::var("TOWN_HOSPITAL")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     for day in days {
-        let mut g = Game::new_town(1987, layout, turn, &repo_root()).expect("a game");
+        let mut g = Game::new_placed(1987, layout, turn, hospital, &repo_root()).expect("a game");
         g.step();
         g.town_begin(Some(day), None);
         let img = overhead(&g, day);
         let turned = if turn > 0 {
             format!("-turn{turn}")
+        } else {
+            String::new()
+        } + &if hospital > 0 {
+            format!("-hospital{hospital}")
         } else {
             String::new()
         };

@@ -487,6 +487,12 @@ impl Gen {
         if let Some(d) = self.c.diner.as_mut() {
             d.moved(town);
         }
+        self.turn_kept(town);
+    }
+
+    /// What the town keeps of itself besides its lists, turned on `site`: its start in the street,
+    /// the players' start, the spell circle, the tour, its blocks, lots, plots and plan.
+    fn turn_kept(&mut self, town: Site) {
         let c = &mut self.c;
         c.spawn = town.at(c.spawn);
         c.start = town.at(c.start);
