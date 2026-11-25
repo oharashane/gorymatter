@@ -82,7 +82,7 @@ impl Game {
 /// The climb onto a wall, learned (D-187's second addition; the owner, 2026-11-17: "a video of the
 /// spider climb to get on a wall"): `lab::spider_wall`'s hand-written climb (the climbing walk at the
 /// wall, at its foot the mount above, once on the climbing walk up the face) with the night's
-/// correction on every hinge (`policies/spider/climb.gmpl`: the third night's climb-f it023700, D-187's
+/// correction on every hinge (`policies/spider/climb.gmpl`: the day run's climb-i it030400, D-187's
 /// fourth addition; the first night's climb-b end before), every tick as the environment drives it.
 /// `PLAY_SPIDER_CLIMB` names another policy file under the repo, or `ref` for the hand-written climb
 /// alone.
