@@ -103,6 +103,13 @@ const OFF: f32 = 0.002;
 /// give. Measured on the muscle car's held turn at 37 mph (plain 5.7° of slip): all of it, 11.2°;
 /// three quarters, 17.4°; half, 20.5°; a quarter, 26.3° (D-202 step two, round seven). All of it.
 const CARRY_SHARE: f32 = 1.0;
+/// Whether a moving frame is set on its points whenever off them (`PLAY_CAGE_FRAMES=set`, round
+/// eight's, a measure).
+fn frames_set() -> bool {
+    static SET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SET.get_or_init(|| std::env::var("PLAY_CAGE_FRAMES").is_ok_and(|v| v == "set"))
+}
+
 /// A moving frame further than this from its points' pose (m, rad) is set on it, not moved there.
 const FAR: f32 = 0.1;
 /// The least push a cage hands its chassis (N·s): about 2% of its weight a tick; less is a tremble.
@@ -1082,12 +1089,25 @@ impl Game {
                     }
                     continue;
                 }
-                // (moving, it is moved from where it is to where its points will be, never set
-                // there: set each tick on its points and moved on by their speeds, a panel hinged
-                // to it was carried by speeds it never kept, and a pried roof on its hinge turned
-                // down onto the one prying it at 4°/s against its motor, D-202 step two, round
-                // nine; only far off, a car set somewhere new, is it set)
-                let far = gp.distance(p0) > FAR || gr.angle_between(r0) > FAR;
+                // (moving, a frame its panel swings on is moved from where it is to where its
+                // points will be, never set there: set each tick on its points and moved on by
+                // their speeds, a panel hinged to it was carried by speeds it never kept, and a
+                // pried roof on its hinge turned down onto the one prying it at 4°/s against its
+                // motor, D-202 step two, round nine; only far off, a car set somewhere new, is it
+                // set)
+                // (`PLAY_CAGE_FRAMES=set`: set on its points whenever off them, as before, a measure;
+                // a frame whose panel is welded or latched to it is still set: moved there instead,
+                // its panels were yanked to it and tore, a sedan into the spider lost both doors
+                // and its glass)
+                let swings = matches!(
+                    self.vehs[slot].built.panels[f.panel].weld,
+                    Some(vehicle::Mount::Hinge(_))
+                );
+                let far = if frames_set() || !swings {
+                    off
+                } else {
+                    gp.distance(p0) > FAR || gr.angle_between(r0) > FAR
+                };
                 if far {
                     let _ = g.set_position_and_rotation(
                         v3(p0),
