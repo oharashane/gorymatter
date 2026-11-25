@@ -432,6 +432,11 @@ pub struct BeamBody {
     pub anchor_turn: Vec3,
     /// That turn about where the host was at the tick's start, `Host::p` (N·m·s).
     pub anchor_turn_p: Vec3,
+    /// What a held point weighs against what it touches (kg; 0, its own mass): the host's, so
+    /// another car meets a held point as it would the host, and what the touch pushes on it goes
+    /// to the host with what the beams push (D-202 step two, round nine: a cage's points along
+    /// its sills).
+    pub held_mass: f32,
     /// No air on its points (softcar lab, D-202: a frame inside a car's shell, which the rigid
     /// car's own air does not push either).
     pub still_air: bool,
@@ -716,6 +721,11 @@ impl Builder {
         self.nodes[id as usize].mu = mu;
     }
 
+    /// Point `id`'s sphere against the world (m; 0, it meets nothing).
+    pub fn set_radius(&mut self, id: u32, r: f32) {
+        self.nodes[id as usize].r = r;
+    }
+
     /// The body, its frame taken from four points (front left, front right, back left, back
     /// right), its points as given placed against `at`, turned `heading` radians about the
     /// vertical.
@@ -786,6 +796,7 @@ impl Builder {
             anchor_imp: Vec3::ZERO,
             anchor_turn: Vec3::ZERO,
             anchor_turn_p: Vec3::ZERO,
+            held_mass: 0.0,
             still_air: false,
             damping: 0.0,
             substeps: SUBSTEPS,
@@ -1998,6 +2009,17 @@ impl BeamBody {
         for m in movers.iter_mut() {
             m.dx += m.dv * h;
         }
+        // (the held points, when a touch on them weighs as their host)
+        let held_mass = self.held_mass;
+        let mut held = vec![false; if held_mass > 0.0 { nodes.len() } else { 0 }];
+        for a in &self.anchors {
+            if let Some(x) = held.get_mut(a.node as usize) {
+                *x = true;
+            }
+        }
+        let is_held = |i: usize| held.get(i).copied().unwrap_or(false);
+        let host_at = self.host.map(|hst| (hst.p, hst.p + hst.v * since));
+        let (mut held_imp, mut held_turn, mut held_turn_p) = (Vec3::ZERO, Vec3::ZERO, Vec3::ZERO);
         for t in &mut self.touches {
             let (ia, ib) = (t.a as usize, t.b as usize);
             let (wa, wb) = if ia == ib {
@@ -2005,7 +2027,8 @@ impl BeamBody {
             } else {
                 (1.0 - t.t, t.t)
             };
-            let (ma, mb) = (nodes[ia].m, nodes[ib].m);
+            let weigh = |i: usize| if is_held(i) { held_mass } else { nodes[i].m };
+            let (ma, mb) = (weigh(ia), weigh(ib));
             let x = nodes[ia].x * wa + nodes[ib].x * wb;
             let mover = movers.get_mut(t.at.mover);
             let (dv, dx, inv, sc) = mover
@@ -2053,6 +2076,16 @@ impl BeamBody {
                 }
                 m.dv -= imp * inv;
                 t.imp += imp;
+                if let Some((p0, at)) = host_at {
+                    for (i, w) in [(ia, wa), (ib, if ia == ib { 0.0 } else { wb })] {
+                        if w > 0.0 && is_held(i) {
+                            let j = imp * w;
+                            held_imp += j;
+                            held_turn += (nodes[i].x - at).cross(j);
+                            held_turn_p += (nodes[i].x - p0).cross(j);
+                        }
+                    }
+                }
                 continue;
             }
             if un >= 0.0 {
@@ -2073,7 +2106,20 @@ impl BeamBody {
                 nodes[ib].v += imp * (wb / mb);
             }
             t.imp += imp;
+            if let Some((p0, at)) = host_at {
+                for (i, w) in [(ia, wa), (ib, if ia == ib { 0.0 } else { wb })] {
+                    if w > 0.0 && is_held(i) {
+                        let j = imp * w;
+                        held_imp += j;
+                        held_turn += (nodes[i].x - at).cross(j);
+                        held_turn_p += (nodes[i].x - p0).cross(j);
+                    }
+                }
+            }
         }
+        self.anchor_imp += held_imp;
+        self.anchor_turn += held_turn;
+        self.anchor_turn_p += held_turn_p;
         self.solid_push();
     }
 

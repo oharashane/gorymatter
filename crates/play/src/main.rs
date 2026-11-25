@@ -236,6 +236,19 @@ const DRIVER_HALF: [f32; 3] = [0.2, 0.35, 0.15];
 const DRIVER_MASS: f32 = 75.0;
 const SEAT_BREAKS: f32 = 9000.0;
 
+/// How far down a test sits the seated's bodies (`PLAY_SEAT_DROP`, m; a measure of headroom,
+/// D-202 step two, round nine): 0 in the game.
+fn seat_drop() -> f32 {
+    #[cfg(test)]
+    if let Some(v) = std::env::var("PLAY_SEAT_DROP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        return v;
+    }
+    0.0
+}
+
 /// `SEAT_BREAKS`, or in a test `PLAY_SEAT_BREAKS` (a measure: whoever is thrown kept seated).
 fn seat_breaks() -> f32 {
     #[cfg(test)]
@@ -10137,7 +10150,7 @@ impl Game {
                 .find(|p| p.id == "seat_l")
                 .map(|p| Vec3::from(p.at) + Vec3::Y * (p.size[1] / 2.0 + DRIVER_HALF[1]))
                 .unwrap_or(Vec3::from(SEAT));
-            let at = cp + cr * seat;
+            let at = cp + cr * (seat - Vec3::Y * seat_drop());
             let collision = self.seated_group(slot)?;
             let v = &self.vehs[slot];
             let body = self.world.create_body(

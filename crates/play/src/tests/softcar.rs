@@ -1569,6 +1569,9 @@ fn rig_up(r: &mut super::fishtail::Rig, cage: &mut Option<Cage>, kmh: f32) {
 
 fn rig_with_cage(exp: Exp) -> (super::fishtail::Rig, Option<Cage>) {
     let mut r = rig_of(exp);
+    // (up a gear on the engine's revs, as a player shifts: on what the gear makes of the speed,
+    // the paddle waited at the limiter while the tyres slipped, D-202 step two, round nine)
+    r.by_revs = true;
     if exp == Exp::CageCar && r.g.cage_of(r.slot).is_none() {
         let slot = r.slot;
         assert!(r.g.add_cage_car(slot, cage_strength()), "a cage");
@@ -3510,5 +3513,62 @@ fn softcar_cage_launch() {
             r.g.cage_of(r.slot).is_some(),
             to60 - to30
         );
+    }
+}
+
+/// D-202 step two, round nine: where a caged sedan's cage points stand against its cabin panels'
+/// outer faces, in the car's frame (`SOFTCAR_EXPS` picks the cars, caged).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_skin -- --ignored --nocapture"]
+fn softcar_cage_skin() {
+    for exp in picked() {
+        let mut g = game();
+        let ours = make(&mut g, exp, AT + Vec3::new(0.0, 0.0, -20.0), 0.0);
+        let Ours::Jolt(slot) = ours else { continue };
+        if g.cage_of(slot).is_none()
+            && let Some(c) = g.vehs[slot].file.cage
+        {
+            assert!(g.add_cage_car(slot, c.strength), "a cage");
+        }
+        let Some(c) = g.cage_of(slot) else { continue };
+        let f = &g.vehs[slot].file;
+        for (name, &i) in c
+            .body
+            .names
+            .iter()
+            .collect::<std::collections::BTreeMap<_, _>>()
+        {
+            let x = c.built[i as usize];
+            let n = &c.body.nodes[i as usize];
+            // (the nearest cabin panel's outer face across the car at its height and along it)
+            let skin = f
+                .panels
+                .iter()
+                .filter(|p| {
+                    let (lo, hi) = (
+                        Vec3::from(p.at) - Vec3::from(p.size) / 2.0,
+                        Vec3::from(p.at) + Vec3::from(p.size) / 2.0,
+                    );
+                    x.y > lo.y - 0.05 && x.y < hi.y + 0.05 && x.z > lo.z - 0.05 && x.z < hi.z + 0.05
+                })
+                .map(|p| {
+                    let face = if x.x >= 0.0 {
+                        p.at[0] + p.size[0] / 2.0
+                    } else {
+                        p.at[0] - p.size[0] / 2.0
+                    };
+                    (face, p.id.clone())
+                })
+                .max_by(|a, b| a.0.abs().total_cmp(&b.0.abs()));
+            println!(
+                "CAGESKIN {} {name} at ({:.3}, {:.3}, {:.3}) r {:.3} | outer face across {:?}",
+                exp.name(),
+                x.x,
+                x.y,
+                x.z,
+                n.r,
+                skin.map(|(f, id)| format!("{f:.3} ({id}), {:.3} out", f.abs() - x.x.abs()))
+            );
+        }
     }
 }

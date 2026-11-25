@@ -159,7 +159,8 @@ pub(crate) struct Fold {
     axis: Vec3,
     pub(crate) reach: f32,
     last: u64,
-    /// The fold line's point in the car's frame, and the rate its motor was last asked for (rad/s).
+    /// The fold line's point in the frame of what holds the roof (the chassis, or a cage car's
+    /// roof's frame), and the rate its motor was last asked for (rad/s).
     at: Vec3,
     rate: Option<f32>,
 }
@@ -331,11 +332,13 @@ impl Game {
             let x = -hold.x.signum() * half.x;
             (Vec3::new(x, 0.0, 0.0), Vec3::Z, 2.0 * half.x)
         };
-        // (in the chassis's frame, as a latch's hinge is kept)
+        // (in the frame of what holds it, as a latch's hinge is kept: the chassis, or a cage car's
+        // roof's own frame on the cage, D-202 step two, round nine)
+        let (bp, br) = pose(&self.world, p.base).unwrap_or((cp, cr));
         let world_at = rp + rr * edge;
         let world_axis = rr * axis;
-        let local_at = cr.inverse() * (world_at - cp);
-        let local_axis = cr.inverse() * world_axis;
+        let local_at = br.inverse() * (world_at - bp);
+        let local_axis = br.inverse() * world_axis;
         let breaks = p.breaks;
         let p = &mut self.vehs[slot].built.panels[i];
         let fold = std::f32::consts::PI * 0.95;
@@ -350,6 +353,9 @@ impl Game {
             return false;
         }
         p.breaks = FOLD_HOLDS;
+        // (a cage car's roof pushed out from inside bears on its rails, D-202 step two, round
+        // nine; pried, its seam's pull is a load again)
+        p.bears_both = false;
         p.twist = FOLD_HOLDS;
         let body = p.body;
         self.pry.folds.retain(|f| f.body != body);
@@ -508,7 +514,8 @@ impl Game {
             let Some(Mount::Hinge(h)) = p.weld else {
                 continue;
             };
-            let Some((cp, cr)) = pose(&self.world, v.built.chassis) else {
+            // (in the frame of what holds it, as `peel` keeps its fold line)
+            let Some((cp, cr)) = pose(&self.world, p.base) else {
                 continue;
             };
             let (axis, at) = (cr * f.axis, cp + cr * f.at);
