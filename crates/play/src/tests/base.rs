@@ -1644,3 +1644,67 @@ fn a_cell_window_s_bars_come_out_and_you_climb_through() {
     println!("WINDOW hands: {out} bars out (a weld's most {peak:.0} N)");
     assert_eq!(out, 0, "hands do not pull a bar out");
 }
+
+/// D-177's third addition (the owner, 2026-11-25: "keep robot chase give up at 60s"): a robot knows
+/// where a wanted player is and goes after them seen or not (D-177's second addition), but the chase
+/// gives up `base::COOL` s after any robot last saw them, though one stands near: the player shut in
+/// walls 3 m tall the robot cannot see over or through, 10 m from it, provoked once; wanted, chased,
+/// then let go and the robot back to its work.
+#[test]
+fn the_robots_give_up_a_minute_after_they_last_saw_you() {
+    let mut g = floor(1);
+    let t = guard(&mut g, AT, 0.0);
+    // (a pen round the player: four walls 3 m tall, 3 m across, 10 m from the robot)
+    let pen = AT + Vec3::new(0.0, 0.0, 10.0);
+    for (c, half) in [
+        (Vec3::new(1.6, 1.5, 0.0), Vec3::new(0.1, 1.5, 1.7)),
+        (Vec3::new(-1.6, 1.5, 0.0), Vec3::new(0.1, 1.5, 1.7)),
+        (Vec3::new(0.0, 1.5, 1.6), Vec3::new(1.7, 1.5, 0.1)),
+        (Vec3::new(0.0, 1.5, -1.6), Vec3::new(1.7, 1.5, 0.1)),
+    ] {
+        g.world
+            .create_body(
+                &Shape::new_box(half.into()).unwrap(),
+                &BodySettings::new_static().position(v3(pen + c)),
+            )
+            .unwrap();
+    }
+    put(&mut g, 0, pen);
+    for _ in 0..30 {
+        g.step();
+    }
+    let id = g.players[0].id;
+    let start = g.tick;
+    g.provoke(id, "a test", pen);
+    let (mut chased, mut let_go) = (None, None);
+    while g.tick < start + (90.0 / DT) as u64 {
+        g.step();
+        let task = g.troopers.list[t].brain.as_deref().map(|b| b.task);
+        if chased.is_none() && task == Some(Task::Chase { who: id }) {
+            chased = Some(g.tick);
+        }
+        if let_go.is_none() && !g.base.wanted.contains_key(&id) {
+            let_go = Some(g.tick);
+        }
+    }
+    let task = g.troopers.list[t].brain.as_deref().map(|b| b.task);
+    let near = g
+        .body_at(g.troopers.list[t].body.parts[h::PELVIS])
+        .distance(pen);
+    let secs = |x: Option<u64>| x.map(|x| (x - start) as f32 * DT);
+    println!(
+        "BASE GIVE UP: chasing from {:?} s, let go at {:?} s, the robot {near:.1} m from the pen, its task then {task:?}",
+        secs(chased),
+        secs(let_go)
+    );
+    assert!(chased.is_some(), "it went after them unseen");
+    let l = secs(let_go).expect("let go");
+    assert!(
+        (crate::base::COOL..crate::base::COOL + 1.0).contains(&l),
+        "let go {l:.1} s on"
+    );
+    assert!(
+        !matches!(task, Some(Task::Chase { .. })),
+        "back to its work"
+    );
+}

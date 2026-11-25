@@ -76,6 +76,7 @@ pub(crate) enum K {
     MagPistol,
     MagRifle,
     MagShotgun,
+    PostBack,
     NightSecs,
     ClockRuns,
     Fog,
@@ -175,7 +176,7 @@ pub(crate) enum K {
     // (D-203: the model dark magic asks)
     DarkModel,
 }
-pub(crate) const COUNT: usize = 89;
+pub(crate) const COUNT: usize = 90;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -296,6 +297,8 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "Rounds the rifle holds loaded, the one in its chamber counted.", "D-91", New),
     row(K::MagShotgun, "mag_shotgun", "Rules", "shotgun, shells in it", "shells", Int, (guns::SHOTGUN.mag as f32, 1.0, 12.0, 1.0),
         "Shells the shotgun holds loaded, the one in its chamber counted.", "D-91", New),
+    row(K::PostBack, "post_back", "World", "a lamp's post stands again after", "s", Num, (crate::posts::POST_BACK, 30.0, 7200.0, 30.0),
+        "How long a lamp's post knocked down or despawned lies before it stands again, its lamps lit, once nobody would see it come (and at the city's turn whatever its while).", "D-177", Now),
     row(K::NightSecs, "night_secs", "World", "one night, moonrise to moonrise", "s", Num, (300.0, 30.0, 3600.0, 10.0),
         "How long the moon's round takes; the server keeps the clock, so everyone sees the same time of night.",
         "D-15", Now),

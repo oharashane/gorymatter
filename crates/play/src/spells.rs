@@ -1285,6 +1285,9 @@ impl Game {
                 "thing"
             }
             Target::Post(i) => {
+                // (kept, to stand again unseen after its while, D-177's third addition)
+                let gone = self.post_gone(i);
+                self.posts_gone.push(gone);
                 if let Some(w) = self.posts[i].weld.take() {
                     let _ = self.world.remove_constraint(w);
                 }

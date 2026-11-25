@@ -560,6 +560,8 @@ impl Game {
                 // D-177's hook: its place is another town now)
                 let areas = std::mem::take(&mut self.town.day_areas);
                 self.spells_daily(&|at| block_was_remade(&areas, at));
+                // (and the lamps' posts down or taken stand again, D-177's third addition)
+                self.posts_daily();
             }
             return;
         }
@@ -599,6 +601,7 @@ impl Game {
         // (a day that could change nothing still brings back what players despawned, D-177)
         if changed.is_empty() {
             self.spells_daily(&|_| false);
+            self.posts_daily();
         }
         for k in changed {
             self.town.queue.push_back((k, self.town.plan.plots[k].seed));
