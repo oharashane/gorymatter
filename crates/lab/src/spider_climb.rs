@@ -64,7 +64,11 @@ pub const SHEAR_K: f32 = 150_000.0;
 pub const SHEAR_C: f32 = 15_000.0;
 /// Feet grip (D-187's fourth addition, `StickKnobs::grip`): a stuck foot held to its spot by a ball
 /// joint that breaks past this many times the spider's weight; 0 for D-182's pull and capped hold.
-pub const GRIP: f32 = 4.0;
+/// The one number to tune how hard it is to knock off a wall (the owner, 2026-11-24: "i do want it
+/// to be just barely, because i want to be able to knock it off a wall or ceiling. just a balance we
+/// can find later"): the least that climbs with a margin, the third night's pick on the lab's 24
+/// walls falling 0 times at 2.5, 1 at 2, 11 at 1.5, 14 at 1.
+pub const GRIP: f32 = 2.5;
 /// A foot lifting to step stays stuck until at least `STICK_KEEP` others are (it peels only when
 /// the spider is held).
 pub const STICK_KEEP: u32 = 4;
