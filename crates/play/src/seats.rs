@@ -404,6 +404,7 @@ impl Game {
         n: usize,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let (at, rot) = self.passenger_seat_n(car, n).ok_or("no passenger seat")?;
+        let at = at - rot * Vec3::Y * seat_drop();
         let id = self.players[k].id;
         let hidden = |p: u8| Vis {
             kind: "box",

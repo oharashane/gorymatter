@@ -2240,6 +2240,10 @@ pub struct PanelBody {
     /// cage car's cabin panel): pushed in, it presses on its frame, so only what pulls it out or
     /// along is a load on its weld or its latch.
     pub bears: Option<Vec3>,
+    /// It bears on what holds it both ways along `bears` (D-202 step two, round nine: a cage
+    /// car's roof, pushed out by the car's own people as pushed in, its turn a load as a pushed-in
+    /// panel's is; off while a hand pries it, D-196).
+    pub bears_both: bool,
     /// Its speed as the last step began, when it is carried by what holds it (D-202 step two: a
     /// cage car's cabin panel on its frame): what its weld pushed to keep it going with that is
     /// not a load on it, only what met it is.
@@ -2406,13 +2410,16 @@ fn carried_part(world: &PhysicsWorld, body: BodyId, was: Option<(Vec3, Vec3)>) -
     (lin, ang)
 }
 
-fn borne(world: &PhysicsWorld, base: BodyId, bears: Option<Vec3>, f: Vec3) -> Vec3 {
+fn borne(world: &PhysicsWorld, base: BodyId, bears: Option<Vec3>, both: bool, f: Vec3) -> Vec3 {
     let Some(out) = bears else {
         return f;
     };
     let out = world
         .body(base)
         .map_or(out, |b| Quat::from(b.rotation()) * out);
+    if both {
+        return f - out * f.dot(out);
+    }
     f - out * f.dot(out).max(0.0)
 }
 
@@ -3731,6 +3738,7 @@ pub fn spawn(
                 .unwrap_or(Vec3::X),
             joints,
             bears: None,
+            bears_both: false,
             carried: None,
             crush_force: p.crush.map_or(0.0, |c| c[1]),
             crush_base: 0.0,
@@ -4762,11 +4770,11 @@ impl Built {
             // a latch that gives lets its panel swing on the hinge that waited for it; a pin
             // that gives lets its point go
             if let (Some(l), Some(Mount::Weld(weld))) = (p.latch.as_mut(), p.weld) {
-                let (base, bears) = (p.base, p.bears);
+                let (base, bears, both) = (p.base, p.bears, p.bears_both);
                 let held = carried_part(world, p.body, p.carried);
                 let now = world.constraint(weld).map_or(0.0, |c| {
                     let f = glam::Vec3::from(c.total_lambda_position()) - held.0;
-                    let f = borne(world, base, bears, f);
+                    let f = borne(world, base, bears, both, f);
                     let t = glam::Vec3::from(c.total_lambda_rotation()) - held.1;
                     (f.length() + t.length() / l.reach) / DT
                 });
@@ -4905,7 +4913,7 @@ impl Built {
                     Ok(c) => {
                         let held = carried_part(world, p.body, p.carried);
                         let f = glam::Vec3::from(c.total_lambda_position()) - held.0;
-                        let f = borne(world, p.base, p.bears, f);
+                        let f = borne(world, p.base, p.bears, p.bears_both, f);
                         let f = f - up * f.dot(up) * p.soak;
                         // (a crush piece's push along its way is its crush, not a load on
                         // the weld, while it has travel left)
