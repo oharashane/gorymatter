@@ -224,21 +224,14 @@ impl Game {
         )?)
     }
 
-    /// The collision group of a body held in a seat of vehicle `slot`: of a cage car, its table's
-    /// `SEATED`, which meets the cage's panels (D-202 step two, round eight); else a group of its
-    /// own in the car's, which meets nothing of it.
+    /// The collision group of a body held in a seat of vehicle `slot`: a group of its own in the
+    /// car's, which meets nothing of it. In a cage car it is given its table's `SEATED`, which meets
+    /// the cage's panels, once it is clear of them (`Game::seat_into_cages`, D-202 step two).
     pub(crate) fn seated_group(
         &self,
         slot: usize,
     ) -> Result<CollisionGroup, Box<dyn std::error::Error>> {
         let v = &self.vehs[slot];
-        if self.cage_of(slot).is_some() {
-            return Ok(CollisionGroup::new(
-                v.built.collision.table(),
-                v.group,
-                vehicle::SEATED,
-            )?);
-        }
         let table = GroupFilterTableBuilder::new(1)?.build();
         Ok(CollisionGroup::new(&table, v.group, 0)?)
     }
@@ -1594,7 +1587,8 @@ impl Game {
         };
         // (or into a parked sedan's driver's door there, `PLAY_CRASH_SIDE` m short of the wall,
         // D-202 step two: the softcar lab's door hit; `PLAY_CRASH_SIDE_CAGE` gives it the cabin cage
-        // of that strength)
+        // of that strength; `PLAY_CRASH_SIDE_MODEL` another car than the sedan, its own door's
+        // middle on the line, round ten's films)
         let side = std::env::var("PLAY_CRASH_SIDE")
             .ok()
             .and_then(|v| v.parse::<f32>().ok())
@@ -1606,13 +1600,23 @@ impl Game {
                 // line)
                 let heading = way.z.atan2(-way.x);
                 let fwd = Vec3::new(heading.sin(), 0.0, heading.cos());
-                let at = door + way * 0.86 - fwd * 0.6;
-                let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
-                if let Ok(mut f) = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))) {
+                let model: &'static str = match std::env::var("PLAY_CRASH_SIDE_MODEL") {
+                    Ok(m) if !m.is_empty() => Box::leak(m.into_boxed_str()),
+                    _ => "sedan",
+                };
+                if let Ok(mut f) = vehicle::load(&repo_root().join(vehicle::model_path(model))) {
                     tune(&mut f);
+                    // (its driver's door: how far ahead of its middle, how far out its face)
+                    let (along, out) = f
+                        .panels
+                        .iter()
+                        .find(|p| p.id == "door_l")
+                        .map_or((0.6, 0.86), |p| (p.at[2], p.at[0] + p.size[0] / 2.0));
+                    let at = door + way * out - fwd * along;
+                    let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
                     let group = self.vehs.len() as u32 + 1;
                     if let Ok(s) =
-                        self.spawn_vehicle("sedan", f, group, at, heading.to_degrees(), false, None)
+                        self.spawn_vehicle(model, f, group, at, heading.to_degrees(), false, None)
                         && let Some(k) = std::env::var("PLAY_CRASH_SIDE_CAGE")
                             .ok()
                             .and_then(|v| v.parse::<f32>().ok())
