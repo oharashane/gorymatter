@@ -44,6 +44,9 @@ pub(crate) const CHEST: f32 = 1.3;
 /// Within this of its middle (m, along the ground, and `TOUCH_UP` up or down) it feels you.
 pub(crate) const TOUCH: f32 = 1.5;
 const TOUCH_UP: f32 = 2.0;
+/// A chest whose facing has less than this left across the ground (its front within 30 degrees of
+/// straight down or up) looks the way its spine runs (`eyes_way`).
+const FACE_DOWN: f32 = 0.5;
 /// It looks every this many ticks (a quarter second), and at one it sees every `WATCH_EVERY`;
 /// someone it sees it keeps seeing to `KEEP` times as far as it would first see them.
 const LOOK_EVERY: u64 = 15;
@@ -131,6 +134,21 @@ pub(crate) fn cone(cos: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+/// The way a zombie looks across the ground from its chest's turn: the way its chest faces, or,
+/// with its chest turned to the ground or the sky (lying, crawling on its belly), the way its spine
+/// runs to its head. A crawler's chest faces the ground, and what little of its facing is left
+/// across the ground swung about as it crawled: it saw a player 3 m ahead one look and not the next,
+/// and each time it lost them it searched round where they stood (spawnzs2) and crawled away.
+pub(crate) fn eyes_way(chest: Quat) -> Vec3 {
+    let ahead = (chest * Vec3::Z).with_y(0.0);
+    if ahead.length() >= FACE_DOWN {
+        return ahead.normalize_or_zero();
+    }
+    (chest * Vec3::Y)
+        .with_y(0.0)
+        .normalize_or(ahead.normalize_or_zero())
 }
 
 impl Game {
@@ -268,7 +286,7 @@ impl Game {
             ) else {
                 continue;
             };
-            let facing = (chest * Vec3::Z).with_y(0.0).normalize_or_zero();
+            let facing = eyes_way(chest);
             let mut order: Vec<(usize, f32)> = seen
                 .iter()
                 .enumerate()
@@ -366,7 +384,7 @@ impl Game {
         let tick = self.tick;
         let z = &mut self.zombies[zi];
         z.eyes.lost += 1;
-        z.wits.heard = Some(crate::hear::Heard::new(at, tick));
+        z.wits.heard = Some(crate::hear::Heard::seen(at, tick));
         z.wits.searching = None;
         #[cfg(test)]
         self.ears

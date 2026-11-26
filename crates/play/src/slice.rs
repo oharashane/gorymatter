@@ -181,6 +181,7 @@ fn rebuild(
     let make = |world: &mut PhysicsWorld,
                 spec: Arc<h::Spec>|
      -> Result<h::Body, Box<dyn std::error::Error>> {
+        let spec = least_mass(spec);
         let settings = h::settings_on_layer(&spec, 1.0, true, vehicle::FLESH);
         let body = h::spawn_posed(world, spec, &settings, &pose)?;
         for (&p, (v, w)) in body.parts.iter().zip(&moving) {
@@ -197,6 +198,22 @@ fn rebuild(
         fallen.push(make(world, Arc::new(piece))?);
     }
     Ok((body, fallen))
+}
+
+/// `spec` with no part lighter than Jolt takes (`limits::MIN_MASS`, 1 g). A part cut short at the
+/// margin and then cut away by the same stroke's next cut keeps `h::CUT_SHARE` of a sliver: a
+/// forearm's 2.5 cm stub, 0.1 kg, came to 0.999 g, and making the piece panicked the server.
+fn least_mass(spec: Arc<h::Spec>) -> Arc<h::Spec> {
+    // (a hair over, so the product in f32 does not round under it)
+    let least = oxijolt::limits::MIN_MASS * 1.01 / spec.mass.max(f32::MIN_POSITIVE);
+    if spec.parts.iter().all(|q| q.mass_fraction >= least) {
+        return spec;
+    }
+    let mut s = (*spec).clone();
+    for q in s.parts.iter_mut() {
+        q.mass_fraction = q.mass_fraction.max(least);
+    }
+    Arc::new(s)
 }
 
 /// A part's cut, `Spec::cut`'s (the pelvis too: a body cut through at the waist goes on without

@@ -1530,6 +1530,29 @@ mod tests {
             }
         }
         assert!(g.injured(0), "bitten in 15 s");
+        // (the zombie that bit taken away, as remains are, so the turning is watched alone: since
+        // a zombie comes back to where it last saw someone (D-177's memory, `Heard::seen`), this
+        // one, up again 1.9 m from them and not seeing them, went back to them, fell beside the
+        // body as it turned, lay there and died stuck (D-61) 24 s later, its pool's `dead` among
+        // the turning's events; before, it searched round a point 5 m off and was gone)
+        let biter = (0..g.zombies.len()).min_by(|&a, &b| {
+            let d = |z: usize| {
+                pose(&g.world, g.zombies[z].body.parts[h::PELVIS])
+                    .map_or(f32::MAX, |p| (p.0 - at).with_y(0.0).length())
+            };
+            d(a).total_cmp(&d(b))
+        });
+        if let Some(z) = biter.map(|i| g.zombies.remove(i)) {
+            for &part in &z.body.parts {
+                if let Some(o) = g.objs.iter().position(|o| o.alive && o.body == Some(part)) {
+                    g.objs[o].alive = false;
+                    g.removed.push(o);
+                }
+            }
+            g.world
+                .remove_ragdoll(z.body.id)
+                .expect("the biter taken away");
+        }
         let zombies = g.zombies.len();
         let mut seen: Vec<Value> = Vec::new();
         let (mut died, mut rose, mut up) = (None, None, None);

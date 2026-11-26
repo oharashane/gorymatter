@@ -223,15 +223,30 @@ pub(crate) struct Heard {
     pub(crate) since: u64,
     /// Where it was when it last made way, and when (its clock stands while it is down).
     made_way: (Vec3, u64),
+    /// How near counts as there (m): `THERE` for a sound or a point it searches, `eyes::TOUCH` for
+    /// where it last saw someone (`Heard::seen`).
+    there: f32,
 }
 
 impl Heard {
-    /// A place it goes to from now (where it last saw someone, D-179).
+    /// A place it goes to from now (a point round a place it searches, spawnzs2).
     pub(crate) fn new(at: Vec3, tick: u64) -> Self {
         Heard {
             at,
             since: tick,
             made_way: (at, tick),
+            there: THERE,
+        }
+    }
+
+    /// Where it last saw someone (D-179): there only once it is near enough to feel anyone still
+    /// standing there (`eyes::TOUCH`). With a sound's 4 m, a crawler that lost sight of a player
+    /// 3 m off was there at once, found nobody, and searched round the place 5 m off (spawnzs2),
+    /// crawling away from them.
+    pub(crate) fn seen(at: Vec3, tick: u64) -> Self {
+        Heard {
+            there: crate::eyes::TOUCH,
+            ..Heard::new(at, tick)
         }
     }
 }
@@ -735,7 +750,7 @@ impl Game {
                 } else if (at - h.made_way.0).with_y(0.0).length() > stuck::MOVE {
                     h.made_way = (at, tick);
                 }
-                let there = (h.at - at).with_y(0.0).length() < THERE;
+                let there = (h.at - at).with_y(0.0).length() < h.there;
                 let long = tick >= h.since + (LISTEN_FOR / DT) as u64;
                 let stalled = tick >= h.made_way.1 + (STALL_FOR / DT) as u64;
                 if there {
@@ -843,6 +858,7 @@ impl Game {
             at: n.at,
             since: tick,
             made_way,
+            there: THERE,
         });
         z.wits.searching = None;
         #[cfg(test)]
