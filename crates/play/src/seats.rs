@@ -97,6 +97,27 @@ pub(crate) struct Sit {
 /// Each closed car's sitting: its head under its roof (`heads_sit_under_the_roofs`). The open
 /// cars keep D-27's.
 pub(crate) fn sit(model: &str) -> Sit {
+    // (carscale, a measure for the owner's review, never on by default: `PLAY_SIT`,
+    // `model=drop/recline/knee` pairs comma separated, the sitting tried in a scaled car)
+    if let Ok(spec) = std::env::var("PLAY_SIT")
+        && let Some(s) = spec.split(',').find_map(|kv| {
+            let (k, v) = kv.split_once('=')?;
+            (k.trim() == model).then_some(())?;
+            let n: Vec<f32> = v.split('/').filter_map(|x| x.trim().parse().ok()).collect();
+            (n.len() == 3).then(|| Sit {
+                drop: n[0],
+                recline: n[1],
+                knee: n[2],
+                ..sit_as_filed(model)
+            })
+        })
+    {
+        return s;
+    }
+    sit_as_filed(model)
+}
+
+fn sit_as_filed(model: &str) -> Sit {
     let d27 = Sit {
         drop: 0.0,
         recline: 0.0,
@@ -1448,6 +1469,22 @@ pub(crate) mod tests {
             let mut line = String::new();
             let roof = roof_over(&g, car, sp.z);
             let mut tries = vec![s0];
+            // (`SIT_TRY`: leans and knees to try, `recline/knee` comma separated)
+            if let Ok(t) = std::env::var("SIT_TRY") {
+                for rk in t.split(',') {
+                    let n: Vec<f32> = rk
+                        .split('/')
+                        .filter_map(|x| x.trim().parse().ok())
+                        .collect();
+                    if n.len() == 2 {
+                        tries.push(Sit {
+                            recline: n[0],
+                            knee: n[1],
+                            ..s0
+                        });
+                    }
+                }
+            }
             if std::env::var_os("SIT_SWEEP").is_some() {
                 for recline in [0.3f32, 0.45, 0.6, 0.75, 0.9] {
                     for drop in [0.35f32, 0.25, 0.15, 0.05] {
@@ -1483,12 +1520,16 @@ pub(crate) mod tests {
                     }
                 }
                 let fits = top <= roof && low >= pan;
+                // (the drops that fit this lean and knee: each the body's height moves by one for
+                // one)
+                let (most, least) = (s.drop + low - pan, s.drop + top - roof);
                 line += &format!(
-                    "\n  recline {:.2} drop {:.2} knee {knee:.1}: low {low:.3} head top {top:.3} (roof {:.3}) ahead {ahead:.2}{}",
+                    "\n  recline {:.2} drop {:.2} knee {knee:.1}: low {low:.3} head top {top:.3} (roof {:.3}) ahead {ahead:.2}{} | fits at drops {least:.3} to {most:.3}{}",
                     s.recline,
                     s.drop,
-                    roof - g.car_pose(car).map_or(0.0, |_| 0.0),
-                    if fits { " FITS" } else { "" }
+                    roof,
+                    if fits { " FITS" } else { "" },
+                    if least <= most { "" } else { " (none)" }
                 );
             }
             println!("SITFEET {model}: pan underside {pan:.3};{line}");

@@ -1592,6 +1592,10 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
 /// A vehicle file's text, parsed and checked as `load` does (every problem listed).
 pub fn parse(text: &str) -> Result<VehicleFile, Vec<String>> {
     let mut v: VehicleFile = toml::from_str(text).map_err(|e| vec![e.to_string()])?;
+    // (carscale, a measure for the owner's review, not in the game: `PLAY_CAR_SCALE`)
+    if let Some(s) = car_scale(&v.name) {
+        v.scale(s);
+    }
     let mut errors = Vec::new();
     if let Some(c) = v.cage
         && !(c.strength.is_finite() && c.strength > 0.0)
@@ -6136,5 +6140,96 @@ mod seam_tests {
         let roof = file.panels.iter().find(|p| p.id == "roof").unwrap();
         assert_eq!(roof.breaks, sedan);
         assert_eq!(roof.twist_arm, Some(arm));
+    }
+}
+
+/// Carscale (a measure for the owner's review of the legs through the floor, never on by default):
+/// `PLAY_CAR_SCALE`, `name=scale` pairs comma separated (`sedan=1.24,police=1.24`; `*=1.1` for
+/// every file), the scale a file named so is made at.
+pub fn car_scale(name: &str) -> Option<f32> {
+    let spec = std::env::var("PLAY_CAR_SCALE").ok()?;
+    spec.split(',').find_map(|kv| {
+        let (k, v) = kv.split_once('=')?;
+        let k = k.trim();
+        (k == name || k == "*")
+            .then(|| v.trim().parse::<f32>().ok())
+            .flatten()
+            .filter(|s| s.is_finite() && *s > 0.0)
+    })
+}
+
+impl VehicleFile {
+    /// The vehicle made `s` times its size, every length of it (places, sizes, wheels, travel);
+    /// its masses, strengths, engine and springs' frequencies as they were (carscale's measure: a
+    /// bigger body, the same car).
+    pub fn scale(&mut self, s: f32) {
+        let v3 = |a: &mut [f32; 3]| a.iter_mut().for_each(|x| *x *= s);
+        let c = &mut self.chassis;
+        v3(&mut c.size);
+        v3(&mut c.centre_of_mass);
+        if let Some(h) = c.hull.as_mut() {
+            for p in h.iter_mut() {
+                p[0] *= s;
+                p[1] *= s;
+            }
+        }
+        for p in c.parts.iter_mut().chain(c.doorways.iter_mut()) {
+            v3(&mut p.at);
+            v3(&mut p.size);
+        }
+        let w = &mut self.wheels;
+        for x in [
+            &mut w.radius,
+            &mut w.width,
+            &mut w.track,
+            &mut w.dual,
+            &mut w.tandem,
+            &mut w.offset,
+            &mut w.wheelbase,
+            &mut w.attach,
+        ] {
+            *x *= s;
+        }
+        w.suspension.iter_mut().for_each(|x| *x *= s);
+        for x in [&mut w.rear_track, &mut w.front_radius, &mut w.front_width]
+            .into_iter()
+            .flatten()
+        {
+            *x *= s;
+        }
+        for p in self.panels.iter_mut() {
+            v3(&mut p.at);
+            v3(&mut p.size);
+            if let Some(c) = p.crush.as_mut() {
+                c[0] *= s;
+            }
+            for j in p.joints.iter_mut() {
+                v3(&mut j.at);
+            }
+            if let Some(h) = p.hinge.as_mut() {
+                v3(&mut h.at);
+            }
+            if let Some(q) = p.pin.as_mut() {
+                v3(&mut q.at);
+            }
+            if let Some(b) = p.bend.as_mut() {
+                v3(&mut b.at);
+            }
+            if let Some(l) = p.slide.as_mut() {
+                if let Some(a) = l.at.as_mut() {
+                    v3(a);
+                }
+                l.limits.iter_mut().for_each(|x| *x *= s);
+            }
+        }
+        for sh in self.sheets.iter_mut() {
+            sh.x.iter_mut().for_each(|x| *x *= s);
+            sh.z.iter_mut().for_each(|x| *x *= s);
+            sh.y *= s;
+            sh.crown.iter_mut().for_each(|x| *x *= s);
+        }
+        if let Some(t) = self.tank.as_mut() {
+            v3(&mut t.at);
+        }
     }
 }
