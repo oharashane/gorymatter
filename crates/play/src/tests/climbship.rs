@@ -215,6 +215,79 @@ fn climbship_town() {
     eprintln!("TOWN: {}", honest(&runs));
 }
 
+/// The roof of a low building (D-187's fifth addition): `CS_TOWN` (12) of the town's plain faces 3 m
+/// tall or more that end under 6.5 m with a roof behind, the spider 3.2 m out, climbing the learned
+/// way for `CS_SECS` (35 s); how many went over onto the roof (`Spider::learn_tops` is the brain's;
+/// here the move over the top said so) and the honest measure.
+#[test]
+#[ignore]
+fn climbship_town_roofs() {
+    let want: usize = std::env::var("CS_TOWN")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(12);
+    let secs: f32 = std::env::var("CS_SECS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(35.0);
+    let say = std::env::var("CS_SAY").is_ok();
+    let mut g = crate::tests::smart::quiet();
+    let walls = crate::wall::town_low_walls(&g, Vec3::ZERO, 3.2, 3.0, 6.5);
+    eprintln!("ROOFS: {} low walls found", walls.len());
+    let mut runs = Vec::new();
+    let mut tops = 0;
+    for (k, &(at, nrm)) in walls.iter().take(want).enumerate() {
+        let tag = if say {
+            format!("ROOF {k}")
+        } else {
+            String::new()
+        };
+        let c = learned_climb(&mut g, at, nrm, secs, &tag);
+        // (on the roof at the end: its middle in past the face's plane by 0.3 m or more, its back up,
+        // three feet or more stuck to a level surface over its ground)
+        let s = &g.spiders[0];
+        let (p, r, _, _) = s.spider.torso_state(&g.world);
+        let past = (p - at).dot(-nrm) - 3.2;
+        let on_top = past > 0.3
+            && (r * Vec3::Y).y > 0.7
+            && s.climb
+                .feet
+                .iter()
+                .flatten()
+                .filter(|f| f.1.y > 0.8 && f.0.y > at.y + 2.0)
+                .count()
+                >= 3;
+        let feet_up = s
+            .climb
+            .feet
+            .iter()
+            .flatten()
+            .filter(|f| f.1.y > 0.8 && f.0.y > at.y + 2.0)
+            .count();
+        eprintln!(
+            "ROOF {k}: middle {past:.2} m past the face, back up {:.2}, {feet_up} feet on the roof",
+            (r * Vec3::Y).y
+        );
+        if on_top {
+            tops += 1;
+        }
+        g.learn_end(0);
+        eprintln!(
+            "ROOF {k} at ({:.1}, {:.1}, {:.1}): on the roof at the end {on_top}; {}",
+            at.x,
+            at.y,
+            at.z,
+            line(&c)
+        );
+        runs.push(c);
+    }
+    eprintln!(
+        "ROOFS: on the roof at the end in {tops} of {}; {}",
+        runs.len(),
+        honest(&runs)
+    );
+}
+
 /// What a hunt for someone up high came to (`up_hunt`): how many learned climbs it set out on,
 /// when it was first on a face, whether it got up on top, when it first bit, the most its middle
 /// rose over its ground.
