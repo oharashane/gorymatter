@@ -1373,6 +1373,17 @@ fn crest_let() -> f32 {
     })
 }
 const CREST_LET_BACK: f32 = 0.35;
+/// The back pairs' push turning over (m, `LAB_CREST_PUSH`; 0 lets them go as before).
+const CREST_PUSH: f32 = 0.4;
+fn crest_push() -> f32 {
+    static C: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *C.get_or_init(|| {
+        std::env::var("LAB_CREST_PUSH")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(CREST_PUSH)
+    })
+}
 /// Turning over, its aim leads its body by this (rad) along the turn; turned this far (rad) it lies
 /// on the top.
 const CREST_LEAD: f32 = 0.3;
@@ -1745,12 +1756,26 @@ pub fn crest_tick(
             let aim = (turned + CREST_LEAD).min(std::f32::consts::FRAC_PI_2);
             let q = Quat::from_axis_angle(c.axis, aim);
             p.goal = (c.edge + q * c.pivot_from, q * c.on_face);
-            if turned > crest_let() && p.holds(2) && p.holds(6) {
+            if crest_push() <= 0.0 && turned > crest_let() && p.holds(2) && p.holds(6) {
                 for leg in [2usize, 6] {
                     crest_tuck(world, spider, p, leg);
                 }
             }
-            if turned > CREST_LET_BACK && p.holds(3) && p.holds(7) {
+            // (the owner's push, 2026-11-26: "it needs to be able to extend its rear legs pushing the
+            // back of the body away from the wall, which will give the front legs more reach and
+            // leverage to grip the actual roof surface": its back two pairs, gripping the face, each
+            // drawn toward a point `crest_push` m farther toward the face than its foot in its own
+            // frame, so they straighten against it and lever its back end out; let go once out of
+            // their reach, as before)
+            let push = crest_push();
+            if push > 0.0 {
+                for leg in [2usize, 3, 6, 7] {
+                    let on_face = climb.feet[leg].is_some_and(|f| f.1.dot(c.n) > 0.8);
+                    p.pull[leg] = (on_face && p.holds(leg))
+                        .then(|| foot_local(world, spider, Some(p), leg) + Vec3::NEG_Y * push);
+                }
+            }
+            if push <= 0.0 && turned > CREST_LET_BACK && p.holds(3) && p.holds(7) {
                 for leg in [3usize, 7] {
                     crest_tuck(world, spider, p, leg);
                 }
@@ -1779,6 +1804,7 @@ pub fn crest_tick(
             }
             if turned > CREST_DONE {
                 next = Some(CrestPhase::Lie);
+                p.pull = [None; sp::LEGS];
                 p.goal = (c.edge + c.top * CREST_LIE - c.n * CREST_OVER, top_rot);
                 p.speed = CREST_SPEED;
                 p.turn = PITCH_TURN;
