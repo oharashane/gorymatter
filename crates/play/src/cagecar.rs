@@ -253,6 +253,8 @@ pub(crate) struct CageCar {
     carry: meshcar::Carry,
     /// Its free points as built, in the chassis's frame.
     pub built: Vec<Vec3>,
+    /// The bodies held in its car's seats that meet its panels (`seat_into_cages`).
+    seated: Vec<BodyId>,
 }
 
 /// The frame three points make: the first to the second its x, the third's side its plane.
@@ -908,6 +910,7 @@ impl Game {
             }),
             carry,
             built,
+            seated: Vec::new(),
         });
         true
     }
@@ -940,6 +943,7 @@ impl Game {
         if self.cagecars.is_empty() {
             return;
         }
+        self.seat_into_cages();
         // (all asleep: nothing of theirs moves, and what the listener holds stands)
         let awake = self
             .cagecars
@@ -1031,8 +1035,19 @@ impl Game {
                         p.weld.is_none() || self.vehs[slot].built.panels[f.panel].weld.is_none();
                     if off && !f.loose[j] {
                         f.loose[j] = true;
+                        // (and back in its car's `PANELS`: a roof the spider tore off, left in
+                        // `CAGED`, fell on the driver held in the seat, threw him, and he left by
+                        // the door, out of the spider's reach, D-202 step two, round ten)
+                        let panels = CollisionGroup::new(
+                            self.vehs[slot].built.collision.table(),
+                            self.vehs[slot].group,
+                            vehicle::PANELS,
+                        );
                         if let Ok(mut b) = self.world.body_mut(p.body) {
                             let _ = b.set_object_layer(vehicle::PANEL);
+                            if let Ok(g) = panels.as_ref() {
+                                let _ = b.set_collision_group(g);
+                            }
                         }
                     }
                 }
@@ -1459,6 +1474,76 @@ impl Game {
             .filter(|c| c.slot == slot)
             .map(|c| c.carry.carried())
             .sum()
+    }
+
+    /// Those held in the seats of cage cars made to meet the cage's panels (their table's
+    /// `SEATED`), each once it is clear of them: sat down, or set back in the seat after being
+    /// thrown about, into a cabin the cage has bent in, it was pushed out of the panels at once and
+    /// thrown again, out of the car (a spider at the broken back window then never reached the
+    /// driver, D-202 step two, round ten). `PLAY_CAGE_SEATED=0`: never, a measure.
+    fn seat_into_cages(&mut self) {
+        if std::env::var("PLAY_CAGE_SEATED").as_deref() == Ok("0") {
+            return;
+        }
+        let Ok(shape) = Shape::new_box(Vec3::from(DRIVER_HALF).into()) else {
+            return;
+        };
+        for i in 0..self.cagecars.len() {
+            let slot = self.cagecars[i].slot;
+            let seats: Vec<BodyId> = self.vehs[slot]
+                .seat
+                .as_ref()
+                .map(|s| s.body)
+                .into_iter()
+                .chain(
+                    self.riders
+                        .iter()
+                        .filter(|r| r.car == crate::seats::Car::Jolt(slot))
+                        .filter_map(|r| r.seat.as_ref().map(|s| s.body)),
+                )
+                .collect();
+            self.cagecars[i].seated.retain(|b| seats.contains(b));
+            let panels: Vec<BodyId> = self.cagecars[i]
+                .frames
+                .iter()
+                .flat_map(|f| {
+                    f.group
+                        .iter()
+                        .map(|&k| self.vehs[slot].built.panels[k].body)
+                })
+                .collect();
+            for b in seats {
+                if self.cagecars[i].seated.contains(&b) {
+                    continue;
+                }
+                let Some((at, rot)) = pose(&self.world, b) else {
+                    continue;
+                };
+                let q = oxijolt::CollideShape::new(&shape, v3(at), rot.into());
+                let layers = [vehicle::CABIN];
+                let filter = QueryFilter::new().object_layers(&layers);
+                let inside = self
+                    .world
+                    .collide_shape(&q, &filter)
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|h| panels.contains(&h.body) && h.penetration_depth > 0.0);
+                if inside {
+                    continue;
+                }
+                let Ok(group) = CollisionGroup::new(
+                    self.vehs[slot].built.collision.table(),
+                    self.vehs[slot].group,
+                    vehicle::SEATED,
+                ) else {
+                    continue;
+                };
+                if let Ok(mut body) = self.world.body_mut(b) {
+                    let _ = body.set_collision_group(&group);
+                }
+                self.cagecars[i].seated.push(b);
+            }
+        }
     }
 
     /// Car `slot`'s cage, if it has one.
