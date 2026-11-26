@@ -1449,6 +1449,13 @@ fn crest_spot(p: &Poise, c: &Crest, left: Vec3, leg: usize, over: bool) -> Vec3 
 /// `CREST_HOLD` feet besides its front pair, the face runs out within `CREST_SEE` m over its middle
 /// and a top at least `CREST_DEEP`'s last deep lies beyond it: a point of the edge and the top's way
 /// out.
+/// Why `crest_ahead` found no top (`LAB_CREST_WHY=1`, a trace's).
+fn crest_why(what: &str) {
+    if std::env::var("LAB_CREST_WHY").is_ok() {
+        eprintln!("crest_ahead: none, {what}");
+    }
+}
+
 pub fn crest_ahead(
     world: &PhysicsWorld,
     spider: &Spider,
@@ -1461,11 +1468,13 @@ pub fn crest_ahead(
         .filter(|&l| climb.feet[l].is_some_and(|f| f.1.dot(n) > 0.8))
         .count() as u32;
     if (rot * Vec3::Y).dot(n) < 0.7 || held < CREST_HOLD {
+        crest_why("exit 1");
         return None;
     }
     let fwd = rot * Vec3::Z;
     let u = (fwd - n * fwd.dot(n)).normalize_or_zero();
     if u.length() < 0.5 {
+        crest_why("exit 2");
         return None;
     }
     let mine = mine(spider);
@@ -1482,21 +1491,38 @@ pub fn crest_ahead(
                 )
             })
     };
-    // (the face under its middle, and none over it within `CREST_SEE`)
-    let (at, m) = cast(pos, -n * 2.0)?;
+    // (the face under its middle, or under its front if its middle is already up past the edge, as a
+    // quick climb brings it in the town: the face's ray from its middle went over the roof; and none
+    // over it within `CREST_SEE`)
+    let Some((at, m)) = [0.0f32, 0.6, 1.2]
+        .iter()
+        .find_map(|d| cast(pos - u * *d, -n * 2.0))
+    else {
+        crest_why("exit 3 (no hit)");
+        return None;
+    };
     if m.dot(n) < 0.8 {
+        crest_why("exit 4");
         return None;
     }
     let out = (pos - at).dot(n);
     if cast(pos + u * CREST_SEE, -n * (out + 0.5)).is_some_and(|(_, m)| m.dot(n) > 0.8) {
+        crest_why("exit 5");
         return None;
     }
     // (the top, from over it, at both depths and the same height)
     let mut tops = Vec::new();
     for deep in CREST_DEEP {
         let from = pos + u * (CREST_SEE + 0.6) - n * (out + deep);
-        let (hit, m) = cast(from, -u * (CREST_SEE + 2.0))?;
+        let (hit, m) = match cast(from, -u * (CREST_SEE + 2.0)) {
+            Some(v) => v,
+            None => {
+                crest_why("exit 6 (no hit)");
+                return None;
+            }
+        };
         if m.dot(u) < 0.8 {
+            crest_why("exit 7");
             return None;
         }
         tops.push((hit, m));
@@ -1505,7 +1531,8 @@ pub fn crest_ahead(
     // (one top at both depths, and over its middle as far as the face ran out: not the floor behind
     // a thin wall)
     let high = (h0 - pos).dot(u);
-    if ((tops[1].0 - h0).dot(u)).abs() > 0.2 || !(-0.3..=CREST_SEE + 0.3).contains(&high) {
+    if ((tops[1].0 - h0).dot(u)).abs() > 0.2 || !(-1.4..=CREST_SEE + 0.3).contains(&high) {
+        crest_why("exit 8");
         return None;
     }
     let edge = h0 + n * ((at - h0).dot(n));
