@@ -1586,9 +1586,9 @@ impl Game {
             None => face,
         };
         // (or into a parked sedan's driver's door there, `PLAY_CRASH_SIDE` m short of the wall,
-        // D-202 step two: the softcar lab's door hit; `PLAY_CRASH_SIDE_CAGE` gives it the cabin cage
-        // of that strength; `PLAY_CRASH_SIDE_MODEL` another car than the sedan, its own door's
-        // middle on the line, round ten's films)
+        // D-202 step two: the softcar lab's door hit, caged with the rest under `PLAY_CAGE`;
+        // `PLAY_CRASH_SIDE_MODEL` another car than the sedan, its own door's middle on the line,
+        // round ten's films)
         let side = std::env::var("PLAY_CRASH_SIDE")
             .ok()
             .and_then(|v| v.parse::<f32>().ok())
@@ -1615,15 +1615,8 @@ impl Game {
                     let at = door + way * out - fwd * along;
                     let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
                     let group = self.vehs.len() as u32 + 1;
-                    if let Ok(s) =
-                        self.spawn_vehicle(model, f, group, at, heading.to_degrees(), false, None)
-                        && let Some(k) = std::env::var("PLAY_CRASH_SIDE_CAGE")
-                            .ok()
-                            .and_then(|v| v.parse::<f32>().ok())
-                        && self.cage_of(s).is_none()
-                    {
-                        self.add_cage_car(s, k);
-                    }
+                    let _ =
+                        self.spawn_vehicle(model, f, group, at, heading.to_degrees(), false, None);
                 }
                 face - short
             }
