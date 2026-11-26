@@ -5710,6 +5710,10 @@ impl Game {
         // (its kind's live casts on its file, D-203)
         let serial = self.dark.next_serial();
         self.kind_file(model, &mut file, serial, (group - 1) as usize);
+        // (a car that will carry a cabin cage built with its centre of mass where it will be)
+        if cagecar::strength_for(model, &file).is_some() {
+            cagecar::raise_centre(&mut file);
+        }
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let mut built =
             vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
@@ -17976,6 +17980,23 @@ mod tests {
         for t in 1..=60 * 40 {
             if std::env::var_os("SPIDER_TRACE").is_some() && t % 30 == 0 {
                 println!("SPIDERTICK {:.1}", t as f32 / 60.0);
+                // (the police cars' poses and their tails', asleep or not)
+                for v in g.vehs.iter().filter(|v| v.model == "police") {
+                    let (cp, cq) = pose(&g.world, v.built.chassis).unwrap();
+                    let asleep = g.world.body(v.built.chassis).is_ok_and(|b| b.is_sleeping());
+                    let mut parts = String::new();
+                    for p in v.built.panels.iter().filter(|p| {
+                        ["quarter_r", "fin_r", "tail", "rear_bumper"].contains(&p.id.as_str())
+                    }) {
+                        if let Some((pp, _)) = pose(&g.world, p.body) {
+                            parts += &format!(" {} {:.3?}", p.id, cq.inverse() * (pp - cp));
+                        }
+                    }
+                    println!(
+                        "SPIDERPOLICE at {cp:.3?} turned {:.3?} asleep {asleep}:{parts}",
+                        cq.to_euler(glam::EulerRot::YXZ)
+                    );
+                }
             }
             g.step();
             steps += 1;

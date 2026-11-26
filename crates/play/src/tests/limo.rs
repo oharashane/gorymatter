@@ -836,6 +836,17 @@ fn round_the_corner_traced(left: bool, trace: bool) -> (f32, f32, bool) {
                         .chain(g.vehs[v].built.panels.iter().map(|p| p.body))
                 })
                 .collect();
+            if g.tick % 30 == 0 && g.vehs.len() > 24 {
+                let (sp, sq) = pose(&g.world, g.vehs[24].built.chassis).unwrap();
+                let (lp, lq) = pose(&g.world, g.vehs[b0].built.chassis).unwrap();
+                println!(
+                    "LIMOPLACE t {:.2} the {} 24 at {sp:.2?} heading {:.1}°, the limo at {lp:.2?} heading {:.1}°",
+                    g.tick as f32 * DT,
+                    g.vehs[24].model,
+                    (sq * Vec3::Z).x.atan2((sq * Vec3::Z).z).to_degrees(),
+                    (lq * Vec3::Z).x.atan2((lq * Vec3::Z).z).to_degrees()
+                );
+            }
             for c in g.cagecars.iter() {
                 let (cp, cr) = pose(&g.world, c.chassis).unwrap();
                 if c.slot == 24 && g.tick % 30 == 0 {

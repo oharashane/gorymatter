@@ -112,6 +112,40 @@ const CARRY_LEAST: f32 = 0.5;
 const QUIET_SPEED: f32 = 1.0;
 const QUIET_SHARE: f32 = 0.5;
 
+/// A caged car's file with its chassis's centre of mass where the car's is with the cage it will
+/// carry: its free points (their own mass the chassis's, `meshcar::Carry::bare_points`) and its
+/// cabin's panels and what is on them, which the cage carries on the chassis's centre of mass. Left
+/// where the file has it, the caged sedan's was some 9 cm under the plain one's, whose cabin's
+/// panels hang on its chassis up there, and shoved from behind with its tail up on a limo's nose it
+/// slewed 13° where the plain one slewed 49° and let the limo by, softcar2-on.
+pub(crate) fn raise_centre(file: &mut VehicleFile) {
+    let Some(plan) = plan(file) else {
+        return;
+    };
+    let com0 = Vec3::from(file.chassis.centre_of_mass);
+    let (mut m, mut moment) = (0.0f32, Vec3::ZERO);
+    for (_, at, held) in &plan.pts {
+        if !*held {
+            m += NODE_MASS;
+            moment += (*at - com0) * NODE_MASS;
+        }
+    }
+    let ids: Vec<&str> = plan.frames.iter().map(|f| f.0.as_str()).collect();
+    for p in file.panels.iter().filter(|p| {
+        ids.contains(&p.id.as_str()) || p.on.as_deref().is_some_and(|o| ids.contains(&o))
+    }) {
+        m += p.mass;
+        moment += (Vec3::from(p.at) - com0) * p.mass;
+    }
+    // (the chassis's own, less the points' bare mass, at its own centre)
+    let free = plan.pts.iter().filter(|p| !p.2).count() as f32;
+    let own = (file.chassis.mass - NODE_MASS * free).max(file.chassis.mass * 0.5);
+    let d = moment / (own + m);
+    if d.is_finite() {
+        file.chassis.centre_of_mass = (com0 + d).into();
+    }
+}
+
 /// The cage's strength for a car, if it has one: its file's `[cage] strength` (D-202 step two: the
 /// sedan family's files have it, measured each), unless `PLAY_CAGE=0`.
 pub(crate) fn strength_for(model: &str, file: &VehicleFile) -> Option<f32> {
@@ -738,6 +772,11 @@ impl Game {
             return false;
         }
         let mut carry = meshcar::Carry::new(&body, &self.world, chassis);
+        // (its points' own mass is the car's frame, which its chassis already weighs: taken off
+        // the chassis, so the caged car weighs what the plain one does; carried on top, their
+        // 32 kg sat the sedan and the police car 2.5 mm low, and a spider's leg brushing a parked
+        // police car's tail sent the learned walk another way, softcar2-on)
+        carry.bare_points(&body, NODE_MASS);
         carry.least = CARRY_LEAST;
         carry.share = CARRY_SHARE;
         carry.drag = self.vehs[slot].file.chassis.drag.unwrap_or(0.05);
