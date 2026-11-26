@@ -1426,6 +1426,75 @@ pub(crate) mod tests {
             .map_or(f32::NAN, |p| p.at[1] - p.size[1] / 2.0)
     }
 
+    /// Round eleven's probe: how low each car's seated driver's drawn body reaches against its
+    /// floor pan's underside, at its own knee and bent further (`SIT_MODELS`, comma separated).
+    #[test]
+    #[ignore]
+    fn sit_feet_probe() {
+        let models = std::env::var("SIT_MODELS").unwrap_or("sedan,hatch".into());
+        for model in models.split(',') {
+            let model: &'static str = Box::leak(model.to_string().into_boxed_str());
+            let (mut g, car) = two_aboard(model);
+            for _ in 0..30 {
+                g.step();
+            }
+            let Car::Jolt(slot) = car else { continue };
+            let kit = g.pkit.as_ref().unwrap();
+            let (sp, sr) = pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body).unwrap();
+            let (cp, cr) = g.car_pose(car).unwrap();
+            let pan = -g.vehs[slot].file.chassis.size[1] / 2.0;
+            let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+            let s0 = sit(model);
+            let mut line = String::new();
+            let roof = roof_over(&g, car, sp.z);
+            let mut tries = vec![s0];
+            if std::env::var_os("SIT_SWEEP").is_some() {
+                for recline in [0.3f32, 0.45, 0.6, 0.75, 0.9] {
+                    for drop in [0.35f32, 0.25, 0.15, 0.05] {
+                        for knee in [-0.2f32, 0.0, -0.5] {
+                            tries.push(Sit {
+                                recline,
+                                drop,
+                                knee,
+                                ..s0
+                            });
+                        }
+                    }
+                }
+            }
+            for s in tries {
+                let knee = s.knee;
+                let hips = sp + sr * Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead);
+                let facing = sr * Quat::from_rotation_x(-s.recline);
+                let posed = puppet_pose(&kit.spec, hips, facing, &seated_as(&stand, s), false);
+                let mut low = f32::MAX;
+                let mut ahead = f32::MIN;
+                let mut top = f32::MIN;
+                for (i, (c, r)) in posed.iter().enumerate() {
+                    if let Some(m) = kit.meshes[i].and_then(|m| g.zrec.mesh(m as usize)) {
+                        for (v, _) in &m.vertices {
+                            let w = cr.inverse() * (*c + *r * *v - cp);
+                            low = low.min(w.y);
+                            ahead = ahead.max(w.z);
+                            if i == h::HEAD {
+                                top = top.max(w.y);
+                            }
+                        }
+                    }
+                }
+                let fits = top <= roof && low >= pan;
+                line += &format!(
+                    "\n  recline {:.2} drop {:.2} knee {knee:.1}: low {low:.3} head top {top:.3} (roof {:.3}) ahead {ahead:.2}{}",
+                    s.recline,
+                    s.drop,
+                    roof - g.car_pose(car).map_or(0.0, |_| 0.0),
+                    if fits { " FITS" } else { "" }
+                );
+            }
+            println!("SITFEET {model}: pan underside {pan:.3};{line}");
+        }
+    }
+
     /// D-81, D-82: a seated driver's and passenger's drawn heads under the roof of every closed
     /// car (the owner: "let's fix the head sticking out of the sedan").
     #[test]

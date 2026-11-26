@@ -55,9 +55,8 @@ const HELD_MASS: f32 = 5.0;
 const NODE_MASS: f32 = 2.0;
 /// A free point's sphere (m): it meets other vehicles and the static world, as the lab's cage's.
 const NODE_RADIUS: f32 = 0.05;
-/// The least sphere a held point on the car's side is given to reach its skin (m), and the most
-/// any point is given: further in than that, it is not on the side (the floor pan's points).
-const SKIN_LEAST: f32 = 0.03;
+/// The most a free point's sphere is given to reach its skin (m): further in than that, it is not
+/// on the side.
 const SKIN_MOST: f32 = 0.15;
 
 /// How far across the car from `local` (its frame) the outer face of the panel over it stands
@@ -98,18 +97,11 @@ const WOKEN: f32 = 0.03;
 /// is left, so its panel is not moved a hair each tick and can sleep.
 const OFF: f32 = 0.002;
 /// The share of its free points' mass and inertia its chassis carries rigidly in Jolt
-/// (`meshcar::Carry::share`; `PLAY_CAGE_CARRY` for a measure): the rest reaches it through the
+/// (`meshcar::Carry::share`): the rest would reach it through the
 /// cage's feet, a tick late, as a welded-on panel's weight reaches a plain car through welds that
 /// give. Measured on the muscle car's held turn at 37 mph (plain 5.7° of slip): all of it, 11.2°;
 /// three quarters, 17.4°; half, 20.5°; a quarter, 26.3° (D-202 step two, round seven). All of it.
 const CARRY_SHARE: f32 = 1.0;
-/// Whether a moving frame is set on its points whenever off them (`PLAY_CAGE_FRAMES=set`, round
-/// eight's, a measure).
-fn frames_set() -> bool {
-    static SET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *SET.get_or_init(|| std::env::var("PLAY_CAGE_FRAMES").is_ok_and(|v| v == "set"))
-}
-
 /// A moving frame further than this from its points' pose (m, rad) is set on it, not moved there.
 const FAR: f32 = 0.1;
 /// The least push a cage hands its chassis (N·s): about 2% of its weight a tick; less is a tremble.
@@ -118,58 +110,6 @@ const CARRY_LEAST: f32 = 0.5;
 /// a tick.
 const QUIET_SPEED: f32 = 1.0;
 const QUIET_SHARE: f32 = 0.5;
-
-/// What the points' damped speed does (D-202 step two, round seven): `Turn`, its turn handed to
-/// the chassis and its push kept within the cage; `PLAY_CAGE_QUIET_MODE=handed` all of it handed
-/// (round six's dashpot) or `internal` none of it, measures.
-#[derive(Clone, Copy, PartialEq)]
-enum Quiet {
-    Turn,
-    Handed,
-    Internal,
-}
-
-fn quiet_mode() -> Quiet {
-    static MODE: std::sync::OnceLock<Quiet> = std::sync::OnceLock::new();
-    *MODE.get_or_init(|| match std::env::var("PLAY_CAGE_QUIET_MODE").as_deref() {
-        Ok("handed") => Quiet::Handed,
-        Ok("internal") => Quiet::Internal,
-        _ => Quiet::Turn,
-    })
-}
-
-/// `QUIET_SHARE`, or `PLAY_CAGE_QUIET` (a measure).
-fn quiet_share() -> f32 {
-    static SHARE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
-    *SHARE.get_or_init(|| env_num("PLAY_CAGE_QUIET", QUIET_SHARE))
-}
-
-/// How a panel's frame body is moved: kinematic (posed each tick, infinitely stiff within it), or
-/// (`PLAY_CAGE_MODE=spring`) a light body of its own pulled by a stiff spring to a kinematic body
-/// posed so, what the spring pulled handed to the cage's points.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Mode {
-    Kinematic,
-    Spring,
-}
-
-pub(crate) fn mode() -> Mode {
-    match std::env::var("PLAY_CAGE_MODE").as_deref() {
-        Ok("spring") => Mode::Spring,
-        _ => Mode::Kinematic,
-    }
-}
-
-fn env_num(k: &str, or: f32) -> f32 {
-    std::env::var(k)
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(or)
-}
-
-/// The spring between a frame and its pose (N/m, N·s/m), `PLAY_CAGE_K` and `PLAY_CAGE_C`.
-const SPRING_K: f32 = 1.0e6;
-const SPRING_C: f32 = 5.0e3;
 
 /// The cage's strength for a car, if it has one: its file's `[cage] strength`, only behind
 /// `PLAY_CAGE` for now (D-202 step two: the sedan family's files have it, measured each).
@@ -190,9 +130,6 @@ pub(crate) struct Frame {
     /// The panel, by its index in the car's panels.
     pub panel: usize,
     pub ghost: BodyId,
-    /// In the spring mode: the kinematic body posed on the cage, and the spring to it.
-    pub target: Option<BodyId>,
-    spring: Option<oxijolt::ConstraintId<oxijolt::SixDofConstraint>>,
     /// The points that turn it (the first three make its frame) and, if any, the one it moves
     /// with (a door's or a side's middle); else it moves with its points' middle.
     pub nodes: Vec<u32>,
@@ -200,10 +137,6 @@ pub(crate) struct Frame {
     /// Where it sat and how it was turned in the frame its points made as built.
     offset: Vec3,
     rot0: Quat,
-    /// Its own mass, in the dynamic mode.
-    mass: f32,
-    /// Its speed and spin as set before the step (dynamic mode).
-    set: (Vec3, Vec3),
     /// Its panel and the panels on it (a door's glass), by index; whether the cage's points carry
     /// their mass; and their speeds and spins as the step began.
     group: Vec<usize>,
@@ -599,27 +532,13 @@ impl Game {
         let Some(plan) = plan(file) else {
             return false;
         };
-        // (each frame's panel's mass)
-        let masses: Vec<f32> = plan
-            .frames
-            .iter()
-            .map(|(id, _, _)| {
-                file.panels
-                    .iter()
-                    .find(|p| &p.id == id)
-                    .map_or(5.0, |p| p.mass)
-            })
-            .collect();
         let chassis = self.vehs[slot].built.chassis;
         let Some((cp, cr)) = pose(&self.world, chassis) else {
             return false;
         };
-        // its free points' own mass (`PLAY_CAGE_NODE`, kg each); the cabin panels' masses are
-        // added on the points that carry each below
-        let m: f32 = std::env::var("PLAY_CAGE_NODE")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(NODE_MASS);
+        // its free points' own mass; the cabin panels' masses are added on the points that carry
+        // each below
+        let m = NODE_MASS;
         let mut b = Builder::new();
         let mut anchors = Vec::new();
         for (name, local, held) in &plan.pts {
@@ -640,23 +559,19 @@ impl Game {
         // (each free point on the car's side as far out as its skin: its sphere, and the edges
         // between such points, reach the outer face of the panels over it, so another car meets
         // the cage where its skin is, D-202 step two, round nine. They stood 1 to 6 cm in, under
-        // their 5 cm spheres, so this changes little. `PLAY_CAGE_SKIN=held` gives the held points
-        // along the sills and the feet theirs too, a measure: a striker then met the sills
-        // weighing as the car itself, and the doors came in twice as far and more, the sedan's
-        // 55 cm at 30 mph against 27, the hatch's 85 against 21; `0`, none)
-        let skin = std::env::var("PLAY_CAGE_SKIN").unwrap_or_default();
-        if skin != "0" {
-            for (name, local, held) in &plan.pts {
-                if *held && skin != "held" {
-                    continue;
-                }
-                let Some(r) = skin_reach(file, *local) else {
-                    continue;
-                };
-                let i = b.n(name) as usize;
-                let least = if *held { SKIN_LEAST } else { NODE_RADIUS };
-                b.set_radius(i as u32, r.max(least));
+        // their 5 cm spheres, so this changes little. The held points along the sills and the
+        // feet meet nothing: given spheres to their faces, weighing as the car, a striker met the
+        // sills as the car itself and the doors came in twice as far and more, the sedan's 55 cm
+        // at 30 mph against 27, the hatch's 85 against 21)
+        for (name, local, held) in &plan.pts {
+            if *held {
+                continue;
             }
+            let Some(r) = skin_reach(file, *local) else {
+                continue;
+            };
+            let i = b.n(name) as usize;
+            b.set_radius(i as u32, r.max(NODE_RADIUS));
         }
         for (a, c, st) in &plan.beams {
             let (ia, ic) = (b.n(a), b.n(c));
@@ -686,9 +601,8 @@ impl Game {
         body.look_first = true;
         let pts: Vec<Vec3> = body.nodes.iter().map(|n| n.x).collect();
         let built: Vec<Vec3> = pts.iter().map(|p| cr.inverse() * (*p - cp)).collect();
-        let dynamic = mode() == Mode::Spring;
         let mut frames = Vec::new();
-        for ((id, ns, mid), &fm) in plan.frames.iter().zip(&masses) {
+        for (id, ns, mid) in plan.frames.iter() {
             let Some(k) = self.vehs[slot]
                 .built
                 .panels
@@ -728,37 +642,14 @@ impl Game {
                 Some(mid) => vec![mid],
                 None => nodes.iter().copied().filter(|&i| !anchored(i)).collect(),
             };
-            // (the spring mode's frame as heavy as its panels, `PLAY_CAGE_GHOST` times: lighter,
-            // Jolt's solver let a struck door 4 cm off a 2 kg frame welded to it)
-            let ghost_m = if dynamic {
-                (gm * env_num("PLAY_CAGE_GHOST", 1.0)).max(0.5)
-            } else {
-                0.0
-            };
             for &i in &carriers {
-                body.nodes[i as usize].m += (gm + ghost_m) / carriers.len() as f32;
+                body.nodes[i as usize].m += gm / carriers.len() as f32;
             }
-            let settings = if dynamic {
-                // (as heavy as the cage's own point under it: struck, the panel and it are the
-                // mass the cage's point is, its panels' and its own)
-                BodySettings::new_dynamic()
-                    .mass(ghost_m)
-                    .gravity_factor(0.0)
-                    .linear_damping(0.0)
-                    .angular_damping(0.0)
-            } else {
-                BodySettings::new_kinematic()
-            };
             let Ok(ghost) = self.world.create_body(
-                // (kinematic, a speck: queries that take every layer, rays and casts, never meet it;
-                // the spring mode's frame its panel's size, for Jolt's lever check on its hinge)
-                &if dynamic {
-                    Shape::new_box(half.max(Vec3::splat(0.05)).into()).expect("a box")
-                } else {
-                    Shape::new_sphere(0.005).expect("a speck")
-                },
-                &settings
-                    .position(v3(if dynamic { pp } else { cp }))
+                // (kinematic, a speck: queries that take every layer, rays and casts, never meet it)
+                &Shape::new_sphere(0.005).expect("a speck"),
+                &BodySettings::new_kinematic()
+                    .position(v3(cp))
                     .rotation(pr.into())
                     // (on the rotor's layer, which meets nothing in Jolt; not a sensor: Jolt never
                     // lets a sensor sleep, and its car would never sleep with it, D-168)
@@ -774,7 +665,7 @@ impl Game {
             // (it bears on its frame: pushed in, it presses on the cage, not on its weld or latch;
             // its outward way its thinnest, away from the car's middle, in its frame's frame,
             // which is its own as built)
-            if std::env::var_os("PLAY_CAGE_NO_BEAR").is_none() {
+            {
                 let h = half;
                 let axis = if h.x <= h.y && h.x <= h.z {
                     Vec3::X
@@ -790,9 +681,7 @@ impl Game {
                 // (the roof both ways, D-202 step two, round nine: pushed out by those inside, it
                 // presses on its rails as one pushed in does; a hand's pry, D-196, makes its seam a
                 // latch and turns this off, `peel`, so the pried roof still lets go)
-                if self.vehs[slot].built.panels[k].id == "roof"
-                    && std::env::var("PLAY_CAGE_ROOF_BOTH").as_deref() != Ok("0")
-                {
+                if self.vehs[slot].built.panels[k].id == "roof" {
                     self.vehs[slot].built.panels[k].bears_both = true;
                 }
             }
@@ -815,54 +704,13 @@ impl Game {
                     }
                 }
             }
-            // (the spring mode: a kinematic body where the frame should be, the frame sprung to
-            // it along each way and held to it in turn)
-            let (mut target, mut spring) = (None, None);
-            if dynamic {
-                use oxijolt::{SixDofAxis, SixDofConstraintAxis as A, SixDofConstraintSettings};
-                let t = self.world.create_body(
-                    &Shape::new_sphere(0.05).expect("a sphere"),
-                    &BodySettings::new_kinematic()
-                        .position(v3(pp))
-                        .rotation(pr.into())
-                        .object_layer(vehicle::BLADE)
-                        .allow_sleeping(true),
-                );
-                if let Ok(t) = t {
-                    let sp = oxijolt::SpringSettings::StiffnessAndDamping {
-                        stiffness: env_num("PLAY_CAGE_K", SPRING_K),
-                        damping: env_num("PLAY_CAGE_C", SPRING_C),
-                    };
-                    let mut j = SixDofConstraintSettings::new(
-                        v3(pp),
-                        (pr * Vec3::X).into(),
-                        (pr * Vec3::Y).into(),
-                    );
-                    for a in [A::TranslationX, A::TranslationY, A::TranslationZ] {
-                        j = j.axis(a, SixDofAxis::Fixed).limits_spring(a, sp);
-                    }
-                    for a in [A::RotationX, A::RotationY, A::RotationZ] {
-                        j = j.axis(a, SixDofAxis::Fixed);
-                    }
-                    let steps = env_num("PLAY_CAGE_STEPS", 0.0) as u32;
-                    if steps > 0 {
-                        j = j.solver_steps(steps, 4);
-                    }
-                    target = Some(t);
-                    spring = self.world.create_constraint(t, ghost, &j).ok();
-                }
-            }
             let mut f = Frame {
                 panel: k,
                 ghost,
-                target,
-                spring,
                 nodes,
                 middle,
                 offset: Vec3::ZERO,
                 rot0: Quat::IDENTITY,
-                mass: if dynamic { ghost_m } else { fm },
-                set: (Vec3::ZERO, Vec3::ZERO),
                 carried: !carriers.is_empty(),
                 began: vec![(Vec3::ZERO, Vec3::ZERO); group.len()],
                 loose: vec![false; group.len()],
@@ -873,7 +721,7 @@ impl Game {
             // (a kinematic frame stands inside the floor pan, where nothing reaches it but through the
             // chassis: at its panel's middle, a hand reaching through the doorway or a ray took
             // hold of the speck before the seat; its weld holds the panel where the panel is)
-            let at = if dynamic { pp } else { cp };
+            let at = cp;
             f.offset = fr.inverse() * (at - f.origin(&pts));
             f.rot0 = fr.inverse() * pr;
             frames.push(f);
@@ -883,20 +731,12 @@ impl Game {
         }
         let mut carry = meshcar::Carry::new(&body, &self.world, chassis);
         carry.least = CARRY_LEAST;
-        carry.share = env_num("PLAY_CAGE_CARRY", CARRY_SHARE).clamp(0.0, 1.0);
+        carry.share = CARRY_SHARE;
         carry.drag = self.vehs[slot].file.chassis.drag.unwrap_or(0.05);
 
         // (its chassis carries it from the start: a car made again, a kit fitted, weighs at once
         // what it will)
         meshcar::install(self, slot, &mut carry);
-        // (a held point touched weighs as its car, and the touch goes to its chassis, D-202 step
-        // two, round nine)
-        body.held_mass = self
-            .world
-            .body(chassis)
-            .ok()
-            .and_then(|b| b.mass())
-            .unwrap_or(0.0);
         self.cagecars.push(CageCar {
             slot,
             chassis,
@@ -922,12 +762,6 @@ impl Game {
             if self.cagecars[i].slot == slot {
                 let c = self.cagecars.remove(i);
                 for f in c.frames {
-                    if let Some(sp) = f.spring {
-                        let _ = self.world.remove_constraint(sp);
-                    }
-                    if let Some(t) = f.target {
-                        let _ = self.world.remove_body(t);
-                    }
                     let _ = self.world.remove_body(f.ghost);
                 }
             } else {
@@ -990,9 +824,7 @@ impl Game {
                 }
             }
         }
-        if std::env::var_os("PLAY_CAGE_NO_LISTEN").is_none() {
-            self.flesh_contacts.set_cabins(cabins, parts);
-        }
+        self.flesh_contacts.set_cabins(cabins, parts);
         for i in 0..self.cagecars.len() {
             let slot = self.cagecars[i].slot;
             let ch = self.cagecars[i].chassis;
@@ -1075,8 +907,7 @@ impl Game {
             for f in c.frames.iter_mut() {
                 let (p0, r0) = f.pose(&x0);
                 let (p1, r1) = f.pose(&x1);
-                f.set = speeds(&self.world, f.ghost);
-                let Ok(mut g) = self.world.body_mut(f.target.unwrap_or(f.ghost)) else {
+                let Ok(mut g) = self.world.body_mut(f.ghost) else {
                     continue;
                 };
                 // (its car still and it where its points are, it is left at rest and lets its panel
@@ -1112,8 +943,7 @@ impl Game {
                 // pried roof on its hinge turned down onto the one prying it at 4°/s against its
                 // motor, D-202 step two, round nine; only far off, a car set somewhere new, is it
                 // set)
-                // (`PLAY_CAGE_FRAMES=set`: set on its points whenever off them, as before, a measure;
-                // a frame whose panel is welded or latched to it is still set: moved there instead,
+                // (a frame whose panel is welded or latched to it is still set: moved there instead,
                 // its panels were yanked to it and tore, a sedan into the spider lost both doors
                 // and its glass)
                 // (the roof folded back on its hinge, D-196; every other frame set as before:
@@ -1123,7 +953,7 @@ impl Game {
                     self.vehs[slot].built.panels[f.panel].weld,
                     Some(vehicle::Mount::Hinge(_))
                 ) && self.vehs[slot].built.panels[f.panel].id == "roof";
-                let far = if frames_set() || !swings {
+                let far = if !swings {
                     off
                 } else {
                     gp.distance(p0) > FAR || gr.angle_between(r0) > FAR
@@ -1211,54 +1041,24 @@ impl Game {
                 let at = gp;
                 let _ = gr;
                 // what its mount pushed on its frame
-                let (mut imp, mut turn) = match mode() {
-                    Mode::Kinematic => match p.weld {
-                        Some(vehicle::Mount::Weld(c)) => match self.world.constraint(c) {
-                            Ok(c) => {
-                                let l = -Vec3::from(c.total_lambda_position());
-                                let x = pose(&self.world, p.body).map_or(gp, |q| q.0);
-                                (l, (x - at).cross(l) - Vec3::from(c.total_lambda_rotation()))
-                            }
-                            Err(_) => continue,
-                        },
-                        Some(vehicle::Mount::Hinge(c)) => match self.world.constraint(c) {
-                            Ok(c) => {
-                                let l = -Vec3::from(c.total_lambda_position());
-                                let x = p.latch_line(&self.world).map_or(gp, |l| l.0);
-                                (l, (x - at).cross(l))
-                            }
-                            Err(_) => continue,
-                        },
-                        _ => continue,
-                    },
-                    Mode::Spring => {
-                        // (what the spring pulled on its kinematic end, and the frame's own going
-                        // with it carried as its panels' is, below)
-                        let (Some(sp), Some(t)) = (f.spring, f.target) else {
-                            continue;
-                        };
-                        let Ok(c) = self.world.constraint(sp) else {
-                            continue;
-                        };
-                        let tr = pose(&self.world, t).map_or(Quat::IDENTITY, |q| q.1);
-                        let l = -(tr * Vec3::from(c.total_lambda_position()));
-                        let r = -Vec3::from(c.total_lambda_rotation());
-                        let (v, w) = speeds(&self.world, f.ghost);
-                        if std::env::var_os("PLAY_CAGE_TRACE").is_some() && p.id == "door_l" {
-                            eprintln!(
-                                "CAGESPRING {} | spring {:.2} {:.2} {:.2} | cs {:?}",
-                                self.tick,
-                                l.x,
-                                l.y,
-                                l.z,
-                                c.total_lambda_position()
-                            );
+                let (mut imp, mut turn) = match p.weld {
+                    Some(vehicle::Mount::Weld(c)) => match self.world.constraint(c) {
+                        Ok(c) => {
+                            let l = -Vec3::from(c.total_lambda_position());
+                            let x = pose(&self.world, p.body).map_or(gp, |q| q.0);
+                            (l, (x - at).cross(l) - Vec3::from(c.total_lambda_rotation()))
                         }
-                        (
-                            l + f.mass * (v - f.set.0),
-                            r + spun(&self.world, f.ghost, w - f.set.1),
-                        )
-                    }
+                        Err(_) => continue,
+                    },
+                    Some(vehicle::Mount::Hinge(c)) => match self.world.constraint(c) {
+                        Ok(c) => {
+                            let l = -Vec3::from(c.total_lambda_position());
+                            let x = p.latch_line(&self.world).map_or(gp, |l| l.0);
+                            (l, (x - at).cross(l))
+                        }
+                        Err(_) => continue,
+                    },
+                    _ => continue,
                 };
                 // less what the cage's points carry of its panels: their weight, and their going
                 // with it (what is left is what struck them; handed whole, a 24 kg door on its
@@ -1285,32 +1085,6 @@ impl Game {
                         imp += dp;
                         turn += (x - at).cross(dp) + spun(&self.world, q.body, w - w0);
                     }
-                }
-                if std::env::var("PLAY_CAGE_TRACE").is_ok_and(|v| v == p.id) {
-                    let m = f.middle.map_or(Vec3::ZERO, |m| pts[m as usize]);
-                    let (cp, cr) = pose(&self.world, ch).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
-                    let ml = cr.inverse() * (m - cp);
-                    let dl =
-                        pose(&self.world, p.body).map_or(Vec3::ZERO, |q| cr.inverse() * (q.0 - cp));
-                    let gl = cr.inverse() * (gp - cp);
-                    eprintln!(
-                        "CAGETRACE {} | push {:.0} N·s ({:.0},{:.0},{:.0}) | mount {} | middle x {:.3} | door x {:.3} | frame x {:.3}",
-                        self.tick,
-                        imp.length(),
-                        imp.x,
-                        imp.y,
-                        imp.z,
-                        match p.weld {
-                            Some(vehicle::Mount::Weld(_)) if p.latch.is_some() => "latched",
-                            Some(vehicle::Mount::Weld(_)) => "weld",
-                            Some(vehicle::Mount::Hinge(_)) => "hinge",
-                            None => "off",
-                            _ => "other",
-                        },
-                        ml.x,
-                        dl.x,
-                        gl.x
-                    );
                 }
                 if imp.is_finite() && turn.is_finite() {
                     f.spread(&pts, imp, at, turn, &mut pulls);
@@ -1389,78 +1163,29 @@ impl Game {
                     }
                     let rel = n.v - (m.v + m.w.cross(n.x - com));
                     if rel.length() < QUIET_SPEED {
-                        dvs.push((k, rel * quiet_share()));
+                        dvs.push((k, rel * QUIET_SHARE));
                     }
                 }
-                let mode = quiet_mode();
-                if mode == Quiet::Turn {
-                    // (what they lose less its push spread over them by mass: its turn, about
-                    // the chassis's centre of mass, handed)
-                    let (mut mass, mut push) = (0.0f32, Vec3::ZERO);
-                    for &(k, dv) in &dvs {
-                        mass += nodes[k].m;
-                        push += dv * nodes[k].m;
-                    }
-                    let u = if mass > 0.0 { push / mass } else { Vec3::ZERO };
-                    let mut turn = Vec3::ZERO;
-                    for &(k, dv) in &dvs {
-                        let n = &mut nodes[k];
-                        let d = dv - u;
-                        n.v -= d;
-                        turn += (n.x - com).cross(d * n.m);
-                    }
-                    if turn.length() >= CARRY_LEAST
-                        && turn.is_finite()
-                        && let Ok(mut b) = self.world.body_mut(self.cagecars[i].chassis)
-                    {
-                        let _ = b.add_angular_impulse(turn.into());
-                    }
-                } else if mode == Quiet::Handed {
-                    let (mut imp, mut turn) = (Vec3::ZERO, Vec3::ZERO);
-                    for &(k, dv) in &dvs {
-                        let n = &mut nodes[k];
-                        n.v -= dv;
-                        imp += dv * n.m;
-                        turn += (n.x - com).cross(dv * n.m);
-                    }
-                    if (imp.length() >= CARRY_LEAST || turn.length() >= CARRY_LEAST)
-                        && imp.is_finite()
-                        && turn.is_finite()
-                        && let Ok(mut b) = self.world.body_mut(self.cagecars[i].chassis)
-                    {
-                        let _ = b.add_impulse(imp.into());
-                        let _ = b.add_angular_impulse(turn.into());
-                    }
-                } else {
-                    // (the damped points' whole motion in what they lose: its push and turn about
-                    // their middle, given back to them as one body's)
-                    let (mut mass, mut mid) = (0.0f32, Vec3::ZERO);
-                    for &(k, _) in &dvs {
-                        mass += nodes[k].m;
-                        mid += nodes[k].x * nodes[k].m;
-                    }
-                    if mass > 0.0 {
-                        mid /= mass;
-                        let (mut p, mut l) = (Vec3::ZERO, Vec3::ZERO);
-                        let mut inertia = glam::Mat3::from_diagonal(Vec3::splat(1e-4));
-                        for &(k, dv) in &dvs {
-                            let (x, mk) = (nodes[k].x - mid, nodes[k].m);
-                            p += dv * mk;
-                            l += x.cross(dv * mk);
-                            inertia += (glam::Mat3::from_diagonal(Vec3::splat(x.length_squared()))
-                                - glam::Mat3::from_cols(x * x.x, x * x.y, x * x.z))
-                                * mk;
-                        }
-                        let (u, w) = (p / mass, inertia.inverse() * l);
-                        for &(k, dv) in &dvs {
-                            let n = &mut nodes[k];
-                            let rigid = u + w.cross(n.x - mid);
-                            let d = dv - rigid;
-                            if d.is_finite() {
-                                n.v -= d;
-                            }
-                        }
-                    }
+                // (what they lose less its push spread over them by mass: its turn, about
+                // the chassis's centre of mass, handed)
+                let (mut mass, mut push) = (0.0f32, Vec3::ZERO);
+                for &(k, dv) in &dvs {
+                    mass += nodes[k].m;
+                    push += dv * nodes[k].m;
+                }
+                let u = if mass > 0.0 { push / mass } else { Vec3::ZERO };
+                let mut turn = Vec3::ZERO;
+                for &(k, dv) in &dvs {
+                    let n = &mut nodes[k];
+                    let d = dv - u;
+                    n.v -= d;
+                    turn += (n.x - com).cross(d * n.m);
+                }
+                if turn.length() >= CARRY_LEAST
+                    && turn.is_finite()
+                    && let Ok(mut b) = self.world.body_mut(self.cagecars[i].chassis)
+                {
+                    let _ = b.add_angular_impulse(turn.into());
                 }
             }
         }
@@ -1480,11 +1205,8 @@ impl Game {
     /// `SEATED`), each once it is clear of them: sat down, or set back in the seat after being
     /// thrown about, into a cabin the cage has bent in, it was pushed out of the panels at once and
     /// thrown again, out of the car (a spider at the broken back window then never reached the
-    /// driver, D-202 step two, round ten). `PLAY_CAGE_SEATED=0`: never, a measure.
+    /// driver, D-202 step two, round ten).
     fn seat_into_cages(&mut self) {
-        if std::env::var("PLAY_CAGE_SEATED").as_deref() == Ok("0") {
-            return;
-        }
         let Ok(shape) = Shape::new_box(Vec3::from(DRIVER_HALF).into()) else {
             return;
         };
