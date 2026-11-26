@@ -771,6 +771,10 @@ fn limo_walk_back() {
 /// how far it turned, where its front half's middle ended against the cross street's middle (m,
 /// along the street it came up), and whether the weld held.
 fn round_the_corner(left: bool) -> (f32, f32, bool) {
+    round_the_corner_traced(left, false)
+}
+
+fn round_the_corner_traced(left: bool, trace: bool) -> (f32, f32, bool) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
     std::mem::forget(rx);
@@ -797,6 +801,18 @@ fn round_the_corner(left: bool) -> (f32, f32, bool) {
         n.x.atan2(n.z)
     };
     let h0 = heading(&g);
+    if trace && let Ok(mut t) = g.flesh_contacts.trace.write() {
+        // (every contact of the limo's with another vehicle's part, by name)
+        let (b0, b1) = g.limo_slots().expect("the limo");
+        for (k, v) in g.vehs.iter().enumerate() {
+            let limo = k == b0 || k == b1;
+            let tag = if limo { String::new() } else { "~".into() };
+            t.insert(v.built.chassis, format!("{tag}{}{k}:chassis", v.model));
+            for p in &v.built.panels {
+                t.insert(p.body, format!("{tag}{}{k}:{}", v.model, p.id));
+            }
+        }
+    }
     let mut turning = false;
     let mut turned = 0.0f32;
     for _ in 0..(60.0 / DT) as usize {
@@ -810,6 +826,42 @@ fn round_the_corner(left: bool) -> (f32, f32, bool) {
             0.0
         };
         drive(&mut g, f, if turning { 8.0 } else { 15.0 }, s);
+        if trace {
+            // (every cage's touch on the limo's bodies this tick, and the limo's place)
+            let (b0, b1) = g.limo_slots().expect("the limo");
+            let limo: std::collections::HashSet<BodyId> = [b0, b1]
+                .iter()
+                .flat_map(|&v| {
+                    std::iter::once(g.vehs[v].built.chassis)
+                        .chain(g.vehs[v].built.panels.iter().map(|p| p.body))
+                })
+                .collect();
+            for c in g.cagecars.iter() {
+                let (cp, cr) = pose(&g.world, c.chassis).unwrap();
+                if c.slot == 24 && g.tick % 30 == 0 {
+                    let (lp, _) = pose(&g.world, g.vehs[b0].built.chassis).unwrap();
+                    println!(
+                        "LIMOTOUCH t {:.2} sedan 24 asleep {} touches {} the limo {:.1} m off",
+                        g.tick as f32 * DT,
+                        g.world.body(c.chassis).is_ok_and(|b| b.is_sleeping()),
+                        c.body.touched().count(),
+                        (lp - cp).length()
+                    );
+                }
+                for (a, b, hit, at, imp) in c.body.touched() {
+                    if limo.contains(&hit) && imp.length() > 0.5 {
+                        println!(
+                            "LIMOTOUCH t {:.2} the {} (slot {}) points {a}-{b} at {:.2?} in its frame, {:.0} N",
+                            g.tick as f32 * DT,
+                            g.vehs[c.slot].model,
+                            c.slot,
+                            cr.inverse() * (at - cp),
+                            imp.length() / DT
+                        );
+                    }
+                }
+            }
+        }
         let mut d = heading(&g) - h0;
         while d > std::f32::consts::PI {
             d -= std::f32::consts::TAU;
@@ -1137,4 +1189,13 @@ fn limo_back_probe() {
             }
         }
     }
+}
+
+/// Softcar2-on's probe: the right turn of `the_limo_gets_out_of_its_place_and_round_the_corner`,
+/// each cage's touches on the limo printed (`PLAY_CAGE=0` plain).
+#[test]
+#[ignore = "a measure: cargo test -p play --release limo_corner_touches -- --ignored --nocapture"]
+fn limo_corner_touches() {
+    let (t, z, w) = round_the_corner_traced(false, true);
+    println!("LIMOTOUCH right: turned {t:.0}°, {z:.1} m, welded {w}");
 }

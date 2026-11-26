@@ -201,7 +201,7 @@ impl Game {
         self.pry.stuck.iter().any(|s| s.id == p.id)
     }
 
-    fn stuck_of(&self, k: usize) -> Option<&Stuck> {
+    pub(crate) fn stuck_of(&self, k: usize) -> Option<&Stuck> {
         let id = self.players.get(k)?.id;
         self.pry.stuck.iter().find(|s| s.id == id)
     }

@@ -721,3 +721,46 @@ fn a_wheel_knocked_off_at_speed_rolls_on() {
     assert!(slip < v.length() * 0.3, "it rolls, not skids");
     assert!((p1 - p0).with_y(0.0).length() > 10.0, "it rolled on");
 }
+
+/// Softcar2-on's probe: the sedan's front left knocked off as `a_wheel_in_hand_fitted_with_e_held`
+/// does it, the loose wheel's place and speed, the chassis's speed and any of the car's wheels
+/// standing on it, by tick (`PLAY_CAGE=0` plain).
+#[test]
+#[ignore = "a measure: cargo test -p play --release axles_knock_probe -- --ignored --nocapture"]
+fn axles_knock_probe() {
+    let (mut g, slot) = parked("sedan");
+    let n = g
+        .knock_wheel_off(slot, 0, Vec3::new(2.0, 0.0, 0.0))
+        .expect("off");
+    let body = g.wheels.loose[n].body;
+    let hub = g.wheel_now(slot, 0).map(|h| h.0);
+    for t in 0..240 {
+        g.step();
+        if t < 12 || t % 20 == 19 {
+            let (p, _) = pose(&g.world, body).unwrap();
+            let v = g
+                .world
+                .body(body)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            let c = g
+                .world
+                .body(g.vehs[slot].built.chassis)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            if let gmat::vehicle::Ride::Car(id) = g.vehs[slot].built.vehicle
+                && let Ok(c) = g.world.vehicle(id)
+            {
+                for (w, s) in c.wheels().iter().enumerate() {
+                    if let Some(ct) = s.contact.as_ref()
+                        && ct.body == body
+                    {
+                        println!("KNOCKPROBE t {t}: the car's wheel {w} stands on the loose wheel");
+                    }
+                }
+            }
+            println!(
+                "KNOCKPROBE caged {} t {t}: wheel at {p:.2?} going {v:.2?}, chassis going {c:.2?} (hub {hub:.2?})",
+                g.cage_of(slot).is_some()
+            );
+        }
+    }
+}

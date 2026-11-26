@@ -149,11 +149,17 @@ fn car_numbers() {
 /// good"): both cars stand on springs that carry their whole weight, off their bump stops, and
 /// push at their treads' middles. They were the sedan [8.633334, 151.61473, 39.074085,
 /// 3.0500002] and the police car [7.4500003, 187.36223, 37.914276, 2.766667].
+///
+/// Taken again for D-202 step two's cabin frame, on by default (the owner, 2026-11-26: "cabin
+/// frame start with sedan"): both cars carry their cabin cages. They were the sedan [8.05,
+/// 154.01634, 38.99056, 3.0333335] and the police car [7.3500004, 187.43689, 37.87714, 2.766667];
+/// caged, the sedan [8.183333, 152.27184, 38.760315, 2.9] (its stop 0.13 s shorter, 4.4%) and the
+/// police car [7.3333335, 186.80841, 37.78188, 2.766667].
 #[test]
 fn the_cars_drive_as_they_did() {
     for (model, was) in [
-        ("sedan", [8.05f32, 154.01634, 38.99056, 3.0333335]),
-        ("police", [7.3500004, 187.43689, 37.87714, 2.766667]),
+        ("sedan", [8.183333f32, 152.27184, 38.760315, 2.9]),
+        ("police", [7.3333335, 186.80841, 37.78188, 2.766667]),
     ] {
         let n = numbers(model);
         println!("NUMBERS {model}: {n:?}, was {was:?}");

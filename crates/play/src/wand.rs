@@ -424,8 +424,14 @@ impl Game {
             }
             self.pry.pulls.push((held, point, impulse / DT));
             // (pulled from inside, the pull's other end is on you, in your seat: on the car, at your
-            // eye, so the car is not lifted by its own roof)
-            if let Some(chassis) = self.pry_chassis(k)
+            // eye, so the car is not lifted by its own roof; on a caged car's cabin panel, on the
+            // cage's frame it hangs on, D-202 step two)
+            let caged = self
+                .stuck_of(k)
+                .map(|s| s.slot)
+                .is_some_and(|slot| self.pull_inside(slot, held, point, -impulse));
+            if !caged
+                && let Some(chassis) = self.pry_chassis(k)
                 && let Ok(mut c) = self.world.body_mut(chassis)
             {
                 c.activate();
