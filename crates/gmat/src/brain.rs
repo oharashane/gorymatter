@@ -15,6 +15,11 @@
 //! the body is upright, or the clip has ended, the walk takes the body back, fresh, as it was
 //! trained to take over from a standing body. Falling during it is a fall like any other.
 //!
+//! A brain may be given a learned bite (D-185, `with_bite`): on its feet, near whoever it is
+//! after, the game hands the body to the bite's policy (`start_bite`), feeding it each tick the
+//! way and speed to go and what it sees of its target (`set_lunge`), and takes it back after the
+//! bite or once they are away (`stop_bite`). Falling during it is a fall like any other.
+//!
 //! The skills a model has are named in `policies/<model>/brain.toml`.
 
 use std::path::{Path, PathBuf};
@@ -36,6 +41,8 @@ use crate::scenario::policy_path;
 /// down, and none of the shoves it recovered from did (the lowest they reached was 0.62,
 /// the gaits alone 0.71).
 const TIP_UPRIGHT: f32 = 0.5;
+/// Braced on someone its hands hold (bite5): the chest may tip to this before it is a fall.
+const BRACED_UPRIGHT: f32 = 0.2;
 const TIP_FOR: f32 = 0.1;
 /// Or down: the head under this share of its standing height, for `DOWN_FOR` seconds.
 const DOWN_HEAD: f32 = 0.5;
@@ -402,6 +409,17 @@ pub struct Brain<'a> {
     pub steps: u32,
     pub stepped: u32,
     pub step_falls: u32,
+    /// The learned bite, when given (D-185), whether it is at the controls, and what the game
+    /// last told it: the way to go, the speed (a share of the walk's), and the target's numbers
+    /// past the walk's observation (`lab::bite::TARGET_OBS`).
+    bite: Option<&'a Policy>,
+    /// Its hands hold someone (bite5, `set_braced`).
+    braced: bool,
+    biting: bool,
+    lunge: (Vec3, f32, Vec<f32>),
+    /// Bites handed over, and those that ended in a fall.
+    pub lunges: u32,
+    pub lunge_falls: u32,
 }
 
 impl<'a> Brain<'a> {
@@ -444,6 +462,86 @@ impl<'a> Brain<'a> {
             steps: 0,
             stepped: 0,
             step_falls: 0,
+            bite: None,
+            braced: false,
+            biting: false,
+            lunge: (Vec3::Z, 0.0, Vec::new()),
+            lunges: 0,
+            lunge_falls: 0,
+        }
+    }
+
+    /// The brain with a learned bite (D-185; none: it has none).
+    pub fn with_bite(mut self, bite: Option<&'a Policy>) -> Self {
+        self.bite = bite;
+        self
+    }
+
+    /// Braced (bite5's grippy hands): its hands hold someone, so its chest may lean to
+    /// `BRACED_UPRIGHT` and its head go low without a fall; the hold carries what the walk's
+    /// balance would.
+    pub fn set_braced(&mut self, braced: bool) {
+        self.braced = braced;
+    }
+
+    /// Whether the learned bite is at the controls.
+    pub fn biting(&self) -> bool {
+        self.biting
+    }
+
+    /// Whether the body would be handed to the bite now: it has one, and a gait on its feet is
+    /// at the controls (not a get-up, a crawl or a step-up).
+    pub fn can_bite(&self) -> bool {
+        self.bite.is_some()
+            && !self.mirror
+            && self.now == Now::Skill
+            && self.driving.on_feet()
+            && self.want.on_feet()
+            && self.stepping.is_none()
+            && !self.biting
+    }
+
+    /// What the bite sees and is told this tick (D-185): the way to go (level, unit length),
+    /// the speed as a share of its walk's, and its target's numbers (`lab::bite::Scene::extend`'s).
+    pub fn set_lunge(&mut self, dir: Vec3, speed: f32, extra: &[f32]) {
+        self.lunge.0 = dir;
+        self.lunge.1 = speed.clamp(0.0, 1.0);
+        self.lunge.2.clear();
+        self.lunge.2.extend_from_slice(extra);
+    }
+
+    /// Whether the learned bite's target is behind a window or lying down and its head is within
+    /// `lab::bite::REACH_FALL` of their body (the numbers `set_lunge` was given: the gap fourth,
+    /// the kind's one-hot last, `lab::bite::target_obs`).
+    fn lunge_reaching(&self) -> bool {
+        let x = &self.lunge.2;
+        x.len() >= lab::bite::TARGET_OBS
+            && (x[9] > 0.5 || x[10] > 0.5)
+            && x[3] <= lab::bite::REACH_FALL
+    }
+
+    /// Hands the body to the learned bite, fresh, as its training started it from the walk.
+    /// False, and nothing changes, when it cannot (`can_bite`).
+    pub fn start_bite(&mut self) -> bool {
+        if !self.can_bite() {
+            return false;
+        }
+        let policy = self.bite.expect("a bite");
+        self.pilot = Pilot::for_task(policy, 1.0, Task::Bite);
+        self.held = vec![0.0; policy.act_len];
+        self.ticks = 0;
+        self.since = 0.0;
+        self.held_for = 0.0;
+        self.down_for = 0.0;
+        self.biting = true;
+        self.lunges += 1;
+        true
+    }
+
+    /// The mode asked for takes the body back from the bite, fresh.
+    pub fn stop_bite(&mut self) {
+        if self.biting {
+            self.switch(Now::Skill);
         }
     }
 
@@ -584,6 +682,7 @@ impl<'a> Brain<'a> {
     fn switch_lying(&mut self, now: Now, lie: Lie) {
         self.now = now;
         self.stepping = None;
+        self.biting = false;
         self.since = 0.0;
         self.held_for = 0.0;
         self.down_for = 0.0;
@@ -614,6 +713,7 @@ impl<'a> Brain<'a> {
         if changed
             && self.now == Now::Skill
             && self.stepping.is_none()
+            && !self.biting
             && self.driving.on_feet()
             && mode.on_feet()
         {
@@ -623,10 +723,11 @@ impl<'a> Brain<'a> {
     }
 
     /// The mode as a number for `that`: idle 0, walk 1, run 2, down 3, getting up 4,
-    /// crawling 5, stepping up 6.
+    /// crawling 5, stepping up 6, the learned bite 7.
     pub fn code(&self) -> f32 {
         match self.now {
             Now::Skill if self.stepping.is_some() => 6.0,
+            Now::Skill if self.biting => 7.0,
             Now::Skill if self.driving == Mode::Crawl => 5.0,
             Now::Skill => self.driving as u8 as f32,
             Now::Down => 3.0,
@@ -663,12 +764,23 @@ impl<'a> Brain<'a> {
         match self.now {
             Now::Skill if self.driving == Mode::Crawl => {}
             Now::Skill => {
-                if state.upright() < TIP_UPRIGHT {
+                // (bite5: the learned bite folded over a window's sill or down over someone
+                // lying, its head within `lab::bite::REACH_FALL` of them, has not fallen: it is
+                // reaching them, its motors on, as its training let it)
+                let reaching = self.biting && self.lunge_reaching();
+                let tip = if self.braced {
+                    BRACED_UPRIGHT
+                } else {
+                    TIP_UPRIGHT
+                };
+                if state.upright() < tip && !reaching {
                     self.held_for += DT;
                 } else {
                     self.held_for = 0.0;
                 }
-                if state.pos[h::HEAD].y < DOWN_HEAD * head_up {
+                if reaching || self.braced {
+                    self.down_for = 0.0;
+                } else if state.pos[h::HEAD].y < DOWN_HEAD * head_up {
                     self.down_for += DT;
                 } else {
                     self.down_for = 0.0;
@@ -677,6 +789,9 @@ impl<'a> Brain<'a> {
                     self.falls += 1;
                     if self.stepping.is_some() {
                         self.step_falls += 1;
+                    }
+                    if self.biting {
+                        self.lunge_falls += 1;
                     }
                     said = Some(format!("falls out of {}: lets go", self.want.word()));
                     self.let_go(world, body);
@@ -763,8 +878,17 @@ impl<'a> Brain<'a> {
             (Now::GettingUp, _) => Vec3::ZERO,
             (_, Some(_)) if self.on_step => Vec3::ZERO,
             (_, Some(s)) => s.dir,
+            _ if self.biting => self.lunge.0 * self.lunge.1,
             _ => self.wish,
         };
+        // (the bite's clip runs at the speed it is told, its pose fading to the stand with it,
+        // as the steer task's does, `lab::env`)
+        if self.biting
+            && let Some(t) = self.pilot.tracker.as_mut()
+        {
+            t.rate = self.lunge.1;
+            t.mix = self.lunge.1;
+        }
         // (the step's top is ground to the step-up's feet, as in its training)
         let with_step: Vec<BodyId>;
         let ground = match self.stepping {
@@ -782,7 +906,9 @@ impl<'a> Brain<'a> {
         let repeat = self.pilot.policy.repeat.max(1) as usize;
         if self.ticks.is_multiple_of(repeat) {
             let obs = learn::observe(world, body, state, ground, wish);
-            self.held = if self.mirror {
+            self.held = if self.biting {
+                self.pilot.decide_with(&obs, &self.lunge.2).to_vec()
+            } else if self.mirror {
                 let held = self.pilot.decide(&learn::mirror_observation(&obs));
                 learn::mirror_action(held)
             } else {
@@ -805,7 +931,10 @@ impl<'a> Brain<'a> {
     /// turns some joints further before driving again (the play server's bite, D-88). None
     /// unless a skill on its feet is at the controls.
     pub fn asked(&self, state: &State) -> Option<Vec<glam::Quat>> {
-        (self.now == Now::Skill && self.driving.on_feet() && self.stepping.is_none())
+        (self.now == Now::Skill
+            && self.driving.on_feet()
+            && self.stepping.is_none()
+            && !self.biting)
             .then(|| learn::desired_for(self.pilot.policy.mode, state, &self.held))
     }
 

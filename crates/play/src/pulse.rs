@@ -164,6 +164,8 @@ impl Game {
         let push = (dir.with_y(0.0).normalize_or(dir) + Vec3::Y * 0.25).normalize();
         // a zombie: motors off, and over it goes, the higher parts pushed the more
         if let Some(z) = self.zombie_of(body) {
+            // (it lets go of whoever it holds, D-185)
+            self.shake_off(body);
             self.stun_zombie(z, STUN);
             let parts = self.zombies[z].body.parts.clone();
             self.topple(&parts, push);

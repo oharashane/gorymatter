@@ -136,6 +136,10 @@ const REARM: f32 = 0.12;
 const TOUCH: f32 = 0.04;
 /// Blows to break a window (the world's `pane_blows`).
 pub(crate) const PANE_BLOWS: u32 = 5;
+/// A dumb one picks, of the windows whose stand spot is within this of it (m), the one nearest
+/// whoever sits there; beyond, by the distance alone, after `DUMB_FAR` (bite5).
+const DUMB_NEAR: f32 = 1.6;
+const DUMB_FAR: f32 = 10.0;
 /// A smart one's choice: metres off a window's score for each blow it has taken, and for being
 /// broken; how often it looks again (s), and how much better another must be to change (m).
 const CRACKED: f32 = 0.15;
@@ -642,6 +646,19 @@ impl Game {
     /// fist of its come in through a gap (within `HAND_GRAB`, the arm from the shoulder to the
     /// fist clear of the car, as it must be to be in there): whether any is in reach.
     pub(crate) fn reached_in(&self, slot: usize, j: usize, grab: f32, holding: bool) -> bool {
+        self.reached_in_by(slot, j, grab, holding, None)
+    }
+
+    /// `reached_in`, by the zombies `only` names (their pelvises) when given (bite5: those
+    /// attempting the reach, the owner's "attempt reach to bite").
+    pub(crate) fn reached_in_by(
+        &self,
+        slot: usize,
+        j: usize,
+        grab: f32,
+        holding: bool,
+        only: Option<&[BodyId]>,
+    ) -> bool {
         // (once it has hold, as on foot (D-18, `LET_GO`), it keeps it a little further off:
         // its fist's hold, through a hole at the edge of its reach, came and went, and seldom
         // lasted the bite's 1.2 s)
@@ -659,6 +676,9 @@ impl Game {
         };
         for z in &self.zombies {
             if z.settle != 0 || z.brain.is_none() || z.body.spec.parts[h::HEAD].cut {
+                continue;
+            }
+            if only.is_some_and(|o| !o.contains(&z.body.parts[h::PELVIS])) {
                 continue;
             }
             let state = State::read(&self.world, &z.body);
@@ -981,7 +1001,16 @@ impl Game {
                             -BROKEN
                         }
                 } else {
-                    p.stand().distance(at.with_y(0.0))
+                    // (a dumb one: of the windows by where it reached the car, the one nearest
+                    // whoever sits there, the coordinator's ask, bite5: its fists split their blows
+                    // between the door glass behind the driver and the driver's, and broke the one
+                    // behind, out of reach of them)
+                    let d = p.stand().distance(at.with_y(0.0));
+                    if d <= DUMB_NEAR {
+                        near_sitter(p)
+                    } else {
+                        DUMB_FAR + d
+                    }
                 }
             };
             let usable: Vec<&Pane> = panes.iter().filter(|p| standable(p)).collect();
@@ -1592,7 +1621,7 @@ pub(crate) mod tests {
 
     /// The driver of a sedan at x = 1000 and a dumb zombie set down at place `case` of the
     /// measure's (`batch::places`): the game, the car, the zombie.
-    fn at_the_driver(case: usize) -> (Game, usize, usize) {
+    pub(crate) fn at_the_driver(case: usize) -> (Game, usize, usize) {
         let (at, walk) = super::batch::places()[case];
         let mut g = far(1);
         let slot = at_wheel(&mut g, "sedan", Vec3::new(1000.0, 0.0, 0.0));
@@ -1603,7 +1632,7 @@ pub(crate) mod tests {
     /// The places on the driver's side a test tries in turn (a zombie falls often at a car,
     /// and where one gets in in 30 s moves with any change to the town's bodies: one place
     /// alone broke in on one build and fell short on the next).
-    const DRIVER_SIDE: [usize; 12] = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15];
+    pub(crate) const DRIVER_SIDE: [usize; 12] = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15];
 
     /// D-101: a zombie at a sedan with its driver in it beats on the window nearest it: the
     /// glass cracks at the first blow (on the glass as drawn, for anyone who joins later, and

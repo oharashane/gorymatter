@@ -349,6 +349,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             );
                         }
                     }
+                    env::Task::Bite => {
+                        // (D-185: `LAB_BITE_KIND` for one kind of target; else drawn)
+                        let e = learn::episodes(&policy, smooth, task, 20);
+                        println!(
+                            "bite, 20 fresh episodes ({}): bitten in {} of 20, mean {:.1} s to the first bite, {} bites in all; its head touched them in {}; {} stayed up the full 10 s, mean {:.1} s",
+                            std::env::var("LAB_BITE_KIND").unwrap_or_else(|_| "any target".into()),
+                            e.bitten,
+                            e.bite_secs,
+                            e.bites,
+                            e.touched,
+                            e.full,
+                            e.mean_secs
+                        );
+                    }
                     env::Task::Steer => {
                         if policy.mode == policy::Mode::Track {
                             let clip = policy.clip_handle()?.unwrap_or_else(|| task.clip());

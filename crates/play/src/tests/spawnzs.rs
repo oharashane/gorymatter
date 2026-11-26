@@ -936,3 +936,73 @@ fn the_citys_turn_stands_the_lamp_posts_again() {
     assert_eq!(after, unseen);
     assert!(unseen >= 1);
 }
+
+/// Bite5's probe of the strong zombie that holds and never bites (`a_spawned_zombie_runs_at_you_and_bites`
+/// with the walk's lunge): `SPAWNZS_KIND` (city-zombie-strong) cast as that test casts it, and every
+/// quarter second from its first touch, its head's gap to the player, its hold (time, its head
+/// off), whether its hands or chest grip them, its brain's mode, its chest's up, its head's height
+/// over their feet, and whether it lunges.
+#[test]
+#[ignore = "a probe: cargo test -p play --release spawnzs_hold_probe -- --ignored --nocapture"]
+fn spawnzs_hold_probe() {
+    let kind = std::env::var("SPAWNZS_KIND").unwrap_or_else(|_| "city-zombie-strong".into());
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT);
+    ready(&mut g, 0, SPAWN, &kind);
+    let _ = cast(&mut g, 0, AT + Vec3::new(0.0, 0.0, -12.0));
+    let Made::Zombie(serial) = last_made(&g, 0) else {
+        panic!("no zombie made");
+    };
+    let start = g.tick;
+    let mut first = None;
+    while g.tick < start + (30.0 / DT) as u64 {
+        g.step();
+        let Some(zi) = zombie_of(&g, serial) else {
+            break;
+        };
+        let gap = g.head_gap(zi, 0);
+        let gripping = g.grip_gap(zi, 0).is_some_and(|x| x <= crate::bite::CONTACT);
+        if first.is_none() && (gap.is_some_and(|x| x <= crate::bite::CONTACT) || gripping) {
+            first = Some(g.tick);
+        }
+        let Some(f) = first else { continue };
+        if (g.tick - f) % 15 != 0 {
+            continue;
+        }
+        let key = g.zombies[zi].body.parts[h::PELVIS];
+        let hold = g.bite.holds.iter().find(|x| x.zombie == key);
+        let lunging = g.bite.lunges.iter().any(|l| l.0 == key);
+        let st = h::State::read(&g.world, &g.zombies[zi].body);
+        let b = g.zombies[zi].brain.as_ref().expect("a brain");
+        let (spot, part) = g.bite_spot(0, st.pos[h::HEAD]);
+        let lean = g
+            .gore
+            .leans
+            .get(&key)
+            .map(|l| (l.0 * 100.0).round() / 100.0);
+        let axis = (st.pos[h::CHEST] - feet(&g, 0)).with_y(0.0).length();
+        println!(
+            "HOLDPROBE spot part {part}: head to it across {:.2} m, above it {:.2} m; its chest {axis:.2} m from their middle; lean share {lean:?}",
+            (spot - st.pos[h::HEAD]).with_y(0.0).length(),
+            st.pos[h::HEAD].y - spot.y
+        );
+        println!(
+            "HOLDPROBE {:.2} s: gap {:?}, hold {:?}, grip {gripping}, mode {:.0}, chest up {:.2}, head {:.2} m over their feet, pelvis {:.2}, lunging {lunging}, falls {}, injured {}",
+            (g.tick - start) as f32 * DT,
+            gap.map(|x| (x * 100.0).round() / 100.0),
+            hold.map(|x| (
+                (x.held * 100.0).round() / 100.0,
+                (x.head_off * 100.0).round() / 100.0
+            )),
+            b.code(),
+            st.upright(),
+            st.pos[h::HEAD].y - feet(&g, 0).y,
+            st.pos[h::PELVIS].y - feet(&g, 0).y,
+            b.falls,
+            g.injured(0),
+        );
+        if g.injured(0) {
+            break;
+        }
+    }
+}

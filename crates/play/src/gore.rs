@@ -158,21 +158,63 @@ fn bent(want: Quat, local: Vec3, most: f32) -> Quat {
 /// the arms reaching either side of it. Each part's own axis is read from the body as it stands
 /// (the chest's line to the head, an arm's toward its hand), so no bind pose is assumed.
 pub(crate) fn lean(want: &mut [Quat], s: &State, spot: Vec3, share: f32) {
+    lean_by(want, s, spot, share, BEND_MOST, BEND_FROM);
+}
+
+/// `lean`, the trunk bending at most `most` degrees, all of it from `from` m away across the
+/// ground (D-185's lunge at a body it holds: `bite::LUNGE_BEND`, `bite::LUNGE_FROM`).
+pub(crate) fn lean_by(want: &mut [Quat], s: &State, spot: Vec3, share: f32, most: f32, from: f32) {
+    lean_how(want, s, spot, share, most, from, false);
+}
+
+/// `lean_by`; with `deep` (bite5: its hands hold them, braced) the head's height over the spot
+/// counts as distance to go too (held from behind, its head over their shoulder, it bent none
+/// and its head stayed 0.1 to 0.3 m off them), the trunk turns all the way toward the spot,
+/// bends to `DEEP_BEND`, and the hips bow toward it (`HIP_BOW`): held up by its hands, it draws
+/// its head down and in, a bend at the hips.
+pub(crate) fn lean_how(
+    want: &mut [Quat],
+    s: &State,
+    spot: Vec3,
+    share: f32,
+    most: f32,
+    from: f32,
+    deep: bool,
+) {
     let k = share.clamp(0.0, 1.0);
     if k <= 0.0 || want.len() < h::PART_COUNT {
         return;
     }
     // (the trunk bends only as far as the head has to go: none with the spot under its chin,
     // all of `BEND_MOST` from `BEND_FROM` m away across the ground)
-    let gap = (spot - s.pos[h::HEAD]).with_y(0.0).length();
-    let need = ((gap - BEND_NONE) / (BEND_FROM - BEND_NONE)).clamp(0.0, 1.0);
-    let (lc, lw, la, lh, bend) = (
-        LEAN_CHEST,
-        LEAN_WAIST,
-        LEAN_ARMS,
-        LEAN_FACE,
-        BEND_MOST * need,
-    );
+    let to = spot - s.pos[h::HEAD];
+    let gap = if deep {
+        to.with_y(0.0).length().hypot((-to.y).max(0.0))
+    } else {
+        to.with_y(0.0).length()
+    };
+    let need = ((gap - BEND_NONE) / (from - BEND_NONE).max(0.01)).clamp(0.0, 1.0);
+    let (lc, lw, la, lh, bend) = if deep {
+        (
+            DEEP_CHEST,
+            DEEP_WAIST,
+            LEAN_ARMS,
+            LEAN_FACE,
+            DEEP_BEND.max(most) * need,
+        )
+    } else {
+        (LEAN_CHEST, LEAN_WAIST, LEAN_ARMS, LEAN_FACE, most * need)
+    };
+    if deep {
+        // (the hips bowed toward the spot: the pelvis wanted tipped, so the hips flex, the feet
+        // planted)
+        let way = (spot - s.pos[h::PELVIS]).with_y(0.0).normalize_or_zero();
+        let axis = Vec3::Y.cross(way).normalize_or_zero();
+        if axis != Vec3::ZERO {
+            let bow = Quat::from_axis_angle(axis, (HIP_BOW * need * k).to_radians());
+            want[h::PELVIS] = (bow * want[h::PELVIS]).normalize();
+        }
+    }
     let local = |part: usize, d: Vec3| (s.rot[part].inverse() * d).normalize_or_zero();
     let up_chest = local(h::CHEST, s.pos[h::HEAD] - s.pos[h::CHEST]);
     want[h::CHEST] = bent(
@@ -199,6 +241,93 @@ pub(crate) fn lean(want: &mut [Quat], s: &State, spot: Vec3, share: f32) {
         let along = local(fore, s.pos[fore] - s.pos[upper]);
         want[fore] = turn_toward(want[fore], along, grip - s.pos[fore], la * k);
     }
+}
+
+/// How much of a lunge a zombie makes at `spot` by where it is from the way its hips face
+/// (bite5): all of it within `AHEAD_ALL` degrees, none past `AHEAD_NONE`.
+pub(crate) fn ahead_share(s: &State, spot: Vec3) -> f32 {
+    let fwd = (s.rot[h::PELVIS] * Vec3::Z).with_y(0.0).normalize_or_zero();
+    let to = (spot - s.pos[h::PELVIS]).with_y(0.0);
+    // (a spot about under it is no way round: pressed on them it was the bite itself)
+    if to.length() < AHEAD_NEAR {
+        return 1.0;
+    }
+    let to = to.normalize_or_zero();
+    if fwd == Vec3::ZERO || to == Vec3::ZERO {
+        return 0.0;
+    }
+    let (all, none) = (AHEAD_ALL.to_radians().cos(), AHEAD_NONE.to_radians().cos());
+    ((fwd.dot(to) - none) / (all - none)).clamp(0.0, 1.0)
+}
+
+/// Braced on its hands (bite5, `lean_how`'s `deep`): how far the chest and the waist turn toward
+/// the spot (of the way), the most they lean from upright (degrees), and how far the hips bow.
+const DEEP_CHEST: f32 = 0.45;
+const DEEP_WAIST: f32 = 0.3;
+const DEEP_BEND: f32 = 50.0;
+const HIP_BOW: f32 = 0.0;
+
+/// The lunge's whole within this of the hips' facing (degrees), none past that.
+const AHEAD_ALL: f32 = 60.0;
+const AHEAD_NONE: f32 = 105.0;
+/// Within this of its hips across the ground (m) a spot is ahead whichever way.
+const AHEAD_NEAR: f32 = 0.35;
+/// A hold within this of the hips' facing (degrees) is in front of it (`grip_pull`).
+const HOLD_FRONT: f32 = 45.0;
+/// How far a gripping arm's forearm turns toward its chest (of the way) to curl it in.
+const GRIP_CURL: f32 = 0.7;
+/// How far a gripping arm's upper arm turns toward its hips (of the way), drawing the elbow down.
+const GRIP_DRAW: f32 = 0.6;
+
+/// Grippy hands' pull (bite5): the arm whose forearm is `fore` holding at `held`, its upper arm
+/// drawn down toward its hips and its forearm turned toward its chest, so its elbow bends and,
+/// the hand held, its own motors draw the body to it.
+pub(crate) fn grip_pull(want: &mut [Quat], s: &State, fore: usize, held: Vec3) {
+    let upper = fore - 1;
+    let local = |part: usize, d: Vec3| (s.rot[part].inverse() * d).normalize_or_zero();
+    // (its upper arm aimed at where it holds; or, `PLAY_GRIP_ARM=down`, its elbow drawn down
+    // beside its trunk, as one pulls oneself to a hold)
+    let how = std::env::var("PLAY_GRIP_ARM").unwrap_or_default();
+    if how == "none" {
+        return;
+    }
+    // (by where the hold is, the coordinator's, bite5: in front of its chest the hold is drawn
+    // toward its mouth; to its side or behind, the curl to its chest, each the better on its own
+    // side)
+    let fwd = (s.rot[h::PELVIS] * Vec3::Z).with_y(0.0).normalize_or_zero();
+    let to_hold = (held - s.pos[h::CHEST]).with_y(0.0).normalize_or_zero();
+    // (`PLAY_GRIP_ARM=front`: measured, the blood test and spawnzs failed with it, so the curl
+    // is used on every side unless asked)
+    let in_front = how == "front" && fwd.dot(to_hold) >= HOLD_FRONT.to_radians().cos();
+    if how == "mouth" || in_front {
+        // (`PLAY_GRIP_ARM=mouth`, the coordinator's, bite5, measured worse: draw the hold toward its mouth, wherever its head is: the
+        // forearm turned from its elbow toward its head, so with the hand held the head comes
+        // to the hand, from in front drawing them in and its head down, from behind still
+        // pulling; the upper arm left as the lunge reaches it)
+        let along = local(fore, s.pos[fore] - s.pos[upper]);
+        let curl = std::env::var("PLAY_GRIP_CURL")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(GRIP_CURL);
+        let _ = held;
+        want[fore] = turn_toward(want[fore], along, s.pos[h::HEAD] - s.pos[fore], curl);
+        return;
+    }
+    let along = local(upper, s.pos[fore] - s.pos[upper]);
+    if how == "curl" {
+        // (the elbow alone: the upper arm left as the lunge reaches it)
+    } else if how == "down" {
+        let down = (s.pos[h::PELVIS] - s.pos[upper]).normalize_or_zero();
+        want[upper] = turn_toward(want[upper], along, down, GRIP_DRAW);
+    } else {
+        want[upper] = turn_toward(want[upper], along, held - s.pos[upper], 1.0);
+    }
+    let along = local(fore, s.pos[fore] - s.pos[upper]);
+    let curl = std::env::var("PLAY_GRIP_CURL")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(GRIP_CURL);
+    want[fore] = turn_toward(want[fore], along, s.pos[h::CHEST] - s.pos[fore], curl);
 }
 
 impl Game {
@@ -499,9 +628,21 @@ impl Game {
     /// A zombie's bite on player `j`: blood sprays from the spot its head is nearest (out of the
     /// wound, toward the zombie and up), and that part is bloody.
     pub(crate) fn chomp(&mut self, j: usize) {
-        let head = self
-            .holder(j, LET_GO)
-            .map(|h| h.1)
+        self.chomp_by(j, None);
+    }
+
+    /// `chomp`, from the head at `by` when given (bite5: the zombie whose reach bit a seated
+    /// rider, which has no head hold).
+    pub(crate) fn chomp_by(&mut self, j: usize, by: Option<Vec3>) {
+        // (the zombie whose head is on them, D-185; before, the nearest within reach)
+        let head = by
+            .or_else(|| {
+                if self.bite.today {
+                    self.holder(j, LET_GO).map(|h| h.1)
+                } else {
+                    self.biter(j).map(|h| h.1)
+                }
+            })
             .or(self.players[j].grabber);
         let Some(head) = head else {
             return;
@@ -545,7 +686,47 @@ impl Game {
         let after = self.settings.get(settings::K::BiteAfter).max(DT);
         // what each zombie holding someone is after: which zombie, the spot, how far in
         let mut aims: Vec<(usize, Vec3, f32)> = Vec::new();
+        // (D-185: each zombie lunging at someone, eased in over `bite::LUNGE_IN`, and each whose
+        // head is on someone, all the way, toward the nearest part of them)
+        let lunges = if self.bite.today {
+            Vec::new()
+        } else {
+            self.bite.lunges.clone()
+        };
+        for (key, pid, t) in lunges {
+            let (Some(z), Some(j)) = (
+                self.zombies
+                    .iter()
+                    .position(|z| z.body.parts[h::PELVIS] == key),
+                self.players.iter().position(|p| p.id == pid),
+            ) else {
+                continue;
+            };
+            let Some((head, _)) = pose(&self.world, self.zombies[z].body.parts[h::HEAD]) else {
+                continue;
+            };
+            let on = self
+                .bite
+                .holds
+                .iter()
+                .any(|h| h.zombie == key && h.player == pid)
+                || self.bite.grips.iter().any(|g| g.1 == key && g.0 == pid);
+            let share = if on {
+                1.0
+            } else {
+                (t / bite::LUNGE_IN).min(1.0)
+            };
+            let spot = self.bite_spot(j, head).0;
+            // (forward only, head first: bite5, the owner, 2026-11-23, "zombies lunging backwards
+            // is no good though"; a spot behind or beside it, as when it walked on past whoever it
+            // held, leaned its trunk back over its hips; eased off as any lean is, `LEAN_OUT`)
+            let ahead = ahead_share(&State::read(&self.world, &self.zombies[z].body), spot);
+            aims.push((z, spot, share * ahead));
+        }
         for j in 0..self.players.len() {
+            if !self.bite.today {
+                break;
+            }
             let held = if self.players[j].grabber.is_some() {
                 self.players[j].grabbed
             } else if self.aboard(j).is_some() {
@@ -592,7 +773,48 @@ impl Game {
             else {
                 continue;
             };
-            lean(&mut want, &state, spot, share);
+            if self.bite.today {
+                lean(&mut want, &state, spot, share);
+            } else {
+                let most = self.bite.bend.unwrap_or(bite::LUNGE_BEND);
+                let ahead = ahead_share(&state, spot);
+                #[cfg(test)]
+                if self.tick.is_multiple_of(15) && std::env::var_os("BITE_TRACE").is_some() {
+                    eprintln!(
+                        "LEANTRACE {:.2} s zombie {z}: share {share:.2}, ahead {ahead:.2}, spot {:.2} m from its hips across the ground, chest up {:.2}",
+                        self.tick as f32 * DT,
+                        (spot - state.pos[h::PELVIS]).with_y(0.0).length(),
+                        state.upright()
+                    );
+                }
+                let key = self.zombies[z].body.parts[h::PELVIS];
+                let deep = self.bite.hands.iter().any(|g| g.zombie == key);
+                lean_how(
+                    &mut want,
+                    &state,
+                    spot,
+                    share * ahead,
+                    most,
+                    bite::LUNGE_FROM,
+                    deep,
+                );
+                // (grippy hands: each arm whose hand holds them reaches to where it holds and
+                // curls toward the chest on its own motors, drawing it in by the hands)
+                let key = self.zombies[z].body.parts[h::PELVIS];
+                for hg in self.bite.hands.iter().filter(|g| g.zombie == key) {
+                    let Some(j) = self.players.iter().position(|p| p.id == hg.player) else {
+                        continue;
+                    };
+                    let Some(feet) = self.players[j]
+                        .character
+                        .and_then(|c| self.world.character(c).ok())
+                        .map(|c| Vec3::from(c.position()))
+                    else {
+                        continue;
+                    };
+                    grip_pull(&mut want, &state, hg.part, feet + hg.at);
+                }
+            }
             if let Err(e) = control::drive(&mut self.world, &self.zombies[z].body, &state, &want) {
                 eprintln!("play: a zombie's bite: {e}");
             }
@@ -1584,6 +1806,89 @@ pub(crate) mod tests {
                 mean(&|r| r.3),
                 bit.iter().map(|r| r.4).sum::<u32>(),
                 parts
+            );
+        }
+    }
+
+    /// Bite5's probe of the jeep film's stagger: the jeep's driver and a zombie set down 0.9 m
+    /// off their side facing them, as `PLAY_BITE_DEMO=..,jeep` does; every quarter second its
+    /// hips, its gait asked and driving, its wish, whom it is after and where, its lean.
+    #[test]
+    #[ignore = "a probe: cargo test -p play --release jeep_stagger_probe -- --ignored --nocapture"]
+    fn jeep_stagger_probe() {
+        let mut g = bitten_scene(200.0);
+        let slot = g.vehs.iter().position(|v| v.model == "jeep2").expect("one");
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        g.despawn_vehicle(slot);
+        let slot = g
+            .spawn_vehicle(
+                model,
+                file,
+                group,
+                Vec3::new(1000.0, 0.0, 0.0),
+                0.0,
+                false,
+                None,
+            )
+            .unwrap();
+        for _ in 0..30 {
+            g.step();
+        }
+        g.enter_running(0, slot).expect("in");
+        for _ in 0..60 {
+            g.step();
+        }
+        let chest = g.players[0].stride.pose.as_ref().expect("a pose")[h::CHEST].0;
+        let (p, r) = g.car_pose(g.aboard(0).unwrap()).unwrap();
+        let side = (chest - p).dot(r * Vec3::X).signum();
+        let zat = chest.with_y(0.0) + r * Vec3::X * side * 0.9;
+        let to = (chest - zat).with_y(0.0).normalize_or(Vec3::Z);
+        g.spawn_zombie_as(
+            0,
+            0,
+            crate::Variant::default(),
+            false,
+            zat,
+            to.x.atan2(to.z),
+        )
+        .expect("a zombie");
+        let z = g.zombies.len() - 1;
+        for t in 0..600 {
+            g.step();
+            if t % 15 != 0 {
+                continue;
+            }
+            let zz = &g.zombies[z];
+            let st = State::read(&g.world, &zz.body);
+            let b = zz.brain.as_ref().expect("a brain");
+            let key = zz.body.parts[h::PELVIS];
+            println!(
+                "JEEPPROBE {:.2} s: hips {:.2} m from the driver's chest across the ground, gait asked {:?} driving {:.0}, wish ({:.2}, {:.2}) against the way to them ({:.2}, {:.2}), after {:?}, chest up {:.2}, lean {:?}, falls {}, bitten {}",
+                t as f32 * DT,
+                (st.pos[h::PELVIS] - chest).with_y(0.0).length(),
+                b.want,
+                b.code(),
+                b.wish.x,
+                b.wish.z,
+                (chest - st.pos[h::PELVIS])
+                    .with_y(0.0)
+                    .normalize_or_zero()
+                    .x,
+                (chest - st.pos[h::PELVIS])
+                    .with_y(0.0)
+                    .normalize_or_zero()
+                    .z,
+                zz.eyes
+                    .on
+                    .map(|o| (o.k, (o.at - st.pos[h::PELVIS]).with_y(0.0).length())),
+                st.upright(),
+                g.gore
+                    .leans
+                    .get(&key)
+                    .map(|l| (l.0 * 100.0).round() / 100.0),
+                b.falls,
+                g.injured(0)
             );
         }
     }
