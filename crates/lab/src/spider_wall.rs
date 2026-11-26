@@ -530,6 +530,7 @@ impl WallEnv {
         // over the top begins, and the episode starts there)
         if let Some(w) = warm_policy()
             && self.wall.deck
+            && unit(&mut self.rng) < warm_share()
         {
             let limit = self.tick + (WARM_MOST / DT) as u64;
             while self.tick < limit
@@ -1120,6 +1121,17 @@ pub fn episode_secs() -> Option<f32> {
 /// over the top begins, or to the top where there is none (`spider_climb::at_top`), `WARM_MOST` s at most, and the episode starts from there: training spends its
 /// episodes at the edge. None: from the floor.
 const WARM_MOST: f32 = 25.0;
+/// The share of deck episodes started warm (`LAB_CLIMB_WARM_SHARE`, all unless given; D-187's sixth
+/// addition: picks trained warm every time climbed the town's walls worse from the floor).
+fn warm_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_CLIMB_WARM_SHARE")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(1.0)
+    })
+}
 fn warm_policy() -> Option<&'static Policy> {
     static P: std::sync::OnceLock<Option<Policy>> = std::sync::OnceLock::new();
     P.get_or_init(|| {

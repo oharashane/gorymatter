@@ -478,6 +478,28 @@ impl Game {
 /// distance), with 10 m clear behind for a camera; nearest `from` first, each at least 20 m from
 /// the last. Each: the place (on the ground), the face's way out.
 pub(crate) fn town_walls(g: &Game, from: Vec3, ahead: f32, high: f32) -> Vec<(Vec3, Vec3)> {
+    town_walls_in(g, from, ahead, &[0.5, 2.0, 3.5, 5.0, high], None)
+}
+
+/// As `town_walls`, of low buildings (D-187's fifth addition, for the roof): a plain face at least
+/// `low` m tall that ends under `high` m (a ray at `high` meets nothing there), a roof behind it.
+pub(crate) fn town_low_walls(
+    g: &Game,
+    from: Vec3,
+    ahead: f32,
+    low: f32,
+    high: f32,
+) -> Vec<(Vec3, Vec3)> {
+    town_walls_in(g, from, ahead, &[0.5, low * 0.5, low], Some(high))
+}
+
+fn town_walls_in(
+    g: &Game,
+    from: Vec3,
+    ahead: f32,
+    heights: &[f32],
+    under: Option<f32>,
+) -> Vec<(Vec3, Vec3)> {
     let layers = [oxijolt::ObjectLayer::NON_MOVING];
     let statics = QueryFilter::new().object_layers(&layers);
     let all = QueryFilter::new();
@@ -506,12 +528,22 @@ pub(crate) fn town_walls(g: &Game, from: Vec3, ahead: f32, high: f32) -> Vec<(Ve
                 if (dist - ahead).abs() > 0.3 || nrm.dot(d) > -0.97 {
                     continue;
                 }
-                let flat_face = [0.5f32, 2.0, 3.5, 5.0, high]
+                let flat_face = heights
                     .iter()
                     .flat_map(|y| [-2.0f32, 0.0, 2.0].map(|x| (*y, x)))
                     .all(|(y, x)| {
                         hit(c + Vec3::Y * y + side * x, d * (ahead + 1.0), &all)
                             .is_some_and(|(e, m)| (e - dist).abs() < 0.05 && m.dot(d) < -0.97)
+                    })
+                    && under.is_none_or(|top| {
+                        // (it ends under `top`, and a roof lies behind its top, 2 m in)
+                        hit(c + Vec3::Y * top, d * (ahead + 3.0), &all).is_none()
+                            && hit(
+                                c + d * (dist + 2.0) + Vec3::Y * top,
+                                Vec3::NEG_Y * top,
+                                &all,
+                            )
+                            .is_some_and(|(e, m)| m.y > 0.9 && top - e > heights[heights.len() - 1])
                     });
                 // (flat open ground to the face and either side, nothing in the way behind)
                 let flat_ground = [0.0f32, 1.0, 2.0, ahead - 0.3]

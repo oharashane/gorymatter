@@ -26,7 +26,8 @@
 //!   wait at the car it goes for the roof on purpose (`rip`).
 //!
 //! - `climbtown` (D-187's second addition): by day, the spider set down on open ground 3.2 m in
-//!   front of a plain building wall in the town (`wall::town_walls`, the nearest the town's middle;
+//!   front of a plain building wall in the town (`wall::town_walls`, the nearest the town's middle,
+//!   or with `PLAY_CLIMB_LOW=1` a low building's, `wall::town_low_walls`;
 //!   `PLAY_CLIMB_WALL=k` the k-th), half a second later it climbs onto it the learned way
 //!   (`wall::Learn`) and on up.
 //!
@@ -562,7 +563,12 @@ impl Game {
 
     /// `climbtown` (D-187's second addition): the spider in front of a building's wall, by day.
     fn spider_demo_climbtown(&mut self) {
-        let walls = crate::wall::town_walls(self, Vec3::ZERO, 3.2, 7.0);
+        // (`PLAY_CLIMB_LOW=1`: a low building's wall, a roof behind it, D-187's fifth addition)
+        let walls = if std::env::var("PLAY_CLIMB_LOW").is_ok_and(|v| v.trim() == "1") {
+            crate::wall::town_low_walls(self, Vec3::ZERO, 3.2, 3.0, 6.5)
+        } else {
+            crate::wall::town_walls(self, Vec3::ZERO, 3.2, 7.0)
+        };
         let k = std::env::var("PLAY_CLIMB_WALL")
             .ok()
             .and_then(|v| v.trim().parse::<usize>().ok())
