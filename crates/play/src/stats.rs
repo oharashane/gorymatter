@@ -1320,7 +1320,24 @@ mod tests {
         g.despawn_vehicle(slot);
         g.spawn_vehicle(model, file, group, car, 0.0, false, None)
             .unwrap();
-        g.spawn_zombie(bite - Vec3::Z * 0.9, 0.0).expect("a zombie");
+        // (D-185's bite is contact: the zombie of the bite tests' standing scene, 16_15-kerb walking
+        // in from 2.5 m, Cy facing it; set down 0.9 m off, the town's next walk dealt, 104_02-kerb
+        // fell over her before its head reached her and lay at her feet, its get-up running into
+        // her, D-186's fifth addition)
+        let walk = g.kits[0]
+            .walks
+            .iter()
+            .position(|w| w.0 == "walk-16_15-kerb")
+            .expect("the walk");
+        g.spawn_zombie_as(
+            0,
+            walk,
+            Variant::default(),
+            false,
+            bite - Vec3::Z * 2.5,
+            0.0,
+        )
+        .expect("a zombie");
         for _ in 0..30 {
             g.step();
         }
