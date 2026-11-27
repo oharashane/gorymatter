@@ -1373,6 +1373,18 @@ fn crest_let() -> f32 {
     })
 }
 const CREST_LET_BACK: f32 = 0.35;
+/// The finish (`LAB_CREST_RELEASE`, rad; 0 none): turned this far with the front four on
+/// the top, the back two pairs let go and it lies on the top by the front four.
+const CREST_RELEASE: f32 = 0.4;
+fn crest_release() -> f32 {
+    static C: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *C.get_or_init(|| {
+        std::env::var("LAB_CREST_RELEASE")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(CREST_RELEASE)
+    })
+}
 /// The back pairs' push turning over (m, `LAB_CREST_PUSH`; 0 lets them go as before).
 const CREST_PUSH: f32 = 0.4;
 fn crest_push() -> f32 {
@@ -1802,7 +1814,20 @@ pub fn crest_tick(
             if elapsed > CREST_TURN_BY && turned < CREST_LET_BACK {
                 return Mounted::GaveUp;
             }
-            if turned > CREST_DONE {
+            // (the owner's finish, 2026-11-26: "it can let go grip from the back legs and just pull
+            // from the front four to get the rest of the way up": the front four stuck to the top and
+            // turned `CREST_RELEASE` rad, the back two pairs let go and are raised, and it lies on
+            // the top by the front four's pull)
+            let front_four = [0usize, 1, 4, 5]
+                .iter()
+                .all(|&l| climb.feet[l].is_some_and(|f| f.1.dot(c.top) > 0.8));
+            let release = crest_release() > 0.0 && front_four && turned > crest_release();
+            if release {
+                for leg in [2usize, 3, 6, 7] {
+                    crest_tuck(world, spider, p, leg);
+                }
+            }
+            if turned > CREST_DONE || release {
                 next = Some(CrestPhase::Lie);
                 p.pull = [None; sp::LEGS];
                 p.goal = (c.edge + c.top * CREST_LIE - c.n * CREST_OVER, top_rot);
@@ -1819,6 +1844,22 @@ pub fn crest_tick(
             }
         }
         CrestPhase::Lie => {
+            // (a raised foot set on the top where it would stand, once there is a spot there)
+            if p.settled() {
+                for leg in [2usize, 3, 6, 7] {
+                    if !matches!(p.feet[leg], Foot::Up { t, dur, .. } if t >= dur) {
+                        continue;
+                    }
+                    let spot =
+                        stance_along(world, spider, leg, p.goal.0, p.goal.1, FOLLOW_OUT, -c.top);
+                    if let Some((on, to)) = spot
+                        && (point_of(world, on, to).dot(c.top) - c.edge.dot(c.top)).abs() < 0.3
+                    {
+                        poise_step(world, spider, p, leg, on, to, 0.3, STEP_TIME);
+                        break;
+                    }
+                }
+            }
             let on_top = climb
                 .feet
                 .iter()

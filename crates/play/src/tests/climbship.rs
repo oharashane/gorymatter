@@ -248,8 +248,13 @@ fn climbship_town_roofs() {
         let s = &g.spiders[0];
         let (p, r, _, _) = s.spider.torso_state(&g.world);
         let past = (p - at).dot(-nrm) - 3.2;
+        // (fully up: a back foot on the roof too, D-187's eighth addition)
+        let back_up = [3usize, 7]
+            .iter()
+            .any(|&l| s.climb.feet[l].is_some_and(|f| f.1.y > 0.8 && f.0.y > at.y + 2.0));
         let on_top = past > 0.3
             && (r * Vec3::Y).y > 0.7
+            && back_up
             && s.climb
                 .feet
                 .iter()
