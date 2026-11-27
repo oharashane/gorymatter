@@ -164,7 +164,7 @@ fn at_range(model: &'static str, kit: &str, ahead: f32) -> String {
 fn turret_measure() -> (String, bool, u32) {
     let mut r = rig("pickup", &["turret"]);
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     r.g.join(tx);
     for _ in 0..10 {
         r.g.step();

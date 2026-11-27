@@ -151,7 +151,7 @@ fn road_rpm(file: &vehicle::VehicleFile, gear: i32, speed: f32) -> f32 {
 pub(super) fn car_run(model: &str, come: Come, aim: f32, fans: bool) -> CarRun {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let road = loop_body(&g);

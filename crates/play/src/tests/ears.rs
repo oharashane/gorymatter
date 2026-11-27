@@ -404,7 +404,7 @@ fn town_run(
     let mut g = Game::new(seed, &repo_root()).expect("a game");
     for _ in 0..players {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.to_the_street(0);
@@ -582,7 +582,7 @@ fn ears_falls() {
         let mut g = Game::new(seed, &repo_root()).expect("a game");
         for _ in 0..4 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         g.to_the_street(0);

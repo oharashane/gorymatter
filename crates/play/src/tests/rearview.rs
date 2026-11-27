@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 fn cars_and_trucks_carry_a_reversing_camera_and_bikes_do_not() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let w: Value = serde_json::from_str(&g.welcome(0)).expect("the welcome");

@@ -375,7 +375,7 @@ fn the_ready_track_cars_carry_the_owners_spec() {
     use crate::comeback::Kind;
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(

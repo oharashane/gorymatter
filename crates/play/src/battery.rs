@@ -478,7 +478,7 @@ pub(crate) mod tests {
     pub(crate) fn on_a_long_floor_in(model: &'static str) -> (Game, usize) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.world
             .create_body(
@@ -818,7 +818,7 @@ pub(crate) mod tests {
     fn the_battery_charges_at_the_posts() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         let posts = g.city.chargers.clone();
         let lot = g

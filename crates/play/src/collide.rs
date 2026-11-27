@@ -384,7 +384,7 @@ impl Game {
                 let mut ids = Vec::new();
                 for (name, x) in [("one", -3.0), ("two", 0.0)] {
                     let (tx, rx) = mpsc::channel();
-                    std::mem::forget(rx);
+                    drop(rx);
                     let id = self.join(tx);
                     self.set_name(id, name, None);
                     if let Some(k) = self.players.iter().position(|p| p.id == id) {

@@ -1648,7 +1648,7 @@ impl Game {
             .iter()
             .position(|v| v.model == "sedan" && v.driver.is_none())?;
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         let id = self.join(tx);
         self.set_name(id, "crash", None);
         let k = self.players.iter().position(|p| p.id == id)?;

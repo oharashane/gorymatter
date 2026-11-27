@@ -568,7 +568,7 @@ fn orders_wait_their_turn_and_the_built_cap_holds() {
     g.built = kept.iter().map(|&s| (s, 0)).collect();
     for &s in &kept {
         let (tx, rx2) = mpsc::channel();
-        std::mem::forget(rx2);
+        drop(rx2);
         g.join(tx);
         let k = g.players.len() - 1;
         g.players[k].mode = Mode::Drive { veh: s };
@@ -594,7 +594,7 @@ fn contraptions_wait_their_turn_and_stay_under_their_caps() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..3 {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.step();
@@ -703,7 +703,7 @@ fn contraptions_wait_their_turn_and_stay_under_their_caps() {
 fn dropped_guns_stay_under_their_cap() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let guns0 = g.guns.len();

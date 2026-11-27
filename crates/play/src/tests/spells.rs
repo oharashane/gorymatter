@@ -15,7 +15,7 @@ fn floor(n: usize) -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.world
@@ -730,7 +730,7 @@ fn the_daily_change_brings_back_or_forgets() {
 fn in_the_town_what_despawn_takes() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     // a ray at a body from round it, the first way that meets it first: what spell_target says
@@ -798,7 +798,7 @@ fn in_the_town_what_despawn_takes() {
 fn a_town_thing_comes_back_as_it_was() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let i = g

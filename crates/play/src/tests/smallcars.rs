@@ -641,7 +641,7 @@ fn two_ride_in_the_tuktuks_bench() {
     use crate::seats::tests::{press_e, put, two_aboard};
     let (mut g, car) = two_aboard("tuktuk");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     assert_eq!(g.passenger_seats(car), 2);
     press_e(&mut g, 1);
@@ -681,7 +681,7 @@ fn two_ride_in_the_tuktuks_bench() {
     assert!(!crate::windows::CLOSED.contains(&"tuktuk"), "open");
     // (a third finds no seat)
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     put(&mut g, 3, left + rot * Vec3::new(1.2, 0.0, 0.0));
     for _ in 0..30 {
