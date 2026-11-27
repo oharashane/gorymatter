@@ -5710,10 +5710,6 @@ impl Game {
         // (its kind's live casts on its file, D-203)
         let serial = self.dark.next_serial();
         self.kind_file(model, &mut file, serial, (group - 1) as usize);
-        // (a car that will carry a cabin cage built with its centre of mass where it will be)
-        if cagecar::strength_for(model, &file).is_some() {
-            cagecar::raise_centre(&mut file);
-        }
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let mut built =
             vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
