@@ -279,7 +279,7 @@ fn gunship_specs() {
     });
     let hovering = t0.elapsed().as_secs_f64() * 1000.0 / (20.0 / DT as f64);
     // ---- climbs: as its pilot asks (8 m/s), then its best (asked 25 m/s)
-    let mut climb = |g: &mut Game, ask: Option<f32>| {
+    let climb = |g: &mut Game, ask: Option<f32>| {
         if let Some(a) = ask {
             g.gunship.measuring = true;
             let h = g.vehs[slot].built.heli.as_mut().unwrap();

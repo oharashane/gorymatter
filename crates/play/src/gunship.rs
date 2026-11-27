@@ -206,12 +206,11 @@ pub(crate) struct Gunships {
     pub(crate) gone: Option<u64>,
     /// Its shots' numbers lately, for what they struck (`gunship_landed`).
     shots: std::collections::VecDeque<u32>,
-    /// Counted, for the measures: rounds fired, rounds that met a player, a vehicle, a zombie;
-    /// players killed; sorties flown; times brought down.
+    /// Counted, for the measures: rounds fired, rounds that met a player, rounds that met a
+    /// vehicle; sorties flown; times brought down.
     pub(crate) fired: u32,
     pub(crate) on_players: u32,
     pub(crate) on_vehicles: u32,
-    pub(crate) kills: u32,
     pub(crate) sorties: u32,
     pub(crate) downed: u32,
     /// What happened (the tick, what), for the tests and the log.

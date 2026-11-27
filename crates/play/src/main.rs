@@ -5745,6 +5745,8 @@ impl Game {
                 p.id.contains("windscreen")
                     || retro::canopy(model, &p.id)
                     || cab::canopy(model, &p.id)
+                    // (the attack helicopter's armoured canopy, D-205)
+                    || (model == gunship::MODEL && p.id.starts_with("canopy"))
             })
             .map(|p| p.body)
             .collect();

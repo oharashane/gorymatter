@@ -6508,7 +6508,7 @@ MPH_TOP.tow = 80; // (the tow truck's, the dump truck's cab, D-147)
 MPH_TOP.dozer = 80; // (the bulldozer: the dump truck's cluster, D-142)
 MPH_TOP.roller = 80; // (the steamroller: the dump truck's cluster, D-142)
 MPH_TOP.heli = 140; // (the helicopter's airspeed, D-134)
-MPH_TOP.gunship = 200; // (the attack helicopter's airspeed, D-205)
+MPH_TOP.gunship = 140; // (the attack helicopter's airspeed, D-205: the helicopter's dial, sharing its cell of the atlas)
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // Where each one's are, in the frame its body is posed by (x its left, y up, z its nose): your
 // eyes in the driver's seat (the seat body's place and `EYE`), the cluster's middle and width
@@ -6579,7 +6579,7 @@ const DASH = {
   // cyclic's stick between the pilot's knees)
   heli: { eye: [0.28, 1.21, 0.36], at: [0.28, 0.8, 1.06], drop: 0.08, w: 0.26, stick: [0.28, 0.42, 0.66], shelf: [[0, 0.62, 1.12], [0.88, 0.1, 0.28]] },
   // (the attack helicopter's, D-205: the pilot's panel over the gunner's head, its stick between the pilot's knees)
-  gunship: { eye: [0, 1.5, 0.5], at: [0, 1.12, 1.15], drop: 0.08, w: 0.3, stick: [0, 0.62, 0.85], shelf: [[0, 1.02, 1.2], [0.7, 0.1, 0.24]] },
+  gunship: { eye: [0, 1.5, 0.5], at: [0, 0.98, 1.1], drop: 0.08, w: 0.24, stick: [0, 0.62, 0.85], shelf: [[0, 0.84, 1.15], [0.6, 0.1, 0.24]] },
   // (the bulldozer, D-142: high on its seat in the middle, a small wheel on a column, the cluster on
   // a housing before it)
   dozer: { eye: [0, 1.697, -0.769], at: [0, 1.475, -0.25], drop: 0.175, w: 0.28, wheel: [0, 1.26, -0.37], r: 0.17, tilt: 0.6, shelf: [[0, 1.3, -0.25], [0.7, 0.08, 0.2]] },
