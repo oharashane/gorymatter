@@ -165,6 +165,8 @@ impl Game {
                 // addition)
                 || (playing && z.berserk_at.is_some())
                 || windows.get(zi).copied().flatten().is_some()
+                // (at a limb it is putting back on, D-205)
+                || self.reattach.jobs.iter().any(|j| j.serial == z.serial)
                 || z.leave != 0
                 || (town && wanderers[zi]);
             if z.nap.asleep {

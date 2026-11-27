@@ -133,7 +133,7 @@ fn joint_at(world: &PhysicsWorld, body: &h::Body, child: usize) -> Option<Vec3> 
 
 /// Turns `want` (a part's wanted world rotation) so that its own axis `local` points toward
 /// `to`, by `share` of the way.
-fn turn_toward(want: Quat, local: Vec3, to: Vec3, share: f32) -> Quat {
+pub(crate) fn turn_toward(want: Quat, local: Vec3, to: Vec3, share: f32) -> Quat {
     let (now, to) = ((want * local).normalize_or_zero(), to.normalize_or_zero());
     if now == Vec3::ZERO || to == Vec3::ZERO || share <= 0.0 {
         return want;

@@ -118,7 +118,7 @@ pub(crate) const HAND_MOST: f32 = 250.0;
 pub(crate) const HAND_BREAK: f32 = 0.3;
 
 /// A part's thickness about its long axis (m): a capsule's radius, a box's second half extent.
-fn geometry_half_radius(g: &h::Geometry) -> f32 {
+pub(crate) fn geometry_half_radius(g: &h::Geometry) -> f32 {
     match *g {
         h::Geometry::Capsule { radius, .. } => radius,
         h::Geometry::Box(b) => {
@@ -266,7 +266,7 @@ pub(crate) fn segments(a0: Vec3, a1: Vec3, b0: Vec3, b1: Vec3) -> f32 {
 
 /// A part's shape as a capsule: its segment's two ends about its middle and its radius (a box by
 /// its longest axis, its radius the next).
-fn capsule_of(geometry: &h::Geometry, at: Vec3, rot: Quat) -> (Vec3, Vec3, f32) {
+pub(crate) fn capsule_of(geometry: &h::Geometry, at: Vec3, rot: Quat) -> (Vec3, Vec3, f32) {
     match *geometry {
         h::Geometry::Capsule {
             half_height,
