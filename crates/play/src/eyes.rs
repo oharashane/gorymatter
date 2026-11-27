@@ -516,7 +516,7 @@ impl Game {
             let out = (dp - car).with_y(0.0).normalize_or_zero();
             let stand = (dp + out * 1.2).with_y(at.y);
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             let id = self.join(tx);
             self.set_name(id, "sneak", None);
             let start = at - way * 4.0 - left * 5.0;

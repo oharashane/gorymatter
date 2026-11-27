@@ -1320,7 +1320,7 @@ impl Game {
         let at = mid - way * 40.0;
         let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         let id = self.join(tx);
         self.set_name(id, "bitten", None);
         let k = self.players.iter().position(|p| p.id == id);

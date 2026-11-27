@@ -76,7 +76,7 @@ pub(super) fn at_the_wheel(model: &str) -> (Game, usize) {
 pub(super) fn at_the_wheel_of(model: &str, file: Option<VehicleFile>) -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(
@@ -684,7 +684,7 @@ fn town_corner(
     };
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     if clear {
         crate::tests::smart::clear(&mut g);
@@ -1002,7 +1002,7 @@ fn the_bus_runs_zombies_over_at_the_lots_corner() {
 fn bus_settle() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(
@@ -1220,7 +1220,7 @@ fn a_rolled_bus_comes_home() {
     use crate::comeback::Kind;
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(

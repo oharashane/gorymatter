@@ -941,7 +941,7 @@ pub(crate) mod tests {
         let speed = kmh / 3.6;
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         // (the first jeep, set back where it was parked in the street where players started
         // until it went to the fountain, D-140: 4.4 m east of the old start and 6 m north, at the
@@ -1062,7 +1062,7 @@ pub(crate) mod tests {
     fn sword_at(ahead: f32, y: f32) -> Game {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.give_wand(0, crate::Tool::Sword);
         let feet = gt::feet(&g);
@@ -1176,7 +1176,7 @@ pub(crate) mod tests {
     fn gory_step_time() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         let feet = gt::feet(&g);
         let first = g.zombies.len();
@@ -1306,7 +1306,7 @@ pub(crate) mod tests {
     fn bitten_scene(gap: f32) -> Game {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.world
             .create_body(
@@ -1541,7 +1541,7 @@ pub(crate) mod tests {
     ) -> (bool, bool, Option<f32>, Option<gmat::brain::Lie>) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         let tilt = if ground == "hills" {
             0.0225f32.atan()

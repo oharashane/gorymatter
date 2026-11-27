@@ -12,7 +12,7 @@ use crate::usable::Use;
 fn game() -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     g
@@ -52,7 +52,7 @@ fn h0(g: &Game) -> f32 {
 fn the_track_is_made_at_the_first_step_and_the_edge_moves_out() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     let before = g.world.body_count();
     let h0 = h0(&g);

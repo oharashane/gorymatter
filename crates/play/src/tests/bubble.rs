@@ -16,7 +16,7 @@ const AT: Vec3 = Vec3::new(1000.0, 0.0, -200.0);
 fn floor() -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(
@@ -365,7 +365,7 @@ fn a_police_car_tows_your_bubble() {
 fn rescue_scene() -> (Game, usize) {
     let mut g = floor();
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     for _ in 0..10 {
         g.step();

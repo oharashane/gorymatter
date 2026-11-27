@@ -656,7 +656,7 @@ pub(crate) mod tests {
     pub(crate) fn sword_at(ahead: f32, y: f32, facing: f32) -> Game {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.give_wand(0, crate::Tool::Sword);
         let feet = gt::feet(&g);
@@ -972,7 +972,7 @@ pub(crate) mod tests {
     fn half_crawl(part: usize, up: f32, by_hips: bool) -> (f32, f32, bool, String) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.strokes.by_hips = by_hips;
         g.smart_tune.telepathy = true;
@@ -1136,7 +1136,7 @@ pub(crate) mod tests {
         ] {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
             let feet = gt::feet(&g);
             // (far off and facing away: nobody it is after, so the stuck rule never runs)
@@ -1232,7 +1232,7 @@ pub(crate) mod tests {
             None => {
                 let mut g = Game::new(1987, &repo_root()).expect("a game");
                 let (tx, rx) = mpsc::channel();
-                std::mem::forget(rx);
+                drop(rx);
                 g.join(tx);
                 let feet = gt::feet(&g);
                 g.spawn_zombie(feet - Vec3::Z * 4.0, 0.0).expect("a zombie");

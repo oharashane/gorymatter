@@ -500,7 +500,7 @@ mod tests {
 
     fn joined(g: &mut Game, name: &str) -> usize {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         let id = g.join(tx);
         g.set_name(id, name, None);
         g.players.iter().position(|p| p.id == id).expect("joined")

@@ -11,7 +11,7 @@ use super::*;
 fn cab_map() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     for _ in 0..30 {
@@ -101,7 +101,7 @@ pub(crate) fn town(n: f32) -> Game {
     g.cabs.on = true;
     g.settings.set_for_test(settings::K::Cabs, n);
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     g.step();
@@ -1020,7 +1020,7 @@ fn cab_step_time() {
         g.cabs.no_sleep = awake;
         g.settings.set_for_test(settings::K::Cabs, cabs);
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.step();
         for c in g.cabs.cabs.iter_mut() {
@@ -1064,7 +1064,7 @@ fn parked_step_time() {
     for sleep in [false, true] {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.step();
         let mut parked = 0;
@@ -1219,7 +1219,7 @@ fn cabs_doze_at_a_kerb_with_nobody_in_town_and_one_comes_to_a_player() {
     // a player comes into the town on foot: out of it first (on the race track south of the highway),
     // then on the sidewalk at the hospital's back doors
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::put(&mut g, Vec3::new(0.0, 0.0, -315.0));
     g.step();
@@ -1308,7 +1308,7 @@ fn cab_doze_measure() {
         g.step();
         steps(&mut g, 10.0);
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         crate::tests::smart::put(&mut g, Vec3::new(0.0, 0.0, -315.0));
         g.step();
@@ -1364,7 +1364,7 @@ fn cab_walk_in_probe() {
     g.step();
     steps(&mut g, 10.0);
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::put(&mut g, Vec3::new(from[0], 0.0, from[1]));
     g.players[0].input.yaw = yaw;

@@ -394,7 +394,7 @@ fn bite_rate_measured() {
     let out = crate::tests::smart::pool(&jobs, |&(seed, today)| {
         let mut g = Game::new(seed, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.to_the_street(0);
         g.bite.today = today;

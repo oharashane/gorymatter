@@ -711,7 +711,7 @@ fn the_plow_takes_a_zombie_apart_at_forty() {
 fn roadkill_cost() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     for _ in 0..300 {
         g.step();

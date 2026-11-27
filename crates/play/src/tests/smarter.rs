@@ -568,7 +568,7 @@ fn three_smart_zombies_spread_round_the_player() {
 fn town_quiet(seed: u32, tune: crate::smart::Tune) -> Game {
     let mut g = Game::new(seed, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     g.smart_tune = tune;
@@ -1018,7 +1018,7 @@ struct Town {
 fn town(seed: u32, tune: crate::smart::Tune, horde: usize, every: f32, secs: f32) -> Town {
     let mut g = Game::new(seed, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.smart_tune = tune;
     g.settings.v.0[settings::K::Horde as usize] = horde as f32;

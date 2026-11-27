@@ -15,7 +15,7 @@ fn floor(n: usize) -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.world
@@ -505,7 +505,7 @@ fn the_caps_hold() {
 fn others_see_a_cast() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     let (tx2, rx2) = mpsc::channel();
     g.join(tx2);

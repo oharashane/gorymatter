@@ -39,7 +39,7 @@ pub(crate) fn town() -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     g.factory.on = true;
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     g.step();

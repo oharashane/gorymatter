@@ -11,7 +11,7 @@ use gmat::vehicle::TyreState;
 fn town() -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     for _ in 0..30 {

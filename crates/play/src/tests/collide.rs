@@ -15,7 +15,7 @@ fn floor_with(n: usize, pass: bool) -> Game {
     g.collide.pass = pass || g.collide.pass;
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.world
@@ -282,7 +282,7 @@ fn spawn_nobody_inside_anyone_joining_or_getting_out() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..9 {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     let joined = least_gap(&g);
@@ -290,7 +290,7 @@ fn spawn_nobody_inside_anyone_joining_or_getting_out() {
     pass.collide.pass = true;
     for _ in 0..9 {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         pass.join(tx);
     }
     let joined_before = least_gap(&pass);

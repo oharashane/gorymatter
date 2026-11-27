@@ -19,7 +19,7 @@ fn floor(n: usize) -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.world
@@ -529,7 +529,7 @@ fn spawnzs_step_cost() {
     let run = |zombies: usize, spiders: usize| {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.to_the_street(0);
         g.make_n_spiders(2);
@@ -784,7 +784,7 @@ fn spawnzs2_bite_measure() {
 fn town_game() -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     g.step();

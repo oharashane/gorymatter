@@ -344,7 +344,7 @@ fn crept(a: &[Stand], b: &[Stand], label: &str) {
 fn every_lot_car_in_its_own_bay() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     g.step();
     judge(&g, "at the first step");
@@ -372,7 +372,7 @@ fn every_lot_car_in_its_own_bay() {
 fn lot_cars_over_minutes() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     g.step();
     let lot = g.city.lot.clone().expect("the car lot");
@@ -448,7 +448,7 @@ fn a_vehicle_taken_away_in_a_fresh_ones_first_ticks() {
     ] {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.step();
         settle(&mut g, 5.0);

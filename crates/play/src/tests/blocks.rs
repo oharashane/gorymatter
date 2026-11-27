@@ -39,7 +39,7 @@ fn game(hills: bool) -> Game {
         Game::new(1987, &repo_root()).expect("a game")
     };
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     if !hills {
         g.world

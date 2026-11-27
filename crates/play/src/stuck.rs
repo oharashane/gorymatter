@@ -808,7 +808,7 @@ pub(crate) mod tests {
     fn town(stand: Stand, dry: bool, secs: f32) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         let start = feet(&g).expect("the player stands");
         let spot = match stand {
