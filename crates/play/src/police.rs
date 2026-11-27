@@ -385,7 +385,7 @@ pub(crate) const RIDER_UNSEEN: &str = "unseen";
 /// A robot at a car's wheel seated `seat` (`seats::seated_body`'s sitting for a `model`), its
 /// elbows in: its shoulders are wider than a player's, and the seated pose's arms put its hand
 /// through the door.
-fn robot_seated(
+pub(crate) fn robot_seated(
     spec: &h::Spec,
     stand: &[f32],
     seat: (Vec3, Quat),
@@ -828,7 +828,7 @@ impl Game {
 
     /// The objects of a robot drawn posed (`police_pose`): each part of the base robots' skeleton
     /// (`spec`) in its own mesh and metal, its eyes dark, no body.
-    fn posed_robot_objs(&mut self, spec: &h::Spec) -> Vec<usize> {
+    pub(crate) fn posed_robot_objs(&mut self, spec: &h::Spec) -> Vec<usize> {
         let eyes: Vec<[f32; 3]> = crate::trooper::eye_points(spec)
             .iter()
             .map(|e| e.to_array())

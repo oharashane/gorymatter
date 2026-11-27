@@ -175,8 +175,10 @@ pub(crate) enum K {
     FlyingRounds,
     // (D-203: the model dark magic asks)
     DarkModel,
+    // (D-205: the robots' attack helicopter)
+    Gunship,
 }
-pub(crate) const COUNT: usize = 90;
+pub(crate) const COUNT: usize = 91;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -505,6 +507,11 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::DarkModel, "dark_model", "Dark magic", "the model dark magic asks", "", Int, (0.0, 0.0, 2.0, 1.0),
         "Which Claude model the caster asks for a spell: 0 Sonnet 5.5, 1 Opus 5.5 (the best, twice the price), 2 Haiku 5.5 (the cheapest). The spell list shows it beside dark magic, and every cast's line names the model that answered and what it cost. The caster stops at its monthly budget; then the local model answers if one is set, else the magic is spent until next month. Applies to the next cast.",
         "D-203", Now),
+    // (D-205: the owner, 2026-11-14: "a black attack helicopter with dual chain guns"; off until he
+    // has seen it)
+    row(K::Gunship, "gunship", "Vehicles", "the robots' attack helicopter", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "On, the black robots keep an attack helicopter on a pad in their base: it lifts off to hunt whoever is targeted for termination (and shadows a long chase by road), fires its two chain guns at them from off and above, and flies home after five minutes or when there is nobody to hunt. Rounds bring it down: its engines, its tail rotor or its tail boom. Landed, E at its door takes it. Applies when the server starts again.",
+        "D-205", Restart),
 ];
 
 /// One value of each setting, in `K`'s order.

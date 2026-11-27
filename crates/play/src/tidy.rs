@@ -223,7 +223,7 @@ impl Game {
         v.burning
             || v.engine <= 0.0
             || lost >= COP_LOST * v.built.panels.len().max(1) as f32
-            || (v.model == crate::heli::MODEL && !self.rotor_on(slot))
+            || (crate::heli::is_heli(v.model) && !self.rotor_on(slot))
     }
 
     /// Whether beam car `c` is a wreck by the same rule (D-130's addition): its engine blown or

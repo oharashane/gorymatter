@@ -203,7 +203,20 @@ const BY_VARIANT = new Set(VARIANTS.map((v) => v[1]));
       const nf = ac.createBiquadFilter(); nf.type = 'highpass'; nf.frequency.value = 4200; const ng = gain(ac, 0.35);
       loopNoise(ac, nb).connect(nf); nf.connect(ng); ng.connect(g); f.connect(g); g.connect(out);
     };
+    // the robots' attack helicopter's rotor at its speed (`updateHeliSound`, D-205: the helicopter's
+    // loop `HELIS.gunship.loud` times as loud, its tail rotor at its gearing): the blades' slap twice
+    // a turn, the air through the disc, the tail rotor's whine
+    const rotor = (lo, tail) => (ac, nb, out) => {
+      const w = 400 * Math.PI / 30, n = loopNoise(ac, nb);
+      const sf = ac.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 320; sf.Q.value = 0.8;
+      const slap = gain(ac, 0.11 * lo), lfo = osc(ac, 'sawtooth', w / Math.PI), depth = gain(ac, -0.1 * lo);
+      lfo.connect(depth); depth.connect(slap.gain);
+      const wf = ac.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 700; const wash = gain(ac, 0.05 * lo);
+      n.connect(sf); sf.connect(slap); slap.connect(out); n.connect(wf); wf.connect(wash); wash.connect(out);
+      const tg = gain(ac, 0.02 * lo); osc(ac, 'triangle', w * tail / Math.PI).connect(tg); tg.connect(out);
+    };
     const list = [
+      ['rotor:gunship', rotor(4, 3.7), 4, 1.1],
       ['bubble', bubble, 4, 1.2],
       ['fire', fire, 3, 1.4],
       ['engine:idle', engine('sedan', IDLE_RPM.sedan || 800), 4, 1.3],

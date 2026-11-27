@@ -144,7 +144,8 @@ const HOME_FACING: f32 = 0.94;
 
 /// The vehicles it never takes (the stretch limo's halves among them, D-155: welded, too long for
 /// its lift).
-const NOT_TOWED: [&str; 15] = [
+const NOT_TOWED: [&str; 16] = [
+    "gunship",
     "bus",
     "semi",
     "trailer",

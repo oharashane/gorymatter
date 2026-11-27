@@ -55,6 +55,12 @@ const LANDED_SPEED: f32 = 0.3;
 /// A body struck by the sweep is not struck again for this many ticks (one pass, one stroke).
 const AGAIN: u32 = 15;
 
+/// Whether `model` is a helicopter the game flies by its rotor (D-134's, and the robots' attack
+/// helicopter, D-205).
+pub(crate) fn is_heli(model: &str) -> bool {
+    model == MODEL || model == crate::gunship::MODEL
+}
+
 /// Whether the assist flies it (the world's `heli_assist`; `HELI_ASSIST=0` turns it off for a
 /// test or a comparison).
 fn assist(g: &Game) -> bool {
@@ -87,7 +93,7 @@ impl Game {
     /// bars along the pad's heading), a few centimetres over its floor (the north band's ground is
     /// drawn a little proud of where it collides), drawn only. Scaled to the pad: the
     /// helicopter's own 18 m across, the roofs' 9.
-    fn make_pad(&mut self, pad: &city::Helipad) {
+    pub(crate) fn make_pad(&mut self, pad: &city::Helipad) {
         let at = Vec3::from(pad.at);
         let half = pad.half;
         let k = half / PAINT_HALF;
@@ -131,7 +137,7 @@ impl Game {
     /// `city::Helipad::heals`).
     pub(crate) fn landed_on(&self, slot: usize) -> Option<usize> {
         let v = self.vehs.get(slot)?;
-        if v.model != MODEL {
+        if !is_heli(v.model) {
             return None;
         }
         let (p, _) = pose(&self.world, v.built.chassis)?;
@@ -179,10 +185,19 @@ impl Game {
         } else {
             None
         };
+        // (the robots' attack helicopter flown by its own pilot, D-205: its keys through the same
+        // assist, and its asks of it)
+        let robot = if k.is_none() {
+            self.gunship_flies(slot)
+        } else {
+            None
+        };
+        let robot_keys = robot.and_then(|_| self.gunship_keys_now(slot));
         let v = &mut self.vehs[slot];
-        let keys = match (k, demo) {
-            (_, Some(keys)) => keys,
-            (Some(_), None) => Keys {
+        let keys = match (k, demo, robot_keys) {
+            (_, _, Some(keys)) => keys,
+            (_, Some(keys), None) => keys,
+            (Some(_), None, None) => Keys {
                 f: input.f.clamp(-1.0, 1.0),
                 s: input.s.clamp(-1.0, 1.0),
                 stick: [
@@ -190,7 +205,7 @@ impl Game {
                     input.stick[1].clamp(-1.0, 1.0),
                 ],
             },
-            (None, None) => Keys::default(),
+            (None, None, None) => Keys::default(),
         };
         let engine = v.ign.running();
         let Some(mut pilot) = v.built.heli.as_ref().map(|h| h.pilot) else {
@@ -198,10 +213,14 @@ impl Game {
         };
         // (nobody aboard, nothing flies it: the lever stays where the hands left it, the stick and
         // the pedals in the middle, as a pilot thrown out leaves them)
-        let assist = assist && (k.is_some() || demo.is_some());
+        let assist = (assist && (k.is_some() || demo.is_some())) || robot.is_some();
+        if v.model == crate::gunship::MODEL && !self.gunship.measuring {
+            pilot.ask_tilt = robot.map(|r| r.0);
+            pilot.ask_climb = robot.map(|r| r.1);
+        }
         let mut c = pilot.controls(&self.world, &v.built, &v.file, keys, assist, engine);
         // (nobody flying it: its brake may stop its rotor once it has run down)
-        c.brake |= k.is_none() && demo.is_none();
+        c.brake |= k.is_none() && demo.is_none() && robot.is_none();
         if let Some(h) = v.built.heli.as_mut() {
             h.pilot = pilot;
         }
@@ -214,9 +233,11 @@ impl Game {
     /// Getting in: its engine started for you (D-134: the key turned as you sit, D-96's starter),
     /// unless it is running already.
     pub(crate) fn heli_seated(&mut self, k: usize, slot: usize) {
-        if self.vehs[slot].model != MODEL {
+        if !is_heli(self.vehs[slot].model) {
             return;
         }
+        // (the robots' attack helicopter taken, its robots thrown out, D-205)
+        self.gunship_taken(k, slot);
         self.set_gear(slot, 0);
         if matches!(
             self.vehs[slot].ign.run,
@@ -229,7 +250,7 @@ impl Game {
 
     /// Getting out (by the door or by Q): its engine stops, and the rotor runs down.
     pub(crate) fn heli_left(&mut self, slot: usize, by: Option<u32>) {
-        if self.vehs[slot].model == MODEL && self.vehs[slot].ign.run != ignition::Run::Off {
+        if is_heli(self.vehs[slot].model) && self.vehs[slot].ign.run != ignition::Run::Off {
             self.switch_off(seats::Car::Jolt(slot), by);
         }
     }
@@ -238,7 +259,7 @@ impl Game {
     /// (a blade off, or the mast), and its sweep through flesh.
     pub(crate) fn heli_after(&mut self) {
         for slot in 0..self.vehs.len() {
-            if self.vehs[slot].model != MODEL
+            if !is_heli(self.vehs[slot].model)
                 || self.world.body(self.vehs[slot].built.chassis).is_err()
             {
                 continue;
@@ -671,7 +692,7 @@ impl Game {
 
 /// What a blade through flesh is called in the log: the helicopter's rotor, or a roof saw (D-158).
 fn blade_word(model: &str) -> &'static str {
-    if model == MODEL {
+    if is_heli(model) {
         "a helicopter's rotor"
     } else {
         "a roof saw"
@@ -709,7 +730,7 @@ pub(crate) fn dress(
     veh: usize,
     file: &VehicleFile,
 ) -> Option<Vec<Vis>> {
-    if model != MODEL {
+    if !is_heli(model) {
         return None;
     }
     let tube = |a: Vec3, b: Vec3, r: f32, colour: Value| {
@@ -760,7 +781,7 @@ pub(crate) fn dress(
             let mut v = rotor_hub();
             v.push(Vis {
                 kind: "cyl",
-                dims: [0.004, 4.25, 0.0],
+                dims: [0.004, file.rotor.as_ref().map_or(4.25, |r| r.radius), 0.0],
                 at: Vec3::ZERO,
                 rot: Quat::IDENTITY,
                 colour: json!({"rotor": "disc", "veh": veh}),
@@ -770,7 +791,11 @@ pub(crate) fn dress(
         "tail_rotor" => vec![
             Vis {
                 kind: "box",
-                dims: [0.012, 0.6, 0.05],
+                dims: [
+                    0.012,
+                    file.tail_rotor.as_ref().map_or(0.6, |t| t.radius),
+                    file.tail_rotor.as_ref().map_or(0.05, |t| t.chord / 2.0),
+                ],
                 at: Vec3::new(0.02, 0.0, 0.0),
                 rot: Quat::IDENTITY,
                 colour: json!({"rotor": "tail", "veh": veh}),
@@ -783,14 +808,14 @@ pub(crate) fn dress(
                 colour: json!({"p": 5}),
             },
         ],
-        "fin" => vec![Vis {
+        "fin" if model == MODEL => vec![Vis {
             kind: "box",
             dims: [0.03, 0.03, 0.03],
             at: Vec3::new(-0.02, 1.43, -5.25) - centre,
             rot: Quat::IDENTITY,
             colour: json!({"lamp": "tail", "veh": veh}),
         }],
-        "roof" => vec![Vis {
+        "roof" if model == MODEL => vec![Vis {
             kind: "box",
             dims: [0.03, 0.02, 0.03],
             at: Vec3::new(0.0, 1.455, 0.2) - centre,

@@ -196,7 +196,7 @@ impl Game {
     pub(crate) fn has_tyres(&self, slot: usize) -> bool {
         let v = &self.vehs[slot];
         !matches!(v.built.vehicle, Ride::Tracked(_))
-            && v.model != heli::MODEL
+            && !heli::is_heli(v.model)
             && self.world.body(v.built.chassis).is_ok()
     }
 

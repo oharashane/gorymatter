@@ -775,6 +775,9 @@ impl Game {
                 json!({"s": shot, "n": ns, "ends": ends, "by": by}),
             );
         }
+        // (the robots' attack helicopter's rounds, for its measures, D-205)
+        let bodies: Vec<BodyId> = hits.iter().map(|h| h.0).collect();
+        self.gunship_landed(shot, on_players.len(), &bodies);
         let alive = hits.iter().any(|&(b, _, _, _)| self.alive_or_target(b))
             || !on_players.is_empty()
             || !on_robots.is_empty();

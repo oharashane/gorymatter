@@ -2281,6 +2281,20 @@ impl Game {
         }
     }
 
+    /// Vehicle `slot`'s engines shot out (the attack helicopter's, D-205): its engine bay catches,
+    /// `share` of it alight.
+    pub(crate) fn fire_engine_shot(&mut self, slot: usize, share: f32) {
+        if self.fire.off {
+            return;
+        }
+        self.fire_bodies();
+        self.fire_vehicle(slot);
+        if let Some(&e) = self.fire.index.get(&Key::Veh(slot, VehPart::Engine)) {
+            light_up(&mut self.fire.entries[e], share);
+        }
+        self.fire.fresh = true;
+    }
+
     /// Vehicle `slot` blew up (D-30): its engine bay catches and its tank gives, the blast lighting
     /// what spills.
     pub(crate) fn fire_blown(&mut self, slot: usize, by: Option<u32>) {

@@ -54,6 +54,7 @@ mod gore;
 mod grapple;
 mod grow;
 mod guns;
+mod gunship;
 mod gym;
 mod hands;
 mod hear;
@@ -1726,6 +1727,8 @@ struct Game {
     /// The robots' traffic: police cars and motorbikes about their business, and what they answer
     /// (D-191).
     police: police::Police,
+    /// The robots' attack helicopter (D-205).
+    gunship: gunship::Gunships,
     /// The robots' electric bubbles round whoever they caught (D-194).
     bubbles: bubble::Bubbles,
     /// The bats (D-181).
@@ -2674,6 +2677,7 @@ impl Game {
                 on: !cfg!(test),
                 ..police::Police::default()
             },
+            gunship: gunship::Gunships::default(),
             bubbles: bubble::Bubbles::default(),
             bats: bats::Bats {
                 on: !cfg!(test),
@@ -5855,7 +5859,7 @@ impl Game {
             });
             // (the helicopter's wheels are Jolt's alone, never drawn: its skids are, D-134; a
             // tracked machine's road wheels are inside its tracks' guards, D-142)
-            let skid = (model == heli::MODEL || file.tracked().is_some()) && t.body.is_none();
+            let skid = (heli::is_heli(model) || file.tracked().is_some()) && t.body.is_none();
             let mut colour = if (unibody && t.body == Some(built.chassis))
                 || ebike_hidden
                 // (the motorbike's frame and lamp, inside its drawn fairing, D-151)
@@ -5867,6 +5871,11 @@ impl Game {
                         .iter()
                         .any(|p| p.body == b && cabshell::hides(model, &p.id))
                 })
+                // (the attack helicopter's tail rotor's box: its turning blades are drawn, D-205)
+                || (model == gunship::MODEL
+                    && t.body.is_some_and(|b| {
+                        built.panels.iter().any(|p| p.body == b && p.id == "tail_rotor")
+                    }))
                 || bar
                 || frame
                 || skid
@@ -6045,8 +6054,8 @@ impl Game {
             last_vel: Vec3::ZERO,
             steer: 0.0,
             // (the helicopter's hidden wheels in neutral, D-134)
-            gear: if model == heli::MODEL { 0 } else { 1 },
-            want: if model == heli::MODEL { 0 } else { 1 },
+            gear: if heli::is_heli(model) { 0 } else { 1 },
+            want: if heli::is_heli(model) { 0 } else { 1 },
             missed: None,
             bang_cool: 0,
             wheels0,
@@ -7129,6 +7138,11 @@ impl Game {
             if let Err(e) = self.make_police() {
                 eprintln!("play: the robots' traffic: {e}");
             }
+            // (and the robots' attack helicopter on its pad in the base after them, the last
+            // bodies of all, behind the world's `gunship` setting, D-205)
+            if let Err(e) = self.make_gunship() {
+                eprintln!("play: the attack helicopter: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -7197,6 +7211,8 @@ impl Game {
         self.trooper_demo();
         // (for pictures, the robots' base at work, D-189)
         self.base_demo();
+        // (for pictures, the robots' attack helicopter hunting and brought down, D-205)
+        self.gunship_demo();
         // (for pictures, a friend's rescue from a robot's bubble, D-194)
         self.bubble_demo();
         // (for pictures, D-172's hands and doors)
@@ -7312,6 +7328,8 @@ impl Game {
         self.rival_tick();
         // (the robots' police cars and bikes, what they answer, D-191)
         self.police_tick();
+        // (the robots' attack helicopter: its job, its pilot's keys, its guns, D-205)
+        self.gunship_tick();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();
@@ -7636,6 +7654,7 @@ impl Game {
         self.pose_puppets();
         // (the police robots at their controls, D-191's addition)
         self.police_pose();
+        self.gunship_pose();
         self.pose_arms();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
@@ -9697,7 +9716,7 @@ impl Game {
         if !self.sleep.quiet {
             self.rouse(slot);
         }
-        if self.vehs[slot].model == heli::MODEL {
+        if heli::is_heli(self.vehs[slot].model) {
             return self.fly_heli(k, slot, input);
         }
         // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
@@ -12095,6 +12114,7 @@ mod tests {
     mod fire;
     mod fishtail;
     mod grip;
+    mod gunship;
     mod hands;
     mod harden;
     mod heli;
