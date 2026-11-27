@@ -586,8 +586,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - The robots' attack helicopter (D-205, `vehicles/gunship.toml`, `crates/play/src/gunship.rs`) is a second
   `kind = "heli"` file: `heli::is_heli` is every check that was the helicopter's model (its flight, its
   rotor's sweep, its dressing, a wreck without its rotor), and a robot flies it through the same assist
-  (`fly_heli` takes `gunship_keys_now` with nobody aboard). Behind the world's `gunship` setting (off;
-  `PLAY_GUNSHIP=1` for a server, `g.gunship.on` in a test, with `g.base.on`), made at the end of the
+  (`fly_heli` takes `gunship_keys_now` with nobody aboard). Behind the world's `gunship` setting (on since the
+  owner's "attack helicopter great"; `PLAY_GUNSHIP=1` whatever the setting; a test only with
+  `g.gunship.on` and `g.base.on`), made at the end of the
   first step after the robots' traffic, the last bodies of all, on `city::base::HELIPAD` (paint, no
   part). Its sight and its guns' clear shot are rays against everything a round meets
   (`gunship_sees`), never `clear_line`'s statics: a corner's edge let the line through while its rounds

@@ -3,7 +3,9 @@
 //! Its body and its flight are `vehicles/gunship.toml` and `gmat::heli`, as the helicopter's are
 //! (D-134): a rigid body lifted by its rotor's thrust along its disc, turned by its tail rotor,
 //! dragged by the air, its rotor a body spun on a hinge by its engine. Behind the world's
-//! `gunship` setting, off (`PLAY_GUNSHIP=1` for a server; a test's game sets `g.gunship.on`).
+//! `gunship` setting, on since the owner saw its films ("attack helicopter great", 2026-11-26);
+//! `PLAY_GUNSHIP=1` makes it whatever the setting; a test's game makes it only if it sets
+//! `g.gunship.on` (and `g.base.on`).
 //!
 //! - **Where it lives**: on its pad in the base's north yard (`city::base::HELIPAD`), made at the
 //!   end of the first step after the robots' traffic, the last bodies of all (`make_gunship`); off,
