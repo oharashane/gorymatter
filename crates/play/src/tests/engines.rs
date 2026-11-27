@@ -20,7 +20,7 @@ const FOUR: [&str; 4] = ["sedan", "jeep4", "motorbike", "cyber"];
 fn alone_on(model: &'static str, deg: f32, along: f32) -> (Game, Car) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     // (the motor's battery the largest the setting allows, as play's motor tests have it: these
     // measure the key, not the battery, D-74)
@@ -1130,7 +1130,7 @@ fn the_starter_in_gear() {
 fn parked_cars_are_off_and_one_left_running_stays_running() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     let all_off = g.vehs.iter().all(|v| v.ign.run == Run::Off && v.ign.parked)
         && g.beams

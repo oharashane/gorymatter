@@ -28,7 +28,7 @@ fn floor(players: usize) -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..players {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.world
@@ -746,7 +746,7 @@ fn the_monster_truck_by_the_look() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..2 {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     // (settled on its springs, as it stands when anyone comes to it)

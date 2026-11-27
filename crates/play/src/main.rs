@@ -12054,7 +12054,7 @@ mod tests {
     fn a_zombie_made_before_the_first_change_has_its_meshes_sent() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         let before = g.zrec.mesh_count();
         // (a body whose meshes nothing has made yet: what a kit loaded after the pages came makes)
@@ -12153,6 +12153,7 @@ mod tests {
     mod loopcars;
     mod lotbays;
     mod lowrider;
+    mod memory;
     mod mix;
     mod monster;
     mod mounted;
@@ -12256,7 +12257,7 @@ mod tests {
     fn face_to_face(ahead: f32) -> Game {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);
@@ -12407,7 +12408,7 @@ mod tests {
     fn a_jeep_still_sends_you_flying() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -12454,7 +12455,7 @@ mod tests {
     fn a_crate_dropped_is_heard_and_a_zombie_walking_is_not() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         // the zombies walk in for five seconds: no hits heard from them
         for _ in 0..300 {
@@ -12524,7 +12525,7 @@ mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         // (the guns on the circle: the range's rack has its own, D-66)
@@ -12869,7 +12870,7 @@ mod tests {
     fn coast(kmh: f32, gear: i32) -> (f32, f32) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -12955,7 +12956,7 @@ mod tests {
     fn bike_run(steer: f32) -> (Vec<(f32, i32)>, f32) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -13130,7 +13131,7 @@ mod tests {
         // what moved, bytes a second at 30 snapshots a second, over 10 s
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let (mut full, mut moved, mut snaps) = (0usize, 0usize, 0usize);
         for _ in 0..600 {
@@ -13156,7 +13157,7 @@ mod tests {
     fn at_a_post(kmh: f32) -> (bool, usize, usize) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         // a lit post on a main street, its road side clear
         let i = (0..g.posts.len())
@@ -13249,7 +13250,7 @@ mod tests {
         // outskirts' poles with a clear run at it
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         // (the outskirts' lamps stand straight up, no arm; the car lot's arms reach 1.2 m, the
         // town's 1.5, the highway's 2.8)
@@ -13387,7 +13388,7 @@ mod tests {
         // (`STEP_BASE=1`: the robots' base made, D-189; `STEP_AT=x,z` where the player stands)
         g.base.on = std::env::var_os("STEP_BASE").is_some();
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.step();
         if let Ok(v) = std::env::var("STEP_AT") {
@@ -13466,7 +13467,7 @@ mod tests {
     fn the_barrels_stand_where_they_were_put() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         for _ in 0..600 {
             g.step();
@@ -13497,7 +13498,7 @@ mod tests {
     fn a_barrel_shoved_takes_its_fire_and_lain_down_it_goes_out() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let b = g.barrels[0].body;
         let light = g.barrels[0].light.expect("its light baked");
@@ -13592,7 +13593,7 @@ mod tests {
     fn more_zombies_climb_out_when_the_horde_is_dead() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         // (seven sources since D-140's addition: "let's add more zombie spawners")
         assert_eq!((g.horde, g.sources.len()), (6, 7));
@@ -14227,7 +14228,7 @@ mod tests {
     fn bent_and_backed(kmh: f32, wall: bool) -> (f32, f32, f32, [f32; 4]) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -14555,7 +14556,7 @@ mod tests {
         let hood = |id: &str| id.contains("bonnet") || id.contains("hood");
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -15540,7 +15541,7 @@ mod tests {
     ) -> Vec<Value> {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -15893,7 +15894,7 @@ mod tests {
     fn you_cannot_walk_or_jump_out() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         // (at the world's edge, from the gravel beyond the race track, D-129)
         let face = edge_face(&g);
@@ -15968,7 +15969,7 @@ mod tests {
     fn bike_turn(kmh: f32) -> (f32, f32, bool) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -16078,7 +16079,7 @@ mod tests {
     fn bike_jump(kmh: f32, wall: bool) -> (bool, bool) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -16190,7 +16191,7 @@ mod tests {
         // shot: five rounds roll it, the sixth blows it up
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let n = g.barrels.len();
         let body = g.barrels[0].body;
@@ -16266,7 +16267,7 @@ mod tests {
     fn a_wrecked_police_car_is_replaced_where_it_stood() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.step();
         let first = (0..g.vehs.len())
@@ -16501,7 +16502,7 @@ mod tests {
         // leaves from the leaned eye.
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.world
             .create_body(
@@ -16583,7 +16584,7 @@ mod tests {
         // `REPAIR_TICKS` and a little it is whole again, and a driver in it still is.
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let shop = g.city.shop.clone().expect("an auto shop");
         let bay = Vec3::new(
@@ -16709,7 +16710,7 @@ mod tests {
         // paddles down (neutral, then reverse) and W backs it off the wall.
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let lot = g.city.lot.clone().expect("the car lot");
         let Some(lot::LotCar::Beam(c)) = g.lot[3] else {
@@ -17164,7 +17165,7 @@ mod tests {
     fn wand_on(model: &'static str, charge: f32) -> WandRun {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.give_wand(0, crate::Tool::Beam);
         let spot = Vec3::new(-15.0, 0.0, 10.0);
@@ -17365,7 +17366,7 @@ mod tests {
     ) -> (Game, Vec<Value>) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.give_wand(0, crate::Tool::Sword);
         let lot = g.city.lot.clone().expect("the car lot");
@@ -17560,7 +17561,7 @@ mod tests {
         // not cut, are each driven 2 s and stopped
         let (mut g, _) = slash_nose(2, 0.6, 1);
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let (cut, _, _) = cuts(&g, 0);
         let (whole, _, _) = cuts(&g, 1);
@@ -17903,7 +17904,7 @@ mod tests {
         // a visit.
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let d = g.city.diner.clone().expect("a burger place");
         let at = Vec3::new(
@@ -17941,7 +17942,7 @@ mod tests {
     fn spider_hunt(walker: Option<spider::Walker>) -> (Vec<f32>, Option<f32>, u32, f64, f64) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);
@@ -18058,7 +18059,7 @@ mod tests {
         // at a wall 12 m off: nothing as it leaves, a blast at the wall.
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.give_wand(0, crate::Tool::Beam);
         g.world
@@ -18128,7 +18129,7 @@ mod tests {
     fn ram(kmh: f32) -> (bool, bool) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -18201,7 +18202,7 @@ mod tests {
     fn a_car_shot_enough_blows_up() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -18340,7 +18341,7 @@ mod tests {
     fn turn_and_straighten(gear: i32, kmh: f32, steer: f32, lift: bool) -> (f32, bool) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -18499,7 +18500,7 @@ mod tests {
     fn gas_brake_and_gears(model: &str) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         for _ in 0..60 {
             g.step();
@@ -18585,7 +18586,7 @@ mod tests {
     fn the_paddles_shift() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -18634,7 +18635,7 @@ mod tests {
     fn in_a(model: &str) -> (Game, Box<dyn Fn(&Game) -> Dash>) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.world
             .create_body(
@@ -19137,7 +19138,7 @@ mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..4 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         g.world
@@ -19293,7 +19294,7 @@ mod tests {
     /// near it gets in 30 s (m, pelvis to you, flat), and whether it took hold of you.
     fn zombie_to_sidewalk(g: &mut Game, aside: f32, kind: usize, runner: bool) -> (f32, bool) {
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let cid = g.players[0].character.expect("the player stands");
         let feet = Vec3::from(g.world.character(cid).unwrap().position());
@@ -19393,7 +19394,7 @@ mod tests {
         // the first jeep sent at 43 km/h into the one parked 8 m ahead of it
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -19452,7 +19453,7 @@ mod tests {
     fn hop_with(secs: f32, space: bool, strafe: bool, forward: bool) -> (f32, f32) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.world
             .create_body(
@@ -19522,7 +19523,7 @@ mod tests {
         // 6 m beside a parked sedan, the wand on its door, then looking up: the car rises
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.give_wand(0, crate::Tool::Beam);
         let slot = g
@@ -19610,7 +19611,7 @@ mod tests {
     fn puppet_on_foot(run: bool) -> (f32, f32, f32, f32) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.world
             .create_body(
@@ -19698,7 +19699,7 @@ mod tests {
         let bytes = |walk: bool| {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
             let (tx, _rx) = mpsc::channel();
-            std::mem::forget(_rx);
+            drop(_rx);
             g.join(tx);
             for _ in 0..60 {
                 g.step();
@@ -19729,7 +19730,7 @@ mod tests {
     fn your_body_sits_in_the_car_and_is_gone_when_dead() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.step();
         assert!(g.players[0].stride.pose.is_some(), "drawn on foot");
@@ -20038,7 +20039,7 @@ mod tests {
     fn run_into_zombie(speed: f32) -> bool {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let slot = g
             .vehs
@@ -20135,7 +20136,7 @@ mod tests {
     fn charge(walk: usize, runner: bool, ahead: f32, aside: f32, near: f32, secs: f32) -> Charge {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);
@@ -20665,7 +20666,7 @@ mod tests {
     fn the_wand_never_puts_the_pistol_under_the_ground() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.give_wand(0, crate::Tool::Beam);
         g.players[0].input.slot = 3;
@@ -20775,7 +20776,7 @@ mod tests {
         for wand in [true, false] {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
             let (tx, _rx) = mpsc::channel();
-            std::mem::forget(_rx);
+            drop(_rx);
             g.join(tx);
             g.give_wand(0, crate::Tool::Beam);
             g.players[0].input.slot = 3;
@@ -20922,7 +20923,7 @@ mod tests {
     fn a_loose_thing_under_the_ground_is_put_back_on_top() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let pistol = g.objs[g.guns[0].0].body.unwrap();
         let crates: Vec<BodyId> = g
@@ -20989,7 +20990,7 @@ mod tests {
     fn a_dead_players_pistol_lies_where_they_stood() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.world
             .create_body(

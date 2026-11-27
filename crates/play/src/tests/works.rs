@@ -159,7 +159,7 @@ fn the_bulldozer_pushes_a_sedan() {
 fn the_machines_wait_in_the_works_yard_and_come_home() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     for _ in 0..180 {
         g.step();

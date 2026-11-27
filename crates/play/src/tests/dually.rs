@@ -186,7 +186,7 @@ fn in_the_dually_of(seed: u32, adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usiz
 /// `in_the_dually_of` in a game already made (one given bodies of no account, D-160).
 fn in_the_dually_in(mut g: Game, adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usize, BodyId) {
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     let floor = g
         .world

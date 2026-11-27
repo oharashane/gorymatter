@@ -16,7 +16,7 @@ fn limo_floor(players: usize) -> (Game, usize, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..players {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.world
@@ -663,7 +663,7 @@ fn the_limo_waits_outside_the_court_house_and_comes_home() {
     // minute later, welded too
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     for _ in 0..120 {
@@ -773,7 +773,7 @@ fn limo_walk_back() {
 fn round_the_corner(left: bool) -> (f32, f32, bool) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     for _ in 0..60 {

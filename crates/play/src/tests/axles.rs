@@ -233,7 +233,7 @@ fn knock_measure() {
 fn parked(model: &str) -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(
@@ -645,7 +645,7 @@ fn a_wheel_in_hand_fitted_with_e_held() {
 fn the_repair_bay_fits_a_new_wheel_and_straightens_an_axle() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     for _ in 0..30 {

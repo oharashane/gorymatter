@@ -163,7 +163,7 @@ fn approach(e: &Entry, seed: u32, ahead: f32, aside: f32, secs: f32) -> Approach
     let root = repo_root();
     let mut g = Game::new(seed, &root).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.watch.dry = true;
     g.run_near = list("MIX_NEAR", &RUN_NEAR.to_string())[0];

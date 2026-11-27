@@ -1001,7 +1001,7 @@ impl Game {
                 println!("play: the hands demo: the {model} at {p:.2?}, slot {slot}");
                 if what != "car" {
                     let (tx, rx) = mpsc::channel();
-                    std::mem::forget(rx);
+                    drop(rx);
                     let id = self.join(tx);
                     self.set_name(id, "driver", None);
                     if let Some(k) = self.players.iter().position(|q| q.id == id)

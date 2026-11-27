@@ -46,7 +46,7 @@ fn heli_map() {
 pub(super) fn heli_town() -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let slot = g
@@ -151,7 +151,7 @@ const FLOOR_AT: Vec3 = Vec3::new(1000.0, 0.0, -1200.0);
 pub(super) fn heli_floor() -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(
@@ -1134,7 +1134,7 @@ fn heli_two(pad: Option<usize>) -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..2 {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.step();

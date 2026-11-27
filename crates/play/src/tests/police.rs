@@ -17,7 +17,7 @@ pub(crate) fn town(n: usize, cars: usize, bikes: usize) -> Game {
     g.police.want = Some((cars, bikes));
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     crate::tests::smart::clear(&mut g);
@@ -452,7 +452,7 @@ fn termination_takes_over_a_cab() {
     g.cabs.on = true;
     g.police.want = Some((0, 0));
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     g.step();

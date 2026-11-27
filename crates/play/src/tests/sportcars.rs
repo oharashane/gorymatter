@@ -810,7 +810,7 @@ fn the_sports_cars_into_a_wall() {
 fn the_sports_cars_by_the_look() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     g.step();
     let lot = g.city.lot.clone().expect("the car lot");
@@ -879,7 +879,7 @@ fn the_shop_builds_the_sports_cars() {
         assert!(shop::SHOP_MODELS.iter().any(|m| m.0 == model), "{model}");
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let id = g.players[0].id;
         let dealer = g.city.dealer.clone().expect("a dealership");

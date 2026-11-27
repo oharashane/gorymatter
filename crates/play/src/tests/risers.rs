@@ -642,7 +642,7 @@ fn cost(
 ) -> String {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.smart_tune = tune;
     g.settings.v.0[settings::K::Horde as usize] = horde as f32;

@@ -18,7 +18,7 @@ pub(crate) fn yard_town(tow: f32, at: Vec3) -> Game {
     g.tow.on = tow > 0.0;
     g.settings.set_for_test(settings::K::TowTrucks, tow);
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     clear(&mut g);
     put(&mut g, at);
