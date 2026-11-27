@@ -106,7 +106,7 @@ pub(crate) mod tests {
     pub(crate) fn at_the_wheel(model: &str, x: f32, z: f32, heading: f32) -> (Game, Car) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let at = Vec3::new(x, g.floor_at(x, z, 40.0) + 0.02, z);
         let car = if let Some(c) = g.beams.iter().position(|b| b.model == model) {

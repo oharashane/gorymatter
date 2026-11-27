@@ -156,7 +156,7 @@ mod tests {
     fn facing(x: f32, z: f32, yaw: f32, gun: Kind, ahead: f32) -> Game {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         put(&mut g, Vec3::new(x, 0.0, z));
         g.players[0].gun = Some(crate::guns::Gun::full(gun));

@@ -10,7 +10,7 @@ use crate::comeback::{AFTER, AWAY, Kind, MOST};
 fn game() -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(
@@ -137,7 +137,7 @@ fn the_shop_builds_the_five() {
     for model in ["tuktuk", "muscle", "hatch", "wagon", "mini"] {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         let id = g.players[0].id;
         let dealer = g.city.dealer.clone().expect("a dealership");
@@ -339,7 +339,7 @@ fn both_driven_no_third() {
     // addition left them a zombie's way led it there and it bit him dead, so a third came)
     g.settings.set_for_test(settings::K::Aggro, 10.0);
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     let i = home_of(&g, Kind::Track);
     take_away(&mut g, Kind::Track, 0);

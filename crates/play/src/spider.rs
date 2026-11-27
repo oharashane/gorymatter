@@ -2144,7 +2144,7 @@ pub(crate) mod tests {
     pub(crate) fn far_game() -> Game {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.world
             .create_body(
@@ -2914,7 +2914,7 @@ pub(crate) mod tests {
     pub(crate) fn hunt_set(off: &[(usize, usize)], how: sp::StandIn) -> (Game, Vec3) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);

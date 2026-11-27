@@ -410,7 +410,11 @@ pub(crate) struct Outbox {
 }
 
 impl From<Sender<Out>> for Outbox {
-    /// A queue with nothing at its far end but the receiver (the tests' players).
+    /// A queue with nothing at its far end but the receiver (the tests' players). A test that
+    /// reads nothing drops its receiver: what is sent then goes nowhere, and the game does not care.
+    /// A receiver forgotten (`mem::forget`, as 255 tests had it) kept every message ever queued, up
+    /// to `QUEUE_SOFT` of snapshots and `QUEUE_MOST` of the rest a player, for the life of the
+    /// suite (softcar2-on, 2026-11-27).
     fn from(tx: Sender<Out>) -> Outbox {
         Outbox {
             tx,

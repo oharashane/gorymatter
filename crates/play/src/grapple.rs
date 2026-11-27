@@ -906,7 +906,7 @@ mod in_game {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         g.line_kind = kind;
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.give_wand(0, crate::Tool::Beam);
         let spot = Vec3::new(-15.0, 0.0, 10.0);
@@ -1481,7 +1481,7 @@ mod in_game {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
             for _ in 0..2 {
                 let (tx, _rx) = mpsc::channel();
-                std::mem::forget(_rx);
+                drop(_rx);
                 g.join(tx);
             }
             g.give_wand(0, crate::Tool::Beam);
@@ -2474,7 +2474,7 @@ mod in_game {
         fn lift(model: &str) -> f32 {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
             let (tx, _rx) = mpsc::channel();
-            std::mem::forget(_rx);
+            drop(_rx);
             g.join(tx);
             g.give_wand(0, crate::Tool::Beam);
             let spot = Vec3::new(-15.0, 0.0, 10.0);

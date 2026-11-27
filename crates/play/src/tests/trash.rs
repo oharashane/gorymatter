@@ -31,7 +31,7 @@ pub(crate) fn town(n: f32) -> Game {
     g.trash.on = true;
     g.settings.set_for_test(settings::K::TrashTrucks, n);
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     clear(&mut g);
     g.step();
@@ -505,7 +505,7 @@ fn no_trash_trucks_with_the_setting_at_0() {
     // and a test's game makes none unless it asks
     let mut quiet = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     quiet.join(tx);
     steps(&mut quiet, 1.0);
     let unasked = trucks(&quiet);
@@ -877,7 +877,7 @@ fn trash_step_time() {
     g.trash.on = true;
     g.settings.set_for_test(settings::K::TrashTrucks, n);
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     for _ in 0..120 {
         g.step();

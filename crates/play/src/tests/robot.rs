@@ -155,7 +155,7 @@ fn the_robots_blast_measured_at_one_and_three_metres() {
     let mut g = town(1.0);
     for _ in 0..2 {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     let (slot, _, _) = on_south_street(&mut g, 0);

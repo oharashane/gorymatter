@@ -844,7 +844,7 @@ pub(crate) mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         g.world
@@ -1197,7 +1197,7 @@ pub(crate) mod tests {
         let (mut g, car) = two_aboard("sedan");
         let Car::Jolt(slot) = car else { unreachable!() };
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         press_e(&mut g, 1);
         assert_eq!(g.riding(1), Some(car));
@@ -1306,7 +1306,7 @@ pub(crate) mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         let lot = g.city.lot.clone().expect("the car lot");
@@ -1548,7 +1548,7 @@ pub(crate) mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         let lot = g.city.lot.clone().expect("the car lot");
@@ -1686,7 +1686,7 @@ pub(crate) mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         let bay = g.city.hospital.as_ref().unwrap().bay;

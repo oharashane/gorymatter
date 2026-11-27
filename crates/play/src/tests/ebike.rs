@@ -12,7 +12,7 @@ const HALF: f32 = 1500.0;
 pub(super) fn riding(model: &'static str, deg: f32) -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     // (the racks and their bikes are made at the first step)
     g.step();
@@ -445,7 +445,7 @@ fn town(n: usize) -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     for _ in 0..(3.0 / DT) as u32 {

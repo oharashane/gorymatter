@@ -256,7 +256,7 @@ mod tests {
         // the name brings it back on a later join
         g.leave(a);
         let (tx3, rx3) = mpsc::channel();
-        std::mem::forget(rx3);
+        drop(rx3);
         let c = g.join(tx3);
         let k = g.players.iter().position(|p| p.id == c).expect("joined");
         assert_ne!(g.players[k].colour, mine);
