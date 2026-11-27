@@ -202,6 +202,12 @@ const LOWRIDER_BACK: f32 = 0.15;
 pub const LIMO_ZS: [f32; 3] = [-9.5, -7.0, -12.0];
 const LIMO_HALF: [f32; 2] = [5.3, 1.19];
 const LIMO_BACK: f32 = 2.8;
+/// The way ahead of its nose, its kerb up to the next crossing, kept clear of the street's cars
+/// moved to the kerb after the homes are set (`north_moves`) for it to leave by (m): one moved
+/// there stood 2 m ahead of it, where it went when driven off up the street, and it shoved that
+/// 35 m, getting round the corner only when the sedan happened to slew aside (softcar2-on). Moved
+/// cars find no kerb there and keep their places in the lanes, as any does with no kerb free.
+const LIMO_PULL_OUT: f32 = 60.0;
 /// The ground north of the middle block where play's tests build (round the open spot at (−15,
 /// 10): the footing's wall, the wand's wall 35 m along +z, its sedan): x0, z0, x1, z1.
 const TESTS_GROUND: [f32; 4] = [-45.0, 0.0, 0.0, 60.0];
@@ -829,6 +835,38 @@ impl Gen {
 }
 
 /// A home's footprint for keeping others off it: half its length and width, and its middle.
+impl Gen {
+    /// Whether a car standing at `p` facing `yaw` (a car prop's) would stand on the stretch limo's
+    /// place or in its way out ahead of its nose (`LIMO_PULL_OUT`).
+    pub(super) fn in_limo_way(&self, p: Vec3, yaw: f32) -> bool {
+        let car_axis = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        self.c
+            .homes
+            .iter()
+            .filter(|h| h.kind == HomeKind::Limo)
+            .any(|h| {
+                let (half, mid) = footprint(h);
+                let u = way(h.heading);
+                let ahead = mid + u * (half[0] + LIMO_PULL_OUT / 2.0);
+                boxes_touch(
+                    mid,
+                    u,
+                    [half[0] + 0.3, half[1] + 0.3],
+                    p,
+                    car_axis,
+                    CAR_HALF,
+                ) || boxes_touch(
+                    ahead,
+                    u,
+                    [LIMO_PULL_OUT / 2.0 + 0.3, half[1] + 0.3],
+                    p,
+                    car_axis,
+                    CAR_HALF,
+                )
+            })
+    }
+}
+
 fn footprint(h: &Home) -> ([f32; 2], Vec3) {
     let at = Vec3::from(h.at);
     match h.kind {

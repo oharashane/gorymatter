@@ -1210,3 +1210,34 @@ fn limo_corner_touches() {
     let (t, z, w) = round_the_corner_traced(false, true);
     println!("LIMOTOUCH right: turned {t:.0}°, {z:.1} m, welded {w}");
 }
+
+/// Softcar2-on's probe: what of the town stands within 15 m of the limo's home, by list.
+#[test]
+#[ignore = "a measure: cargo test -p play --release limo_neighbours -- --ignored --nocapture"]
+fn limo_neighbours() {
+    let g = Game::new(1987, &repo_root()).expect("a game");
+    let Some(h) = g.city.homes.iter().find(|h| h.kind == city::HomeKind::Limo) else {
+        return;
+    };
+    let at = Vec3::from(h.at);
+    println!("LIMONEAR the limo's home at {at:.2?}");
+    for (i, o) in g.city.homes.iter().enumerate() {
+        let p = Vec3::from(o.at);
+        if (p - at).with_y(0.0).length() < 15.0 {
+            println!(
+                "LIMONEAR home {i} {} ({}) at {p:.2?} heading {}",
+                o.model, o.name, o.heading
+            );
+        }
+    }
+    for k in &g.city.cars {
+        if (k.at.x - at.x).abs() < 8.0 && k.at.z > at.z - 5.0 && k.at.z < at.z + 60.0 {
+            println!("LIMONEAR car at {:.2?} yaw {}", k.at, k.yaw);
+        }
+    }
+    for p in &g.city.parked {
+        if (p.at - at).with_y(0.0).length() < 15.0 {
+            println!("LIMONEAR parked at {:.2?} heading {}", p.at, p.heading);
+        }
+    }
+}
