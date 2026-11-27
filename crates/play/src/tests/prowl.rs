@@ -980,7 +980,7 @@ impl Watcher {
 pub(crate) fn town(seed: u32, tune: crate::prowl::Tune, horde: bool) -> Game {
     let mut g = Game::new(seed, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     // (in the street where players started, round which these scenes are laid, D-140)
     g.to_the_street(0);

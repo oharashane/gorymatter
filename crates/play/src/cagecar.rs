@@ -196,6 +196,8 @@ pub(crate) struct CageCar {
     /// Pulls from inside its car on its cabin's panels whose other end is this tick on the
     /// panel's frame (`pull_inside`): panel, point, impulse (N·s).
     inside: Vec<(BodyId, Vec3, Vec3)>,
+    /// Its points set at rest since its car fell asleep (`cages_prepare`).
+    asleep_quiet: bool,
 }
 
 /// The frame three points make: the first to the second its x, the third's side its plane.
@@ -765,6 +767,7 @@ impl Game {
             built,
             seated: Vec::new(),
             inside: Vec::new(),
+            asleep_quiet: false,
         });
         true
     }
@@ -1064,9 +1067,20 @@ impl Game {
                             let _ = b.deactivate();
                         }
                     }
+                    // (and its points at rest with it, as Jolt sets a body it puts to sleep: left
+                    // with the speeds they had as it fell asleep, up to 6 cm/s of the last tremble,
+                    // a parked sedan woken and struck in the tail ended 1.4 m from where the same
+                    // crash left it kept awake; set at rest, 0.02 m, softcar2-on)
+                    if !self.cagecars[i].asleep_quiet {
+                        for n in self.cagecars[i].body.nodes.iter_mut() {
+                            n.v = Vec3::ZERO;
+                        }
+                        self.cagecars[i].asleep_quiet = true;
+                    }
                 }
                 continue;
             }
+            self.cagecars[i].asleep_quiet = false;
             let pts: Vec<Vec3> = self.cagecars[i].body.nodes.iter().map(|n| n.x).collect();
             let drag = self.vehs[slot].file.chassis.drag.unwrap_or(0.05);
             let mut pulls = Vec::new();

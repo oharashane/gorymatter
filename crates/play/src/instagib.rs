@@ -137,7 +137,7 @@ mod tests {
     fn hop_into(speed: f32, at: Vec3, dir: Vec3, ticks: u32) -> (bool, f32, usize) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         put(&mut g, at);
         for _ in 0..20 {
@@ -251,7 +251,7 @@ mod tests {
         for drift in [0.0f32, 6.0] {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
             let f = feet(&g);
             let cid = g.players[0].character.expect("standing");

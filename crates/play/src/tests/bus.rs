@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 fn in_the_bus() -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     g.world
         .create_body(
@@ -53,7 +53,7 @@ fn in_the_bus() -> (Game, usize) {
 /// nose; on its floor), facing its back; their index.
 fn board(g: &mut Game, slot: usize, at: Vec3) -> usize {
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     let k = g.players.len() - 1;
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
@@ -491,7 +491,7 @@ fn bus_into_a_wall(kmh: f32) -> Crash {
 fn sedan_into_the_side(kmh: f32) -> Crash {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     g.world
         .create_body(

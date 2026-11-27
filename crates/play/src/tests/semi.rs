@@ -12,7 +12,7 @@ use crate::semi::{FIFTH_WHEEL, KINGPIN};
 pub(super) fn on_the_floor(model: &'static str, trailer: bool) -> (Game, usize, Option<usize>) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(
@@ -860,7 +860,7 @@ fn semi_step_cost() {
     let run = |rig: bool, driven: bool| -> f64 {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         let t = g.vehs.iter().position(|v| v.model == "semi").unwrap();
         let r = g.vehs.iter().position(|v| v.model == "trailer").unwrap();

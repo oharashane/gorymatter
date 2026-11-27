@@ -63,7 +63,7 @@ impl Rig {
     ) -> Rig {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         // (the cyber truck's battery the largest the setting allows: these measure handling,
         // D-74)

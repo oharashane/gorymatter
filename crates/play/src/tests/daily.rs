@@ -185,7 +185,7 @@ fn town_a_plot_remade_takes_its_lots_and_stands_its_own() {
 fn town_a_player_in_a_plot_holds_it_a_day() {
     let mut g = game();
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     let due = g.town.plan.order()[0];
     let r = g.plots()[due].rect;
@@ -717,7 +717,7 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
 fn town_remake_cost() {
     let mut g = game();
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     let step_ms = |g: &mut Game, n: usize| {
         let t = std::time::Instant::now();

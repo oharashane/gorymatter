@@ -540,7 +540,7 @@ pub(crate) mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..n {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         g.give_wand(0, crate::Tool::Beam);

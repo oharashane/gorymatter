@@ -83,7 +83,7 @@ fn the_dealerships_pylon_and_flags_go_down_to_a_car() {
     // step, held at their feet, each given way to a sedan at 50 km/h
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     let before = g.things.len();
     g.step();

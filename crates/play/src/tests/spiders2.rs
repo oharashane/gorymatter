@@ -871,7 +871,7 @@ pub(crate) fn car_state(g: &Game, slot: usize) -> String {
 fn spiders2_spider3_bite_trace() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.to_the_street(0);
     if std::env::var("S2_CLEAR").is_ok() {

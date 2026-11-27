@@ -251,7 +251,7 @@ mod tests {
     fn zombies_keep_out_of_the_hospital() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         let r = g.refuge().expect("a hospital");
         let put = |g: &mut Game, at: Vec3| {
@@ -491,7 +491,7 @@ mod tests {
         for i in 0..TRIALS {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
             let r = g.refuge().expect("a hospital");
             let put = |g: &mut Game, at: Vec3| {

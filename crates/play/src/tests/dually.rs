@@ -155,10 +155,14 @@ fn car_numbers() {
 /// 154.01634, 38.99056, 3.0333335] and the police car [7.3500004, 187.43689, 37.87714, 2.766667];
 /// caged, the sedan [8.183333, 152.27184, 38.760315, 2.9] (its stop 0.13 s shorter, 4.4%) and the
 /// police car [7.3333335, 186.80841, 37.78188, 2.766667].
+///
+/// Taken again for the cage's bare points' mass taken off the chassis (D-202 step two's addition,
+/// softcar2-on: the caged car weighs what the plain one does). The sedan was [8.183333, 152.27184,
+/// 38.760315, 2.9]; now [8.283334, 154.66524, 39.30223, 3.0833335] (its stop 0.18 s longer, 6.3%).
 #[test]
 fn the_cars_drive_as_they_did() {
     for (model, was) in [
-        ("sedan", [8.183333f32, 152.27184, 38.760315, 2.9]),
+        ("sedan", [8.283334f32, 154.66524, 39.30223, 3.0833335]),
         ("police", [7.3333335, 186.80841, 37.78188, 2.766667]),
     ] {
         let n = numbers(model);
@@ -188,7 +192,7 @@ fn in_the_dually_of(seed: u32, adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usiz
 /// `in_the_dually_of` in a game already made (one given bodies of no account, D-160).
 fn in_the_dually_in(mut g: Game, adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usize, BodyId) {
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     let floor = g
         .world

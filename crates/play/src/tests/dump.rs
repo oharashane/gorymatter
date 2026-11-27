@@ -571,7 +571,7 @@ fn dump_crate() {
 fn dump_rider() {
     let (mut g, slot) = in_dump();
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     let k = g.players.len() - 1;
     for _ in 0..30 {
@@ -946,7 +946,7 @@ fn dump_turns() {
 fn dump_step_time() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     for _ in 0..120 {
         g.step();
@@ -1122,7 +1122,7 @@ fn the_dump_truck_stands_on_its_springs() {
 fn the_dump_truck_waits_in_the_yard_and_comes_home() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     for _ in 0..180 {
         g.step();

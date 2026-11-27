@@ -18,7 +18,7 @@ fn floor(n: usize) -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.world
@@ -1595,7 +1595,7 @@ fn the_wind_puts_out_a_crate_but_never_a_car() {
 fn a_player_never_starts_again_beside_a_fire() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     g.step();

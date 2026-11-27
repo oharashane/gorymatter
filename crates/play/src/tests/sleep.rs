@@ -30,7 +30,7 @@ fn fastest(g: &Game, slot: usize) -> (f32, f32) {
 fn settle_measure() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     // (as before D-168: nothing let sleep by the rule; the lot's as they were)
@@ -167,7 +167,7 @@ fn left_measure() {
 fn jitter_probe() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     g.sleep.off = std::env::var_os("SLEEP_ON").is_none();
@@ -371,7 +371,7 @@ fn sleep_idle_town() {
     let player = std::env::var_os("SLEEP_PLAYER").is_some();
     if player {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     let what = format!(
@@ -432,7 +432,7 @@ fn sleep_idle_town() {
         // (the rider: in the first cab at 30 s, told a place; there, the next)
         if ride && t == 1800 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
             if let Some(slot) = g.cabs.cabs.first().and_then(|c| c.slot) {
                 g.enter_vehicle(0, slot).expect("in the cab");
@@ -562,7 +562,7 @@ fn awake_of(g: &Game, slot: usize) -> (usize, usize) {
 fn town(secs: f32) -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     for _ in 0..(secs / DT) as usize {
@@ -720,7 +720,7 @@ fn a_car_left_sleeps_after_the_wait_and_wakes_to_its_driver() {
 fn on_a_slope(model: &'static str, deg: f32, up: f32, valley: bool) -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     let origin = Vec3::new(1000.0, 0.0, 0.0);
     let mut floor = |q: Quat, along: f32| {
@@ -924,15 +924,89 @@ fn crash_moved(awake: bool, ahead: f32, aside: f32, turn: f32, nudge: f32) -> Cr
     if awake {
         r.g.sleep.keep_awake = vec![struck];
     }
-    for _ in 0..900 {
+    for k in 0..900 {
         r.step(0.0, 0.0);
+        if std::env::var_os("SLEEP_CRASH_TRACE").is_some() && k % 30 == 0 {
+            let (p, q) = at_of(&r.g, struck);
+            let b = r.g.world.body(r.g.vehs[struck].built.chassis).ok();
+            let v = b
+                .as_ref()
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            println!(
+                "SLEEPSETTLE awake={awake} nudge={nudge} k={k} asleep={} p={p:.5?} heading={:.6} v={v:.5?}",
+                r.g.asleep(struck),
+                (q * Vec3::Z).x.atan2((q * Vec3::Z).z)
+            );
+            if let Some(c) = r.g.cage_of(struck) {
+                let held: Vec<u32> = c.body.anchors.iter().map(|a| a.node).collect();
+                let mut rows: Vec<(f32, String)> = c
+                    .body
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| {
+                        let rel = n.v - v;
+                        let l = q.inverse() * (n.x - p);
+                        (
+                            rel.length(),
+                            format!(
+                                "node {i} held={} local={l:.3?} y={:.3} rel={rel:.4?}",
+                                held.contains(&(i as u32)),
+                                n.x.y
+                            ),
+                        )
+                    })
+                    .collect();
+                rows.sort_by(|a, b| b.0.total_cmp(&a.0));
+                for (_, row) in rows.iter().take(3) {
+                    println!("SLEEPNODE awake={awake} k={k} {row}");
+                }
+            }
+        }
     }
     // (asleep as the striker sets off; what comes near wakes it before they meet)
     let asleep_before = r.g.asleep(struck);
+    if std::env::var_os("SLEEP_CRASH_TRACE").is_some() {
+        let (p, q) = at_of(&r.g, struck);
+        println!(
+            "SLEEPTRACE settled awake={awake} at {p:.4?} heading {:.5} rad, from {at:.4?} {turn}",
+            (q * Vec3::Z).x.atan2((q * Vec3::Z).z)
+        );
+    }
     let (mut met, mut speed, mut after) = (0, 0.0, [0.0; 2]);
     for t in 1..=600u32 {
         let v = r.pose().2.length();
         r.step(1.0, 0.0);
+        if std::env::var_os("SLEEP_CRASH_TRACE").is_some() && t >= 300 && t <= 380 {
+            let g = &r.g;
+            let b = g.world.body(g.vehs[struck].built.chassis).ok();
+            let active = b.as_ref().is_some_and(|b| b.is_active());
+            let (v, w) = b.map_or((Vec3::ZERO, Vec3::ZERO), |b| {
+                (
+                    Vec3::from(b.linear_velocity()),
+                    Vec3::from(b.angular_velocity()),
+                )
+            });
+            let panels_awake = g.vehs[struck]
+                .built
+                .panels
+                .iter()
+                .filter(|p| g.world.body(p.body).is_ok_and(|b| b.is_active()))
+                .count();
+            let nodes = g.cage_of(struck).map_or((0.0f32, 0usize), |c| {
+                let f = c
+                    .body
+                    .nodes
+                    .iter()
+                    .map(|n| (n.v - v).length())
+                    .fold(0.0f32, f32::max);
+                (f, c.body.nodes.len())
+            });
+            println!(
+                "SLEEPTRACE awake={awake} t={t} active={} v={v:.4?} w={w:.4?} panels_active={panels_awake} node_rel_most={:.4}",
+                active, nodes.0
+            );
+        }
         if met == 0 && speed_of(&r.g, struck) > 0.2 {
             (met, speed) = (t, v);
         }
@@ -2306,7 +2380,7 @@ fn limo_rider_probe() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..3 {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.world
@@ -3102,7 +3176,7 @@ fn zombies_sleep_with_nobody_near_and_wake_to_a_player_without_a_pop() {
 fn the_zombie_nearest_a_player_in_the_town_wanders_and_the_far_ones_sleep() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let feet = crate::tests::smart::feet(&g).expect("standing");

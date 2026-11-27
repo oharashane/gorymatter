@@ -9,7 +9,7 @@ use super::*;
 fn on_the_bike() -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     let slot = g
         .vehs

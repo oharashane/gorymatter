@@ -14,7 +14,7 @@ use crate::city::{Thing, ThingProp};
 fn town() -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g
 }
@@ -492,7 +492,7 @@ fn rubble_moved() {
 fn wand_on_block(share: f32) -> (f32, f32, f32, f32, f32, bool) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.give_wand(0, crate::Tool::Beam);
     g.world

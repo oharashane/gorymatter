@@ -11,7 +11,7 @@ fn game(at: Option<Vec3>) -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     g.bats.on = true;
     let (tx, _rx) = mpsc::channel();
-    std::mem::forget(_rx);
+    drop(_rx);
     g.join(tx);
     // (the horde away and the spiders still: nobody bites the player standing about)
     super::smart::clear(&mut g);
@@ -245,7 +245,7 @@ fn bats_impact_is_kept_small() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         g.bats.on = bats;
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         super::smart::clear(&mut g);
         g.step();
@@ -827,7 +827,7 @@ fn bats_cost_measured() {
         g.bats.on = scale > 0.0;
         g.bats.scale = scale;
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         g.step();
         super::smart::put(&mut g, Vec3::new(0.0, 0.0, 200.0));
@@ -1038,7 +1038,7 @@ fn bats_step_cost_measured() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         g.bats.on = bats;
         let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
+        drop(_rx);
         g.join(tx);
         super::smart::clear(&mut g);
         g.step();

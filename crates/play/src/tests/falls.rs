@@ -66,7 +66,7 @@ fn body_at(g: &Game) -> Option<Vec3> {
 pub(super) fn set_up(onto: Onto) -> (Game, Vec3) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(
@@ -327,7 +327,7 @@ fn onto_a_roof_or_a_slope_by_the_speed_into_its_face() {
 fn town() -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     g.step();
