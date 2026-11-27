@@ -201,6 +201,11 @@ pub struct VehicleFile {
     /// lab's cage's metal. None: no cage. Only behind play's `PLAY_CAGE` so far.
     #[serde(default)]
     pub cage: Option<CageSpec>,
+    /// The size it is made at against its file's lengths (the owner, 2026-11-26, of the legs
+    /// through the floor: "the 1.10 sedan is fine"): every length times this as it loads
+    /// (`VehicleFile::scale`); 1 if not given.
+    #[serde(default)]
+    pub scale: Option<f32>,
 }
 
 /// A cabin cage's spec (D-202 step two): its beams' bending and breaking forces as a share of the
@@ -1593,7 +1598,11 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
 pub fn parse(text: &str) -> Result<VehicleFile, Vec<String>> {
     let mut v: VehicleFile = toml::from_str(text).map_err(|e| vec![e.to_string()])?;
     // (carscale, a measure for the owner's review, not in the game: `PLAY_CAR_SCALE`)
-    if let Some(s) = car_scale(&v.name) {
+    // (its file's scale; `PLAY_CAR_SCALE` over it, a measure)
+    if let Some(s) = car_scale(&v.name)
+        .or(v.scale)
+        .filter(|s| (s - 1.0).abs() > 1e-6)
+    {
         v.scale(s);
     }
     let mut errors = Vec::new();
@@ -6203,17 +6212,28 @@ impl VehicleFile {
             if let Some(c) = p.crush.as_mut() {
                 c[0] *= s;
             }
+            // (what turns it is held by torques that grow with its arm, so a part s times the size
+            // is held as today's under the same blow: its twist, its joints', its hinge's, its bend's)
+            match p.twist.as_mut() {
+                Some(t) => *t *= s,
+                // (a third of its breaks if not given, D-25's: that over the longer arm)
+                None if p.seam.is_none() && p.breaks > 0.0 => p.twist = Some(p.breaks / 3.0 * s),
+                None => {}
+            }
             for j in p.joints.iter_mut() {
                 v3(&mut j.at);
+                j.bends *= s;
             }
             if let Some(h) = p.hinge.as_mut() {
                 v3(&mut h.at);
+                h.bends *= s;
             }
             if let Some(q) = p.pin.as_mut() {
                 v3(&mut q.at);
             }
             if let Some(b) = p.bend.as_mut() {
                 v3(&mut b.at);
+                b.bends *= s;
             }
             if let Some(l) = p.slide.as_mut() {
                 if let Some(a) = l.at.as_mut() {

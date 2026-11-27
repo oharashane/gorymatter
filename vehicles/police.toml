@@ -9,6 +9,9 @@
 # and its light bar wide and low, 1.3 m across the roof (it was 1.0), the same 6 kg on the same weld.
 # Its roof stays white steel under the bar; its stripe is cyan and glows; its wheels black.
 name = "police"
+# (made 1.10 times its lengths, the owner's choice of the legs through the floor, 2026-11-26: "the
+# 1.10 sedan is fine, the 1.25 is too big"; its driver leans 0.45 rad with straight knees)
+scale = 1.1
 weld_window = 0.05
 about = "The sedan as a police car, built heavier: 320 N·m, grippier and stiffer, crush mounts twice as stiff and everything held 1.6 times as hard; its light bar on the roof, torn off at 2.5 kN; 41 pieces."
 # its own keys while you drive it, listed as you get in (D-162)

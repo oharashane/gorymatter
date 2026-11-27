@@ -22,6 +22,9 @@
 # the two stripes, the lamp bars wrapped round the corners, the fins' lamp strips, the louvres, the
 # wheel covers in the car's own paint.
 name = "sedan"
+# (made 1.10 times its lengths, the owner's choice of the legs through the floor, 2026-11-26: "the
+# 1.10 sedan is fine, the 1.25 is too big"; its driver leans 0.45 rad with straight knees)
+scale = 1.1
 weld_window = 0.05
 about = "A late-80s sedan: about 1,130 kg, 220 N·m, rear drive, five gears, its body in 40 pieces (its side windows glass, D-101), crumple zones front and back."
 

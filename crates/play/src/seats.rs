@@ -126,7 +126,16 @@ fn sit_as_filed(model: &str) -> Sit {
     };
     match model {
         // (D-148: the cybercab's riders sit as the sedan's)
-        "sedan" | "police" | "wagon" | "cab" => Sit {
+        // (made 1.10 times their size, their drivers lean back 0.45 rad with straight knees: feet
+        // over the floor's underside and heads under the roof; the owner, 2026-11-26: "the 1.10
+        // sedan is fine, the 1.25 is too big")
+        "sedan" | "police" | "wagon" => Sit {
+            drop: 0.213,
+            recline: 0.45,
+            ahead: 0.14,
+            knee: 0.0,
+        },
+        "cab" => Sit {
             drop: 0.35,
             recline: 0.30,
             ahead: 0.14,
