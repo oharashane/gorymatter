@@ -893,6 +893,8 @@ impl Game {
             let first = !seen.contains(&body);
             if first {
                 seen.push(body);
+                // (the robots' fire dog: its tank, a leg, its body, D-207)
+                self.dog_struck(body, at, spec.counts, by);
                 // a barrel takes the shot; enough of them and it bursts (D-30)
                 if let Some(i) = self.barrels.iter().position(|b| b.body == body) {
                     self.barrels[i].shots += spec.counts;

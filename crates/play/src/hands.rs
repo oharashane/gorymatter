@@ -487,6 +487,10 @@ impl Game {
         if let Some((t, _)) = self.trooper_of(h.body) {
             self.robot_struck_by(t, by, "punched a robot");
         }
+        // (the robots' fire dog punched: provoked, D-207)
+        if let Some((d, _)) = self.dog_of(h.body) {
+            self.dog_hit_by(d, by, at);
+        }
         if dynamic {
             self.tidy.hit(h.body);
             self.knock(h.body, at, way * impulse);

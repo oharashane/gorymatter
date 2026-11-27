@@ -3786,6 +3786,16 @@ const SOUNDS = {
   // a sizzle)
   motor_sparks: (out, t) => { for (let i = 0; i < 5; i++) noise(out, t + Math.random() * 0.15, 0.015, 'highpass', 3000 + Math.random() * 4000, 1, 0.5); noise(out, t, 0.25, 'highpass', 6000, 0.7, 0.18, 2500); },
   catch: (out, t) => { noise(out, t, 0.5, 'lowpass', 260, 0.7, 0.22); noise(out, t + 0.03, 0.35, 'bandpass', 800, 0.9, 0.08, 1600); },
+  // the robots' fire dog (D-207): a foot set down (its servo's short whine, its rubber foot's tap),
+  // its flame thrower (a roar a quarter second long, told again while it flames, so it runs on),
+  // its alert as it goes after something (two rising tones), a round on its metal, a leg shot off,
+  // its power going
+  dog_step: (out, t) => { tone(out, t, 0.07, 'sawtooth', 620 + Math.random() * 120, 380, 0.035); noise(out, t + 0.02, 0.04, 'lowpass', 420, 0.8, 0.16); },
+  dog_flame: (out, t) => { noise(out, t, 0.36, 'lowpass', 520, 0.6, 0.5, 900); noise(out, t, 0.34, 'bandpass', 2400, 0.7, 0.16, 3600); tone(out, t, 0.34, 'sawtooth', 58, 66, 0.1); },
+  dog_alert: (out, t) => { tone(out, t, 0.14, 'square', 520, 780, 0.07); tone(out, t + 0.17, 0.2, 'square', 780, 1170, 0.07); },
+  dog_hit: (out, t) => { clank(out, t, 0.3, 760 + Math.random() * 200); },
+  dog_leg: (out, t) => { clank(out, t, 0.5, 420); noise(out, t, 0.12, 'highpass', 3200, 1, 0.3); tone(out, t + 0.03, 0.3, 'sawtooth', 900, 140, 0.1); },
+  dog_dead: (out, t) => { tone(out, t, 0.8, 'sawtooth', 420, 40, 0.1); noise(out, t, 0.2, 'bandpass', 1800, 2, 0.1); },
   tank_tore: (out, t) => { noise(out, t, 0.12, 'bandpass', 900, 1.2, 0.6); tone(out, t, 0.2, 'sawtooth', 180, 60, 0.15); noise(out, t + 0.08, 1.2, 'lowpass', 500, 0.7, 0.3, 200); },
   cells_vent: (out, t) => { noise(out, t, 1.2, 'highpass', 2500, 0.7, 0.35, 6000); for (let i = 0; i < 6; i++) noise(out, t + Math.random() * 1.0, 0.02, 'bandpass', 1500 + Math.random() * 2000, 2, 0.6); },
   burnt: (out, t) => { noise(out, t, 0.9, 'highpass', 4000, 0.7, 0.12, 1500); tone(out, t, 0.4, 'sine', 90, 50, 0.08); },
@@ -6242,6 +6252,10 @@ function onEvent(e) {
   if (e.k === 'motor_sparks') { burst(sparks, e.at, 24, 3.5, [0, 1.5, 0], 1, [1, 0.8, 0.4], 0.6, 9.8, { size: 0.04 }); burst(gore, e.at, 3, 0.5, [0, 1, 0], 0.6, [0.4, 0.4, 0.42], 1.2, -0.5, { size: 0.12, drag: 1.4 }); }
   // (a pack's cells venting as it catches, as a fire's catching looks; a tank tearing: its petrol in dark drops, fire4)
   if (e.k === 'cells_vent') { burst(sparks, e.at, 50, 3.0, [0, 1.0, 0], 1, [1, 0.7, 0.3], 0.7, 2, { size: 0.05, drag: 1.0 }); flare(e.at, 0xffa040); }
+  // the robots' fire dog (D-207): its stream of burning fuel while it flames (`dogStreams`), sparks
+  // where a round meets it or a leg comes off
+  if (e.k === 'dog_flame') dogFlame(e);
+  if (e.k === 'dog_hit' || e.k === 'dog_leg') burst(sparks, e.at, e.k === 'dog_leg' ? 36 : 14, 3.5, [0, 1, 0], 1, SPARK, 0.4, 6, { size: 0.03 });
   if (e.k === 'tank_tore') burst(gore, e.at, 18, 1.5, [0, -0.2, 0], 0.8, [0.18, 0.15, 0.1], 0.8, 9.8, { size: 0.06, drag: 0.8 });
   // (an engine overheating, D-188's fourth addition: it smokes from its bay until told no more;
   // its bay catching flares under the bonnet)
@@ -9956,6 +9970,7 @@ function updateProps(dt) {
   }
   updateChargers();
   glowEyes(); // (a berserk spider's eyes, D-187)
+  dogStreamsFrame(); // (the fire dogs' streams, D-207)
   // (only what changed since the last frame: the lamps stand still, D-166's second round)
   for (const h of propHalos) { h.g.setDrawRange(0, h.n); const A = h.g.attributes; sendChanged(A.position, h.n); sendChanged(A.hcol, h.n); sendChanged(A.size, h.n); }
   fireLights(fires);
@@ -12414,6 +12429,28 @@ function placeWeb(W) {
   W.mesh.instanceMatrix.needsUpdate = true;
 }
 function placeWebs() { for (const W of webs.values()) if (W.held) placeWeb(W); }
+// The robots' fire dog's stream (D-207): while the server says it flames (a `dog_flame` event each
+// fifth of a second, good for `dur`), burning drops leave its nozzle (the object `o`'s frame: the
+// mouth at `noz`, pitched `up`) at `v` m/s and fall as the server's blobs do; what they light is
+// drawn by the fires themselves (D-188).
+const dogStreams = new Map(), dogNoz = new T.Vector3(), dogDir = new T.Vector3();
+function dogFlame(e) { dogStreams.set(e.dog, { o: e.o, noz: e.noz, up: e.up, v: e.v, until: performance.now() + (e.dur || 0.25) * 1000 + 80 }); }
+function dogStreamsFrame() {
+  if (!dogStreams.size) return;
+  const now = performance.now();
+  for (const [k, s] of dogStreams) {
+    const o = objs.get(s.o);
+    if (now > s.until || !o) { dogStreams.delete(k); continue; }
+    const q = o.group.quaternion;
+    dogNoz.set(s.noz[0], s.noz[1], s.noz[2]).applyQuaternion(q).add(o.group.position);
+    dogDir.set(0, Math.sin(s.up), Math.cos(s.up)).applyQuaternion(q);
+    const at = [dogNoz.x, dogNoz.y, dogNoz.z], d = [dogDir.x, dogDir.y, dogDir.z];
+    // (the bright core, the orange body of it, a little smoke-dark red at its edge)
+    burst(sparks, at, 4, s.v * 0.95, d, 0.035, [1, 0.82, 0.35], 0.5, 9.8, { size: 0.16, drag: 0.5 });
+    burst(sparks, at, 5, s.v * 0.9, d, 0.07, [1, 0.42, 0.08], 0.75, 9.8, { size: 0.2, drag: 0.5 });
+    burst(sparks, at, 2, s.v * 0.8, d, 0.1, [0.7, 0.16, 0.04], 0.9, 8, { size: 0.22, drag: 0.6 });
+  }
+}
 // The spiders' eyes while berserk (D-187; the owner, 2026-11-15: "the spider eyes should glow brighter
 // when berserk too"): the red line runs hot (redder-white, `EYE_HOT`), its close halo thicker and
 // brighter, and a wide soft glow about it, pulsing, on the props' halos (channel 0, held up by day so

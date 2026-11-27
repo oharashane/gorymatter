@@ -16,7 +16,8 @@
 //! way that day (D-196), a cut through along the sword's plane, `cut:*:through`, and a flown round's
 //! end by what it met (`impact:*`) and its ricochet's whine (`glance`), the same way on 2026-11-19
 //! (D-199, D-198), and a wheel knocked off's, `axle_bent`, `wheel_off`, `hub_scrape:*`, `wheel_fit:*`
-//! and a loose wheel's bounce `hit:tyre:*`, the same way that day (D-200), the rest left as made.
+//! and a loose wheel's bounce `hit:tyre:*`, the same way that day (D-200), and the robots' fire dog's six, `dog_*`, the same way on
+//! 2026-11-27 (D-207), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -58,6 +59,12 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("cut:head:through", 0.4219, 4.0, 1.2),
     ("cut:limb", 0.2098, 4.0, 1.2),
     ("cut:limb:through", 0.2365, 4.0, 1.2),
+    ("dog_alert", 0.0540, 4.0, 1.2),
+    ("dog_dead", 0.0477, 4.0, 1.2),
+    ("dog_flame", 0.0793, 4.0, 1.2),
+    ("dog_hit", 0.0527, 4.0, 1.2),
+    ("dog_leg", 0.1361, 4.0, 1.2),
+    ("dog_step", 0.0138, 4.0, 1.2),
     ("door_open", 0.0819, 4.0, 1.2),
     ("door_shut", 0.1927, 4.0, 1.2),
     ("door_torn", 0.1181, 4.0, 1.2),
