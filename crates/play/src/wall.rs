@@ -442,6 +442,12 @@ impl Game {
         }
         let (dir, speed) = l.told();
         let act = l.act.clone();
+        // (going over the top, the hand-written move with its push alone, `PLAY_SPIDER_CREST_BARE=1` or
+        // the lab's knob: the climb's correction, trained on no push, got it over less, D-187's
+        // seventh addition)
+        let bare = l.crest.is_some()
+            && (lab::spider_wall::crest_bare()
+                || std::env::var("PLAY_SPIDER_CREST_BARE").is_ok_and(|v| v.trim() == "1"));
         let mut q = match s.poise.as_mut() {
             Some(p) => sc::poise_tick(&self.world, &s.spider, p),
             None => {
@@ -459,7 +465,11 @@ impl Game {
                 Self::unpoised(s, q)
             }
         };
-        let share = policy.map_or(0.0, |p| p.share);
+        let share = if bare {
+            0.0
+        } else {
+            policy.map_or(0.0, |p| p.share)
+        };
         let b = s.spider.build;
         for (j, a) in q.iter_mut().enumerate() {
             *a += share * act.get(j).copied().unwrap_or(0.0) * b.half(j % 3);
