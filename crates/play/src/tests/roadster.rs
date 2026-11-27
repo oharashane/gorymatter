@@ -101,7 +101,7 @@ fn the_vessel_empties_and_fills_again() {
 fn at_a_kicker(back: f32, twisted: bool) -> (Game, usize, Vec3) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.settings.set_for_test(settings::K::RoadsterBattery, 50.0);
     let o = Vec3::new(3000.0, 0.0, 0.0);
@@ -292,7 +292,7 @@ fn the_lifts_level_it_in_the_air() {
 fn the_roadster_waits_in_the_showroom_and_comes_home() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     for _ in 0..180 {
         g.step();
@@ -565,7 +565,7 @@ fn the_fans_take_it_round_a_corner_faster() {
 fn the_roadster_drives_itself_until_you_take_it_over() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let slot = g.roadster_slot().expect("made");
@@ -656,7 +656,7 @@ pub(super) fn loop_run(fans: bool, kmh: f32) -> LoopRun {
     use crate::coaster::{RUN_UP, frame, shift, size};
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let slot = g.roadster_slot().expect("made");
@@ -961,7 +961,7 @@ fn the_police_roadster_flashes_wails_and_thrusts() {
     use crate::roadster::POLICE;
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.world
         .create_body(
@@ -1159,7 +1159,7 @@ pub(super) fn loop_try_at(
     use crate::coaster::{RUN_UP, frame, shift, size};
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let slot = g.roadster_slot().expect("made");
@@ -1494,7 +1494,7 @@ fn loop_site() {
 fn wall_crash(kmh: f32, heading: f32) -> (bool, bool) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     let slot = g
         .vehs
@@ -1573,7 +1573,7 @@ fn roadster_ride_height() {
     for standing in [false, true] {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.step();
         let slot = g.roadster_slot().expect("made");

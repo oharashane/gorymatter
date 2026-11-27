@@ -319,7 +319,7 @@ fn town_quiet(layout: Option<crate::city::layouts::Layout>, away: f32) -> Game {
         Some(l) => Game::new_layout(1987, l, &repo_root()).expect("a game"),
     };
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     for z in std::mem::take(&mut g.zombies) {
         for &part in &z.body.parts {

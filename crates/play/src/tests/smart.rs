@@ -761,7 +761,7 @@ fn nav_picture() {
         &Game::new(1987, &repo_root())
             .map(|mut g| {
                 let (tx, rx) = mpsc::channel();
-                std::mem::forget(rx);
+                drop(rx);
                 g.join(tx);
                 g
             })
@@ -790,7 +790,7 @@ fn nav_picture() {
 fn nav_query_cost() {
     let mut g = Game::new(1987, &repo_root()).unwrap();
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     // (a step first: the broad phase is tidied in a step)
     if std::env::var("NAVCOST_NOSTEP").is_err() {
@@ -1263,7 +1263,7 @@ fn proc_cpu_ms() -> f64 {
 fn town(seed: u32, share: f32, horde: usize, at: &str, secs: f32) -> Town {
     let mut g = Game::new(seed, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     knobs(&mut g);
     g.settings.v.0[settings::K::Horde as usize] = horde as f32;

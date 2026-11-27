@@ -14,7 +14,7 @@ use crate::kits::{COUPLER, KEY_G, KEY_T, KEY_Y, SAW_SPEED, TRAILER};
 fn town() -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     g

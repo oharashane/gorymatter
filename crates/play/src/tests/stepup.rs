@@ -646,7 +646,7 @@ fn stepup_cost() {
         // the town as it is
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.settings.v.0[settings::K::Horde as usize] = horde as f32;
         g.horde = horde;
@@ -744,7 +744,7 @@ fn stepup_scene() {
     let secs: f32 = list("STEP_SECS", "45")[0];
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     crate::tests::smart::clear(&mut g);
     // (`STEP_AT=x,z` the slab's middle, `STEP_YOU=x,z` you, `STEP_FROM=x,z` the zombie: the
@@ -1003,7 +1003,7 @@ pub(crate) fn at_a_place(
 ) -> AtPlace {
     let mut g = Game::new(seed, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     clear(&mut g);
     try_getups(&mut g);

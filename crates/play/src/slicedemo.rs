@@ -252,7 +252,7 @@ impl Game {
         let way = tr.forward.with_y(0.0).normalize_or_zero();
         let at = mid.with_y(self.floor_at(mid.x, mid.z, 3.0));
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         let id = self.join(tx);
         self.set_name(id, "swordsman", None);
         let Some(k) = self.players.iter().position(|p| p.id == id) else {

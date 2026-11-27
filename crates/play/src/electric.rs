@@ -252,7 +252,7 @@ mod tests {
     fn on_the_floor(model: &'static str) -> (Game, usize) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         // (these measure the motor, not its battery: the largest the setting allows, which
         // flat out lasts minutes, D-74)
@@ -546,7 +546,7 @@ mod tests {
         for (model, kmh) in [("cyber", 50.0f32), ("sedan", 50.0), ("cyber", 130.0)] {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
             let lot = g.city.lot.clone().expect("the car lot");
             let slot = g
@@ -816,7 +816,7 @@ mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         let slot = g

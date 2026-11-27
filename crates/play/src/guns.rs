@@ -1543,7 +1543,7 @@ pub(crate) mod tests {
     pub(crate) fn armed(gun: Gun, ahead: f32) -> Game {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.players[0].gun = Some(gun);
         g.players[0].slot = 1;
@@ -1624,7 +1624,7 @@ pub(crate) mod tests {
         assert!(guns.len() <= 1, "one gun a player (D-174)");
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         put(&mut g, Vec3::new(x, 0.0, z));
         if let Some(&kind) = guns.first() {

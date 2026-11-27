@@ -295,7 +295,7 @@ impl Game {
                 }],
             );
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             let id = self.join(tx);
             self.set_name(id, "fall", None);
             if let Some(k) = self.players.iter().position(|p| p.id == id)

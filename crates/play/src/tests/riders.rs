@@ -285,7 +285,7 @@ fn players_heads_turn_where_they_look() {
     // on foot, up and down
     let mut w = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     w.join(tx);
     w.step();
     let pel = |w: &Game| w.players[0].stride.pose.as_ref().expect("posed")[h::PELVIS].1;

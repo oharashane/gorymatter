@@ -1373,7 +1373,7 @@ mod tests {
     fn a_dead_players_body_clears_and_a_held_part_stays() {
         let mut g = scene(3.0);
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         let at = AT + Vec3::new(0.0, 0.0, 45.0);
         stand(&mut g, 1, at, at + Vec3::Z);
@@ -1714,7 +1714,7 @@ mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..8 {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx);
         }
         for _ in 0..120 {

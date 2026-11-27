@@ -513,7 +513,7 @@ fn hills_doors_meet_the_street() {
 fn hills_wake_probe() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let secs: f32 = crate::tests::smart::list("WAKE_SECS", "60")[0];

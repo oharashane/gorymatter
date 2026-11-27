@@ -16,7 +16,7 @@ pub(crate) fn town(n: usize) -> Game {
     g.base.on = true;
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     crate::tests::smart::clear(&mut g);
@@ -31,7 +31,7 @@ fn floor(n: usize) -> Game {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     g.world

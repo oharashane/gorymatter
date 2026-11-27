@@ -356,7 +356,7 @@ fn set_down(g: &mut Game, k: usize, at: Vec3) {
 fn the_track_car_hides_in_a_garage() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     let (door_at, out, slot, bay) = {

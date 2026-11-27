@@ -1727,7 +1727,7 @@ pub(crate) mod tests {
     /// A player joined and named.
     pub(crate) fn joined(g: &mut Game, name: &str) -> u32 {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         let id = g.join(tx);
         g.set_name(id, name, None);
         id
@@ -1774,7 +1774,7 @@ pub(crate) mod tests {
         let ann = joined(&mut g, "Ann");
         let unnamed = {
             let (tx, rx) = mpsc::channel();
-            std::mem::forget(rx);
+            drop(rx);
             g.join(tx)
         };
         g.lap_done(ann, "sedan", 3456);
