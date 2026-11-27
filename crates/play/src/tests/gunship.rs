@@ -13,7 +13,7 @@ pub(super) fn ship_town(n: usize) -> (Game, usize) {
     g.gunship.on = true;
     for _ in 0..n {
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
     }
     crate::tests::smart::clear(&mut g);
@@ -98,7 +98,7 @@ fn off_by_default_and_down_with_nobody_to_hunt() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     g.base.on = true;
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     g.join(tx);
     g.step();
     assert!(g.gunship.ship.is_none());
@@ -237,7 +237,7 @@ fn gunship_specs() {
     let mut plain = Game::new(1987, &repo_root()).expect("a game");
     plain.base.on = true;
     let (tx, rx) = mpsc::channel();
-    std::mem::forget(rx);
+    drop(rx);
     plain.join(tx);
     crate::tests::smart::clear(&mut plain);
     plain.step();
