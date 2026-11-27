@@ -94,7 +94,7 @@ impl Game {
                     .chain(p.carry.iter().flat_map(|c| c.pieces.iter().map(|q| q.0)))
                     .chain(p.line.as_ref().and_then(|l| l.on).map(|on| on.body))
             })
-            // (and what a zombie holds to put on, D-205)
+            // (and what a zombie holds to put on, D-206)
             .chain(self.reattach_held())
             .chain(self.links.iter().flat_map(|l| {
                 l.ends.iter().filter_map(|e| match e {

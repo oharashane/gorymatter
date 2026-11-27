@@ -1,5 +1,5 @@
 #!/bin/bash
-# D-205's pictures: a server of this build on PORT with the reattach demo (`PLAY_REATTACH_DEMO`,
+# D-206's pictures: a server of this build on PORT with the reattach demo (`PLAY_REATTACH_DEMO`,
 # reattach.rs), filmed by film.js, made an MP4 by train/runs/carguns/mp4.sh and a contact sheet.
 #   bash train/runs/reattach/scenes.sh PORT arm|leg [ENV=VALUE ...]   (SECS, FAR, LIFT)
 cd "$(dirname "$0")/../../.."

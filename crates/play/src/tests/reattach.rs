@@ -1,4 +1,4 @@
-//! A zombie puts a limb back on (D-205, `reattach.rs`). The scenes are on the far floor
+//! A zombie puts a limb back on (D-206, `reattach.rs`). The scenes are on the far floor
 //! (`tests::smart::quiet`: the town's horde taken away), the player far off where no zombie sees
 //! them unless a scene says, the zombies kept awake.
 //!
@@ -7,7 +7,7 @@
 //!     cargo test -p play --release reattach_walk_measured -- --ignored --nocapture
 
 use super::*;
-use crate::reattach::{Socket, Stump, piece_top, stumps};
+use crate::reattach::{Socket, Stump, fits, piece_top, stumps};
 use crate::spider::tests::AT;
 use crate::tests::smart::{put, quiet};
 
@@ -144,9 +144,20 @@ fn said(g: &Game) -> String {
 }
 
 /// What fits what: a whole arm a shoulder, a forearm an elbow, a leg a hip, the far side of a bone
-/// cut through that bone; not an arm a hip, a left arm a right shoulder, a head anything.
+/// cut through that bone, an arm either side's ("either arm fine", 2026-11-27); not an arm a hip, a
+/// forearm a shoulder, a left leg a right hip, a head anything.
 #[test]
 fn what_fits_what() {
+    assert!(fits(h::UPPER_ARM_L, h::UPPER_ARM_L));
+    assert!(fits(h::UPPER_ARM_L, h::UPPER_ARM_R));
+    assert!(fits(h::FOREARM_R, h::FOREARM_L));
+    assert!(fits(h::THIGH_R, h::THIGH_R));
+    assert!(!fits(h::THIGH_L, h::THIGH_R));
+    assert!(!fits(h::SHIN_R, h::SHIN_L));
+    assert!(!fits(h::UPPER_ARM_L, h::THIGH_L));
+    assert!(!fits(h::FOREARM_L, h::UPPER_ARM_L));
+    assert!(!fits(h::FOREARM_R, h::UPPER_ARM_L));
+    assert!(!fits(h::UPPER_ARM_R, h::FOREARM_R));
     let spec = h::Spec::from_name("bodies/city-zombie.gmbd").expect("the city zombie");
     let cut = |names: &[&str]| {
         let mut s = (*spec).clone();
@@ -266,12 +277,66 @@ fn a_smart_zombie_fetches_a_nearby_arm_and_puts_it_on() {
     assert!(up.is_some(), "whole again, it stands");
 }
 
-/// A smart crawler without its left leg (off at the hip) fetches another zombie's left leg lying
-/// 2.5 m off and puts it on at its hip. A measure, not a bar: a leg is heavy to drag with one arm
-/// lying down, and this one is taken in hand and not got on (`reattach_fetch_probe` with
-/// `RA_PART=8` counts it from six ways round).
+/// A smart crawler without its left arm fetches another zombie's right arm lying 3 m off to its side
+/// and puts it on its left shoulder (the owner, 2026-11-27: "either arm fine"): turned half round,
+/// the arm hangs out on its left, a real joint at the shoulder, and whole it gets up.
 #[test]
-#[ignore]
+fn a_right_arm_fits_a_left_shoulder() {
+    let mut g = floor();
+    let at = AT + Vec3::new(5.0, 0.0, 0.0);
+    let pi = limb_at(&mut g, 0, at + Vec3::new(3.0, 0.0, 0.0), h::UPPER_ARM_R);
+    let arm_kg = g.pieces[pi].spec.mass * g.pieces[pi].spec.parts[h::UPPER_ARM_R].mass_fraction;
+    let z = crawler(&mut g, at, 0.0, h::UPPER_ARM_L, true, false);
+    let serial = g.zombies[z].serial;
+    let took = until(&mut g, 60.0, |g| !g.reattach.done.is_empty());
+    println!("REATTACH other side: put on after {took:?} s; {}", said(&g));
+    assert!(took.is_some(), "it put the right arm on its left shoulder");
+    assert_eq!(g.reattach.done[0].part, h::UPPER_ARM_L);
+    let zi = g.zombies.iter().position(|q| q.serial == serial).unwrap();
+    let spec = &g.zombies[zi].body.spec;
+    assert!(!spec.parts[h::UPPER_ARM_L].lost() && !spec.parts[h::FOREARM_L].lost());
+    let kg = spec.mass * spec.parts[h::UPPER_ARM_L].mass_fraction;
+    assert!(
+        (kg - arm_kg).abs() < 1e-3,
+        "the arm weighs what it did: {kg} against {arm_kg}"
+    );
+    assert!(g.pieces.is_empty(), "the piece is gone into the zombie");
+    // the shoulder holds, and the upper arm is out on the left (the chest's +X), not through the
+    // chest
+    let (mut gap_most, mut out_least) = (0.0f32, f32::INFINITY);
+    for _ in 0..120 {
+        g.step();
+        let zi = g.zombies.iter().position(|q| q.serial == serial).unwrap();
+        let zb = &g.zombies[zi].body;
+        let (cp, cr) = pose(&g.world, zb.parts[h::CHEST]).unwrap();
+        let (up, ur) = pose(&g.world, zb.parts[h::UPPER_ARM_L]).unwrap();
+        let socket = cp + cr * crate::slice::child_joint(&zb.spec, h::CHEST, h::UPPER_ARM_L);
+        let joint = up + ur * crate::slice::joint_local(&zb.spec, h::UPPER_ARM_L);
+        gap_most = gap_most.max(socket.distance(joint));
+        let left = cr * Vec3::X;
+        out_least = out_least.min((up - cp).dot(left));
+    }
+    println!(
+        "REATTACH other side: the shoulder's joint at most {gap_most:.3} m off its socket, the upper arm's middle at least {out_least:.3} m out to the left of the chest's middle, over 2 s"
+    );
+    assert!(gap_most < 0.03);
+    assert!(out_least > 0.1, "the arm hangs out on its left");
+    let up = until(&mut g, 20.0, |g| {
+        g.zombies
+            .iter()
+            .find(|q| q.serial == serial)
+            .and_then(|q| q.brain.as_ref())
+            .is_some_and(|b| b.want != Gait::Crawl && b.now == brain::Now::Skill)
+    });
+    println!("REATTACH other side: on its feet {up:?} s later");
+    assert!(up.is_some(), "whole again, it stands");
+}
+
+/// A smart crawler without its left leg (off at the hip) fetches another zombie's left leg lying
+/// 2.5 m off and puts it on at its hip: holding it, its trunk curls to that side and brings its
+/// shoulder down toward the hip (`reattach_fetch_probe` with `RA_PART=8` counts it from six ways
+/// round; before the curl it was taken in hand and never got on, D-206).
+#[test]
 fn a_legless_crawler_puts_a_leg_back() {
     let mut g = floor();
     let at = AT + Vec3::new(5.0, 0.0, 0.0);
@@ -288,7 +353,9 @@ fn a_legless_crawler_puts_a_leg_back() {
     assert!(!g.zombies[zi].body.spec.parts[h::THIGH_L].lost());
 }
 
-/// A dumb crawler leaves an arm lying 3 m off to its side, and takes one lying in its way.
+/// A dumb crawler leaves an arm lying 3 m off to its side, and takes one lying in its way: 1.6 m
+/// ahead where it crawls, under its free arm's side (0.35 m to its right; one straight ahead of its
+/// chest it crawled onto and lay on, D-206).
 #[test]
 fn a_dumb_zombie_only_takes_one_it_comes_across() {
     let mut g = floor();
@@ -310,7 +377,13 @@ fn a_dumb_zombie_only_takes_one_it_comes_across() {
     for pi in (0..g.pieces.len()).rev() {
         take_piece(&mut g, pi);
     }
-    limb_at(&mut g, 0, (p + way * 1.6).with_y(0.0), h::UPPER_ARM_L);
+    let right = way.cross(Vec3::Y).normalize();
+    limb_at(
+        &mut g,
+        0,
+        (p + way * 1.6 + right * 0.35).with_y(0.0),
+        h::UPPER_ARM_L,
+    );
     let took = until(&mut g, 40.0, |g| !g.reattach.done.is_empty());
     println!(
         "REATTACH dumb: one in its way: put on after {took:?} s; {}",
@@ -456,12 +529,13 @@ fn a_limb_put_back_comes_off_again() {
     assert!(g.zombies[zi].body.spec.parts[h::UPPER_ARM_L].cut);
 }
 
-/// What does not fit is left: a crawler without its left arm, a right arm and a leg lying by it.
+/// What does not fit is left: a crawler without its whole left arm, a right forearm and a leg lying
+/// by it (a right arm would fit: "either arm fine", `a_right_arm_fits_a_left_shoulder`).
 #[test]
 fn a_limb_that_does_not_fit_is_left() {
     let mut g = floor();
     let at = AT + Vec3::new(5.0, 0.0, 0.0);
-    limb_at(&mut g, 0, at + Vec3::new(1.0, 0.0, 1.0), h::UPPER_ARM_R);
+    limb_at(&mut g, 0, at + Vec3::new(1.0, 0.0, 1.0), h::FOREARM_R);
     limb_at(&mut g, 0, at + Vec3::new(-1.0, 0.0, 1.0), h::THIGH_L);
     let _ = crawler(&mut g, at, 0.0, h::UPPER_ARM_L, true, false);
     let begun = until(&mut g, 15.0, |g| g.reattach.begun > 0);
@@ -499,7 +573,7 @@ fn clear_near(g: &Game, at: Vec3) -> Vec3 {
     at
 }
 
-/// The town with limbs lying about (D-205's measure): `RA_CRAWLERS` (12) crawlers, half smart and
+/// The town with limbs lying about (D-206's measure): `RA_CRAWLERS` (12) crawlers, half smart and
 /// half dumb, each missing one limb (a whole arm, a forearm, a whole leg or a shin, either side, in
 /// turn), their own pieces taken away, set about a street 40 m from where players start (the player
 /// standing there, unseen at night); one fitting limb for each lying within `RA_SPREAD` (12) m of the
@@ -516,11 +590,14 @@ fn reattach_town_measured() {
     let out = crate::tests::smart::pool(&seeds, |&seed| {
         let mut g = Game::new(seed, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
-        std::mem::forget(rx);
+        drop(rx);
         g.join(tx);
         g.to_the_street(0);
         crate::tests::smart::clear(&mut g);
         g.sleep.zombies_off = true;
+        // (nobody puts a limb on while the scene is set: setting it takes a minute of steps, in
+        // which the first crawlers set down went for limbs and one was whole before the clock)
+        g.reattach.off = true;
         for _ in 0..30 {
             g.step();
         }
@@ -580,6 +657,8 @@ fn reattach_town_measured() {
             }
         }
         // (the scene's clock from here: every zombie set down and every limb lying)
+        g.reattach.off = false;
+        g.reattach.jobs.clear();
         g.reattach.done.clear();
         g.reattach.begun = 0;
         g.reattach.gripped = 0;
@@ -649,7 +728,7 @@ fn reattach_town_measured() {
     }
 }
 
-/// Walk stability after a limb is put back on (D-205's measure): a city zombie walking after the
+/// Walk stability after a limb is put back on (D-206's measure): a city zombie walking after the
 /// player kept 6 m ahead of it on a course turning at 0.2 rad/s, `RA_WALK_SECS` (60) s, on the far
 /// floor by day, `RA_WALK_RUNS` (5) runs each: whole; its own left arm put back; the strong zombie's
 /// left arm put on; its own left leg put back; and without its left arm, walking on its walk (the
@@ -730,12 +809,17 @@ fn reattach_walk_measured() {
                 .and_then(|q| q.brain.as_ref())
                 .is_some_and(|b| b.now == brain::Now::Skill && b.want != Gait::Crawl)
         });
-        let zi = g.zombies.iter().position(|q| q.serial == serial).unwrap();
+        // (one gone from the world, stuck dead or taken away, is counted as gone, not measured)
+        let Some(zi) = g.zombies.iter().position(|q| q.serial == serial) else {
+            return (k, None);
+        };
         let falls0 = g.zombies[zi].brain.as_ref().map_or(0, |b| b.falls);
         let mut down = 0u32;
         let n = (secs / DT) as u32;
         for t in 0..n {
-            let zi = g.zombies.iter().position(|q| q.serial == serial).unwrap();
+            let Some(zi) = g.zombies.iter().position(|q| q.serial == serial) else {
+                return (k, None);
+            };
             let p = pose(&g.world, g.zombies[zi].body.parts[h::PELVIS])
                 .unwrap()
                 .0;
@@ -744,6 +828,9 @@ fn reattach_walk_measured() {
                 put(&mut g, (p + way * 6.0).with_y(0.0));
             }
             g.step();
+            let Some(zi) = g.zombies.iter().position(|q| q.serial == serial) else {
+                return (k, None);
+            };
             if g.zombies[zi]
                 .brain
                 .as_ref()
@@ -752,17 +839,26 @@ fn reattach_walk_measured() {
                 down += 1;
             }
         }
-        let zi = g.zombies.iter().position(|q| q.serial == serial).unwrap();
+        let Some(zi) = g.zombies.iter().position(|q| q.serial == serial) else {
+            return (k, None);
+        };
         let falls = g.zombies[zi].brain.as_ref().map_or(0, |b| b.falls) - falls0;
-        (k, run, up, falls, down as f32 / n as f32)
+        let _ = run;
+        (k, Some((k, up, falls, down as f32 / n as f32)))
     });
     for (k, name) in KINDS.iter().enumerate() {
-        let mine: Vec<_> = out.iter().filter(|o| o.0 == k).collect();
+        let gone = out.iter().filter(|o| o.0 == k && o.1.is_none()).count();
+        let mine: Vec<_> = out
+            .iter()
+            .filter(|o| o.0 == k)
+            .filter_map(|o| o.1)
+            .map(|o| (o.0, 0, o.1, o.2, o.3))
+            .collect();
         let falls: u32 = mine.iter().map(|o| o.3).sum();
         let minutes = mine.len() as f32 * secs / 60.0;
         let down = mine.iter().map(|o| o.4).sum::<f32>() / mine.len().max(1) as f32;
         println!(
-            "REATTACH WALK: {name}: {:.2} falls a zombie-minute ({falls} in {minutes:.0} zombie-minutes), down {:.0}% of the time; up after {:?} s; falls by run {:?}",
+            "REATTACH WALK: {name}: {:.2} falls a zombie-minute ({falls} in {minutes:.0} zombie-minutes), down {:.0}% of the time; up after {:?} s; falls by run {:?}; gone from the world {gone}",
             falls as f32 / minutes.max(1e-3),
             down * 100.0,
             mine.iter()
@@ -818,6 +914,7 @@ fn reattach_arm_probe() {
         phase: crate::reattach::Phase::Reach,
         piece: g.zombies[z].body.parts[0],
         top: h::UPPER_ARM_L,
+        stump: h::UPPER_ARM_L,
         socket: Socket::Joint,
         hand: h::FOREARM_R,
         began: 0,

@@ -1,4 +1,4 @@
-// D-205's pictures: the page joins as 'film' (its gm-name), waits for the reattach demo's first line
+// D-206's pictures: the page joins as 'film' (its gm-name), waits for the reattach demo's first line
 // in the server's log (`PLAY_REATTACH_DEMO`, reattach.rs) and films the crawler from its side, a
 // little above, following its chest (`reattach demo: at`), the limb kept in the frame; writes
 // OUTDIR/f*.png and times.txt for train/runs/carguns/mp4.sh.

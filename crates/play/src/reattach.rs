@@ -1,4 +1,4 @@
-//! A zombie puts a limb back on (D-205; the owner, Q49, 2026-11-14: "a zombie can pick up any limb
+//! A zombie puts a limb back on (D-206; the owner, Q49, 2026-11-14: "a zombie can pick up any limb
 //! lying around, not only its own"; "the limb reattaches immediately when held to the stump"; "smart
 //! zombies do it on purpose, dumb ones when they come across one"; "proceed with the rest",
 //! 2026-11-23).
@@ -13,19 +13,25 @@
 //!   with its foot to a knee, a foot to an ankle (`Socket::Joint`); or, where the sword cut through a
 //!   bone (D-199), the far side of a cut through that same bone (`Socket::Cut`). Whose it was does
 //!   not matter: another zombie's, a bigger one's, a dead one's, rotting where it lay. An arm does
-//!   not fit a hip, a forearm not a shoulder, a left arm not a right shoulder (a limb's mesh and its
-//!   joints' offsets are handed: on the other side it would be a mirror image, which no body is).
+//!   not fit a hip, a forearm not a shoulder. Either arm fits either shoulder (the owner,
+//!   2026-11-27: "either arm fine"): an arm from the other side goes on turned half round about the
+//!   body's forward axis (`mirror_of`, `TURN`), the same rigid arm with its elbow bending the way
+//!   that side's does, never a mirror image of it; a leg fits only its own side.
 //! - **Finding one.** A smart zombie looks every `LOOK_EVERY` ticks for one it can see (a clear line
 //!   from its head, `Game::sees_point`) within `SEE_FAR` m, and crawls to it (its brain's wish, D-03)
 //!   unless someone it sees is within `PLAYER_FIRST` m. A dumb one takes only one that comes within
-//!   its free hand's reach as it goes.
+//!   its free hand's reach as it goes, and then crawls up beside it (`DUMB_SEEK` s at most).
 //! - **Picking it up** (`Phase::Reach`): the crawl lets go of the body and its pose is held on its
 //!   own motors while the free arm reaches for the piece (a two-bone reach, `reach_arm`), the near
-//!   end of its top part; a hand that touches it holds it on a spring at that point (grippy hands'
+//!   end of its top part (never nearer its shoulder than `HAND_LEAST`, nor begun with the piece
+//!   under its shoulder, nearer than `REACH_LEAST`: an elbow folded to its limit holds still); a hand
+//!   that touches it holds it on a spring at that point (grippy hands'
 //!   spring, D-185's second addition: `bite::HAND_K`, `HAND_C`, at most `HAND_MOST`, let go past
 //!   `HAND_BREAK`), the piece pulled one way and the hand the other.
 //! - **Holding it to the stump** (`Phase::Bring`): the arm carries the hand so the piece's cut end
-//!   goes to the stump. Within `JOIN` m (a cut through a bone also turned within `ALIGN` of it) it
+//!   goes to the stump, the arm's own pull on it (`pull_to_stump`, at most `PULL_MOST`, the same
+//!   back on the body). Holding a leg its trunk curls to that side on its abdomen's and chest's
+//!   motors (`CURL_ABDOMEN`, `CURL_CHEST`), its shoulder brought down toward its hip. Within `JOIN` m (a cut through a bone also turned within `ALIGN` of it) it
 //!   takes at once (`Game::put_on`): the zombie's ragdoll is made again with the limb's parts as its
 //!   own, so the joint at the stump is the body's own joint there in the solver, with the body's own
 //!   limits, posed where the piece is (turned into those limits if it was held past them) and moving
@@ -48,7 +54,7 @@ pub(crate) const LOOK_EVERY: u64 = 15;
 /// The piece's cut end within this of the stump (m), it takes. The stump's joint lies inside the
 /// body (the chest's, the pelvis's shape round it), which a limb not yet joined collides with: held
 /// pressed to the shoulder, the cut end came no nearer than 0.13 to 0.22 m (`reattach_fetch_probe`'s
-/// trace and the film, D-205).
+/// trace and the film, D-206).
 pub(crate) const JOIN: f32 = 0.22;
 /// A piece is carried to the stump's face: this far out from its joint (m).
 const FACE: f32 = 0.1;
@@ -60,10 +66,23 @@ const REACH_SHARE: f32 = 0.8;
 /// `GIVE_UP_FOR` s.
 pub(crate) const SEEK_MOST: f32 = 40.0;
 pub(crate) const REACH_MOST: f32 = 2.5;
-/// A smart one whose hand is not on it in `REACH_MOST` s crawls on toward it and tries again, at
-/// most this many times.
+/// One whose hand is not on it in `REACH_MOST` s crawls on toward it and tries again, at most this
+/// many times.
 pub(crate) const TRIES: u32 = 3;
 pub(crate) const BRING_MOST: f32 = 8.0;
+/// A dumb one that came across a piece crawls up beside it for at most this long (s), never
+/// farther than this past its reach (m).
+pub(crate) const DUMB_SEEK: f32 = 8.0;
+const DUMB_NEAR: f32 = 1.0;
+/// A piece nearer its shoulder than this across the ground (m) is too near to reach: an elbow folds
+/// at most 2.45 rad, which puts the hand no nearer than about 0.24 m (a dumb one had crawled onto
+/// the arm in its way and held its forearm folded at its limit, still, for 2.5 s a try). It crawls
+/// off `BACK_OFF` m farther and comes at it again.
+const REACH_LEAST: f32 = 0.3;
+const BACK_OFF: f32 = 0.3;
+/// A reaching hand is sent no nearer its shoulder than this (m): nearer, the elbow folds to its
+/// 2.45 rad and the forearm lies still on the ground.
+const HAND_LEAST: f32 = 0.33;
 pub(crate) const GIVE_UP_FOR: f32 = 8.0;
 /// Where a piece is looked at and gone to: this share of its top part's kept length from its cut
 /// end.
@@ -95,6 +114,17 @@ const ABOVE_NEAR: f32 = 0.07;
 const GRIP_TURN_C: f32 = 1.0;
 const GRIP_TURN_MOST: f32 = 12.0;
 const BESIDE: f32 = 0.75;
+/// Holding a leg, its trunk curls to the stump's side: the abdomen's and the chest's sideways bend
+/// (radians, within their joints' 0.4 and 0.3), eased in over `CURL_IN` s. Off with
+/// `PLAY_REATTACH_CURL=0`.
+const CURL_ABDOMEN: f32 = 0.38;
+const CURL_CHEST: f32 = 0.28;
+const CURL_IN: f32 = 0.6;
+
+fn curl_on() -> bool {
+    std::env::var("PLAY_REATTACH_CURL").map_or(true, |v| v.trim() != "0")
+}
+
 /// A leg is fetched lying beside its hips: its chest crawls to `HIP_BACK` m past the piece and
 /// `HIP_ASIDE` m to the side of it away from its free hand.
 const HIP_BACK: f32 = 0.4;
@@ -130,9 +160,11 @@ pub(crate) struct Job {
     pub(crate) serial: u64,
     pub(crate) smart: bool,
     pub(crate) phase: Phase,
-    /// The piece by its top part's body, which part that is, and the stump's kind.
+    /// The piece by its top part's body, which part that is (the piece's), the part it goes on as
+    /// (the zombie's: the other side's for an arm from the other side), and the stump's kind.
     pub(crate) piece: BodyId,
     pub(crate) top: usize,
+    pub(crate) stump: usize,
     pub(crate) socket: Socket,
     /// The forearm whose hand picks it up.
     pub(crate) hand: usize,
@@ -282,6 +314,34 @@ fn is_arm(i: usize) -> bool {
         h::UPPER_ARM_L | h::FOREARM_L | h::UPPER_ARM_R | h::FOREARM_R
     )
 }
+
+/// The same part on the other side (an arm's or a leg's), the trunk's and the head's itself.
+pub(crate) fn mirror_of(i: usize) -> usize {
+    match i {
+        h::UPPER_ARM_L => h::UPPER_ARM_R,
+        h::UPPER_ARM_R => h::UPPER_ARM_L,
+        h::FOREARM_L => h::FOREARM_R,
+        h::FOREARM_R => h::FOREARM_L,
+        h::THIGH_L => h::THIGH_R,
+        h::THIGH_R => h::THIGH_L,
+        h::SHIN_L => h::SHIN_R,
+        h::SHIN_R => h::SHIN_L,
+        h::FOOT_L => h::FOOT_R,
+        h::FOOT_R => h::FOOT_L,
+        i => i,
+    }
+}
+
+/// Whether a piece whose top is `top` goes on a stump of part `stump`: the same part, or an arm's
+/// the other side's ("either arm fine").
+pub(crate) fn fits(top: usize, stump: usize) -> bool {
+    top == stump || (is_arm(top) && mirror_of(top) == stump)
+}
+
+/// An arm put on the other side is turned half round about the forward axis (Z, in the body's frame
+/// and in every arm part's own, whose bind turn is about Z too): out to that side, its elbow's
+/// hinge on that side's axis (the left's -Y is the right's +Y).
+const TURN: Quat = Quat::from_xyzw(0.0, 0.0, 1.0, 0.0);
 
 /// The arm whose hand can pick a piece up: both its parts whole (the left first).
 pub(crate) fn free_hand(spec: &h::Spec) -> Option<usize> {
@@ -586,7 +646,9 @@ impl Game {
             let skip: Vec<BodyId> = z.body.parts.clone();
             let mut best: Option<(f32, usize)> = None;
             for (k, &(pi, top, socket, spot, key)) in cands.iter().enumerate() {
-                if !stumps.iter().any(|s| s.part == top && s.socket == socket)
+                if !stumps
+                    .iter()
+                    .any(|s| fits(top, s.part) && s.socket == socket)
                     || self
                         .reattach
                         .left
@@ -616,6 +678,13 @@ impl Game {
             }
             if let Some((_, k)) = best {
                 let (_, top, socket, spot, key) = cands[k];
+                // (its own side's stump when it has lost both)
+                let stump = stumps
+                    .iter()
+                    .map(|s| s.part)
+                    .filter(|&p| fits(top, p))
+                    .min_by_key(|&p| p != top)
+                    .unwrap_or(top);
                 // (for a leg, the hand on its side when it has it)
                 let left = matches!(top, h::THIGH_L | h::SHIN_L | h::FOOT_L);
                 let side = if left { h::FOREARM_L } else { h::FOREARM_R };
@@ -632,6 +701,7 @@ impl Game {
                     phase: Phase::Seek,
                     piece: key,
                     top,
+                    stump,
                     socket,
                     hand,
                     began: tick,
@@ -682,7 +752,7 @@ impl Game {
         let spec = self.zombies[zi].body.spec.clone();
         let stump = stumps(&spec)
             .into_iter()
-            .find(|s| s.part == j.top && s.socket == j.socket)?;
+            .find(|s| s.part == j.stump && s.socket == j.socket)?;
         if spec.parts[j.hand].lost() || spec.parts[j.hand - 1].lost() {
             return None;
         }
@@ -717,23 +787,30 @@ impl Game {
                 } else {
                     to.normalize_or_zero().dot(out) >= BESIDE
                 };
-                // (a dumb one reaches for it however it lies, as it comes across it)
-                if to.length() <= reach && (placed || !j.smart) {
+                // (a dumb one that came across it turns up beside it too, briefly and near: a
+                // hand reaching across under its own chest for one lying before its face never got
+                // to it, `a_dumb_zombie_only_takes_one_it_comes_across`)
+                if to.length() <= reach && to.length() >= REACH_LEAST && placed {
                     j.phase = Phase::Reach;
                     j.since = tick;
                     j.rel = self.pose_kept(zi);
                 } else if (j.smart && secs > SEEK_MOST)
-                    || (!j.smart && (to.length() > reach + 0.3 || secs > REACH_MOST))
+                    || (!j.smart && (to.length() > reach + DUMB_NEAR || secs > DUMB_SEEK))
                 {
                     self.give_up(&j, "never got to it");
                     return None;
                 } else {
                     // (where its hips go for its chest to lie `SIDE_OFF` m from it, the piece on
                     // its free side)
-                    let at = if leg {
-                        spot + ahead * HIP_BACK - out * HIP_ASIDE
+                    let near = if to.length() < REACH_LEAST {
+                        BACK_OFF
                     } else {
-                        spot - out * SIDE_OFF
+                        0.0
+                    };
+                    let at = if leg {
+                        spot + ahead * HIP_BACK - out * (HIP_ASIDE + near)
+                    } else {
+                        spot - out * (SIDE_OFF + near)
                     };
                     j.goal = at - (chest - pelvis).with_y(0.0);
                     if self.hand_on(&mut j, zi, pi, hand) {
@@ -746,11 +823,11 @@ impl Game {
             Phase::Reach => {
                 if secs > REACH_MOST || (spot - shoulder).length() > reach + 0.3 {
                     j.tries += 1;
-                    if !j.smart || j.tries >= TRIES {
+                    if j.tries >= TRIES {
                         self.give_up(&j, "could not reach it");
                         return None;
                     }
-                    // (a smart one crawls on and comes at it again)
+                    // (it crawls on and comes at it again)
                     j.phase = Phase::Seek;
                     j.since = tick;
                     return Some(j);
@@ -791,6 +868,24 @@ impl Game {
                 let (a, c) = (tp + tr * near, tp + tr * far);
                 let ac = c - a;
                 let k = ((shoulder - a).dot(ac) / ac.length_squared().max(1e-6)).clamp(0.15, 0.85);
+                // (no nearer its shoulder than `HAND_LEAST`, where its elbow would fold past its
+                // limit and hold still: the nearest point along it that far off, or the farthest)
+                let k = if (a + ac * k).distance(shoulder) >= HAND_LEAST {
+                    k
+                } else {
+                    let ks = (3..=17).map(|n| n as f32 * 0.05);
+                    ks.clone()
+                        .filter(|&q| (a + ac * q).distance(shoulder) >= HAND_LEAST)
+                        .min_by(|x, y| (x - k).abs().total_cmp(&(y - k).abs()))
+                        .unwrap_or_else(|| {
+                            ks.max_by(|x, y| {
+                                (a + ac * *x)
+                                    .distance(shoulder)
+                                    .total_cmp(&(a + ac * *y).distance(shoulder))
+                            })
+                            .unwrap_or(k)
+                        })
+                };
                 // (from above: a hand pressed on the ground drags and stops short)
                 let t = a + ac * k;
                 let t = if (hand - t).with_y(0.0).length() > ABOVE_NEAR {
@@ -814,10 +909,12 @@ impl Game {
             let (end, into) = self.cut_end(pi, j.top, j.socket)?;
             let at = self.stump_point(zi, stump)?;
             let gap = end.distance(at);
+
             let aligned = j.socket == Socket::Joint || {
-                let (_, sr) = pose(&self.world, self.zombies[zi].body.parts[j.top])?;
-                let out = (sr * (end_of(&spec, j.top, false) - slice::joint_local(&spec, j.top)))
-                    .normalize_or_zero();
+                let (_, sr) = pose(&self.world, self.zombies[zi].body.parts[j.stump])?;
+                let out = (sr
+                    * (end_of(&spec, j.stump, false) - slice::joint_local(&spec, j.stump)))
+                .normalize_or_zero();
                 out.dot(into) >= ALIGN.to_radians().cos()
             };
             if gap <= JOIN && aligned {
@@ -830,7 +927,7 @@ impl Game {
                             tick,
                             serial: j.serial,
                             smart: j.smart,
-                            part: j.top,
+                            part: j.stump,
                             socket: j.socket,
                             foreign,
                             secs,
@@ -846,8 +943,8 @@ impl Game {
             // the stump as a fingertip is, at the stump's face (`FACE` m out from its joint, the way
             // from the middle of the part it is on: the joint itself is inside the body)
             let base = match j.socket {
-                Socket::Joint => parent(j.top).unwrap_or(h::CHEST),
-                Socket::Cut => j.top,
+                Socket::Joint => parent(j.stump).unwrap_or(h::CHEST),
+                Socket::Cut => j.stump,
             };
             let mid = pose(&self.world, self.zombies[zi].body.parts[base])?.0;
             let target = at + (at - mid).normalize_or_zero() * FACE;
@@ -934,9 +1031,27 @@ impl Game {
         }
         let mut want = vec![Quat::IDENTITY; h::PART_COUNT];
         want[h::PELVIS] = s.rot[h::PELVIS];
+        // (a leg: its trunk curled to the stump's side, its shoulder brought down toward its hip,
+        // on its abdomen's and chest's motors, eased in over `CURL_IN` s from the reach's start)
+        let curl = if is_arm(j.top) || !curl_on() {
+            0.0
+        } else {
+            let k = match j.phase {
+                Phase::Bring => 1.0,
+                _ => ((self.tick - j.since) as f32 * DT / CURL_IN).min(1.0),
+            };
+            let left = matches!(j.stump, h::THIGH_L | h::SHIN_L | h::FOOT_L);
+            // (the body's +X is its left; a turn about +Z leans its spine to its right)
+            if left { -k } else { k }
+        };
         for i in 1..h::PART_COUNT {
             if let Some(p) = parent(i) {
-                want[i] = (want[p] * j.rel[i]).normalize();
+                let bend = match i {
+                    h::ABDOMEN => CURL_ABDOMEN,
+                    h::CHEST => CURL_CHEST,
+                    _ => 0.0,
+                };
+                want[i] = (want[p] * j.rel[i] * Quat::from_rotation_z(bend * curl)).normalize();
             }
         }
         let Some((shoulder, elbow, hand)) = self.arm_points(zi, j.hand) else {
@@ -1101,11 +1216,33 @@ impl Game {
         let piece = &self.pieces[pi];
         let (zspec, pspec) = (zb.spec.clone(), piece.spec.clone());
         let chain: Vec<usize> = (0..h::PART_COUNT).filter(|&i| under(i, top)).collect();
+        // (an arm from the other side: the zombie's part `i` is the piece's `mirror_of(i)`, turned
+        // half round, `TURN`)
+        let mirrored = piece_top(&pspec).is_some_and(|(t, _)| t != top);
+        let of = |i: usize| if mirrored { mirror_of(i) } else { i };
+        let turn = |v: Vec3| if mirrored { TURN * v } else { v };
+        let turned = |i: usize| -> h::PartSpec {
+            let mut q = pspec.parts[of(i)].clone();
+            if mirrored {
+                q.centre = TURN * q.centre;
+                q.joint = TURN * q.joint;
+                for t in q.trim.iter_mut() {
+                    let n = TURN * Vec3::new(t[0], t[1], t[2]);
+                    (t[0], t[1], t[2]) = (n.x, n.y, n.z);
+                }
+                if let Some(m) = q.mesh.as_mut() {
+                    for v in m.vertices.iter_mut() {
+                        v.0 = TURN * v.0;
+                    }
+                }
+            }
+            q
+        };
         // the spec: the limb's parts as the zombie's, each at its joint on the body
         let mut spec = (*zspec).clone();
         let mass_k = pspec.mass / zspec.mass.max(1e-3);
         let take = |spec: &mut h::Spec, i: usize, shift: Vec3| {
-            let mut q = pspec.parts[i].clone();
+            let mut q = turned(i);
             q.centre += shift;
             q.joint += shift;
             q.mass_fraction *= mass_k;
@@ -1113,7 +1250,7 @@ impl Game {
         };
         match stump.socket {
             Socket::Joint => {
-                let shift = zspec.parts[top].joint - pspec.parts[top].joint;
+                let shift = zspec.parts[top].joint - turn(pspec.parts[of(top)].joint);
                 for &i in &chain {
                     take(&mut spec, i, shift);
                 }
@@ -1128,7 +1265,7 @@ impl Game {
                 s.mass_fraction *= back;
                 s.strength *= back;
                 for &c in chain.iter().filter(|&&c| parent(c) == Some(top)) {
-                    let shift = zspec.parts[c].joint - pspec.parts[c].joint;
+                    let shift = zspec.parts[c].joint - turn(pspec.parts[of(c)].joint);
                     for &i in chain.iter().filter(|&&i| under(i, c)) {
                         take(&mut spec, i, shift);
                     }
@@ -1147,11 +1284,14 @@ impl Game {
                 Vec3::from(b.angular_velocity()),
             ));
         }
+        // (the piece's parts' poses as the zombie's parts: turned, a part's frame is its old one
+        // turned half round, so the same flesh stays where it is in the world)
         let old: Vec<Option<(Vec3, Quat)>> = (0..h::PART_COUNT)
             .map(|i| {
-                (!pspec.parts[i].cut)
-                    .then(|| self.part_pose(piece, i))
+                (!pspec.parts[of(i)].cut)
+                    .then(|| self.part_pose(piece, of(i)))
                     .flatten()
+                    .map(|(p, r)| (p, if mirrored { (r * TURN).normalize() } else { r }))
             })
             .collect();
         let rel = |i: usize| -> Quat {
@@ -1255,7 +1395,8 @@ impl Game {
                 })
             } else {
                 piece_parts.iter().position(|&p| p == was)
-            };
+            }
+            .map(of);
             let keep =
                 i.filter(|&i| chain.contains(&i) && (stump.socket == Socket::Joint || i != top));
             let Some(i) = keep else {
@@ -1263,7 +1404,7 @@ impl Game {
                 self.removed.push(o);
                 continue;
             };
-            if let Some(&(_, lp, lq)) = locals.iter().find(|x| x.0 == i) {
+            if let Some(&(_, lp, lq)) = locals.iter().find(|x| x.0 == of(i)) {
                 for v in self.objs[o].parts.iter_mut() {
                     v.at = lq.inverse() * (v.at - lp);
                     v.rot = (lq.inverse() * v.rot).normalize();
@@ -1271,6 +1412,13 @@ impl Game {
             }
             for v in self.objs[o].parts.iter_mut() {
                 v.colour["zg"] = json!(serial);
+                // (an arm from the other side: drawn in its part's turned frame, named as the
+                // part it now is)
+                if mirrored {
+                    v.at = TURN * v.at;
+                    v.rot = (TURN * v.rot).normalize();
+                    v.colour["part"] = json!(h::PARTS[i].name);
+                }
             }
             self.objs[o].body = Some(body.parts[i]);
             self.added.push(o);

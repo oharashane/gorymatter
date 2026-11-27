@@ -1443,7 +1443,7 @@ struct Game {
     slice_demo: slicedemo::SliceDemo,
     /// The planes the blades' strokes are cutting zombies on (the sword's plane).
     strokes: slice::Strokes,
-    /// Zombies putting limbs back on (D-205).
+    /// Zombies putting limbs back on (D-206).
     reattach: reattach::Reattach,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
@@ -3973,8 +3973,8 @@ impl Game {
         // (bite5: whoever's hands hold someone, grippy hands; its walk gives way to standing, and
         // leaning on the one it holds is no fall)
         let gripping: Vec<BodyId> = self.bite.hands.iter().map(|g| g.zombie).collect();
-        // (D-205: those whose arm is at a limb hold their pose on their own motors, `reattach`;
-        // a smart one crawls to the limb it saw)
+        // (D-206: those whose arm is at a limb hold their pose on their own motors, `reattach`;
+        // a smart one crawls to the limb it saw, a dumb one up beside one it came across)
         let at_limb: HashSet<u64> = self
             .reattach
             .jobs
@@ -3986,7 +3986,7 @@ impl Game {
             .reattach
             .jobs
             .iter()
-            .filter(|j| j.phase == reattach::Phase::Seek && j.smart)
+            .filter(|j| j.phase == reattach::Phase::Seek)
             .map(|j| (j.serial, j.goal))
             .collect();
         let ground = [self.ground];
@@ -4051,7 +4051,7 @@ impl Game {
             if self.tick < z.stunned {
                 continue;
             }
-            // (its arm at a limb: `reattach` drives it, D-205)
+            // (its arm at a limb: `reattach` drives it, D-206)
             if at_limb.contains(&z.serial) {
                 continue;
             }
@@ -4216,7 +4216,7 @@ impl Game {
                 if let Some(w) = away.filter(|_| leaving) {
                     br.wish = w;
                 }
-                // (to a limb it saw, a smart one, D-205)
+                // (to a limb it saw, or up beside one it came across, D-206)
                 if let Some(d) = to_limb
                     .get(&z.serial)
                     .map(|g| (*g - at).with_y(0.0))
@@ -7400,7 +7400,7 @@ impl Game {
         self.sheet_objects();
         self.places();
         self.zombies();
-        // (and those putting a limb back on, D-205)
+        // (and those putting a limb back on, D-206)
         self.reattach_tick();
         self.spiders();
         // (the bats on the wing, what disturbs them, D-181)
@@ -9618,7 +9618,7 @@ impl Game {
             let mut b = brain::Brain::new(skills, kit.side, Gait::Idle, wish)
                 .with_rates(var.walk_rate * mw, var.run_rate * mr);
             b.down();
-            // (whole again, a limb put back on, it says so itself, D-205)
+            // (whole again, a limb put back on, it says so itself, D-206)
             if arm_l || arm_r {
                 println!("play: a zombie lost an arm");
             }

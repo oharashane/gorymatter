@@ -3573,7 +3573,7 @@ const SOUNDS = {
     if (e && e.part === 'head') { tone(out, t, 0.09, 'sine', 900, 260, 0.6); noise(out, t, 0.05, 'highpass', 2000, 1, 0.5); noise(out, t + 0.04, 0.5, 'lowpass', 700, 0.8, 0.7); return; }
     howl(out, t + 0.05, 0.8);
   },
-  // a limb put back on (D-205): a wet squelch as the flesh meets, and the bone's click into place
+  // a limb put back on (D-206): a wet squelch as the flesh meets, and the bone's click into place
   reattach: (out, t) => { noise(out, t, 0.18, 'lowpass', 600, 1.5, 0.5); noise(out, t + 0.02, 0.12, 'bandpass', 1300, 4, 0.35); noise(out, t + 0.14, 0.02, 'highpass', 3200, 1, 0.5); tone(out, t + 0.14, 0.04, 'square', 520, 300, 0.15); },
   // a loose thing hitting something: by what it is, louder the harder
   hit: (out, t, e) => {
