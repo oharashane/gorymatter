@@ -594,7 +594,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`gunship_sees`), never `clear_line`'s statics: a corner's edge let the line through while its rounds
   struck the corner. The world's edge is a 120 m unseen fence (`track::EDGE_FENCE`): nothing flies out
   of the town. A measure sets `g.gunship.test_goal` to fly it somewhere, `no_clear` to fly it into
-  what is there.
+  what is there. It goes up only for termination (no chase trigger since the owner's 2026-11-27
+  answer). `gunship_struck` maps a struck panel's id to a weak place: `fuel_tank` (one rifle round,
+  `FUEL_TAKES`, then `fire_fuel_shot`), `engine`/`mast`, `tail_rotor`, the boom's panels; anything else
+  is armour counting `ARMOUR` toward the engines. A new panel on its file is armour unless it is named there.
 - Lap times (D-135, `crates/play/src/laps.rs`): a lap is west over the race track's start line, past
   the checkpoint at each corner's middle in turn (`city::Track::checkpoints`, lines across the whole
   ring from the sound wall to the closing wall), and over it again, timed in ticks; the helicopter laps

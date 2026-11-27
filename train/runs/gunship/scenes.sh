@@ -6,7 +6,8 @@
 #   bash train/runs/gunship/scenes.sh [PORT [SCENE ...]]
 # scenes: hunt (followed from behind: lifting off its pad in the base and hunting the subject in
 # town), guns (its guns firing, watched from beside the subject), down (the subject's rifle at its
-# engines until it falls, its guns held), tail (the same at its tail rotor)
+# engines until it falls, its guns held), tail (the same at its tail rotor), fuel (the same at its
+# fuel cell under its belly: one rifle round brings it down)
 cd "$(dirname "$0")/../../.."
 OUT=train/runs/gunship
 BIN=target/release/play
@@ -18,6 +19,7 @@ for s in $SCENES; do
     hunt) DUR=60; VEH_OFF="-9,4,-16"; VEH_AT="0,0.5,4" ;;
     guns) DEMO=hunt; DUR=55; VEH_OFF="-9,4,-16"; VEH_AT="0,0.5,4"; SWITCH=22; WATCH_FROM="-3,1.8,4"; GUNS_OFF="7,-4,16" ;;
     down|tail) DUR=80; VEH_OFF="-12,3,-20"; VEH_AT="0,0,0" ;;
+    fuel) AT=40; DUR=80; VEH_OFF="-12,3,-20"; VEH_AT="0,0,0" ;;
   esac
   rm -rf $OUT/frames-$s $OUT/frames-$s-subject; rm -f $OUT/server-$s.log
   env PLAY_HORDE=- PLAY_SPIDERS=0 PLAY_NO_CABS=1 PLAY_POLICE=0,0 GORYMATTER_STATE= PLAY_GUNSHIP=1 \

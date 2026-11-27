@@ -759,3 +759,128 @@ fn shot_in_its_tail_rotor_it_comes_down_and_its_shooter_is_targeted() {
     assert_eq!(job(&g), Some(Job::Down), "it came down a wreck");
     assert!(g.base.doomed.contains(&id));
 }
+
+/// One rifle round into its fuel cell (the owner, 2026-11-27: "only one rifle shot should bring it
+/// down, but it should be only the fuel part"): fired by a player on the ground at it hovering, the
+/// round flown as every round is; its engines stop, its fuel runs out alight and it comes down a
+/// wreck. Its armour elsewhere is as before (one round there takes nothing out).
+#[test]
+fn one_rifle_round_in_its_fuel_cell_brings_it_down() {
+    let (mut g, slot) = ship_town(1);
+    g.gunship.hold_fire = true;
+    let pad = g.city.base.as_ref().unwrap().pad.0;
+    let floor = g.floor_at(pad.x, pad.z, 3.0);
+    g.gunship.test_goal = Some((pad.with_y(floor + 25.0), None));
+    run(&mut g, 35.0, |_, _| {});
+    let up = state(&g, slot).0.y - floor;
+    // (the rifleman 20 m off, on the yard)
+    put(&mut g, 0, pad + Vec3::new(20.0, 0.0, 0.0));
+    let tank = |g: &Game| {
+        g.vehs[slot]
+            .built
+            .panels
+            .iter()
+            .find(|p| p.id == "fuel_tank" && p.weld.is_some())
+            .map(|p| p.body)
+    };
+    // (a round into its armour first, the nose: nothing out)
+    let id = g.players[0].id;
+    let nose = g.vehs[slot]
+        .built
+        .panels
+        .iter()
+        .find(|p| p.id == "nose")
+        .unwrap()
+        .body;
+    let at = g.body_at(nose);
+    g.gunship_struck(nose, at, Kind::Rifle.spec().counts, id);
+    let armour_held = {
+        let s = g.gunship.ship.as_ref().unwrap();
+        !s.engines_dead && !s.fuel_out
+    };
+    // the one shot, led at the cell
+    let spec = Kind::Rifle.spec();
+    let aim = g.body_at(tank(&g).expect("its fuel cell"));
+    let eye = feet(&g, 0).unwrap() + Vec3::Y * (HEIGHT - 0.18);
+    let v = state(&g, slot).1;
+    let d = aim.distance(eye);
+    let lead = aim + v * (d / spec.speed) + Vec3::Y * crate::flight::drop_at(spec, d);
+    let look = (lead - eye).normalize();
+    // (aimed down the sights, as a rifleman shoots: no hip spread)
+    let (yaw, pitch) = ((-look.x).atan2(-look.z), look.y.asin());
+    let i = &mut g.players[0].input;
+    i.aim = true;
+    i.yaw = yaw;
+    i.pitch = pitch;
+    i.aimed = Some([yaw, pitch]);
+    let gun = Gun::full(Kind::Rifle);
+    g.players[0].gun = Some(gun);
+    g.players[0].slot = 1;
+    g.fire(0, eye, look, gun);
+    let mut out_at = None;
+    let mut ground = None;
+    run(&mut g, 30.0, |g, t| {
+        let s = g.gunship.ship.as_ref().unwrap();
+        if out_at.is_none() && s.fuel_out {
+            out_at = Some(t);
+        }
+        if ground.is_none()
+            && out_at.is_some()
+            && g.vehs[slot]
+                .built
+                .heli
+                .as_ref()
+                .and_then(|h| h.out.clearance)
+                .is_some_and(|c| c < 0.3)
+        {
+            ground = Some((t, state(g, slot).1.length()));
+        }
+    });
+    let s = g.gunship.ship.as_ref().unwrap();
+    println!(
+        "GUNSHIP one rifle round at its fuel cell, {up:.1} m up, {d:.1} m off: a nose round took out nothing {armour_held}; its fuel out at {out_at:?} s, on the ground {ground:?} (s, m/s); taken {:?}; engines dead {}, wrecked {}, burning {}, targeted {}",
+        s.taken,
+        s.engines_dead,
+        job(&g) == Some(Job::Down),
+        g.vehs[slot].burning,
+        g.base.doomed.contains(&id)
+    );
+    assert!(armour_held, "one round in its armour takes nothing out");
+    assert!(out_at.is_some(), "the one round took its fuel out");
+    assert!(s.engines_dead);
+    assert_eq!(job(&g), Some(Job::Down), "it came down a wreck");
+}
+
+/// Only termination brings it up (the owner, 2026-11-27: "super deadly, only used at the max"): a
+/// player wanted (not targeted) in a car for a minute leaves it on its pad.
+#[test]
+fn a_long_chase_by_car_leaves_it_on_its_pad() {
+    let (mut g, _) = ship_town(1);
+    let car = (0..g.vehs.len())
+        .find(|&i| g.vehs[i].model == "sedan")
+        .expect("a sedan in the town");
+    g.enter_vehicle(0, car).expect("in");
+    let id = g.players[0].id;
+    let at = feet(&g, 0).unwrap();
+    g.provoke(id, "a test", at);
+    let mut wanted_driving = 0.0f32;
+    run(&mut g, 60.0, |g, _| {
+        if g.base.wanted.contains_key(&id)
+            && !g.base.doomed.contains(&id)
+            && matches!(g.players[0].mode, Mode::Drive { .. })
+        {
+            wanted_driving += DT;
+            assert!(
+                matches!(job(g), Some(Job::Parked { .. })),
+                "up for a chase: {:?}",
+                job(g)
+            );
+        }
+    });
+    println!(
+        "GUNSHIP a chase by car: wanted and driving {wanted_driving:.1} s, its job {:?}, sorties {}",
+        job(&g),
+        g.gunship.sorties
+    );
+    assert!(wanted_driving > 50.0, "the chase went on past the old 45 s");
+}

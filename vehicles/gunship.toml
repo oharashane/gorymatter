@@ -22,6 +22,7 @@
 # | Tail rotor | 2.6 m across, two blades, 1,480 rpm |
 # | Engine | 900 kW (1,200 shp) at the rotor at sea level |
 # | Mass | about 2.2 t as built, its two robots' 400 kg among it |
+# | Fuel | 220 litres in one unarmoured cell under its belly |
 name = "attack helicopter"
 about = "The black robots' attack helicopter: an armoured tandem cockpit on skids, a chin turret of two chain guns, 900 kW of turboshafts turning a two-bladed rotor 11 m across at 400 rpm, a tail rotor on a long boom; flown by its rotor's lift and its tail rotor's push."
 # its own keys while you drive it, listed as you get in (D-162)
@@ -30,10 +31,10 @@ kind = "heli"
 
 [chassis]
 size = [1.0, 0.3, 4.6]           # the fuselage's floor and keel under the cockpit and the cowl, full extents
-# (the frame and its armour, the engines, the gearbox and the mast's shaft, the fuel, the guns'
+# (the frame and its armour, the engines, the gearbox and the mast's shaft, the guns'
 # feed and their rounds, the controls, the skids, and the two robots' 400 kg; the cockpit, the cowl,
 # the boom and the rotor are panels)
-mass = 1500
+mass = 1440                      # (its fuel's 60 kg are the belly tank's, a panel)
 centre_of_mass = [0, 0.45, -0.3]
 colour = "dark"
 # the skids' cross tubes and legs, boxes of the chassis's own body
@@ -45,6 +46,15 @@ parts = [
   { at = [1.1, -0.5, -0.9], size = [0.07, 0.5, 0.07] },
   { at = [-1.1, -0.5, -0.9], size = [0.07, 0.5, 0.07] },
 ]
+
+# Its fuel (the owner, 2026-11-27: "only one rifle shot should bring it down, but it should be only
+# the fuel part"): one unarmoured cell slung under its belly between the skids' cross tubes, the
+# `fuel_tank` panel; play's `gunship_struck` has one rifle round there stop its engines and set its
+# fuel alight. 220 litres in a cell 0.5 by 0.28 by 1.6 m.
+[tank]
+litres = 220
+at = [0, -0.32, 0.2]
+guard = 0.25
 
 [skids]
 track = 2.2
@@ -207,6 +217,15 @@ at = [0, 0.85, -0.15]
 size = [0.9, 1.2, 0.05]
 mass = 15
 breaks = 80000
+colour = "dark"
+
+# (its fuel cell, under its belly between the skids' cross tubes, unarmoured: see [tank])
+[[panel]]
+id = "fuel_tank"
+at = [0, -0.32, 0.2]
+size = [0.5, 0.28, 1.6]
+mass = 60
+breaks = 60000
 colour = "dark"
 
 # --- the stub wings ---

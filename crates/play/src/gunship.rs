@@ -12,9 +12,9 @@
 //!   its hand brake on, asleep in Jolt (D-168) until it is used. Its two robots sit in it, drawn as
 //!   the base robots' own body (D-191's `police_pose`, D-192's rule): the gunner in front, the pilot
 //!   behind.
-//! - **When it flies** (`Job`): while anyone is targeted for termination (D-189's `doom`), or wanted
-//!   in a chase that has gone on `CHASE_AFTER` s with them in a vehicle (a high chase), its engine
-//!   is started and it lifts off to hunt them: the robots know where everyone is (D-177's second
+//! - **When it flies** (`Job`): only while anyone is targeted for termination (D-189's `doom`, the
+//!   top of the robots' ladder; the owner, 2026-11-27: "super deadly, only used at the max"; a long
+//!   chase no longer brings it up), its engine is started and it lifts off to hunt them: the robots know where everyone is (D-177's second
 //!   addition). After `SORTIE` s in the air, or `LOST_FOR` s with nobody to hunt, it flies home and
 //!   lands on its pad; it may go again after `TURNAROUND` s there.
 //! - **Flown by its pilot through the controls** (`gunship_keys`): the same keys a player's hands
@@ -29,11 +29,13 @@
 //! - **The guns** (`gunship_guns`): two chain guns side by side in a chin turret, turned by its
 //!   gunner at `SLEW` within its stops, each firing the rifle's round (7.62×51 mm, 850 m/s, D-198's
 //!   flying rounds) at `RPM` a gun, a gun at a time, `SPREAD` either way off the barrel; only at
-//!   someone targeted for termination (a chase is shadowed, never fired on: D-189's chase ends in a
-//!   cell), seen for `LOCK` s, within `RANGE`, the turret on the lead within `ON_AIM`; in bursts of
+//!   someone targeted for termination, seen for `LOCK` s, within `RANGE`, the turret on the lead within `ON_AIM`; in bursts of
 //!   `BURST` s and `PAUSE` s between. What its rounds do is what the rifle's do.
-//! - **Hurt** (`gunship_struck`): its armour takes rounds anywhere but three places, each with what
-//!   it takes in the rounds of D-30's count (a rifle round 3, a pistol round 1): its engines
+//! - **Hurt** (`gunship_struck`): its armour takes rounds anywhere but four places, each with what
+//!   it takes in the rounds of D-30's count (a rifle round 3, a pistol round 1): its fuel cell under
+//!   its belly (`FUEL_TAKES`, one rifle round: its engines stop, its fuel gushes out alight and its
+//!   engine bay burns; the owner, 2026-11-27: "only one rifle shot should bring it down, but it
+//!   should be only the fuel part"), its engines
 //!   (`ENGINE_TAKES`: they stop and catch fire, its rotor runs down and it falls), its tail rotor
 //!   (`TAIL_TAKES`: torn off, nothing holds its nose against the rotor's torque and it spins) and its
 //!   tail boom (`BOOM_TAKES`: torn off with the tail rotor, the fin and the stabiliser). Shooting it
@@ -56,8 +58,6 @@ pub(crate) const MODEL: &str = "gunship";
 /// Its paint: black, the base's bikes' near-black (D-189) a shade bluer.
 pub(crate) const PAINT: &str = "#16171a";
 
-/// A wanted player (not targeted) in a vehicle this long in a chase brings it up (s).
-pub(crate) const CHASE_AFTER: f32 = 45.0;
 /// In the air this long, it goes home (s); with nobody to hunt this long, home too.
 pub(crate) const SORTIE: f32 = 300.0;
 pub(crate) const LOST_FOR: f32 = 20.0;
@@ -121,12 +121,16 @@ const PIVOT: Vec3 = Vec3::new(0.0, -0.33, 2.5);
 const GUN_SIDE: f32 = 0.17;
 const MUZZLE: f32 = 1.3;
 const REST: [f32; 2] = [0.0, -0.04];
-/// What its three weak places take, in rounds of D-30's count (a rifle round 3, a pistol round 1):
+/// What its four weak places take, in rounds of D-30's count (a rifle round 3, a pistol round 1):
 /// its engines (a round anywhere in its armour, the cockpit's glass among it, counts `ARMOUR` of
-/// itself toward them: they are behind it), its tail rotor, its tail boom.
+/// itself toward them: they are behind it), its tail rotor, its tail boom, its fuel cell (one
+/// rifle round, the owner's word of 2026-11-27).
 pub(crate) const ENGINE_TAKES: f32 = 30.0;
 pub(crate) const TAIL_TAKES: f32 = 9.0;
 pub(crate) const BOOM_TAKES: f32 = 36.0;
+pub(crate) const FUEL_TAKES: f32 = 3.0;
+/// Its engine bay's share alight when its fuel is shot (an engine shot out lights 0.3).
+const FUEL_FIRE: f32 = 0.6;
 pub(crate) const ARMOUR: f32 = 0.5;
 /// A fresh one stands on the pad this long after it was wrecked (s); one a player left, this long
 /// after (s); nobody within this of the pad, and none in sight within `SEEN_FAR` (m).
@@ -142,7 +146,7 @@ const BLAME: f32 = 30.0;
 pub(crate) enum Job {
     /// On its pad, off (since the tick it landed, for its turnaround; none, never flown).
     Parked { since: Option<u64> },
-    /// After player `who`: firing on them (targeted) or shadowing them (a chase).
+    /// After player `who`: firing on them (targeted), or only shadowing them (a test's `forced`).
     Hunt { who: u32, fire: bool },
     /// Home to its pad and down on it.
     Home,
@@ -184,9 +188,12 @@ pub(crate) struct Ship {
     pub(crate) post: Option<(Vec3, bool)>,
     post_at: u64,
     floor_ahead: (f32, u64),
-    /// What its three weak places have taken (D-30's count): its engines, its tail rotor, its boom.
-    pub(crate) taken: [f32; 3],
+    /// What its four weak places have taken (D-30's count): its engines, its tail rotor, its boom,
+    /// its fuel cell.
+    pub(crate) taken: [f32; 4],
     pub(crate) engines_dead: bool,
+    /// Its fuel cell shot through.
+    pub(crate) fuel_out: bool,
     /// Who hit it last, and when (a round, a blow).
     pub(crate) hit_by: Option<(u32, u64)>,
     /// A player's trigger: held since the tick, overheated until the tick.
@@ -342,8 +349,9 @@ impl Game {
             post: None,
             post_at: 0,
             floor_ahead: (0.0, 0),
-            taken: [0.0; 3],
+            taken: [0.0; 4],
             engines_dead: false,
+            fuel_out: false,
             hit_by: None,
             held_since: None,
             hot_until: 0,
@@ -443,33 +451,27 @@ impl Game {
         (s.slot == slot).then_some(s.keys)
     }
 
-    /// Who it goes after: anyone targeted for termination (fired on), nearest first; else anyone
-    /// wanted in a vehicle in a chase of `CHASE_AFTER` s or more (shadowed). For a test, given.
+    /// Who it goes after: anyone targeted for termination (fired on), nearest first; nobody else
+    /// (the owner, 2026-11-27: "super deadly, only used at the max"). For a test, given.
     fn gunship_target(&self, from: Vec3) -> Option<(u32, bool)> {
         if let Some(f) = self.gunship.forced {
             return self.players.iter().any(|p| p.id == f.0).then_some(f);
         }
-        let tick = self.tick;
-        let mut best: Option<(f32, u32, bool)> = None;
+        let mut best: Option<(f32, u32)> = None;
         for k in 0..self.players.len() {
             let id = self.players[k].id;
             let Some(at) = self.base_player_at(k) else {
                 continue;
             };
-            let doomed = self.base.doomed.contains(&id);
-            let chased = self.base.wanted.get(&id).is_some_and(|w| {
-                (tick - w.since.min(tick)) as f32 * DT >= CHASE_AFTER
-                    && matches!(self.players[k].mode, Mode::Drive { .. } | Mode::Beam { .. })
-            });
-            if !doomed && !chased {
+            if !self.base.doomed.contains(&id) {
                 continue;
             }
-            let d = at.distance(from) - if doomed { 1.0e4 } else { 0.0 };
+            let d = at.distance(from);
             if best.is_none_or(|b| d < b.0) {
-                best = Some((d, id, doomed));
+                best = Some((d, id));
             }
         }
-        best.map(|b| (b.1, b.2))
+        best.map(|b| (b.1, true))
     }
 
     /// Every tick before the engines are driven: what it does, its pilot's keys, its gunner's
@@ -655,7 +657,7 @@ impl Game {
             tick,
             format!(
                 "up after player {who} ({})",
-                if fire { "targeted" } else { "a chase" }
+                if fire { "targeted" } else { "shadowed" }
             ),
         );
     }
@@ -1259,12 +1261,13 @@ impl Game {
             "engine" | "mast" => (0, 1.0),
             "tail_rotor" => (1, 1.0),
             "tail_boom" | "fin" | "stab" | "ventral" => (2, 1.0),
+            "fuel_tank" => (3, 1.0),
             _ => (0, ARMOUR),
         };
         let s = self.gunship.ship.as_mut().unwrap();
         s.taken[which] += counts as f32 * share;
         let taken = s.taken[which];
-        let need = [ENGINE_TAKES, TAIL_TAKES, BOOM_TAKES][which];
+        let need = [ENGINE_TAKES, TAIL_TAKES, BOOM_TAKES, FUEL_TAKES][which];
         if taken < need {
             return;
         }
@@ -1280,6 +1283,16 @@ impl Game {
             }
             1 => self.gunship_tear(slot, "tail_rotor", taken, need),
             2 => self.gunship_tear(slot, "tail_boom", taken, need),
+            3 if !s.fuel_out => {
+                s.fuel_out = true;
+                s.engines_dead = true;
+                self.vehs[slot].ign.run = ignition::Run::Stalled;
+                self.gunship
+                    .note(tick, format!("its fuel cell shot ({taken} of {need})"));
+                self.event("engine", at, json!({"veh": slot, "why": "fuel"}));
+                // (its fuel gushes out alight, D-188's tank, and its engine bay catches)
+                self.fire_fuel_shot(slot, FUEL_FIRE, player.then_some(by));
+            }
             _ => {}
         }
     }
@@ -1465,7 +1478,8 @@ impl Game {
 /// s on, 6 unless given): `hunt`, the first player targeted for termination; `down`, the same with
 /// its guns held, and once it has seen them `DOWN_AFTER` s from its hunting place, a rifle in their
 /// hands fired every `DOWN_EVERY` s at its engines, led, until it is down (the rounds the rifle's,
-/// flown as every round is, D-198); `tail`, the same at its tail rotor.
+/// flown as every round is, D-198); `tail`, the same at its tail rotor; `fuel`, the same at its fuel
+/// cell, until its fuel is out.
 const DOWN_AFTER: f32 = 6.0;
 const DOWN_EVERY: f32 = 0.75;
 
@@ -1505,7 +1519,10 @@ impl Game {
         let Some(s) = self.gunship.ship.as_ref() else {
             return;
         };
-        if s.job == Job::Down || self.tick % (DOWN_EVERY / DT).round() as u64 != 0 {
+        if s.job == Job::Down
+            || (what == "fuel" && s.fuel_out)
+            || self.tick % (DOWN_EVERY / DT).round() as u64 != 0
+        {
             return;
         }
         let watched = s
@@ -1515,10 +1532,10 @@ impl Game {
             return;
         }
         let slot = s.slot;
-        let part = if what == "tail" {
-            "tail_rotor"
-        } else {
-            "engine"
+        let part = match what.as_str() {
+            "tail" => "tail_rotor",
+            "fuel" => "fuel_tank",
+            _ => "engine",
         };
         let Some(aim) = self.vehs[slot]
             .built
@@ -1553,5 +1570,9 @@ impl Game {
         self.players[0].gun = Some(gun);
         self.fire(0, eye, look, gun);
         self.gunship.demo_shots += 1;
+        println!(
+            "play: the attack helicopter's demo: shot {} at its {part}",
+            self.gunship.demo_shots
+        );
     }
 }

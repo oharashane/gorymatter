@@ -510,7 +510,7 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     // (D-205: the owner, 2026-11-14: "a black attack helicopter with dual chain guns"; on since his
     // verdict on its films, 2026-11-26: "attack helicopter great")
     row(K::Gunship, "gunship", "Vehicles", "the robots' attack helicopter", "", Bool, (1.0, 0.0, 1.0, 1.0),
-        "On, the black robots keep an attack helicopter on a pad in their base: it lifts off to hunt whoever is targeted for termination (and shadows a long chase by road), fires its two chain guns at them from off and above, and flies home after five minutes or when there is nobody to hunt. Rounds bring it down: its engines, its tail rotor or its tail boom. Landed, E at its door takes it. Applies when the server starts again.",
+        "On, the black robots keep an attack helicopter on a pad in their base: it lifts off only to hunt whoever is targeted for termination, fires its two chain guns at them from off and above, and flies home after five minutes or when there is nobody to hunt. Rounds bring it down: one rifle round in its fuel cell under its belly, or many in its engines, its tail rotor or its tail boom. Landed, E at its door takes it. Applies when the server starts again.",
         "D-205", Restart),
 ];
 

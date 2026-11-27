@@ -2295,6 +2295,28 @@ impl Game {
         self.fire.fresh = true;
     }
 
+    /// The attack helicopter's fuel cell shot through (D-205, the owner's word of 2026-11-27): its
+    /// engine bay a `share` alight and its tank torn open, the fuel running out alight; `by` who
+    /// shot it.
+    pub(crate) fn fire_fuel_shot(&mut self, slot: usize, share: f32, by: Option<u32>) {
+        if self.fire.off {
+            return;
+        }
+        self.fire_bodies();
+        self.fire_vehicle(slot);
+        if let Some(&e) = self.fire.index.get(&Key::Veh(slot, VehPart::Engine)) {
+            light_up(&mut self.fire.entries[e], share);
+            self.fire.entries[e].by = by;
+        }
+        if let Some(&t) = self.fire.index.get(&Key::Veh(slot, VehPart::Tank))
+            && !self.fire.entries[t].spilled
+        {
+            self.fire.entries[t].by = by;
+            self.fire_spill(t, true);
+        }
+        self.fire.fresh = true;
+    }
+
     /// Vehicle `slot` blew up (D-30): its engine bay catches and its tank gives, the blast lighting
     /// what spills.
     pub(crate) fn fire_blown(&mut self, slot: usize, by: Option<u32>) {
