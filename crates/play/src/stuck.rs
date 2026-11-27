@@ -139,6 +139,9 @@ impl Game {
                 .fold(f32::INFINITY, f32::min)
         };
         let mut dies: Vec<(Who, bool, Vec3, f32, usize)> = Vec::new();
+        // (one at a limb, putting it back on, is busy, not stuck: one died stuck holding a leg to
+        // its hip, D-206)
+        let at_limb: Vec<u64> = self.reattach.jobs.iter().map(|j| j.serial).collect();
         // zombies
         let mut kept: Vec<(BodyId, Clock)> = Vec::with_capacity(self.zombies.len());
         for z in &self.zombies {
@@ -168,7 +171,7 @@ impl Game {
                 brain::Mode::Crawl => z.eyes.on.is_some() || z.wits.heard.is_some(),
                 brain::Mode::Idle => z.wits.hunting_still(),
             };
-            let trying = z.settle == 0 && after && gap > NEAR;
+            let trying = z.settle == 0 && after && gap > NEAR && !at_limb.contains(&z.serial);
             let mut c = self
                 .watch
                 .zombies
