@@ -251,7 +251,7 @@ impl Game {
         }
         let v = self.vehs.get(s.slot)?;
         let (c, r) = pose(&self.world, v.seat.as_ref()?.body)?;
-        Some(c + r * crate::seats::eye_on_seat(v.model))
+        Some(c + r * crate::seats::eye_up(v.model, self.players[k].bare.up))
     }
 
     /// The chassis of the car player `k` is stuck in.

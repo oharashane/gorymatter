@@ -152,7 +152,17 @@ pub(crate) struct Bare {
     /// What `Player::held` was set to last (the left hand's hold, else the right's): the rest of
     /// the game lets go of a thing, or moves a hold onto another, through that.
     pub(crate) shown: Option<BodyId>,
+    /// Seated, how far up from their lean they sit to punch (0 leant back as the car sits them, 1
+    /// sat up: `seats::sat_up`), rising while a punch is out and easing back after (carscale, the
+    /// coordinator for the owner: the seated driver sits up to punch the windscreen, the body really
+    /// moving, the reach from where the eyes then are).
+    pub(crate) up: f32,
 }
+
+/// Ticks to sit up for a punch (its fist lands `PUNCH_LAND` ticks on: up by then, the eyes the
+/// landing is measured from among them), and to settle back after.
+const SIT_UP_TICKS: f32 = 4.0;
+const SIT_BACK_TICKS: f32 = 18.0;
 
 impl Bare {
     /// Your pace's share while the hands hold by their points (`DRAG_PACE`, the leash): the least
@@ -223,6 +233,15 @@ impl Game {
     pub(crate) fn bare_hands(&mut self, k: usize, eye: Vec3, look: Vec3) {
         let input = self.players[k].input;
         let tick = self.tick;
+        // (seated, sat up while a punch is out, back after)
+        {
+            let b = &mut self.players[k].bare;
+            b.up = if b.hands.iter().any(|h| h.punch.is_some()) {
+                (b.up + 1.0 / SIT_UP_TICKS).min(1.0)
+            } else {
+                (b.up - 1.0 / SIT_BACK_TICKS).max(0.0)
+            };
+        }
         // (the right button's old throw is gone, D-172's addition; its clicks are seen, so nothing
         // waits to go off in another hand)
         self.players[k].thrown = input.throws;

@@ -254,9 +254,49 @@ pub(crate) fn seated_looking(
     model: &str,
     look: (f32, f32),
 ) -> Vec<(Vec3, Quat)> {
+    seated_up(kit_spec, stand, seat, model, look, 0.0)
+}
+
+/// How far on along the seat one leant back (`sit`'s 0.45 rad) slides to punch, sat up (m): the
+/// windscreen comes within `hands::PUNCH_REACH` of the eyes (carscale, the coordinator for the
+/// owner: the seated driver moves to punch the windscreen). Measured (`sit_up_probe`, the line from
+/// the eyes to the windscreen's middle): slid 0.3 m the sedan's is 0.935 m off, the hatch's 0.986,
+/// the muscle car's 0.980, the mini's 0.938, the cab's 0.828 (the saloon's 1.076, still out of
+/// reach), the head under the roof and the body over the floor pan as leant back; turned up from
+/// the lean instead, any turn put the head through the roof (0.1 rad: 2 to 3 cm in every one).
+pub(crate) const SIT_UP_SLIDE: f32 = 0.3;
+
+/// Whether a `model`'s seat sits you leant back (and so slides you on to punch).
+fn leant_back(model: &str) -> bool {
+    sit(model).recline >= 0.45 - 1e-4
+}
+
+/// Your eyes on the seat (`eye_on_seat`) sat up `up` of the way (0 to 1, `hands::Bare::up`).
+pub(crate) fn eye_up(model: &str, up: f32) -> Vec3 {
+    eye_on_seat(model) + slid(model, up)
+}
+
+/// How far on a seated body is slid, sat up `up` of the way.
+fn slid(model: &str, up: f32) -> Vec3 {
+    if leant_back(model) {
+        Vec3::Z * (SIT_UP_SLIDE * up.clamp(0.0, 1.0))
+    } else {
+        Vec3::ZERO
+    }
+}
+
+/// `seated_looking`, sat up `up` of the way to punch (slid on along the seat, `SIT_UP_SLIDE`).
+pub(crate) fn seated_up(
+    kit_spec: &h::Spec,
+    stand: &[f32],
+    seat: (Vec3, Quat),
+    model: &str,
+    look: (f32, f32),
+    up: f32,
+) -> Vec<(Vec3, Quat)> {
     let (c, r) = seat;
     let s = sit(model);
-    let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead);
+    let hips = c + r * (Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead) + slid(model, up));
     let facing = r * Quat::from_rotation_x(-s.recline);
     let mut posed = puppet_pose(kit_spec, hips, facing, &seated_as(stand, s), false);
     if look != (0.0, 0.0) {
@@ -622,7 +662,7 @@ impl Game {
         }
         if let Some(car) = self.riding(k) {
             let (c, r) = self.rider_seat(k)?;
-            return Some(c + r * eye_on_seat(self.car_model(car)));
+            return Some(c + r * eye_up(self.car_model(car), self.players[k].bare.up));
         }
         let c = self.world.character(self.players[k].character?).ok()?;
         Some(Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18))
@@ -1453,6 +1493,84 @@ pub(crate) mod tests {
             .iter()
             .find(|p| p.id == "roof")
             .map_or(f32::NAN, |p| p.at[1] - p.size[1] / 2.0)
+    }
+
+    /// Carscale's probe for the punch at the windscreen: each car's seated driver slid `slide` m on
+    /// along the seat and turned up `rot` rad from its lean (`SIT_MODELS`): the head's top against
+    /// the roof, the lowest point against the pan, and how far the eyes are from the windscreen
+    /// along the line to its middle.
+    #[test]
+    #[ignore]
+    fn sit_up_probe() {
+        let models = std::env::var("SIT_MODELS").unwrap_or("sedan".into());
+        for model in models.split(',') {
+            let model: &'static str = Box::leak(model.to_string().into_boxed_str());
+            let (mut g, car) = two_aboard(model);
+            for _ in 0..30 {
+                g.step();
+            }
+            let Car::Jolt(slot) = car else { continue };
+            let kit = g.pkit.as_ref().unwrap();
+            let (sp, sr) = pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body).unwrap();
+            let (cp, cr) = g.car_pose(car).unwrap();
+            let pan = -g.vehs[slot].file.chassis.size[1] / 2.0;
+            let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+            let s0 = sit(model);
+            let ws = g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .find(|p| p.id == "windscreen")
+                .map(|p| p.body)
+                .unwrap();
+            let wat = pose(&g.world, ws).unwrap().0;
+            let hips0 = sp + sr * Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s0.drop, s0.ahead);
+            let eye0 = sp + sr * eye_on_seat(model);
+            let mut line = String::new();
+            for slide in [0.0f32, 0.1, 0.15, 0.2, 0.25, 0.3] {
+                for rot in [0.0f32, 0.1, 0.2, 0.3, 0.45] {
+                    let s = Sit {
+                        recline: s0.recline - rot,
+                        ..s0
+                    };
+                    let hips = hips0 + sr * Vec3::new(0.0, 0.0, slide);
+                    let facing = sr * Quat::from_rotation_x(-s.recline);
+                    let posed = puppet_pose(&kit.spec, hips, facing, &seated_as(&stand, s), false);
+                    let (mut low, mut top, mut tz) = (f32::MAX, f32::MIN, 0.0);
+                    for (i, (c, r)) in posed.iter().enumerate() {
+                        if let Some(m) = kit.meshes[i].and_then(|m| g.zrec.mesh(m as usize)) {
+                            for (v, _) in &m.vertices {
+                                let w = cr.inverse() * (*c + *r * *v - cp);
+                                low = low.min(w.y);
+                                if i == h::HEAD && w.y > top {
+                                    (top, tz) = (w.y, w.z);
+                                }
+                            }
+                        }
+                    }
+                    let roof = roof_over(&g, car, tz);
+                    let turn = sr * Quat::from_rotation_x(rot) * sr.inverse();
+                    let eye = hips + turn * (eye0 - hips0);
+                    let d = (wat - eye).normalize();
+                    let reach = g
+                        .world
+                        .cast_ray(
+                            &oxijolt::RayCast::new(crate::v3(eye), (d * 3.0).into()),
+                            &QueryFilter::new(),
+                        )
+                        .ok()
+                        .flatten()
+                        .filter(|h| h.body == ws)
+                        .map_or(f32::NAN, |h| h.fraction * 3.0);
+                    line += &format!(
+                        "\n  slide {slide:.2} up {rot:.2}: head {:+.3} under the roof, low {:+.3} over the pan, the windscreen {reach:.3} m from the eyes",
+                        roof - top,
+                        low - pan
+                    );
+                }
+            }
+            println!("SITUP {model}:{line}");
+        }
     }
 
     /// Round eleven's probe: how low each car's seated driver's drawn body reaches against its

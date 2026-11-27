@@ -6582,13 +6582,15 @@ impl Game {
                         // (sitting as the car is built for, `seats::sit`)
                         // (stuck in a wreck, free in the seat, off the wheel, D-196)
                         (Some(v), Some(seat)) if self.pry.stuck.iter().any(|s| s.id == id) => {
+                            let up = self.players[k].bare.up;
                             pose(&self.world, seat.body).map(|cr| {
-                                let mut posed = seats::seated_looking(
+                                let mut posed = seats::seated_up(
                                     &kit.spec,
                                     &stand,
                                     cr,
                                     v.model,
                                     (0.0, 0.0),
+                                    up,
                                 );
                                 pryout::free_in_seat(&mut posed, cr.1, look);
                                 posed
@@ -6617,9 +6619,10 @@ impl Game {
                     let (yaw, pitch) = (p.input.yaw, p.input.pitch);
                     self.players[k].stride.last = None;
                     let model = self.riding(k).map(|car| self.car_model(car));
+                    let up = self.players[k].bare.up;
                     self.rider_seat(k).zip(model).map(|(cr, m)| {
                         let look = (astride::yaw_in(cr.1, yaw), pitch);
-                        seats::seated_looking(&kit.spec, &stand, cr, m, look)
+                        seats::seated_up(&kit.spec, &stand, cr, m, look, up)
                     })
                 }
                 // (in a robot's bubble: frozen as they were, its head turned where they look,
