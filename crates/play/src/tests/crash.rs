@@ -666,9 +666,17 @@ fn dying_in_a_seat_leaves_the_gun_and_the_wand_in_the_car() {
     for _ in 0..45 {
         g.step();
     }
-    // (in the open doorway, leaning in as far as standing lets: by the door's middle, 0.35 m out)
+    // (in the open doorway, leaning in as far as standing lets: by the door's middle, 0.35 m out;
+    // its middle along the car the door's own, carscale: at the seat's, beside it, the sedan made
+    // 1.1 times its size has its fixed side window between the eyes and the rifle)
     let dl = cr.inverse() * (door - cp);
-    crate::seats::tests::put(&mut g, 1, cp + cr * Vec3::new(dl.x + 0.35, 0.0, dl.z));
+    let dz = g.vehs[slot]
+        .file
+        .panels
+        .iter()
+        .find(|p| p.id == "door_l")
+        .map_or(dl.z, |p| p.at[2]);
+    crate::seats::tests::put(&mut g, 1, cp + cr * Vec3::new(dl.x + 0.35, 0.0, dz));
     for _ in 0..10 {
         g.step();
     }

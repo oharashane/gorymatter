@@ -562,8 +562,19 @@ fn a_wheel_in_hand_fitted_with_e_held() {
     println!("AXLES fit: the wheel lies at {lying:.2?}, the hub at {hub:.2?}");
     let carried = g.wheel_in_hands(0).is_some();
     let shown = g.players[0].held == Some(body);
-    // to its hub: a metre out from it, looking at it
-    crate::guns::tests::put(&mut g, (hub + side).with_y(0.0));
+    // to its hub: a metre out from it, looking at it (carried there half a metre at a time: the
+    // wheel lets go of a hand put more than `HAND_SNAG` from it at once, and the sedan made 1.1
+    // times its size, carscale, had its wheel lie 4.6 m out from its hub)
+    let from = lying + Vec3::new(1.2, 0.0, 0.0);
+    let to = hub + side;
+    let n = ((to - from).with_y(0.0).length() / 0.5).ceil().max(1.0) as usize;
+    for i in 1..=n {
+        crate::guns::tests::put(&mut g, from.lerp(to, i as f32 / n as f32).with_y(0.0));
+        for _ in 0..10 {
+            aim(&mut g, 0, hub);
+            g.step();
+        }
+    }
     for _ in 0..40 {
         aim(&mut g, 0, hub);
         g.step();

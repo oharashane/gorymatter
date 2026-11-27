@@ -10,6 +10,9 @@
 # sideways), wider rear tyres, its weight further back, a big cam's softer pull low down. No badge
 # on it.
 name = "muscle"
+# (made 1.21 times its lengths at the reclined driver's pose, the owner, 2026-11-27, of the
+# reclined sheet: "car size let's try them out"; its driver leans 0.45 rad with straight knees)
+scale = 1.21
 weld_window = 0.05
 about = "A 1970s muscle coupe: about 1,750 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, its body in 38 pieces, two long doors."
 

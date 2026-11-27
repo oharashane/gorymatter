@@ -149,11 +149,15 @@ fn car_numbers() {
 /// good"): both cars stand on springs that carry their whole weight, off their bump stops, and
 /// push at their treads' middles. They were the sedan [8.633334, 151.61473, 39.074085,
 /// 3.0500002] and the police car [7.4500003, 187.36223, 37.914276, 2.766667].
+///
+/// Taken again for carscale (the owner, 2026-11-26: "the 1.10 sedan is fine"): both made 1.1
+/// times their files' lengths, their wheels with them. They were the sedan [8.05, 154.01634,
+/// 38.99056, 3.0333335] and the police car [7.3500004, 187.43689, 37.87714, 2.766667].
 #[test]
 fn the_cars_drive_as_they_did() {
     for (model, was) in [
-        ("sedan", [8.05f32, 154.01634, 38.99056, 3.0333335]),
-        ("police", [7.3500004, 187.43689, 37.87714, 2.766667]),
+        ("sedan", [8.200001f32, 156.0829, 38.89398, 2.9]),
+        ("police", [7.316667, 188.21208, 39.042423, 2.9]),
     ] {
         let n = numbers(model);
         println!("NUMBERS {model}: {n:?}, was {was:?}");

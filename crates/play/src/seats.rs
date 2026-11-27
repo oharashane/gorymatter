@@ -46,17 +46,22 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
         "cyber" | "cybercop" => Vec3::new(0.0, 0.408, 0.012),
         // (D-148: the cybercab's riders sit as the sedan's)
-        "sedan" | "police" | "wagon" | "cab" => Vec3::new(0.0, 0.316, -0.035),
-        "muscle" => Vec3::new(0.0, 0.24, -0.04),
+        // (carscale, the owner, 2026-11-27: "car size let's try them out": the closed cars' drivers
+        // lean back 0.45 rad with straight knees, `sit`; their eyes 0.055 m over and 0.091 m ahead
+        // of the head's middle as the saloon-seated roadster's are, which leaves them 0.159 m behind
+        // the seat and 0.632 m over it less the drop)
+        "sedan" | "police" | "wagon" => Vec3::new(0.0, 0.419, -0.159),
+        "cab" => Vec3::new(0.0, 0.452, -0.159),
+        "muscle" => Vec3::new(0.0, 0.427, -0.159),
         // (D-141: the lowrider's driver low under its long roof, as the muscle car's)
         "lowrider" => Vec3::new(0.0, 0.24, -0.04),
         "trackcar" => Vec3::new(0.0, 0.3, -0.04),
         // (D-109: the hatch's roof 5 cm lower than the sedan's, the mini's 3 cm higher; the tuk
         // tuk's driver upright under its canopy)
-        "hatch" => Vec3::new(0.0, 0.27, -0.035),
-        "mini" => Vec3::new(0.0, 0.33, -0.035),
+        "hatch" => Vec3::new(0.0, 0.419, -0.159),
+        "mini" => Vec3::new(0.0, 0.425, -0.159),
         // (D-117: the saloon's roof 3 cm lower than the sedan's; the rally car's as the hatch's)
-        "saloon" => Vec3::new(0.0, 0.286, -0.035),
+        "saloon" => Vec3::new(0.0, 0.422, -0.159),
         // (D-145: the roadster's seats and roof are the saloon's)
         "roadster" | "roadcop" => Vec3::new(0.0, 0.286, -0.035),
         "rally" => Vec3::new(0.0, 0.28, -0.035),
@@ -124,37 +129,29 @@ fn sit_as_filed(model: &str) -> Sit {
         ahead: 0.05,
         knee: -1.5,
     };
+    // (leant back 0.45 rad with straight knees, sat `drop` down: feet over the floor's underside,
+    // heads under the roof)
+    let reclined = |drop: f32| Sit {
+        drop,
+        recline: 0.45,
+        ahead: 0.14,
+        knee: 0.0,
+    };
     match model {
         // (D-148: the cybercab's riders sit as the sedan's)
         // (made 1.10 times their size, their drivers lean back 0.45 rad with straight knees: feet
         // over the floor's underside and heads under the roof; the owner, 2026-11-26: "the 1.10
         // sedan is fine, the 1.25 is too big")
-        "sedan" | "police" | "wagon" => Sit {
-            drop: 0.213,
-            recline: 0.45,
-            ahead: 0.14,
-            knee: 0.0,
-        },
-        "cab" => Sit {
-            drop: 0.35,
-            recline: 0.30,
-            ahead: 0.14,
-            knee: -0.2,
-        },
-        "hatch" => Sit {
-            drop: 0.40,
-            recline: 0.32,
-            ahead: 0.14,
-            knee: -0.2,
-        },
-        "mini" => Sit {
-            drop: 0.33,
-            recline: 0.28,
-            ahead: 0.14,
-            knee: -0.2,
-        },
+        "sedan" | "police" | "wagon" => reclined(0.213),
+        // (the rest of the closed cars made their own size at the same reclined pose, the cab at
+        // its own; the owner, 2026-11-27, of the reclined sheet: "car size let's try them out")
+        "cab" => reclined(0.18),
+        "hatch" => reclined(0.213),
+        "mini" => reclined(0.207),
+        "saloon" => reclined(0.210),
+        "muscle" => reclined(0.205),
         // (D-117: low in the saloon, as in the hatch; upright in the rally car's bucket)
-        "saloon" | "roadster" | "roadcop" => Sit {
+        "roadster" | "roadcop" => Sit {
             drop: 0.38,
             recline: 0.31,
             ahead: 0.14,
@@ -202,7 +199,7 @@ fn sit_as_filed(model: &str) -> Sit {
         },
         // (the muscle car's roof lower than the sedan's; the track car's seat low in its frame,
         // the legs out under the scuttle, D-110)
-        "muscle" | "lowrider" => Sit {
+        "lowrider" => Sit {
             drop: 0.4,
             recline: 0.35,
             ahead: 0.14,
@@ -1084,8 +1081,10 @@ pub(crate) mod tests {
         let driver_head = g
             .hand_eye(0)
             .unwrap_or(p + r * Vec3::new(0.38, 0.76, -0.09));
-        let (dp, _) = pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body).unwrap();
-        let across = shoot(&mut g, dp + r * Vec3::Y * 0.3).expect("a shot");
+        // (at the driver's chest as drawn: leant back 0.45 rad since carscale, a round aimed 0.3 m
+        // over the seat flew on past the driver, 120 m)
+        let chest = g.players[0].stride.pose.as_ref().expect("the driver drawn")[h::CHEST].0;
+        let across = shoot(&mut g, chest).expect("a shot");
         let glass = g.vehs[slot]
             .built
             .panels

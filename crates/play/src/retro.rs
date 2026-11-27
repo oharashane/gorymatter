@@ -281,26 +281,24 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
     let black = || json!({"p": 6});
     let body = || json!({ BODY: true });
     let lamp = |kind: &str| json!({"lamp": kind, "veh": veh});
-    // (carscale's measure: drawn at the car's scale, `PLAY_CAR_SCALE`)
-    let k = gmat::vehicle::car_scale(model).unwrap_or(1.0);
     let boxed = |at: [f32; 3], size: [f32; 3], colour: Value| Vis {
         kind: "box",
-        dims: [size[0] * k / 2.0, size[1] * k / 2.0, size[2] * k / 2.0],
-        at: Vec3::from(at) * k - centre,
+        dims: [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0],
+        at: Vec3::from(at) - centre,
         rot: Quat::IDENTITY,
         colour,
     };
     // (in the part's own frame: a tilted panel's)
     let own = |at: [f32; 3], size: [f32; 3], colour: Value| Vis {
         kind: "box",
-        dims: [size[0] * k / 2.0, size[1] * k / 2.0, size[2] * k / 2.0],
-        at: Vec3::from(at) * k,
+        dims: [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0],
+        at: Vec3::from(at),
         rot: Quat::IDENTITY,
         colour,
     };
     // a thin rod from a to b: an aerial
     let rod = |a: [f32; 3], b: [f32; 3]| {
-        let (a, b) = (Vec3::from(a) * k, Vec3::from(b) * k);
+        let (a, b) = (Vec3::from(a), Vec3::from(b));
         let d = b - a;
         Vis {
             kind: "cyl",

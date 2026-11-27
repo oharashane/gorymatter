@@ -1604,6 +1604,10 @@ pub fn parse(text: &str) -> Result<VehicleFile, Vec<String>> {
         .filter(|s| (s - 1.0).abs() > 1e-6)
     {
         v.scale(s);
+        // (the size it was made at, whichever said it: `VehicleFile::made_at`)
+        v.scale = Some(s);
+    } else {
+        v.scale = None;
     }
     let mut errors = Vec::new();
     if let Some(c) = v.cage
@@ -5360,9 +5364,13 @@ mod tests {
             // merged; it was [35.43241, 0.05799357, 0.3718185, -324.74573] on the springs alone)
             // (and again with its bumpers 1.70 m across, inside its wings; it was [35.725716,
             // 0.05853788, 0.37183347, -324.84003])
-            ("sedan", [35.84335, 0.06303649, 0.3719012, -324.3394]),
+            // (taken again for carscale: its file made 1.1 times its lengths, the owner, 2026-11-26:
+            // "the 1.10 sedan is fine"; it was [35.84335, 0.06303649, 0.3719012, -324.3394])
+            ("sedan", [34.322052, 0.04047563, 0.42013806, -325.80484]),
             // (the police car the same; it was [48.235363, 3.0736961, 0.38398746, -312.31366])
-            ("police", [47.893875, 2.8338218, 0.38394558, -312.62805]),
+            // (taken again for carscale, its file made 1.1 times its lengths; it was [47.893875,
+            // 2.8338218, 0.38394558, -312.62805])
+            ("police", [48.282207, 3.3506627, 0.43015057, -312.12915]),
             // (the jeep measured again for D-153, its targa roof taken off and its 8 kg put back on
             // its chassis, balanced where it was; it was [32.4868, 1.0568004, 0.57455134, -324.1425])
             // (and both jeeps taken again for D-160 on this build, after D-153's; they were
@@ -5698,13 +5706,15 @@ mod tests {
                 // 76.3103, -0.0009275208, 17.60608, 4433.5605] on the springs alone)
                 // (and again with its bumpers 1.70 m across; it was [9.950659, 17.646519, 75.82904,
                 // -0.00082133635, 17.298584, 4545.4053])
+                // (taken again for carscale, its file made 1.1 times its lengths; it was [9.788873,
+                // 17.663414, 75.638245, -0.00085213775, 17.300842, 4591.409])
                 [
-                    9.788873,
-                    17.663414,
-                    75.638245,
-                    -0.00085213775,
-                    17.300842,
-                    4591.409,
+                    9.551356,
+                    17.056866,
+                    72.39081,
+                    -0.00039798912,
+                    16.29834,
+                    4194.726,
                 ],
             ),
             (
@@ -5714,13 +5724,15 @@ mod tests {
                 // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [13.23177, 23.630907, 103.92023, 0.0043956023, 29.437988, 5461.156])
                 // (and on D-204's springs with D-202's bumpers, merged; it was [13.398149, 23.734255,
                 // 104.798645, 0.006067879, 29.6875, 5500.0] on the springs alone)
+                // (taken again for carscale, its file made 1.1 times its lengths; it was
+                // [13.335024, 22.496918, 104.210205, 0.000551091, 26.107788, 4672.541])
                 [
-                    13.335024,
-                    22.496918,
-                    104.210205,
-                    0.000551091,
-                    26.107788,
-                    4672.541,
+                    13.165578,
+                    23.497179,
+                    103.10632,
+                    0.0050420538,
+                    29.169006,
+                    5098.9233,
                 ],
             ),
             (
@@ -6147,8 +6159,17 @@ mod seam_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let file = load(&root.join("vehicles/sedan.toml")).unwrap();
         let roof = file.panels.iter().find(|p| p.id == "roof").unwrap();
-        assert_eq!(roof.breaks, sedan);
-        assert_eq!(roof.twist_arm, Some(arm));
+        // (its file's roof rated from its metal at the size it was made at, carscale: the sedan's
+        // file says 1.1, so its seam's edge, and the twist's arm, are 1.1 times as long)
+        let (made, made_arm) = seam_rating("steel", roof.size).unwrap();
+        println!(
+            "SEAM the sedan's file's roof, made at {}: {made:.0} N, its twist {:.0} N·m",
+            file.made_at(),
+            made * made_arm
+        );
+        assert!((made - sedan * file.made_at()).abs() < 1.0);
+        assert_eq!(roof.breaks, made);
+        assert_eq!(roof.twist_arm, Some(made_arm));
     }
 }
 
@@ -6168,6 +6189,13 @@ pub fn car_scale(name: &str) -> Option<f32> {
 }
 
 impl VehicleFile {
+    /// The size it was made at against its file's lengths (its `scale`, or `PLAY_CAR_SCALE`'s
+    /// over it): what's drawn or placed from numbers written for its file's lengths goes times
+    /// this.
+    pub fn made_at(&self) -> f32 {
+        self.scale.unwrap_or(1.0)
+    }
+
     /// The vehicle made `s` times its size, every length of it (places, sizes, wheels, travel);
     /// its masses, strengths, engine and springs' frequencies as they were (carscale's measure: a
     /// bigger body, the same car).

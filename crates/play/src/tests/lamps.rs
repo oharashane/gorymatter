@@ -179,11 +179,13 @@ fn every_car_has_its_lamps_and_its_spots_at_them() {
             lamps.iter().filter(|l| l.kind == "tail").count()
         };
         let heads: Vec<&Lamp> = lamps.iter().filter(|l| l.kind == "head").collect();
+        // (the page's spots times the size the car was made at, as it places them, carscale)
+        let k = g.vehs.get(veh).map_or(1.0, |v| v.file.made_at());
         let offs: Vec<f32> = spots
             .get(model)
             .map(|s| {
                 s.iter()
-                    .map(|&p| heads.iter().map(|l| l.off(p)).fold(f32::MAX, f32::min))
+                    .map(|&p| heads.iter().map(|l| l.off(p * k)).fold(f32::MAX, f32::min))
                     .collect()
             })
             .unwrap_or_default();

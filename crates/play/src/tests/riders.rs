@@ -45,7 +45,8 @@ fn astride_numbers(g: &Game, slot: usize) -> (Vec3, Vec3, [Vec3; 2], [f32; 2]) {
     let local = |p: Vec3| cr.inverse() * (p - cp);
     let kit = g.pkit.as_ref().unwrap();
     let bars = g.vehs[slot].built.rider.as_ref().map_or(0.0, |r| r.bars());
-    let grips = crate::arms::on_wheel(g.vehs[slot].model, bars).expect("bars");
+    let grips =
+        crate::arms::on_wheel(g.vehs[slot].model, bars, g.vehs[slot].file.made_at()).expect("bars");
     let off = [0usize, 1].map(|side| {
         let fo = posed[if side == 0 {
             h::FOREARM_L

@@ -1373,7 +1373,7 @@ fn camera_turn(body: Quat, dip: f32) -> Quat {
 }
 
 /// A driver in a vehicle: what is drawn of the vehicle (its dash not yet), its chassis's pose (the
-/// frame its dash is posed in), the camera's place and turn, the eye object's turn.
+/// frame its dash is posed in, scaled by the size the car was made at), the camera's place and turn, the eye object's turn.
 pub(crate) struct Scene {
     pub model: String,
     pub pieces: Vec<Piece>,
@@ -1582,7 +1582,8 @@ pub(crate) fn scenes(page: &Page, models: &[String]) -> Vec<Scene> {
                     pieces.extend(parts_of(&g, o, &name, &[], &wheels));
                 }
                 let (cp, cr) = pose(&g.world, v.built.chassis).expect("its chassis");
-                Mat4::from_rotation_translation(cr, cp)
+                // (scaled as the page's `dashV` is, by the size the car was made at, carscale)
+                Mat4::from_scale_rotation_translation(Vec3::splat(v.file.made_at()), cr, cp)
             }
             Made::Beam(car) => {
                 let c = &g.beams[car];
