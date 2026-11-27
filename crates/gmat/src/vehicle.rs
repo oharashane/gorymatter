@@ -5364,13 +5364,13 @@ mod tests {
             // merged; it was [35.43241, 0.05799357, 0.3718185, -324.74573] on the springs alone)
             // (and again with its bumpers 1.70 m across, inside its wings; it was [35.725716,
             // 0.05853788, 0.37183347, -324.84003])
-            // (taken again for carscale: its file made 1.1 times its lengths, the owner, 2026-11-26:
-            // "the 1.10 sedan is fine"; it was [35.84335, 0.06303649, 0.3719012, -324.3394])
-            ("sedan", [34.322052, 0.04047563, 0.42013806, -325.80484]),
+            // (taken again for carscale: its file made 1.1 times its lengths and geared to drive as
+            // its file, the owner, 2026-11-26: "the 1.10 sedan is fine"; it was [35.84335, 0.06303649, 0.3719012, -324.3394])
+            ("sedan", [35.248062, 0.05186416, 0.4202548, -324.8943]),
             // (the police car the same; it was [48.235363, 3.0736961, 0.38398746, -312.31366])
-            // (taken again for carscale, its file made 1.1 times its lengths; it was [47.893875,
+            // (taken again for carscale, its file made 1.1 times its lengths and geared to drive as its file; it was [47.893875,
             // 2.8338218, 0.38394558, -312.62805])
-            ("police", [48.282207, 3.3506627, 0.43015057, -312.12915]),
+            ("police", [48.522762, 3.2178705, 0.4301764, -311.93985]),
             // (the jeep measured again for D-153, its targa roof taken off and its 8 kg put back on
             // its chassis, balanced where it was; it was [32.4868, 1.0568004, 0.57455134, -324.1425])
             // (and both jeeps taken again for D-160 on this build, after D-153's; they were
@@ -5706,15 +5706,15 @@ mod tests {
                 // 76.3103, -0.0009275208, 17.60608, 4433.5605] on the springs alone)
                 // (and again with its bumpers 1.70 m across; it was [9.950659, 17.646519, 75.82904,
                 // -0.00082133635, 17.298584, 4545.4053])
-                // (taken again for carscale, its file made 1.1 times its lengths; it was [9.788873,
+                // (taken again for carscale, its file made 1.1 times its lengths and geared to drive as its file; it was [9.788873,
                 // 17.663414, 75.638245, -0.00085213775, 17.300842, 4591.409])
                 [
-                    9.551356,
-                    17.056866,
-                    72.39081,
-                    -0.00039798912,
-                    16.29834,
-                    4194.726,
+                    9.974338,
+                    18.082716,
+                    77.27606,
+                    -0.0012104311,
+                    17.735474,
+                    4453.245,
                 ],
             ),
             (
@@ -5724,15 +5724,15 @@ mod tests {
                 // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [13.23177, 23.630907, 103.92023, 0.0043956023, 29.437988, 5461.156])
                 // (and on D-204's springs with D-202's bumpers, merged; it was [13.398149, 23.734255,
                 // 104.798645, 0.006067879, 29.6875, 5500.0] on the springs alone)
-                // (taken again for carscale, its file made 1.1 times its lengths; it was
+                // (taken again for carscale, its file made 1.1 times its lengths and geared to drive as its file; it was
                 // [13.335024, 22.496918, 104.210205, 0.000551091, 26.107788, 4672.541])
                 [
-                    13.165578,
-                    23.497179,
-                    103.10632,
-                    0.0050420538,
-                    29.169006,
-                    5098.9233,
+                    13.43919,
+                    21.921745,
+                    100.06842,
+                    0.0014638094,
+                    25.47705,
+                    3714.153,
                 ],
             ),
             (
@@ -6197,8 +6197,8 @@ impl VehicleFile {
     }
 
     /// The vehicle made `s` times its size, every length of it (places, sizes, wheels, travel);
-    /// its masses, strengths, engine and springs' frequencies as they were (carscale's measure: a
-    /// bigger body, the same car).
+    /// its masses, strengths, engine and springs' frequencies as they were, its gearing, brakes and
+    /// wheels' inertia so that it drives as its file (carscale: a bigger body, the same car).
     pub fn scale(&mut self, s: f32) {
         let v3 = |a: &mut [f32; 3]| a.iter_mut().for_each(|x| *x *= s);
         let c = &mut self.chassis;
@@ -6228,6 +6228,17 @@ impl VehicleFile {
             *x *= s;
         }
         w.suspension.iter_mut().for_each(|x| *x *= s);
+        // (and it drives as its file: its wheels s times the radius push the road as hard and as
+        // fast for the same engine, the same brakes and the same spin up, by a final drive, brakes
+        // and an axle limit s times theirs and wheels s² times as hard to turn; the muscle car made
+        // 1.21 times its size, geared as its file, no longer stepped its tail out on W in third)
+        w.brake *= s;
+        w.hand_brake *= s;
+        w.inertia *= s * s;
+        self.gearbox.final_ratio *= s;
+        if let Some(a) = self.gearbox.axle_torque.as_mut() {
+            *a *= s;
+        }
         for x in [&mut w.rear_track, &mut w.front_radius, &mut w.front_width]
             .into_iter()
             .flatten()
