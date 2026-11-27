@@ -1231,8 +1231,18 @@ fn limo_neighbours() {
         }
     }
     for k in &g.city.cars {
-        if (k.at.x - at.x).abs() < 8.0 && k.at.z > at.z - 5.0 && k.at.z < at.z + 60.0 {
+        if (k.at.x - at.x).abs() < 8.0 && k.at.z > at.z - 40.0 && k.at.z < at.z + 60.0 {
             println!("LIMONEAR car at {:.2?} yaw {}", k.at, k.yaw);
+        }
+    }
+    if let Some((f, r)) = g.limo_slots() {
+        for s in [f, r] {
+            let v = &g.vehs[s];
+            let (lo, hi) = std::iter::once(v.built.chassis)
+                .chain(v.built.panels.iter().map(|p| p.body))
+                .filter_map(|b| g.world.body(b).ok().map(|b| Vec3::from(b.position()).z))
+                .fold((f32::MAX, f32::MIN), |(a, b), z| (a.min(z), b.max(z)));
+            println!("LIMONEAR limo half {s}: its bodies' places from z {lo:.2} to {hi:.2}");
         }
     }
     for p in &g.city.parked {

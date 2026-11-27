@@ -208,6 +208,10 @@ const LIMO_BACK: f32 = 2.8;
 /// 35 m, getting round the corner only when the sedan happened to slew aside (softcar2-on). Moved
 /// cars find no kerb there and keep their places in the lanes, as any does with no kerb free.
 const LIMO_PULL_OUT: f32 = 60.0;
+/// Room kept about its place for a moved car (m, along it): the fresh limo's home must be clear
+/// for it to come back (`Game::home_clear`, each half's outline 0.3 m over), and a car moved 0.3 m
+/// off its tail had its bumper in that outline, so none ever came (softcar2-on).
+const LIMO_TAIL_ROOM: f32 = 2.0;
 /// The ground north of the middle block where play's tests build (round the open spot at (−15,
 /// 10): the footing's wall, the wand's wall 35 m along +z, its sedan): x0, z0, x1, z1.
 const TESTS_GROUND: [f32; 4] = [-45.0, 0.0, 0.0, 60.0];
@@ -851,7 +855,7 @@ impl Gen {
                 boxes_touch(
                     mid,
                     u,
-                    [half[0] + 0.3, half[1] + 0.3],
+                    [half[0] + LIMO_TAIL_ROOM, half[1] + 0.3],
                     p,
                     car_axis,
                     CAR_HALF,
