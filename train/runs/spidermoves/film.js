@@ -37,7 +37,7 @@ const num = (s) => s.split(',').map(Number);
   const s0 = first[0].match(/spider at \(([-\d.]+), ([-\d.]+)(?:, ([-\d.]+))?\)/);
   let target = [Number(s0[1]), s0[3] ? Number(s0[2]) : 0.7, Number(s0[3] || s0[2])];
   // (where the camera stands from the spider: beside and above, by scene)
-  let off = { bite: [1.1, 1.5, -3.6], eyes: [0, 0.4, -5.5], sedan: [-6, 4.5, -6], climb: [7, 2.5, -6], carfar: [-6, 4.5, -6], pull: [-6, 4.5, -6], door: [6.5, 5.5, -10] }[SCENE] || [7.5, 4.0, 2.5];
+  let off = { bite: [1.1, 1.5, -3.6], eyes: [0, 0.4, -5.5], sedan: [-6, 4.5, -6], climb: [7, 2.5, -6], carfar: [-6, 4.5, -6], pull: [-6, 4.5, -6], door: [6.5, 5.5, -10] }[SCENE] || [3.0, 9.0, -3.5];
   if (SCENE === 'eyes') target = [target[0], target[1] - 0.1, target[2]];
   if (SCENE === 'wall') {
     const w = first[0].match(/looking \(([-\d.]+), ([-\d.]+)\)/);

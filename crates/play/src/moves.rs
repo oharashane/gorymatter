@@ -884,6 +884,18 @@ impl Game {
         }) {
             return false;
         }
+        // (nor the body that stands for someone in a seat, D-171)
+        if self
+            .vehs
+            .iter()
+            .any(|v| v.seat.as_ref().is_some_and(|s| s.body == b))
+            || self
+                .riders
+                .iter()
+                .any(|r| r.seat.as_ref().is_some_and(|s| s.body == b))
+        {
+            return false;
+        }
         if self
             .zombies
             .iter()
@@ -1017,7 +1029,7 @@ impl Game {
         let tick = self.tick;
         let pos = self.spiders[i].spider.torso_state(&self.world).0;
         // (what it takes up for a lasso or a weapon is the zombie or the part, thrown at the prey)
-        let (prey, mark) = match kind {
+        let (kind, prey, mark) = match kind {
             Kind::Lasso => match self.zombie_near(
                 pos,
                 USE_NEAR,
@@ -1026,21 +1038,21 @@ impl Game {
                     _ => None,
                 },
             ) {
-                Some(z) => (Prey::Zombie(z), Some(prey)),
-                None => (prey, mark),
+                Some(z) => (kind, Prey::Zombie(z), Some(prey)),
+                None => (Kind::Rip, prey, mark),
             },
             Kind::Swipe => match self.part_near(i, pos, USE_NEAR) {
-                Some(b) => (Prey::Thing(b), Some(prey)),
-                None => (prey, mark),
+                Some(b) => (kind, Prey::Thing(b), Some(prey)),
+                None => (Kind::Rip, prey, mark),
             },
             Kind::Smash | Kind::Hurl => match self
                 .prey_at(prey)
                 .and_then(|(at, _)| self.car_near(at, USE_NEAR))
             {
-                Some(c) => (Prey::Car(c), Some(prey)),
-                None => (prey, mark),
+                Some(c) => (kind, Prey::Car(c), Some(prey)),
+                None => (Kind::Rip, prey, mark),
             },
-            _ => (prey, mark),
+            _ => (kind, prey, mark),
         };
         // (the legs: both front ones for a rip or a car, else the one on the side it is on)
         let (legs, parts) = match kind {
@@ -1354,9 +1366,14 @@ impl Game {
                     let d = (pt - at).with_y(0.0);
                     pt - d.normalize_or_zero() * 0.9 + side
                 }
-                // (a thing: its near side, a little over its middle)
+                // (a thing: its near side a little over its middle; one lying flat (a door, a
+                // panel), its middle, the foot coming down on it)
                 Prey::Thing(_) => {
-                    pt - (pt - at).with_y(0.0).normalize_or_zero() * 0.1 + Vec3::Y * 0.1
+                    if pt.y - self.floor_under(pt) > 0.2 {
+                        pt - (pt - at).with_y(0.0).normalize_or_zero() * 0.1 + Vec3::Y * 0.1
+                    } else {
+                        pt
+                    }
                 }
                 _ => pt,
             };
@@ -1563,7 +1580,9 @@ impl Game {
                             );
                         }
                         if elapsed >= LIFT_TIME {
-                            if act.kind != Kind::Throw && act.note.rose < knob("LIFTED", LIFTED) {
+                            if !matches!(act.kind, Kind::Throw | Kind::Lasso)
+                                && act.note.rose < knob("LIFTED", LIFTED)
+                            {
                                 // (too heavy for the leg: let go, pushed, and left alone a while)
                                 println!(
                                     "play: a spider could not lift a {:.0} kg thing (it rose {:.2} m, its hold carried {:.1} kN at most): it pushes",
@@ -2256,13 +2275,14 @@ impl Game {
         }
     }
 
-    /// Whether spider `i` is in a move that is not a bite (its jaws then bite nobody by touch).
+    /// Whether spider `i` is in a move at someone that is not the bite (its jaws then bite nobody by
+    /// touch, from the moment it chose the move: the move is how it kills).
     pub(crate) fn moving_not_biting(&self, i: usize) -> bool {
         self.spiders[i]
             .moves
             .act
             .as_ref()
-            .is_some_and(|a| a.kind != Kind::Bite && a.phase != Phase::Go)
+            .is_some_and(|a| a.kind != Kind::Bite && a.kind != Kind::Clear)
     }
 }
 

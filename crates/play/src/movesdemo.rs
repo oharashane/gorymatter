@@ -17,6 +17,7 @@ pub(crate) struct MovesDemo {
     made: bool,
     from: u64,
     victim: Option<u32>,
+    victim_z: f32,
 }
 
 /// The scene asked for and when.
@@ -62,7 +63,11 @@ impl Game {
             && let Some(c) = self.players[k].character
         {
             if let Ok(mut ch) = self.world.character_mut(c) {
-                let _ = ch.set_position(RVec3::new(AT.x, AT.y + 0.05, AT.z));
+                let _ = ch.set_position(RVec3::new(
+                    AT.x,
+                    AT.y + 0.05,
+                    AT.z + self.moves_demo.victim_z,
+                ));
             }
             self.players[k].vel = Vec3::ZERO;
         }
@@ -108,11 +113,15 @@ impl Game {
                 colour: json!({"p": 2}),
             }],
         );
+        // (by day)
+        self.flip_sun(0);
         let (tx, rx) = mpsc::channel();
         drop(rx);
         let id = self.join(tx);
         self.set_name(id, "victim", None);
         self.moves_demo.victim = Some(id);
+        // (in the zombie's scene further on, so the zombie is still in the spider's way)
+        self.moves_demo.victim_z = if scene == "zombie" { 3.0 } else { 0.0 };
         let berserk = !matches!(scene, "crate" | "block" | "zombie");
         let from = if berserk { -9.0 } else { -16.0 };
         if self
@@ -176,10 +185,16 @@ impl Game {
                 1500.0,
             ),
             "zombie" => {
-                let _ = self.demo_zombie(AT + Vec3::new(0.0, 0.0, -11.0), std::f32::consts::PI);
+                let _ = self.demo_zombie(AT + Vec3::new(0.0, 0.0, -12.0), std::f32::consts::PI);
             }
-            "lasso" | "menu" => {
+            "lasso" => {
                 let _ = self.demo_zombie(AT + Vec3::new(2.5, 0.0, -7.0), 0.0);
+            }
+            "swipe" | "menu" => {
+                if scene == "menu" {
+                    let _ = self.demo_zombie(AT + Vec3::new(2.5, 0.0, -7.0), 0.0);
+                }
+                self.demo_door(AT + Vec3::new(6.0, 0.6, -9.0));
             }
             _ => {}
         }
@@ -217,6 +232,28 @@ impl Game {
                     colour: json!({"p": 4}),
                 }],
             );
+        }
+    }
+
+    /// A sedan at `at` with its left front door torn off and lying beside it (a weapon to hand).
+    fn demo_door(&mut self, at: Vec3) {
+        let Some(old) = self.vehs.iter().position(|v| v.model == "sedan") else {
+            return;
+        };
+        let group = self.vehs[old].group;
+        let Ok(mut file) = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))) else {
+            return;
+        };
+        crate::tune(&mut file);
+        self.despawn_vehicle(old);
+        let Ok(slot) = self.spawn_vehicle("sedan", file, group, at, 0.0, false, None) else {
+            return;
+        };
+        let Some((c, _)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            return;
+        };
+        if let Some(k) = self.car_door(slot, c - Vec3::X * 2.0) {
+            self.vehs[slot].built.panels[k].detach(&mut self.world);
         }
     }
 

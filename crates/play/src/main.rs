@@ -8159,6 +8159,13 @@ impl Game {
                     .iter()
                     .flat_map(|z| z.body.parts.iter().copied()),
             )
+            // (nor a spider's own legs: not thrown things; a move swings a foot past the thrown
+            // speed while it holds a zombie, D-209)
+            .chain(
+                self.spiders
+                    .iter()
+                    .flat_map(|s| lab::spider_climb::mine(&s.spider)),
+            )
             .collect();
         // (and those fast the tick before: the hit has already slowed the thing that made it)
         fast.extend(self.thrown_fast.iter().copied());

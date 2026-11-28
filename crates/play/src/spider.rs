@@ -1111,12 +1111,13 @@ impl Game {
             };
             // (its moves, D-209: debris in its way cleared, a zombie in its way torn apart, berserk a
             // move chosen at whoever it is after; a car's rage first, which ends any move)
-            if rage.is_some()
+            if self.spiders[i].rage.car.is_some()
                 && let Some(act) = self.spiders[i].moves.act.take()
             {
                 self.move_end(i, act);
             }
             let moved = if rage.is_none()
+                && self.spiders[i].rage.car.is_none()
                 && self.spiders[i].told.is_none()
                 && self.spiders[i].berserk_at.is_none_or(|t| tick >= t)
             {

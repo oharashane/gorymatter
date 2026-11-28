@@ -442,3 +442,223 @@ fn spidermoves_car_lift() {
         println!("MOVES car lift {model}: {:?}", done(&g, i));
     }
 }
+
+/// Lasso (D-209: "pick up zombies by the leg like a lasso and throw them at other zombies or
+/// players"): a berserk spider with a zombie standing beside it takes the zombie by a leg, swings it
+/// and lets go toward the player. Measured: how fast it left the foot and how far it flew toward
+/// the player.
+#[test]
+fn a_berserk_spider_throws_a_zombie_by_its_leg() {
+    let mut g = floor();
+    stand_at(&mut g, 0, AT);
+    let i = spider_here(&mut g, AT + Vec3::new(0.0, 0.0, -3.6), 0.0);
+    g.spawn_zombie(AT + Vec3::new(3.0, 0.0, -4.5), 0.0)
+        .expect("a zombie");
+    let z = g.zombies.len() - 1;
+    let serial = g.zombies[z].serial;
+    g.spiders[i].berserk_at = Some(g.tick);
+    g.spiders[i].moves.only = Some(Kind::Lasso);
+    let mut thrown: Option<(f32, Vec3)> = None;
+    let mut nearest = f32::INFINITY;
+    let mut rows = Vec::new();
+    for t in 0..(25.0 / DT) as u64 {
+        g.step();
+        g.events.clear();
+        let now = t as f32 * DT;
+        if t % 30 == 0 {
+            rows.push(line(&g, i, now));
+        }
+        let lasso = done(&g, i)
+            .into_iter()
+            .find(|d| d.kind == Kind::Lasso && d.did);
+        if let Some(zi) = g.zombie_by_serial(serial) {
+            let p = State::read(&g.world, &g.zombies[zi].body).pos[h::PELVIS];
+            if thrown.is_none() && lasso.is_some() {
+                thrown = Some((now, p));
+            }
+            if let Some((at, _)) = thrown
+                && now < at + 2.0
+            {
+                nearest = nearest.min(p.with_y(0.0).distance(AT.with_y(0.0)));
+            }
+        }
+        if thrown.is_some_and(|t| now > t.0 + 2.0) {
+            break;
+        }
+    }
+    for r in &rows {
+        println!("{r}");
+    }
+    let d = done(&g, i);
+    println!("MOVES lasso: thrown {thrown:?}, came within {nearest:.2} m of the player, {d:?}");
+    let l = d.iter().find(|d| d.kind == Kind::Lasso);
+    assert!(
+        l.is_some_and(|l| l.held && l.did),
+        "taken by the leg and thrown"
+    );
+}
+
+/// Car `slot`'s door nearest `near` torn off and left lying (a part to use as a weapon): its body.
+fn door_lying(g: &mut Game, slot: usize, near: Vec3) -> BodyId {
+    let k = g.car_door(slot, near).expect("a door");
+    let p = &mut g.vehs[slot].built.panels[k];
+    p.detach(&mut g.world);
+    p.body
+}
+
+/// Weapon (D-209: "use ripped off doors or car parts and swipe and fling as weapons"): a berserk
+/// spider with a torn-off door lying by it takes it up, swings it at the player and flings it.
+#[test]
+fn a_berserk_spider_swings_a_door_at_a_player() {
+    let mut g = floor();
+    stand_at(&mut g, 0, AT);
+    let slot = crate::tests::spiders3::car_at(&mut g, "sedan", AT + Vec3::new(5.5, 0.6, -2.0), 0.0);
+    for _ in 0..30 {
+        g.step();
+    }
+    let (c, _) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let door = door_lying(&mut g, slot, c - Vec3::X * 2.0);
+    for _ in 0..60 {
+        g.step();
+    }
+    let at = g.body_at(door);
+    println!(
+        "MOVES swipe: the door {:.1} kg, loose {}, {:.2} m over the floor",
+        g.world
+            .body(door)
+            .ok()
+            .and_then(|b| b.mass())
+            .unwrap_or(0.0),
+        g.loose(door),
+        at.y
+    );
+    let i = spider_here(&mut g, AT + Vec3::new(0.0, 0.0, -9.0), 0.0);
+    g.spiders[i].berserk_at = Some(g.tick);
+    g.spiders[i].moves.only = Some(Kind::Swipe);
+    let mut rows = Vec::new();
+    for t in 0..(25.0 / DT) as u64 {
+        g.step();
+        g.events.clear();
+        if t % 30 == 0 {
+            rows.push(line(&g, i, t as f32 * DT));
+        }
+        if done(&g, i).iter().any(|d| d.kind == Kind::Swipe) {
+            break;
+        }
+    }
+    for r in &rows {
+        println!("{r}");
+    }
+    let d = done(&g, i);
+    println!(
+        "MOVES swipe: the door moved {:.2} m, the player {}, {d:?}",
+        g.body_at(door).distance(at),
+        if matches!(g.players[0].mode, Mode::Dead { .. }) {
+            "dead"
+        } else {
+            "alive"
+        }
+    );
+    let s = d.iter().find(|d| d.kind == Kind::Swipe);
+    assert!(
+        s.is_some_and(|s| s.held && s.did),
+        "the door taken up and flung"
+    );
+}
+
+/// The menu (D-209: "there should be a few options for berserk spiders to choose from ...
+/// sometimes using many of those in a row"): a berserk spider at a player standing with a zombie
+/// and a lying door about, `RUNS` starts; which moves come up, how many in a row. A measure.
+#[test]
+#[ignore = "a measure: cargo test spidermoves_menu -- --ignored --nocapture"]
+fn spidermoves_menu() {
+    let runs: usize = std::env::var("RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6);
+    let mut counts: std::collections::BTreeMap<&'static str, (u32, u32)> = Default::default();
+    for r in 0..runs {
+        let mut g = floor();
+        stand_at(&mut g, 0, AT);
+        let i = spider_here(
+            &mut g,
+            AT + Vec3::new(r as f32 * 0.3 - 0.75, 0.0, -9.0),
+            0.0,
+        );
+        g.spawn_zombie(AT + Vec3::new(2.5, 0.0, -7.0), 0.0).ok();
+        g.spiders[i].berserk_at = Some(g.tick);
+        let mut seq = Vec::new();
+        for _ in 0..(40.0 / DT) as u64 {
+            g.step();
+            g.events.clear();
+            if matches!(g.players[0].mode, Mode::Dead { .. }) && g.spiders[i].moves.act.is_none() {
+                break;
+            }
+        }
+        for d in done(&g, i) {
+            let e = counts.entry(d.kind.word()).or_default();
+            e.0 += 1;
+            e.1 += d.did as u32;
+            seq.push(format!(
+                "{}{}",
+                d.kind.word(),
+                if d.did { "" } else { "(no)" }
+            ));
+        }
+        println!("MOVES menu run {r}: {}", seq.join(" > "));
+    }
+    println!("MOVES menu: chosen and done {counts:?}");
+}
+
+/// What the moves cost (D-209, phase 4): `n` berserk spiders each at a player of its own 30 m
+/// apart, every one in the menu's moves, the step's time over 20 s from 2 s; against the same with
+/// the moves off. A measure.
+#[test]
+#[ignore = "a measure: cargo test spidermoves_cost -- --ignored --nocapture"]
+fn spidermoves_cost() {
+    for n in [1usize, 4] {
+        for on in [false, true] {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            for _ in 0..n {
+                let (tx, rx) = mpsc::channel();
+                drop(rx);
+                g.join(tx);
+            }
+            g.world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(AT.x, -1.0, AT.z))
+                        .friction(0.9),
+                )
+                .unwrap();
+            crate::tests::smart::clear(&mut g);
+            g.den.tune.moves = on;
+            for k in 0..n {
+                let base = AT + Vec3::new(k as f32 * 30.0 - 45.0, 0.0, 0.0);
+                stand_at(&mut g, k, base);
+                let i = spider_here(&mut g, base + Vec3::new(0.0, 0.0, -9.0), 0.0);
+                g.spiders[i].berserk_at = Some(g.tick);
+                g.spawn_zombie(base + Vec3::new(2.5, 0.0, -7.0), 0.0).ok();
+            }
+            for _ in 0..(2.0 / DT) as u64 {
+                g.step();
+                g.events.clear();
+            }
+            let t0 = std::time::Instant::now();
+            let steps = (20.0 / DT) as u64;
+            let mut moving = 0u64;
+            for _ in 0..steps {
+                g.step();
+                g.events.clear();
+                moving += g.spiders.iter().filter(|s| s.moves.act.is_some()).count() as u64;
+            }
+            let ms = t0.elapsed().as_secs_f64() * 1000.0 / steps as f64;
+            let made: usize = g.spiders.iter().map(|s| s.moves.done.len()).sum();
+            println!(
+                "MOVES cost: {n} spiders, moves {on}: {ms:.2} ms a step, {:.1} spider-s in a move, {made} moves",
+                moving as f64 * DT as f64
+            );
+        }
+    }
+}
