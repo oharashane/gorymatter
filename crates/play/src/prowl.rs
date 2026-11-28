@@ -153,6 +153,11 @@ pub(crate) struct Tune {
     /// rips anything to get to the player"); `PLAY_SPIDER_TEAR=0` off: the glass and the roof as
     /// before.
     pub(crate) tear: bool,
+    /// Its physical moves (D-209, `moves`; the owner, 2026-11-28): debris cleared, zombies in its way
+    /// torn apart, the berserk menu; `PLAY_SPIDER_MOVES=0` off. `car_moves`, the car among them
+    /// (`PLAY_SPIDER_CAR_MOVES`).
+    pub(crate) moves: bool,
+    pub(crate) car_moves: bool,
     /// After someone up out of its reach on foot (on a ledge, a roof, a car), it climbs the face
     /// between them the learned way (D-187's second addition, `wall::Learn`); off: it hunts as
     /// before, from the ground.
@@ -177,6 +182,8 @@ impl Default for Tune {
             poised: true,
             pull_after: crate::rip::PULL_AFTER,
             tear: std::env::var("PLAY_SPIDER_TEAR").map_or(true, |v| v.trim() != "0"),
+            moves: std::env::var("PLAY_SPIDER_MOVES").map_or(true, |v| v.trim() != "0"),
+            car_moves: std::env::var("PLAY_SPIDER_CAR_MOVES").is_ok_and(|v| v.trim() == "1"),
             // (off: the first night's pick crumpled at the wall's foot in the town, D-187's second
             // addition; on since D-187's ninth addition, the owner's "let's try the new spider climb out too"; `PLAY_SPIDER_CLIMB_UP=0` off)
             climb_up: std::env::var("PLAY_SPIDER_CLIMB_UP").map_or(true, |v| v.trim() != "0"),

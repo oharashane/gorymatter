@@ -77,6 +77,8 @@ mod map;
 mod meshcar;
 mod monster;
 mod mounted;
+mod moves;
+mod movesdemo;
 mod net;
 mod overheat;
 mod paint;
@@ -1440,6 +1442,8 @@ struct Game {
     ears_demo: eyes::EarsDemo,
     /// For pictures, the spiders v2 (D-182).
     spider_demo: spiderdemo::SpiderDemo,
+    /// D-209's pictures (`PLAY_MOVES_DEMO`).
+    moves_demo: movesdemo::MovesDemo,
     /// The spiders' webs (D-184), and their pictures.
     webs: webs::Webs,
     webs_demo: webdemo::WebsDemo,
@@ -2517,6 +2521,7 @@ impl Game {
             fall_demo: falls::FallDemo::default(),
             ears_demo: eyes::EarsDemo::default(),
             spider_demo: spiderdemo::SpiderDemo::default(),
+            moves_demo: movesdemo::MovesDemo::default(),
             webs: webs::Webs::default(),
             webs_demo: webdemo::WebsDemo::default(),
             slice_demo: slicedemo::SliceDemo::default(),
@@ -7314,6 +7319,7 @@ impl Game {
         self.bats_demo();
         // (for pictures, the spiders v2, D-182)
         self.spider_demo();
+        self.moves_demo();
         // (for pictures, the webs, D-184)
         self.webs_demo();
         self.slice_demo();
@@ -12263,6 +12269,7 @@ mod tests {
     mod softcar;
     mod spawnzs;
     mod spells;
+    mod spidermoves;
     mod spiderrip;
     mod spiders2;
     mod spiders3;
