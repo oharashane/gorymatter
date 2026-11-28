@@ -71,6 +71,14 @@ const REACH_EDGE: f32 = 0.04;
 /// under the car lifted and tipped it, D-187's third addition). A held foot dragged more than
 /// `RESTEP_LOST` m from its hold has lost it and is re-planted first.
 const RAISED: Vec3 = Vec3::new(1.3, 1.0, 0.2);
+/// Raised as `RAISED` has it for an opening whose top stands this high over the ground (m: the
+/// sedan's rear side window at its file's size, 1.15 m), and for a higher one that much higher, so the
+/// held pair clears the car's side whatever its size (carscale, the coordinator for the owner: the
+/// front pair raised against the window's top edge, not to a fixed height). The sedan made 1.10
+/// times its size has that window's top 1.26 m up, and at the fixed height a raised front leg swept
+/// in through the opening onto the driver's seat body (10.8 kN at its weld) and threw the driver
+/// before the bite.
+const RAISED_TOP: f32 = 1.15;
 const RAISE_TIME: f32 = 0.6;
 const RAISE_DRAW: f32 = 0.5;
 const RESTEP_FAR: f32 = 0.5;
@@ -279,8 +287,12 @@ impl Game {
                 });
             }
             let b = self.spiders[i].spider.build;
+            let (pos, _, _, _) = self.spiders[i].spider.torso_state(&self.world);
+            let top = pane.c.y + pane.u.y.abs() + pane.v.y.abs();
+            let ground = self.floor_at(pos.x, pos.z, pos.y);
+            let over = (top - ground - RAISED_TOP).max(0.0);
             for (leg, side) in [(0usize, 1.0f32), (4, -1.0)] {
-                let to = b.hip(leg) + Vec3::new(side * RAISED.x, RAISED.y, RAISED.z);
+                let to = b.hip(leg) + Vec3::new(side * RAISED.x, RAISED.y + over, RAISED.z);
                 self.poise_raise(i, leg, to, RAISE_TIME, RAISE_DRAW);
             }
             let r = &mut self.spiders[i].rage;
