@@ -454,6 +454,28 @@ const IK_FLOOR: f32 = 0.05;
 /// two reaches as near, the one nearer its pose.
 const IK_STAY: f32 = 0.004;
 
+/// A reach keeps this clear of its own trunk and head (m): the forearm, the elbow and the piece held
+/// (but for its cut end, `HELD_END`). Ways round where the held arm was pushed into the chest or
+/// under the hips stalled there (`reattach_fetch_probe`'s ways 4 and 5, D-206's addition).
+const IK_CLEAR: f32 = 0.03;
+/// An arm carried to its stump goes over the head when its straight way passes nearer the head
+/// than this (m, past both thicknesses), its cut end this far over the head's top (m).
+const OVER_CLEAR: f32 = 0.05;
+const OVER_UP: f32 = 0.2;
+/// A reach's way from the pose now is looked at in this many steps.
+const IK_WAY: usize = 5;
+/// The held piece's cut end left out of that (m): it goes to the stump, on the chest or the hips.
+const HELD_END: f32 = 0.1;
+
+/// What a reach keeps clear of: the floor under it, its own trunk's and head's capsules (ends,
+/// radius), the piece it holds (its capsule, short of the cut end) and its forearm's thickness.
+struct Around {
+    floor: f32,
+    trunk: Vec<(Vec3, Vec3, f32)>,
+    held: Option<(Vec3, Vec3, f32)>,
+    arm_r: f32,
+}
+
 /// The turns of an arm on its shoulder and its elbow as Jolt's joints read them (`p`: the
 /// shoulder's twist about the arm and its pyramid's two swings, in its joint's own frame, then the
 /// elbow's bend), and where they put its elbow, its hand and its tip.
@@ -561,7 +583,7 @@ fn reach_within(
     hand: Vec3,
     tip: Vec3,
     target: Vec3,
-    floor: f32,
+    around: &Around,
     starts: &[(Quat, Quat)],
 ) -> Option<(Quat, Quat, f32)> {
     let upper = fore - 1;
@@ -584,13 +606,48 @@ fn reach_within(
     };
     let read = |u: Quat, f: Quat| fk.read(u, f);
     let now = read(s.rot[upper], s.rot[fore]);
-    let cost = |q: [f32; 4]| -> f32 {
+    // (the held piece's capsule, but for its cut end, fixed to the forearm as it is held now)
+    let held = around.held.map(|(a, b, r)| {
+        let local = |x: Vec3| s.rot[fore].inverse() * (x - elbow);
+        (local(a), local(b), r)
+    });
+    // (what a pose puts under the floor or into its own trunk or head: the elbow and the hand
+    // under the floor; the forearm to the hand and the piece held into the trunk or the head)
+    let blocked = |q: [f32; 4]| -> f32 {
         let (e, hd, t) = fk.points(q);
-        let under = |y: f32| (floor + IK_FLOOR - y).max(0.0);
+        let under = |y: f32| (around.floor + IK_FLOOR - y).max(0.0);
+        let (_, f) = fk.turns(q);
+        let mut into = under(e.y).powi(2) + under(hd.y).powi(2);
+        // (the piece held pressed into the ground: its ends and its cut end at least its thickness
+        // up, or the ground holds it, hand and all)
+        if let Some((a, b, r)) = held {
+            for y in [(e + f * a).y, (e + f * b).y, t.y] {
+                into += (around.floor + r + 0.01 - y).max(0.0).powi(2);
+            }
+        }
+        for &(c0, c1, cr) in &around.trunk {
+            let gap = bite::segments(e, hd, c0, c1) - cr - around.arm_r;
+            into += (IK_CLEAR - gap).max(0.0).powi(2);
+            if let Some((a, b, r)) = held {
+                let gap = bite::segments(e + f * a, e + f * b, c0, c1) - cr - r;
+                into += (IK_CLEAR - gap).max(0.0).powi(2);
+            }
+        }
+        into
+    };
+    let cost = |q: [f32; 4]| -> f32 {
+        let t = fk.points(q).2;
         let stay: f32 = (0..4).map(|k| (q[k] - now[k]).powi(2)).sum();
-        (t - target).length_squared()
-            + 4.0 * (under(e.y).powi(2) + under(hd.y).powi(2))
-            + IK_STAY * stay
+        // (and on the way there from the pose now, as its motors would turn it: a pose whose way
+        // goes through the floor is not got to, the arm pressed on the ground, D-206's addition)
+        let way: f32 = (1..IK_WAY)
+            .map(|n| {
+                let k = n as f32 / IK_WAY as f32;
+                blocked(std::array::from_fn(|i| now[i] + (q[i] - now[i]) * k))
+            })
+            .sum::<f32>()
+            / (IK_WAY - 1) as f32;
+        (t - target).length_squared() + 4.0 * (blocked(q) + way) + IK_STAY * stay
     };
     let mut best: Option<([f32; 4], f32)> = None;
     let mut tries = vec![now];
@@ -1131,6 +1188,25 @@ impl Game {
             };
             let mid = pose(&self.world, self.zombies[zi].body.parts[base])?.0;
             let target = at + (at - mid).normalize_or_zero() * FACE;
+            // (an arm whose way to the stump goes through its head is carried over it first: the
+            // way from the cut end straight to the stump's face clear of the head by the piece's
+            // thickness and `OVER_CLEAR`, or the cut end goes to `OVER_UP` m over the head halfway
+            // along; held round the face, the piece lay against the head with the stump 0.4 m off,
+            // `reattach_fetch_probe`'s way 3, D-206's addition)
+            let target = if is_arm(j.top) && !spec.parts[h::HEAD].lost() {
+                let (hp, hq) = pose(&self.world, self.zombies[zi].body.parts[h::HEAD])?;
+                let (h0, h1, hr) = bite::capsule_of(&spec.parts[h::HEAD].geometry, hp, hq);
+                let pr = bite::geometry_half_radius(&self.pieces[pi].spec.parts[j.top].geometry);
+                let clear = bite::segments(end, target, h0, h1) - hr - pr;
+                if clear < OVER_CLEAR {
+                    let over = (end + target) * 0.5;
+                    over.with_y(over.y.max(hp.y + hr + OVER_UP))
+                } else {
+                    target
+                }
+            } else {
+                target
+            };
             #[cfg(test)]
             if tick.is_multiple_of(15) && std::env::var_os("REATTACH_TRACE").is_some() {
                 // (what the piece's top part touches of the zombie: each part's clearance)
@@ -1147,6 +1223,31 @@ impl Game {
                     .collect();
                 near.sort_by(|x, y| x.0.total_cmp(&y.0));
                 near.truncate(3);
+                // (and the piece's other parts: the nearest of the zombie's to each)
+                let pb = &self.pieces[pi];
+                let others: Vec<String> = (0..h::PART_COUNT)
+                    .filter(|&k| k != j.top && !pb.spec.parts[k].cut)
+                    .filter_map(|k| {
+                        let (kp, kr) = self.part_pose(pb, k)?;
+                        let (c0, c1, rc) = bite::capsule_of(&pb.spec.parts[k].geometry, kp, kr);
+                        let best = (0..h::PART_COUNT)
+                            .filter(|&i| !spec.parts[i].lost())
+                            .filter_map(|i| {
+                                let (p, q) = pose(&self.world, zb.parts[i])?;
+                                let (b0, b1, rb) = bite::capsule_of(&spec.parts[i].geometry, p, q);
+                                Some((bite::segments(c0, c1, b0, b1) - rc - rb, i))
+                            })
+                            .min_by(|x, y| x.0.total_cmp(&y.0))?;
+                        Some(format!(
+                            "{} {:.3} from {} (y {:.2})",
+                            h::PARTS[k].name,
+                            best.0,
+                            h::PARTS[best.1].name,
+                            kp.y
+                        ))
+                    })
+                    .collect();
+                eprintln!("RAPIECE {:.2} s: {others:?}", tick as f32 * DT);
                 let bend = (elbow - shoulder).angle_between(hand - elbow);
                 eprintln!(
                     "RABRING {:.2} s: cut end {:.2} m from the stump {:.2} (end {:.2}), hand target {:.2} m from the shoulder, the hand {:.2} m from it; hold stretched {:.3}, elbow bent {:.2} rad, clear of {:?}, end to target {:.2}",
@@ -1304,8 +1405,37 @@ impl Game {
         if ik_on() {
             let floor = self.floor_at(shoulder.x, shoulder.z, shoulder.y + 0.5);
             let starts: Vec<(Quat, Quat)> = poles.iter().map(|&p| free(p)).collect();
+            let spec = &body.spec;
+            let trunk = [h::PELVIS, h::ABDOMEN, h::CHEST, h::HEAD]
+                .into_iter()
+                .filter(|&i| !spec.parts[i].lost())
+                .map(|i| bite::capsule_of(&spec.parts[i].geometry, s.pos[i], s.rot[i]))
+                .collect();
+            // (the piece held, its capsule but for `HELD_END` m at its cut end, `tip`)
+            let held = tip.and_then(|tip| {
+                let b = self
+                    .pieces
+                    .iter()
+                    .find(|b| b.parts.get(j.top) == Some(&j.piece))?;
+                let (tp, tr) = self.part_pose(b, j.top)?;
+                let (a0, a1, r) = bite::capsule_of(&b.spec.parts[j.top].geometry, tp, tr);
+                let (near, far) = if a0.distance(tip) < a1.distance(tip) {
+                    (a0, a1)
+                } else {
+                    (a1, a0)
+                };
+                let len = near.distance(far);
+                let cut = (HELD_END - near.distance(tip).min(HELD_END)).min(len * 0.5);
+                Some((near + (far - near).normalize_or_zero() * cut, far, r))
+            });
+            let around = Around {
+                floor,
+                trunk,
+                held,
+                arm_r: bite::geometry_half_radius(&spec.parts[j.hand].geometry),
+            };
             if let Some((u, f, m)) = reach_within(
-                &s, &body.spec, j.hand, shoulder, elbow, hand, tipped, target, floor, &starts,
+                &s, &body.spec, j.hand, shoulder, elbow, hand, tipped, target, &around, &starts,
             ) {
                 (wu, wf, miss) = (u, f, m);
             }
@@ -1411,7 +1541,8 @@ impl Game {
 
     /// The arm's pull (bite5's `ARM_PULL`'s kind: what its arm does, as a force): while its hand
     /// holds piece `pi` and the stump is within its arm's reach, a force on the piece's cut end
-    /// (`end`) toward the stump (`at`), `PULL_K` a metre off, at most `PULL_MOST`, and the same on
+    /// (`end`) toward where the arm carries it (`at`: the stump's face, or over the head on the way
+    /// there), `PULL_K` a metre off, at most `PULL_MOST`, and the same on
     /// the part the stump is on the other way, so nothing is pushed from outside. Off with
     /// `PLAY_REATTACH_PULL=0`.
     #[allow(clippy::too_many_arguments)]
@@ -1709,14 +1840,16 @@ impl Game {
 }
 
 impl Game {
-    /// For pictures, `PLAY_REATTACH_DEMO=arm|leg[,secs]`: `secs` s (15 unless given) after the first
-    /// player is in, the sun up, on the race track's main straight: a smart city zombie without its
-    /// left arm (`arm`) or its left leg (`leg`), crawling, and another zombie's left arm or leg lying
-    /// 3 m off behind it and to its left. Every half second `reattach demo: at (x, y, z)` says where its
+    /// For pictures, `PLAY_REATTACH_DEMO=arm|leg[,secs[,way]]`: `secs` s (15 unless given) after the
+    /// first player is in, the sun up, on the race track's main straight: a smart city zombie without
+    /// its left arm (`arm`) or its left leg (`leg`), crawling, and another zombie's left arm or leg
+    /// lying 3 m off behind it and to its left (or `way` degrees round from straight ahead, as
+    /// `reattach_fetch_probe`'s ways). Every half second `reattach demo: at (x, y, z)` says where its
     /// chest is, and `reattach demo: limb at (x, y, z)` where the limb lies, for the film's camera.
     pub(crate) fn reattach_demo(&mut self) {
-        static ASKED: std::sync::OnceLock<Option<(usize, f32)>> = std::sync::OnceLock::new();
-        let Some((part, secs)) = *ASKED.get_or_init(|| {
+        static ASKED: std::sync::OnceLock<Option<(usize, f32, Option<f32>)>> =
+            std::sync::OnceLock::new();
+        let Some((part, secs, way)) = *ASKED.get_or_init(|| {
             let v = std::env::var("PLAY_REATTACH_DEMO").ok()?;
             let mut it = v.split(',');
             let part = match it.next()?.trim() {
@@ -1728,7 +1861,8 @@ impl Game {
                 .next()
                 .and_then(|s| s.trim().parse().ok())
                 .unwrap_or(15.0);
-            Some((part, secs))
+            let way = it.next().and_then(|s| s.trim().parse().ok());
+            Some((part, secs, way))
         }) else {
             return;
         };
@@ -1740,7 +1874,7 @@ impl Game {
             if ((self.tick - first) as f32) < secs / DT {
                 return;
             }
-            if let Err(e) = self.reattach_demo_set(part) {
+            if let Err(e) = self.reattach_demo_set(part, way) {
                 println!("reattach demo: {e}");
                 self.reattach.demo = Some((self.tick, u64::MAX));
             }
@@ -1766,7 +1900,11 @@ impl Game {
         }
     }
 
-    fn reattach_demo_set(&mut self, part: usize) -> Result<(), Box<dyn std::error::Error>> {
+    fn reattach_demo_set(
+        &mut self,
+        part: usize,
+        way_deg: Option<f32>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         self.flip_sun(0);
 
         let tr = self.city.track.as_ref().ok_or("no track")?;
@@ -1778,7 +1916,15 @@ impl Game {
         // the limb: another zombie's, cut off and the zombie taken away
         // (behind it and to its left, where it has to turn and crawl to it: `reattach_fetch_probe`'s
         // third way round)
-        let limb_at = at - side * 2.6 - way * 1.5;
+        // (or, given `way_deg`, 3 m off that way round as `reattach_fetch_probe` lays it: 0 ahead,
+        // 90 to its left)
+        let limb_at = match way_deg {
+            Some(d) => {
+                let a = d.to_radians();
+                at + (-side * a.sin() + way * a.cos()) * 3.0
+            }
+            None => at - side * 2.6 - way * 1.5,
+        };
         let limb_at = limb_at.with_y(self.floor_at(limb_at.x, limb_at.z, at.y + 3.0));
         self.spawn_zombie_as(0, 0, Variant::default(), false, limb_at, yaw + 1.2)?;
         let donor = self.zombies.len() - 1;
