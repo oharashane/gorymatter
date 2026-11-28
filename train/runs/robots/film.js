@@ -13,7 +13,7 @@ const VIEW = process.env.VIEW || 'side', DIST = Number(process.env.DIST || 5.5),
 const ROBOT = Number(process.env.ROBOT || 0), DUR = Number(process.env.DUR || 28), SUN = process.env.SUN === '1';
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   // (a name, as every page needs one to join, D-157's second addition)
   await page.addInitScript((n) => { try { localStorage.setItem('gm-name', n); } catch (e) { /* none kept */ } document.cookie = `gm-name=${n}; path=/; max-age=86400; SameSite=Lax`; }, 'robotcam');

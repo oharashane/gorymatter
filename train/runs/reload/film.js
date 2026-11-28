@@ -16,7 +16,7 @@ const [, , port, out, scene] = process.argv;
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 for (const d of ['own', 'seen']) fs.mkdirSync(path.join(out, d), { recursive: true });
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const errs = [];
   const open = async (name) => {
     const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });

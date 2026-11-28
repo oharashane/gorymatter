@@ -15,7 +15,7 @@ const SECS = Number(process.env.SECS || 16);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 for (const d of ['fp', 'side']) fs.mkdirSync(path.join(out, d), { recursive: true });
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.addInitScript(() => { try { localStorage.setItem('gm-name', 'film'); } catch (e) {} });
   const errs = [];

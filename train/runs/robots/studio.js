@@ -35,7 +35,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const bodies = specs.map((s) => { const [label, file] = s.split('='); return { label, body: parse(fs.readFileSync(file, 'utf8')) }; });
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 800, height: 1000 } });
   page.on('pageerror', (e) => console.log('page error:', e.message));
   await page.setContent(PAGE);

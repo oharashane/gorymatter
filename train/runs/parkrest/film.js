@@ -14,7 +14,7 @@ const BACK = Number(process.env.CAM_BACK || 7), SIDE = Number(process.env.CAM_SI
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(out, { recursive: true });
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   await page.addInitScript(() => { try { localStorage.setItem('gm-name', 'springs'); } catch (e) { /* none */ } document.cookie = 'gm-name=springs; path=/; max-age=86400; SameSite=Lax'; });
   page.on('pageerror', (e) => console.log('pageerror', e.message));

@@ -25,7 +25,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16
 const [,, what, port, outDir, label] = process.argv;
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 fs.mkdirSync(outDir, { recursive: true });
-const ARGS = ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'];
+const ARGS = ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'];
 const W = Number(process.env.VIEW_W || 1280), H = Number(process.env.VIEW_H || 720);
 
 async function open(browser, name) {

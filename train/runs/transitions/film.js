@@ -15,7 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // a turn counts as reached only at its own height, as one landing is over another)
 const STAIRS = [[27.85, 160.9, 0.15], [27.85, 159.2, 0.15], [27.9, 158.05, 0.15], [27.0, 158.05, 0.15], [22.8, 158.05, 2.68], [22.8, 156.65, 2.68], [23.7, 156.65, 2.68], [27.9, 156.65, 5.22], [27.9, 158.05, 5.22], [27.0, 158.05, 5.22], [22.8, 158.05, 7.75], [22.8, 156.65, 7.75], [23.7, 156.65, 7.75], [27.9, 156.65, 10.1], [27.9, 158.8, 10.1], [27.9, 160.1, 10.1]];
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const open = async (name) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.addInitScript((n) => { try { localStorage.setItem('gm-name', n); } catch (e) {} }, name);

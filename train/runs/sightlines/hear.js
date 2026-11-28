@@ -17,7 +17,7 @@ const SECS = Number(secsArg || 10), HOLD = Number(process.env.HOLD || SECS - 2),
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hear-'));
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, recordVideo: { dir: tmp, size: { width: 1280, height: 720 } } });
   const page = await context.newPage();
   const born = Date.now();

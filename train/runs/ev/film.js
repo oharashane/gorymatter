@@ -16,7 +16,7 @@ const [, , port, out, scene] = process.argv;
 const PITCH = Number(process.env.PITCH || -0.22);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.addInitScript(() => { try { localStorage.setItem('gm-name', 'evfilm'); } catch (e) { /* none kept */ } document.cookie = 'gm-name=evfilm; path=/; max-age=86400; SameSite=Lax'; });
   const errs = [];
