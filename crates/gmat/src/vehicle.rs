@@ -220,6 +220,15 @@ pub struct CageSpec {
     /// rating before the post it hangs on bends).
     #[serde(default)]
     pub pillars: Option<f32>,
+    /// Whether it carries its cage by default (D-202: the owner's "cabin frame start with sedan";
+    /// the sedan, the police car and the wagon on, the rest of the family's cages kept for when
+    /// asked for, `PLAY_CAGE_ONLY`).
+    #[serde(default = "cage_on")]
+    pub on: bool,
+}
+
+fn cage_on() -> bool {
+    true
 }
 
 /// A vehicle's petrol tank (D-188's addition): what it holds full (litres), its middle against the

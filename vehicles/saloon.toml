@@ -429,4 +429,7 @@ colour = "steel"
 # --- its cabin cage (D-202 step two, play's cagecar; on by default, PLAY_CAGE=0 for none): its metal as a
 # share of the softcar lab cage's, sturdier the heavier and sturdier the car
 [cage]
+# (kept, off by default: the owner's "cabin frame start with sedan"; `PLAY_CAGE_ONLY` names it to
+# cage it, D-202)
+on = false
 strength = 1.0

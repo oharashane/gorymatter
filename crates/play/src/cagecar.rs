@@ -120,11 +120,19 @@ pub(crate) fn strength_for(model: &str, file: &VehicleFile) -> Option<f32> {
     if std::env::var("PLAY_CAGE").as_deref() == Ok("0") {
         return None;
     }
-    // (`PLAY_CAGE_ONLY`: only these kinds, comma separated, a measure)
-    if let Ok(only) = std::env::var("PLAY_CAGE_ONLY")
-        && !only.is_empty()
-        && !only.split(',').any(|m| m.trim() == model)
-    {
+    // (`PLAY_CAGE_ONLY`: only these kinds, comma separated, a measure; a kind named there is
+    // caged even if its file's cage is off)
+    let only = std::env::var("PLAY_CAGE_ONLY")
+        .ok()
+        .filter(|o| !o.is_empty());
+    let named = only
+        .as_ref()
+        .is_some_and(|o| o.split(',').any(|m| m.trim() == model));
+    if only.is_some() && !named {
+        return None;
+    }
+    // (off by its file, D-202's scope: only the sedan, the police car and the wagon by default)
+    if !named && file.cage.is_some_and(|c| !c.on) {
         return None;
     }
     // (`PLAY_CAGE_STRENGTH_SCALE`: every cage's strength times this, a measure)
