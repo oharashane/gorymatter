@@ -895,6 +895,8 @@ impl Game {
                 seen.push(body);
                 // (the robots' attack helicopter: what its weak places take, D-205)
                 self.gunship_struck(body, at, spec.counts, by);
+                // (the robots' fire dog: its tank, a leg, its body, D-207)
+                self.dog_struck(body, at, spec.counts, by);
                 // a barrel takes the shot; enough of them and it bursts (D-30)
                 if let Some(i) = self.barrels.iter().position(|b| b.body == body) {
                     self.barrels[i].shots += spec.counts;

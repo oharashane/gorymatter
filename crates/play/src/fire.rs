@@ -352,6 +352,13 @@ impl Burnable {
     }
 }
 
+/// A flame thrower's fuel (D-207): it lights a vehicle's part that burns within this of where it
+/// lands (m); on the ground it joins a sprayed pool within this (m); and the tank its pools are
+/// from (no tank's: `Key::Pool` numbers start at 1).
+pub(crate) const SPRAY_NEAR: f32 = 1.0;
+pub(crate) const SPRAY_JOIN: f32 = 0.75;
+pub(crate) const SPRAYED: Key = Key::Pool(0);
+
 /// A vehicle's parts that burn or heat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum VehPart {
@@ -2333,6 +2340,102 @@ impl Game {
             self.fire.entries[t].by = by;
             if !self.fire.entries[t].spilled {
                 self.fire_spill(t, true);
+            }
+        }
+        self.fire.fresh = true;
+    }
+
+    /// A flame thrower's burning fuel met `body` at `point` (D-207): what it is catches as the
+    /// spell lights it, if it burns: a thing, a zombie or the dead, a spider, a vehicle at the
+    /// nearest part of it that burns within `SPRAY_NEAR`. Whether it caught or burns already
+    /// (false: the fuel runs off it). `fire_bodies` first, once a tick.
+    pub(crate) fn fire_touch(&mut self, body: BodyId, point: Vec3, by: Option<u32>) -> bool {
+        if self.fire.off {
+            return false;
+        }
+        let key = match self.fire.by_body.get(&body).copied() {
+            Some(Owner::Obj(o)) => {
+                if self.barrels.iter().any(|b| b.obj == o) {
+                    return true;
+                }
+                Key::Obj(o)
+            }
+            Some(Owner::Flesh(first)) => Key::Flesh(first),
+            Some(Owner::Spider(i)) => Key::Spider(i),
+            Some(Owner::Veh(slot)) => {
+                self.fire_vehicle(slot);
+                let near = self
+                    .fire
+                    .entries
+                    .iter()
+                    .filter(
+                        |e| matches!(e.key, Key::Veh(s, p) if s == slot && p != VehPart::Battery),
+                    )
+                    .filter(|e| e.fuel.is_some() && !e.out)
+                    .map(|e| (self.fire_part_gap(slot, e, point), e.key))
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                match near {
+                    Some((d, key)) if d < SPRAY_NEAR => key,
+                    _ => return false,
+                }
+            }
+            None => return false,
+        };
+        self.ignite(key, by)
+    }
+
+    /// `litres` of a flame thrower's burning fuel landed at `at` on something that does not burn
+    /// (D-207): a box of the town's that burns there catches; else it burns on the ground under
+    /// it as a pool (D-188's spilled petrol), joined to a sprayed pool within `SPRAY_JOIN` of it,
+    /// alight. Nothing from more than 4 m over the ground (it burns out as it falls).
+    pub(crate) fn fire_splash(&mut self, at: Vec3, litres: f32, by: Option<u32>) {
+        if self.fire.off || litres <= 0.0 {
+            return;
+        }
+        self.fire_statics();
+        let st = self
+            .fire
+            .statics
+            .iter()
+            .find(|s| {
+                let m = 0.05;
+                at.x >= s.b[0].min(s.b[3]) - m
+                    && at.x <= s.b[0].max(s.b[3]) + m
+                    && at.y >= s.b[1].min(s.b[4]) - m
+                    && at.y <= s.b[1].max(s.b[4]) + m
+                    && at.z >= s.b[2].min(s.b[5]) - m
+                    && at.z <= s.b[2].max(s.b[5]) + m
+            })
+            .map(|s| Key::Static(static_key(&s.b)));
+        if let Some(k) = st {
+            self.ignite(k, by);
+            return;
+        }
+        let ground = self.floor_at(at.x, at.z, at.y + 0.3);
+        if at.y - ground > 4.0 {
+            return;
+        }
+        let at = Vec3::new(at.x, ground + 0.01, at.z);
+        let join = self.fire.entries.iter().position(|e| {
+            e.from == Some(SPRAYED)
+                && (e.at.y - at.y).abs() < 0.5
+                && e.at.with_y(0.0).distance(at.with_y(0.0)) < e.r.max(SPRAY_JOIN)
+        });
+        match join {
+            Some(p) => {
+                let e = &mut self.fire.entries[p];
+                e.mass += litres * PETROL_KG_L;
+                e.mass0 = e.mass0.max(e.mass);
+                let area = (e.mass / PETROL_KG_L / 1000.0) / SPILL_DEEP;
+                e.r = (area / std::f32::consts::PI).sqrt().max(e.r);
+                e.area = std::f32::consts::PI * e.r * e.r;
+                e.out = false;
+                if !e.burning() {
+                    light_up(e, 1.0);
+                }
+            }
+            None => {
+                self.fire_new_pool(SPRAYED, at, litres, by, true);
             }
         }
         self.fire.fresh = true;

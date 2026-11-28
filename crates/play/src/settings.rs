@@ -177,8 +177,10 @@ pub(crate) enum K {
     DarkModel,
     // (D-205: the robots' attack helicopter)
     Gunship,
+    // (D-207: the robots' fire dog)
+    Firedog,
 }
-pub(crate) const COUNT: usize = 91;
+pub(crate) const COUNT: usize = 92;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -512,6 +514,11 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::Gunship, "gunship", "Vehicles", "the robots' attack helicopter", "", Bool, (1.0, 0.0, 1.0, 1.0),
         "On, the black robots keep an attack helicopter on a pad in their base: it lifts off only to hunt whoever is targeted for termination, fires its two chain guns at them from off and above, and flies home after five minutes or when there is nobody to hunt. Rounds bring it down: one rifle round in its fuel cell under its belly, or many in its engines, its tail rotor or its tail boom. Landed, E at its door takes it. Applies when the server starts again.",
         "D-205", Restart),
+    // (D-207: the owner, 2026-11-27: "robot faction certainly", "let's do the robot dog first, see
+    // how that fire goes"; off until he has seen its films)
+    row(K::Firedog, "firedog", "Creatures", "the robots' fire dog", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "On, a black four-legged robot with a flame thrower on its back walks a round outside the robots' base. It burns zombies and spiders it sees, and players only if they provoke it or are targeted for termination. One rifle round in its fuel tank blows it up; unable to move for 25 seconds, it blows itself up. A fresh one comes three minutes after one is lost.",
+        "D-207", Restart),
 ];
 
 /// One value of each setting, in `K`'s order.

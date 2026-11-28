@@ -37,6 +37,7 @@ mod daily;
 mod dark;
 mod darkmagic;
 mod dealer;
+mod dog;
 mod doors;
 mod dump;
 mod ebike;
@@ -1732,6 +1733,8 @@ struct Game {
     police: police::Police,
     /// The robots' attack helicopter (D-205).
     gunship: gunship::Gunships,
+    /// The robots' fire dogs (D-207).
+    dogs: dog::Dogs,
     /// The robots' electric bubbles round whoever they caught (D-194).
     bubbles: bubble::Bubbles,
     /// The bats (D-181).
@@ -2682,6 +2685,7 @@ impl Game {
                 ..police::Police::default()
             },
             gunship: gunship::Gunships::default(),
+            dogs: dog::Dogs::default(),
             bubbles: bubble::Bubbles::default(),
             bats: bats::Bats {
                 on: !cfg!(test),
@@ -7177,6 +7181,11 @@ impl Game {
             if let Err(e) = self.make_gunship() {
                 eprintln!("play: the attack helicopter: {e}");
             }
+            // (and the robots' fire dog on its round outside the base after it, the last bodies
+            // of all, behind the world's `firedog` setting, D-207)
+            if let Err(e) = self.make_dogs() {
+                eprintln!("play: the fire dog: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -7247,6 +7256,8 @@ impl Game {
         self.base_demo();
         // (for pictures, the robots' attack helicopter hunting and brought down, D-205)
         self.gunship_demo();
+        // (for pictures, the robots' fire dog, D-207)
+        self.dogs_demo();
         // (for pictures, a friend's rescue from a robot's bubble, D-194)
         self.bubble_demo();
         // (for pictures, D-172's hands and doors)
@@ -7497,6 +7508,8 @@ impl Game {
         // (the robots' base: who is wanted, every base robot's mind, D-189)
         self.base_tick();
         self.troopers_tick();
+        // (the robots' fire dogs: their minds, their trot, their flame, D-207)
+        self.dogs_tick();
         // (the robots' bubbles pushed by their fields toward where their robots want them, D-194)
         self.bubble_tick();
         // (the rounds in flight, D-198: those fired this tick on their first segment)
@@ -12141,6 +12154,7 @@ mod tests {
     mod daily;
     mod darkmagic;
     mod dealer;
+    mod dog;
     mod driving;
     mod dually;
     mod dump;
