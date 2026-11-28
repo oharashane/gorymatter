@@ -455,7 +455,10 @@ mass = 3
 breaks = 8000
 colour = "black"
 
-# --- its cabin cage (D-202 step two, play's cagecar; only behind PLAY_CAGE so far): its metal as a
+# --- its cabin cage (D-202 step two, play's cagecar; on by default, PLAY_CAGE=0 for none): its metal as a
 # share of the softcar lab cage's, sturdier the heavier and sturdier the car
 [cage]
-strength = 1.25
+# (halved, the coordinator's call under the owner's standing word, 2026-11-28: "monster truck
+# should crush the sedan"; at full strength a monster truck tipped past 30 degrees over it and the
+# dually's plow stalled on it, D-202. Was 1.25)
+strength = 0.625
