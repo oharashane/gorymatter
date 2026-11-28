@@ -127,7 +127,13 @@ pub(crate) fn strength_for(model: &str, file: &VehicleFile) -> Option<f32> {
     {
         return None;
     }
-    file.cage.map(|c| c.strength)
+    // (`PLAY_CAGE_STRENGTH_SCALE`: every cage's strength times this, a measure)
+    let scale = std::env::var("PLAY_CAGE_STRENGTH_SCALE")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|v| *v > 0.0)
+        .unwrap_or(1.0);
+    file.cage.map(|c| c.strength * scale)
 }
 
 /// The frame one cabin panel is welded to.

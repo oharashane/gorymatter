@@ -159,10 +159,14 @@ fn car_numbers() {
 /// Taken again for the cage's bare points' mass taken off the chassis (D-202 step two's addition,
 /// softcar2-on: the caged car weighs what the plain one does). The sedan was [8.183333, 152.27184,
 /// 38.760315, 2.9]; now [8.283334, 154.66524, 39.30223, 3.0833335] (its stop 0.18 s longer, 6.3%).
+///
+/// Taken again for carscale (D-202's carscale addition: the sedan made 1.10 times its size, caged):
+/// it was [8.283334, 154.66524, 39.30223, 3.0833335]; now [8.033334, 154.34595, 39.131927,
+/// 3.0333335] (to 100 km/h 0.25 s sooner, 3.0%).
 #[test]
 fn the_cars_drive_as_they_did() {
     for (model, was) in [
-        ("sedan", [8.283334f32, 154.66524, 39.30223, 3.0833335]),
+        ("sedan", [8.033334f32, 154.34595, 39.131927, 3.0333335]),
         ("police", [7.3333335, 186.80841, 37.78188, 2.766667]),
     ] {
         let n = numbers(model);
