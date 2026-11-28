@@ -129,6 +129,7 @@ mod stepup;
 mod stuck;
 mod sun;
 mod swing;
+mod tear;
 mod throw;
 mod tidy;
 mod tow;
@@ -12262,6 +12263,7 @@ mod tests {
     mod softcar;
     mod spawnzs;
     mod spells;
+    mod spiderrip;
     mod spiders2;
     mod spiders3;
     mod spiders4;

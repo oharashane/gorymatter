@@ -39,7 +39,7 @@ const LEAD_MOST: f32 = 1.5;
 const ON_IT: f32 = 3.0;
 /// A window within this of the head of whoever sits inside (m) is one it goes for: it stands
 /// `AT_WINDOW` m out from it (its middle within `STAND_NEAR` m of there) to strike and reach in.
-const STRIKE_NEAR: f32 = 1.6;
+pub(crate) const STRIKE_NEAR: f32 = 1.6;
 const AT_WINDOW: f32 = 1.3;
 const STAND_NEAR: f32 = 1.0;
 /// Reaching in, its jaws not `CAUGHT_GAIN` m nearer them in `CAUGHT_FOR` s, it is caught and lines
@@ -65,6 +65,9 @@ const LINED_UP: f32 = 0.12;
 const LINE_UP_MOST: f32 = 3.0;
 const REACH_LOW: f32 = 0.0;
 const REACH_EDGE: f32 = 0.04;
+/// Through an open doorway at someone who sits beyond its end, its head comes in turned this far
+/// toward them (rad, D-208).
+const SLANT: f32 = 0.8;
 /// While it reaches in its front pair are held up out of the way (in its own frame, m), raised over
 /// `RAISE_TIME` s, each foot first drawn in level `RAISE_DRAW` of the way toward its hip, out from
 /// under the car's sill or boot, then lifted (raised straight from where it stood, a front tibia
@@ -120,6 +123,13 @@ pub(crate) struct Rage {
     pub(crate) rip_done: Option<usize>,
     pub(crate) ripped: Vec<crate::rip::Ripped>,
     pub(crate) at_car: Option<(usize, u64)>,
+    /// The door by whoever sits inside torn off first (D-208, `tear`): the tear under way, the
+    /// doors torn off or given up (car, panel), and what each tear came to.
+    pub(crate) tear: Option<crate::tear::Tear>,
+    pub(crate) tear_done: Vec<(usize, usize)>,
+    pub(crate) torn: Vec<crate::tear::Torn>,
+    /// The car whose door held: its roof is gone for with no more wait.
+    pub(crate) door_held: Option<usize>,
     /// What it did at the car this tick, for a trace: "round", "strike", "reach", "poised",
     /// "climb" (at it with no window to go for), "charge", "rip".
     pub(crate) way: &'static str,
@@ -300,6 +310,16 @@ impl Game {
             r.best = (f32::INFINITY, tick);
         }
         let inward = -pane.n.with_y(0.0).normalize_or(-pane.n);
+        // (through an open doorway at someone who sits beyond its end, D-208: aslant, its head
+        // turned `SLANT` rad toward them, so its fangs come round the doorway's post)
+        let du = pane.u.normalize_or_zero();
+        let past = (target - pane.c).dot(du);
+        let room = (pane.u.length() - lab::spider::CEPH_HALF.x).max(0.0);
+        let inward = if pane.thick == 0.0 && past.abs() > room {
+            (inward * SLANT.cos() + du * past.signum() * SLANT.sin()).normalize_or(inward)
+        } else {
+            inward
+        };
         let rot =
             Quat::from_rotation_y(inward.x.atan2(inward.z)) * Quat::from_rotation_x(-REACH_PITCH);
         let jaws = crate::poise::jaws();
@@ -338,7 +358,7 @@ impl Game {
     }
 
     /// Car `slot`'s middle, turn, velocity and half size.
-    fn car_box(&self, slot: usize) -> Option<(Vec3, Quat, Vec3, Vec3)> {
+    pub(crate) fn car_box(&self, slot: usize) -> Option<(Vec3, Quat, Vec3, Vec3)> {
         let v = &self.vehs[slot];
         let b = self.world.body(v.built.chassis).ok()?;
         Some((
@@ -347,6 +367,21 @@ impl Game {
             Vec3::from(b.linear_velocity()),
             Vec3::from(v.file.chassis.size) / 2.0,
         ))
+    }
+
+    /// Whether `p` is over car `slot`'s roof: over its hull's plan and higher than a roof panel
+    /// still on.
+    pub(crate) fn on_top(&self, slot: usize, p: Vec3) -> bool {
+        let Some((c, r, _, half)) = self.car_box(slot) else {
+            return false;
+        };
+        let l = r.inverse() * (p - c);
+        l.x.abs() < half.x
+            && l.z.abs() < half.z
+            && self
+                .car_roof(slot, p)
+                .and_then(|k| pose(&self.world, self.vehs[slot].built.panels[k].body))
+                .is_some_and(|(rp, _)| p.y > rp.y)
     }
 
     /// How far `p` is from car `slot`'s hull (its chassis's box; m, 0 inside it).
@@ -403,6 +438,12 @@ impl Game {
             r.strike = None;
             r.reach_in = None;
             r.rip = None;
+            if r.tear.take().is_some() {
+                self.spiders[i].climb.choose = None;
+            }
+            let r = &mut self.spiders[i].rage;
+            r.tear_done.clear();
+            r.door_held = None;
             r.at_car = None;
             r.last = None;
             self.spiders[i].climb.sticky = false;
@@ -456,7 +497,24 @@ impl Game {
         // (of the windows near them, the one it is nearest the outside of, weighed by how near
         // them it is: walked at straight, round the car to the far one it shoved the car along)
         let window = inside.and_then(|head| {
-            self.panes(slot)
+            // (a doorway whose door is off or swung wide is a way in as a broken pane's is, and
+            // the one it goes for before any glass, D-208)
+            let doorways: Vec<crate::windows::Pane> = self
+                .doorways(slot)
+                .into_iter()
+                .filter(|p| p.c.distance(head) < STRIKE_NEAR)
+                .collect();
+            // (but a pane already broken by them is gone for as before)
+            let panes = self.panes(slot);
+            let holed = panes
+                .iter()
+                .any(|p| !p.whole && p.c.distance(head) < STRIKE_NEAR);
+            let panes = if doorways.is_empty() || holed {
+                panes
+            } else {
+                doorways
+            };
+            panes
                 .into_iter()
                 .filter(|p| p.c.distance(head) < STRIKE_NEAR)
                 .map(|p| {
@@ -484,6 +542,30 @@ impl Game {
         // roof off on purpose, by its legs and its sticky feet, D-187's addition)
         let waited = at_car.is_some_and(|t| tick >= t + (self.den.tune.pull_after / DT) as u64)
             || self.spiders[i].rage.rip.is_some();
+        // (on top of the car, the roof is what is nearest: no wait, D-208)
+        let waited = waited || (on_it && self.on_top(slot, pos));
+        // (the door by them first while its wait for the roof runs, D-208: gripped by a foot and
+        // pulled until its latch and its hinge give; under way, it is seen through)
+        let tearing = self.spiders[i].rage.tear.is_some();
+        if (tearing || (!waited && on_it))
+            && self.spiders[i].rage.rip.is_none()
+            && let Some(head) = inside.or_else(|| (tearing && self.peopled(slot)).then_some(c))
+            && let Some((dir, speed)) = self.tear_way(i, slot, pos, head)
+        {
+            let r = &mut self.spiders[i].rage;
+            r.strike = None;
+            r.reach = None;
+            r.backing = false;
+            r.way = "tear";
+            return Some((dir, speed));
+        }
+        // (a door that held, or one just off: the wait as the tear left it)
+        let at_car = self.spiders[i].rage.at_car.map(|c| c.1).or(at_car);
+        let waited = (waited
+            && at_car.is_some_and(|t| tick >= t + (self.den.tune.pull_after / DT) as u64))
+            || self.spiders[i].rage.rip.is_some()
+            || self.spiders[i].rage.door_held == Some(slot)
+            || (on_it && self.on_top(slot, pos));
         // (whoever sits inside, or the car's middle while someone is still in it: a tick without
         // their points does not end the pull)
         let them = inside.or_else(|| self.peopled(slot).then_some(c));

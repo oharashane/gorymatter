@@ -124,6 +124,10 @@ const STRIKE_EASE: f32 = 0.4;
 /// several in one build).
 /// Feet that grip (D-187's fourth addition, `StickKnobs::grip`): `lab::spider_climb::GRIP` times
 /// its weight a foot, `PLAY_SPIDER_GRIP=k` another, 0 as before.
+pub(crate) fn grip_now() -> f32 {
+    grip_knob()
+}
+
 fn grip_knob() -> f32 {
     static G: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *G.get_or_init(|| {

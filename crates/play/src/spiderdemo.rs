@@ -93,6 +93,8 @@ impl Game {
                 "climb" => 8,
                 "pull" => 9,
                 "climbtown" => 10,
+                // (D-208: a stopped car with someone at its wheel, the spider walking up to it)
+                "door" => 11,
                 _ => return None,
             };
             let secs = it
@@ -139,6 +141,9 @@ impl Game {
         }
         if d.scene == 4 || d.scene == 7 || d.scene == 9 {
             self.spider_demo_far(t);
+        }
+        if d.scene == 11 {
+            self.spider_demo_door(t);
         }
         if d.scene == 6 && !self.spiders.is_empty() {
             // (its eyes hot from 4 s, calm again from 10 s, D-187)
@@ -243,6 +248,10 @@ impl Game {
         }
         if scene == 10 {
             self.spider_demo_climbtown();
+            return;
+        }
+        if scene == 11 {
+            self.spider_demo_door_set();
             return;
         }
         let Some(tr) = self.city.track.as_ref() else {
@@ -455,6 +464,98 @@ impl Game {
             at.x - 12.0,
             at.z - 30.0
         );
+    }
+
+    /// D-208's scene on the far floor (`door`): `PLAY_TEAR_CAR` (a sedan) stopped, the spider
+    /// `PLAY_TEAR_FROM` m (6) out from its driver's side, facing it.
+    fn spider_demo_door_set(&mut self) {
+        let at = Vec3::new(1000.0, 0.0, -300.0);
+        if slab(
+            self,
+            Vec3::new(at.x, -1.0, 0.0),
+            Vec3::new(400.0, 1.0, 400.0),
+        )
+        .is_none()
+        {
+            return;
+        }
+        let model: &'static str = Box::leak(
+            std::env::var("PLAY_TEAR_CAR")
+                .unwrap_or("sedan".into())
+                .into_boxed_str(),
+        );
+        let from: f32 = std::env::var("PLAY_TEAR_FROM")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(6.0);
+        let Some(old) = self.vehs.iter().position(|v| v.model == "sedan") else {
+            return;
+        };
+        let group = self.vehs[old].group;
+        let Ok(mut file) = vehicle::load(&repo_root().join(vehicle::model_path(model))) else {
+            return;
+        };
+        crate::tune(&mut file);
+        self.despawn_vehicle(old);
+        let Ok(slot) = self.spawn_vehicle(model, file, group, at + Vec3::Y * 0.6, 0.0, false, None)
+        else {
+            return;
+        };
+        if self.spiders.is_empty() && self.spawn_spider(at, 0.0).is_err() {
+            return;
+        }
+        let half = self.vehs[slot].file.chassis.size[0] / 2.0;
+        self.place_spider(
+            0,
+            at + Vec3::new(
+                half + from,
+                0.0,
+                std::env::var("PLAY_TEAR_ALONG")
+                    .ok()
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0.5),
+            ),
+            -std::f32::consts::FRAC_PI_2,
+            true,
+        );
+        self.flip_sun(0);
+        self.spider_demo.slot = Some(slot);
+        let p = self.spiders[0].spider.torso_state(&self.world).0;
+        println!(
+            "spider demo: door: spider at ({:.2}, {:.2}, {:.2}); the {model} stopped at ({:.2}, {:.2})",
+            p.x, p.y, p.z, at.x, at.z
+        );
+    }
+
+    /// The `door` scene as it runs: someone at the wheel from half a second in, the hand brake on;
+    /// the spider berserk at the car from 1.5 s.
+    fn spider_demo_door(&mut self, t: f32) {
+        let Some(slot) = self.spider_demo.slot else {
+            return;
+        };
+        if self.spider_demo.driver.is_none() && t >= 0.5 {
+            let (tx, rx) = mpsc::channel();
+            drop(rx);
+            let id = self.join(tx);
+            self.set_name(id, "driver", None);
+            if let Some(k) = self.players.iter().position(|p| p.id == id) {
+                let _ = self.enter_vehicle(k, slot);
+                self.vehs[slot].ign.run = ignition::Run::On;
+            }
+            self.spider_demo.driver = Some(id);
+            return;
+        }
+        let Some(id) = self.spider_demo.driver else {
+            return;
+        };
+        if let Some(k) = self.players.iter().position(|p| p.id == id) {
+            self.players[k].input.hb = true;
+        }
+        if (t - 1.5).abs() < DT / 2.0 && !self.spiders.is_empty() {
+            self.spiders[0].told = None;
+            crate::rage::set_berserk(self, 0, slot);
+            println!("spider demo: berserk at the car");
+        }
     }
 
     /// D-187's scenes on the far floor: `bite` (5), `eyes` (6), `climb` (8).

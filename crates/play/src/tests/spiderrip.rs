@@ -1,0 +1,360 @@
+//! A berserk spider tears the door off a car to get at whoever sits by it (D-208, `tear`; the
+//! owner, 2026-11-27: "it would be cool if the spider just rips apart the car driven by players:
+//! rips the door off, rips the roof off if needed, rips anything to get to the player").
+
+use super::*;
+use crate::spider::tests::{AT, far_game};
+use crate::tests::spiders3::{berserk_at, car_at};
+
+/// What one tear came to: when the door by the driver was unlatched, when it came off, when the
+/// roof came off and when the driver was bitten (s), what each tear noted, how many of the car's
+/// ratings changed (panels' `breaks` and `twist`), and a line a second.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Run {
+    pub(crate) door: String,
+    pub(crate) unlatched: Option<f32>,
+    pub(crate) door_off: Option<f32>,
+    pub(crate) roof_off: Option<f32>,
+    pub(crate) bitten: Option<f32>,
+    pub(crate) torn: Vec<crate::tear::Torn>,
+    pub(crate) ratings_changed: usize,
+    pub(crate) off: (usize, usize),
+    pub(crate) moved: f32,
+    pub(crate) ms: f32,
+    pub(crate) rows: Vec<String>,
+}
+
+/// `model` stopped on the far floor, its hand brake on (`brake`), someone at its wheel (`peopled`),
+/// the town's spider set down `out` m out from the driver's side at one of five places 0.8 m apart
+/// along it and turned 0.3 rad apart about square on (`start`), berserk at it (when peopled), the
+/// den as the game has it; `held`: the door by the driver unbreakable (a door that holds, for the
+/// roof's turn); `secs`.
+pub(crate) fn tear_run(
+    model: &'static str,
+    start: usize,
+    out: f32,
+    secs: f32,
+    peopled: bool,
+    held: bool,
+    brake: bool,
+) -> Run {
+    let mut g = far_game();
+    let slot = car_at(&mut g, model, AT + Vec3::new(0.0, 0.6, 0.0), 0.0);
+    for _ in 0..30 {
+        g.step();
+    }
+    if peopled {
+        g.enter_running(0, slot).expect("in the car");
+    }
+    let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let half = g.vehs[slot].file.chassis.size[0] / 2.0;
+    let k = start as f32 - 2.0;
+    let face = r * -Vec3::X;
+    g.spawn_spider(
+        (c + r * Vec3::new(half + out, 0.0, k * 0.8)).with_y(AT.y),
+        face.x.atan2(face.z) + k * 0.3,
+    )
+    .expect("a spider");
+    for _ in 0..20 {
+        g.players[0].input.hb = brake;
+        g.step();
+    }
+    if peopled {
+        berserk_at(&mut g, 0, slot);
+    }
+    let head = g
+        .body_points(0)
+        .into_iter()
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .unwrap_or(c);
+    let door = if peopled {
+        g.car_door(slot, head)
+    } else {
+        g.car_door(slot, c + r * Vec3::X)
+    };
+    let roof = g.vehs[slot]
+        .built
+        .panels
+        .iter()
+        .position(|p| p.id.starts_with("roof"));
+    if held && let Some(d) = door {
+        let p = &mut g.vehs[slot].built.panels[d];
+        p.breaks = f32::INFINITY;
+        p.twist = f32::INFINITY;
+    }
+    let ratings: Vec<(f32, f32)> = g.vehs[slot]
+        .built
+        .panels
+        .iter()
+        .map(|p| (p.breaks, p.twist))
+        .collect();
+    let mut a = Run {
+        door: door.map_or(String::new(), |d| g.vehs[slot].built.panels[d].id.clone()),
+        ..Run::default()
+    };
+    let every: u64 = std::env::var("TEAR_EVERY")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(60);
+    let began = std::time::Instant::now();
+    let mut steps = 0;
+    for t in 0..(secs / DT) as u64 {
+        g.players[0].input.hb = brake;
+        g.step();
+        g.events.clear();
+        steps += 1;
+        let now = (t + 1) as f32 * DT;
+        if let Some(d) = door {
+            let p = &g.vehs[slot].built.panels[d];
+            if a.unlatched.is_none() && p.latch_load().is_none() {
+                a.unlatched = Some(now);
+            }
+            if a.door_off.is_none() && p.weld.is_none() {
+                a.door_off = Some(now);
+            }
+        }
+        if a.roof_off.is_none() && roof.is_some_and(|r| g.vehs[slot].built.panels[r].weld.is_none())
+        {
+            a.roof_off = Some(now);
+        }
+        if a.bitten.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
+            a.bitten = Some(now);
+        }
+        if t % every == every - 1 || (a.bitten.is_some() && peopled) {
+            let s = &g.spiders[0];
+            let (p, _, _, _) = s.spider.torso_state(&g.world);
+            let (latch, hinge) = door.map_or((None, (0.0, 0.0)), |d| {
+                let p = &g.vehs[slot].built.panels[d];
+                let l = p.load();
+                (p.latch_load().map(|l| l.0), (l.0, l.1))
+            });
+            a.rows.push(format!(
+                "{now:.0} s: {} tear {:?}, rip {:?}, middle {:.2} m up {:.2} m off the hull, {} feet stuck, poised {}, latch {:?} N, hinge {:.1} kN {:.1} kN·m, door {} roof {}; {}; car: {}",
+                s.rage.way,
+                s.rage.tear.map(|t| (t.phase, t.tries)),
+                s.rage.rip.map(|r| (r.phase, r.tries)),
+                p.y - AT.y,
+                g.off_car(slot, p),
+                s.climb.stuck,
+                s.poise.is_some(),
+                latch.map(|l| l.round()),
+                hinge.0 / 1000.0,
+                hinge.1 / 1000.0,
+                if a.door_off.is_some() { "off" } else if a.unlatched.is_some() { "open" } else { "shut" },
+                if a.roof_off.is_some() { "off" } else { "on" },
+                g.tear_said(0, slot),
+                crate::tests::spiders2::car_state(&g, slot)
+            ));
+        }
+        if a.bitten.is_some() && peopled {
+            break;
+        }
+    }
+    a.ms = began.elapsed().as_secs_f32() * 1000.0 / steps.max(1) as f32;
+    a.torn = g.spiders[0].rage.torn.clone();
+    if let Some(t) = g.spiders[0].rage.tear {
+        a.torn.push(t.note);
+    }
+    let v = &g.vehs[slot];
+    a.ratings_changed = v
+        .built
+        .panels
+        .iter()
+        .zip(&ratings)
+        .filter(|(p, r)| (p.breaks, p.twist) != **r)
+        .count();
+    let on = v.built.panels.iter().filter(|p| p.weld.is_some()).count();
+    a.off = (v.built.panels.len() - on, v.built.panels.len());
+    a.moved = pose(&g.world, v.built.chassis).map_or(0.0, |p| (p.0 - c).with_y(0.0).length());
+    a
+}
+
+fn kn(t: &crate::tear::Torn) -> String {
+    format!(
+        "latch {:.1} of {:.1} kN, hinge {:.1} of {:.1} kN and {:.1} of {:.1} kN·m, grip {:.1} kN, unlatched {:?} off {:?}, {} pulls in {:.1} s",
+        t.most.0 / 1000.0,
+        t.rating.0 / 1000.0,
+        t.most.1 / 1000.0,
+        t.rating.1 / 1000.0,
+        t.most.2 / 1000.0,
+        t.rating.2 / 1000.0,
+        t.grip / 1000.0,
+        t.unlatched,
+        t.off,
+        t.tries,
+        t.secs
+    )
+}
+
+type Job = Box<dyn FnOnce() -> Run + Send>;
+
+/// The door by the driver of a stopped sedan comes off its hinges by the spider's pull and the
+/// driver is bitten in most of five starts (through the doorway, or once the roof is off too); no
+/// rating of the car's is changed.
+#[test]
+fn a_spider_tears_the_door_off_a_sedan_and_bites_whoever_sits_by_it() {
+    const DOOR_BAR: f32 = 20.0;
+    const BITE_BAR: f32 = 40.0;
+    const BITTEN_BAR: usize = 3;
+    let jobs: Vec<Job> = (0..5)
+        .map(|k| Box::new(move || tear_run("sedan", k, 2.0, BITE_BAR, true, false, true)) as Job)
+        .collect();
+    let runs = crate::tests::prowl::three_at_a_time(jobs);
+    for (k, a) in runs.iter().enumerate() {
+        println!(
+            "TEAR sedan start {k}: {} unlatched {:?} off {:?}, bitten {:?}, roof off {:?}; {}",
+            a.door,
+            a.unlatched,
+            a.door_off,
+            a.bitten,
+            a.roof_off,
+            a.torn.iter().map(kn).collect::<Vec<_>>().join("; ")
+        );
+    }
+    for (k, a) in runs.iter().enumerate() {
+        assert_eq!(a.ratings_changed, 0, "start {k}: a rating changed");
+        assert!(
+            a.door_off.is_some_and(|t| t <= DOOR_BAR),
+            "start {k}: the door still on at {DOOR_BAR} s: {:#?}",
+            a.rows
+        );
+    }
+    // (measured 4 of 5, each after the roof had come off too, 23.2 to 33.8 s; the fifth start's roof
+    // was knocked off as it walked up and its driver was not reached in 40 s)
+    let bitten = runs.iter().filter(|a| a.bitten.is_some()).count();
+    assert!(
+        bitten >= BITTEN_BAR,
+        "bitten in {bitten} of 5 within {BITE_BAR} s"
+    );
+}
+
+/// A door that holds is given up and the roof is pulled off instead.
+#[test]
+fn a_door_that_holds_sends_it_for_the_roof() {
+    const ROOF_BAR: f32 = 60.0;
+    let jobs: Vec<Job> = (1..4)
+        .map(|k| Box::new(move || tear_run("sedan", k, 2.0, ROOF_BAR, true, true, true)) as Job)
+        .collect();
+    let runs = crate::tests::prowl::three_at_a_time(jobs);
+    for (k, a) in runs.iter().enumerate() {
+        println!(
+            "TEAR held door start {}: door off {:?}, roof off {:?}, bitten {:?}; {}",
+            k + 1,
+            a.door_off,
+            a.roof_off,
+            a.bitten,
+            a.torn.iter().map(kn).collect::<Vec<_>>().join("; ")
+        );
+    }
+    for (k, a) in runs.iter().enumerate() {
+        assert!(a.door_off.is_none(), "start {}: the door came off", k + 1);
+        assert!(
+            a.roof_off.is_some(),
+            "start {}: the roof still on at {ROOF_BAR} s: {:#?}",
+            k + 1,
+            a.rows
+        );
+    }
+}
+
+/// A car with nobody in it is left alone: nothing torn off it, never gone for.
+#[test]
+fn a_car_with_nobody_in_it_is_left_whole() {
+    let a = tear_run("sedan", 2, 2.0, 20.0, false, false, false);
+    println!(
+        "TEAR empty sedan: door off {:?}, roof off {:?}, panels off {} of {}, tears {}, moved {:.2} m",
+        a.door_off,
+        a.roof_off,
+        a.off.0,
+        a.off.1,
+        a.torn.len(),
+        a.moved
+    );
+    assert!(a.torn.is_empty(), "it went for an empty car's door");
+    assert!(a.door_off.is_none() && a.roof_off.is_none() && a.unlatched.is_none());
+    assert_eq!(a.off.0, 0, "panels came off an empty car: {:#?}", a.rows);
+}
+
+/// One run said in full (`TEAR_CASE` sedan, `TEAR_START` 2, `TEAR_SECS` 40, `TEAR_HELD`,
+/// `TEAR_BRAKE` 1).
+#[test]
+#[ignore]
+fn spiderrip_trace() {
+    let model: &'static str = Box::leak(
+        std::env::var("TEAR_CASE")
+            .unwrap_or("sedan".into())
+            .into_boxed_str(),
+    );
+    let num = |k: &str, d: f32| {
+        std::env::var(k)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(d)
+    };
+    let a = tear_run(
+        model,
+        num("TEAR_START", 2.0) as usize,
+        num("TEAR_OUT", 2.0),
+        num("TEAR_SECS", 40.0),
+        true,
+        num("TEAR_HELD", 0.0) > 0.5,
+        num("TEAR_BRAKE", 1.0) > 0.5,
+    );
+    for r in &a.rows {
+        println!("{r}");
+    }
+    println!(
+        "TEAR {model}: {} unlatched {:?} off {:?}, bitten {:?}, roof off {:?}, moved {:.2} m, {:.2} ms a step; {}",
+        a.door,
+        a.unlatched,
+        a.door_off,
+        a.bitten,
+        a.roof_off,
+        a.moved,
+        a.ms,
+        a.torn.iter().map(kn).collect::<Vec<_>>().join("; ")
+    );
+}
+
+/// Every car family with a door (`TEAR_CASES`, the closed cars by default), three starts each,
+/// `TEAR_SECS` (45): when the door came off, when the driver was bitten, the pulls against the
+/// ratings.
+#[test]
+#[ignore]
+fn spiderrip_families() {
+    let cases: Vec<&'static str> = std::env::var("TEAR_CASES")
+        .unwrap_or("sedan,police,wagon,saloon,hatch,mini,muscle,rally,cab,lowrider,roadster,van,dually,pickup,monster,semi,bus,limo,cyber".into())
+        .split(',')
+        .map(|s| &*Box::leak(s.trim().to_string().into_boxed_str()))
+        .collect();
+    let secs: f32 = std::env::var("TEAR_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(45.0);
+    let mut jobs: Vec<Job> = Vec::new();
+    for &m in &cases {
+        for k in 1..4 {
+            jobs.push(Box::new(move || {
+                tear_run(m, k, 2.0, secs, true, false, true)
+            }));
+        }
+    }
+    let runs = crate::tests::prowl::three_at_a_time(jobs);
+    for (n, a) in runs.iter().enumerate() {
+        println!(
+            "TEAR {} start {}: {} unlatched {:?} off {:?}, bitten {:?}, roof off {:?}, panels off {} of {}, moved {:.2} m, {:.2} ms a step; {}",
+            cases[n / 3],
+            n % 3 + 1,
+            a.door,
+            a.unlatched,
+            a.door_off,
+            a.bitten,
+            a.roof_off,
+            a.off.0,
+            a.off.1,
+            a.moved,
+            a.ms,
+            a.torn.iter().map(kn).collect::<Vec<_>>().join("; ")
+        );
+    }
+}
