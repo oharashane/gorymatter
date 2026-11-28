@@ -13,7 +13,7 @@ const EASE_S = Number(process.env.EASE_S || 0.4);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(out, { recursive: true });
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   // (smaller on a loaded machine, `W`: a page whose screenshots took 3 s fell behind and the server let it go)
   const W = Number(process.env.W || 1280);
   const page = await browser.newPage({ viewport: { width: W, height: Math.round(W * 9 / 16) } });

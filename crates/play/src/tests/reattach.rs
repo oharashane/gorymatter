@@ -875,11 +875,16 @@ fn reattach_walk_measured() {
 #[ignore]
 fn reattach_fetch_probe() {
     let part: usize = crate::tests::smart::list("RA_PART", "4")[0];
-    let ways: Vec<usize> = (0..crate::tests::smart::list("RA_WAYS", "6")[0]).collect();
+    let n = crate::tests::smart::list("RA_WAYS", "6")[0];
+    // (`RA_ONLY`: those ways alone, for a trace)
+    let ways: Vec<usize> = match std::env::var("RA_ONLY") {
+        Ok(_) => crate::tests::smart::list("RA_ONLY", "0"),
+        Err(_) => (0..n).collect(),
+    };
     let out = crate::tests::smart::pool(&ways, |&k| {
         let mut g = floor();
         let at = AT + Vec3::new(5.0, 0.0, 0.0);
-        let a = k as f32 * std::f32::consts::TAU / ways.len() as f32;
+        let a = k as f32 * std::f32::consts::TAU / n as f32;
         limb_at(&mut g, 0, at + Vec3::new(a.sin(), 0.0, a.cos()) * 3.0, part);
         let _ = crawler(&mut g, at, 0.0, part, true, false);
         let took = until(&mut g, 60.0, |g| !g.reattach.done.is_empty());
