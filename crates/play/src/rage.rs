@@ -340,6 +340,64 @@ impl Game {
         let (pos, now, _, _) = self.spiders[i].spider.torso_state(&self.world);
         let jaws_now = pos + now * jaws;
         let (phase, since) = self.spiders[i].rage.reach_in.unwrap_or((0, tick));
+        thread_local!(static SAID: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
+        if cfg!(test)
+            && std::env::var_os("REACH_SAY").is_some()
+            && tick >= SAID.with(|c| c.get()) + 30
+        {
+            SAID.with(|c| c.set(tick));
+            let s = &self.spiders[i];
+            let feet = s.spider.feet(&self.world);
+            let held: Vec<String> = (0..lab::spider::LEGS)
+                .map(|l| {
+                    let f = now.inverse() * (feet[l] - pos);
+                    let on = match s.poise.as_ref().map(|p| p.feet[l]) {
+                        Some(lab::spider_climb::Foot::Held { on, .. }) => ("h", on),
+                        Some(lab::spider_climb::Foot::Swing { on, .. }) => ("w", on),
+                        Some(lab::spider_climb::Foot::Up { .. }) => ("u", None),
+                        None => ("-", None),
+                    };
+                    let what = on.1.map_or("ground".to_string(), |b| {
+                        self.vehs
+                            .iter()
+                            .find_map(|v| {
+                                if v.built.chassis == b {
+                                    Some("chassis".to_string())
+                                } else {
+                                    v.built
+                                        .panels
+                                        .iter()
+                                        .find(|p| p.body == b)
+                                        .map(|p| p.id.clone())
+                                }
+                            })
+                            .unwrap_or_else(|| format!("{b:?}"))
+                    });
+                    format!(
+                        "{l}:({:.2},{:.2},{:.2}){}{}{}",
+                        f.x,
+                        f.y,
+                        f.z,
+                        if s.climb.feet[l].is_some() { "s" } else { "" },
+                        on.0,
+                        what
+                    )
+                })
+                .collect();
+            if let Some(p) = s.poise.as_ref() {
+                println!(
+                    "reach: phase {phase} body {:.2} goal off {:.2} (aim at {:.2}, its height {:.2} against {:.2}), jaws {:.2} from target, trim {:.2}, feet {}",
+                    pos.y,
+                    (p.goal.0 - pos).length(),
+                    (p.at - pos).length(),
+                    p.at.y,
+                    p.goal.0.y,
+                    jaws_now.distance(target),
+                    p.trim.length(),
+                    held.join(" ")
+                );
+            }
+        }
         let Some(p) = self.spiders[i].poise.as_mut() else {
             return;
         };
@@ -452,6 +510,7 @@ impl Game {
             r.rip = None;
             if r.tear.take().is_some() {
                 self.spiders[i].climb.choose = None;
+                self.spiders[i].climb.take = [None; lab::spider::LEGS];
             }
             let r = &mut self.spiders[i].rage;
             r.tear_done.clear();

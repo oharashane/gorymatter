@@ -92,6 +92,11 @@ pub struct Climb {
     /// owner, 2026-11-17, "some voluntary attachment the spider can turn on and off at will per
     /// leg to pull itself up"); `None` for a foot, or for all: as its walk or poise says.
     pub choose: Option<[Option<bool>; sp::LEGS]>,
+    /// What each foot means to take hold of, where it chooses (play's D-208 fourth addition: a foot
+    /// set on a car's door touches the door and, behind its thin skin, the car's floor pan; among
+    /// what it touches it takes that one, the owner's voluntary attachment per leg). `None` for a
+    /// foot: what it presses into deepest, as before.
+    pub take: [Option<BodyId>; sp::LEGS],
     /// What each stuck foot's hold asked this tick (D-187's fourth addition, for a trace): the share
     /// of its cap the hold against sliding needed (over 1 capped), and whether it was torn from its
     /// hold (dragged more than 0.3 m) or its grip broke.
@@ -114,6 +119,7 @@ impl Default for Climb {
             seen: None,
             anchor: [None; sp::LEGS],
             choose: None,
+            take: [None; sp::LEGS],
             need: [0.0; sp::LEGS],
             torn: [false; sp::LEGS],
             grips: [None; sp::LEGS],
@@ -232,11 +238,12 @@ pub fn stick_feet(
         let Ok(hits) = world.collide_shape(&query, &filter) else {
             continue;
         };
-        if let Some(h) = hits
-            .iter()
-            .filter(|h| Vec3::from(h.normal).length() > 0.5)
-            .max_by(|a, b| a.penetration_depth.total_cmp(&b.penetration_depth))
-        {
+        let touching = || hits.iter().filter(|h| Vec3::from(h.normal).length() > 0.5);
+        // (what it means to take hold of, if it touches it; else what it presses into deepest)
+        let chosen = climb.take[leg].and_then(|b| touching().find(|h| h.body == b));
+        if let Some(h) = chosen.or_else(|| {
+            touching().max_by(|a, b| a.penetration_depth.total_cmp(&b.penetration_depth))
+        }) {
             found[leg] = Some((foot, Vec3::from(h.normal).normalize(), h.body));
         }
     }

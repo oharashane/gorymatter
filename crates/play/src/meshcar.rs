@@ -607,6 +607,16 @@ pub(crate) fn install(g: &mut Game, slot: usize, carry: &mut Carry) {
     let axes = glam::Mat3::from_quat(Quat::from(axes));
     let own_inv =
         axes * glam::Mat3::from_diagonal(Vec3::new(inv_i.x, inv_i.y, inv_i.z)) * axes.transpose();
+    // (`PLAY_SPRING_COM=1`, tests only, a measure: the arm about the centre of mass as before
+    // cagesettle, so a test can be run as on staging d39e792d; teartwo, D-208's fourth addition)
+    let com_local = if cfg!(test) && std::env::var("PLAY_SPRING_COM").is_ok_and(|v| v == "1") {
+        Some(
+            Quat::from(b.rotation()).inverse()
+                * (Vec3::from(b.center_of_mass()) - Vec3::from(b.position())),
+        )
+    } else {
+        None
+    };
     if let Ride::Car(id) = g.vehs[slot].built.vehicle
         && let Ok(mut c) = g.world.vehicle_mut(id)
     {
@@ -623,7 +633,7 @@ pub(crate) fn install(g: &mut Game, slot: usize, carry: &mut Carry) {
             // centre of mass, a caged car whose file moves its centre of mass off its middle
             // stood pitched against its plain self: the saloon −0.53° against −0.12, the muscle
             // car −0.46° against −0.005, cagesettle)
-            let arm = Vec3::from(at).cross(Vec3::Y);
+            let arm = (Vec3::from(at) - com_local.unwrap_or(Vec3::ZERO)).cross(Vec3::Y);
             let m_eff = 1.0 / (1.0 / m + arm.dot(own_inv * arm));
             let w = std::f32::consts::TAU * f;
             let _ = c.set_suspension_spring(i, m_eff * w * w, 2.0 * zeta * m_eff * w, false);

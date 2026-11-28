@@ -148,8 +148,15 @@ pub(crate) fn tear_run(
                     let (cc, cq) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
                     let jl = cq.inverse() * (jaws - cc);
                     let fwd = cq.inverse() * (tq * Vec3::Z);
+                    let them = g
+                        .body_points(0)
+                        .into_iter()
+                        .max_by(|a, b| a.y.total_cmp(&b.y))
+                        .map(|h| cq.inverse() * (h - cc));
                     format!(
-                        "{} jaws in the car's frame ({:.2}, {:.2}, {:.2}) facing ({:.2}, {:.2}, {:.2}), {:.2} m from its aim {:?}, reach_in {:?}, tries {}, opening {:?}, wait from {:?}",
+                        "them {:?} aboard {:?}; {} jaws in the car's frame ({:.2}, {:.2}, {:.2}) facing ({:.2}, {:.2}, {:.2}), {:.2} m from its aim {:?}, reach_in {:?}, tries {}, opening {:?}, wait from {:?}",
+                        them,
+                        g.aboard(0).is_some(),
                         g.tear_said(0, slot),
                         jl.x, jl.y, jl.z, fwd.x, fwd.y, fwd.z,
                         s.rage.reach.map_or(-1.0, |r| r.distance(jaws)),

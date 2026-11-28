@@ -17,7 +17,7 @@
 //! - **Grip** (`Phase::Grip`): poised (`poise`), its body moved by its legs until the nearer front
 //!   foot reaches the door where it hangs now (shut, or swung: its latch often gives to the first
 //!   knock), that foot swung onto it and gripping it.
-//! - **Pull** (`Phase::Pull`): each foot gripping the door drawn `PULL_IN` m toward its hip (out from the car and along
+//! - **Pull** (`Phase::Pull`): each foot gripping the door aimed `PULL_IN` m toward its hip (out from the car and along
 //!   toward the hinge: the way the door swings, and past its stop the way that wrenches it) while its
 //!   body backs `BACK` m away on its other feet. The latch gives, the door swings to its stop, the
 //!   hinge tears. Before the pull the other front foot is swung onto the door too if it reaches
@@ -99,11 +99,19 @@ const AT_DOOR: f32 = 0.12;
 const SWINGS: u32 = 3;
 const GRIP_MOST: f32 = 16.0;
 /// The pull: the foot drawn this far toward its hip and up (m) over `PULL_RAMP` s, its body backed
-/// `BACK` m away; `PULL_MOST` s a pull, `TRIES` pulls, `TEAR_MOST` s all told.
-const PULL_IN: f32 = 1.1;
+/// `BACK` m away; `PULL_MOST` s a pull, `TRIES` pulls, `TEAR_MOST` s all told. Aimed 2.2 m in, about
+/// as far as its hip and past where the foot can go with the door at its stop, so its motors pull
+/// as hard as they are the whole pull (D-208's fourth addition; was 1.1 m: the foot came near its
+/// aim with the door at its stop and the police car's hinge then carried 14 to 22 kN of its 52.8
+/// steadily; `TEARK_PULL_IN=1.1` in a test for the pull as before).
+const PULL_IN: f32 = 2.2;
 const PULL_UP: f32 = 0.1;
-/// On a high door (its grip set low, D-208's third addition), the foot drawn this far down instead.
+/// On a high door (its grip set low, D-208's third addition), the foot drawn this far down instead,
+/// and, a door judged high when the pull began, `PULL_IN_HIGH` m in as before D-208's fourth
+/// addition: aimed `PULL_IN` in with the pull down as it was, the pickup's door came off in 0 of 5
+/// starts against 2 of 5, the van's 1 against 2 (the down pull's wrench on the free edge lost).
 const PULL_DOWN: f32 = 0.8;
+const PULL_IN_HIGH: f32 = 1.1;
 const PULL_RAMP: f32 = 0.8;
 const BACK: f32 = 0.5;
 const PULL_MOST: f32 = 6.0;
@@ -173,6 +181,14 @@ fn round_ends() -> bool {
     *T.get_or_init(|| std::env::var("PLAY_SPIDER_TEAR_ROUND").map_or(true, |v| v.trim() != "0"))
 }
 
+/// A foot swung onto the door takes hold of the door among what it touches (D-208's fourth
+/// addition): `PLAY_SPIDER_TEAR_TAKE=0` for what it presses into deepest, as before (on the sedan
+/// that was often its floor pan, 6.6 cm behind the door's skin).
+fn takes_door() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var("PLAY_SPIDER_TEAR_TAKE").map_or(true, |v| v.trim() != "0"))
+}
+
 /// `PLAY_SPIDER_TEAR_TWO=1`: both front feet and the haul.
 fn two_feet() -> bool {
     two_mode() == 1
@@ -226,6 +242,9 @@ pub(crate) struct Tear {
     pub(crate) rise_from: f32,
     /// The pry: the foot set on the body behind the door, where (a hold), and whether it is there.
     pub(crate) brace: Option<(usize, Option<BodyId>, Vec3, bool)>,
+    /// Whether the door was gripped low as a high door when this pull began: its aim in is then
+    /// `PULL_IN_HIGH` (D-208's fourth addition).
+    pub(crate) high_pull: bool,
 }
 
 /// What a tear came to, for a measure: the door's ratings (its latch N, its hinge N and N·m), the
@@ -435,6 +454,7 @@ impl Game {
                     began: tick,
                     rise_from: pos.y,
                     brace: None,
+                    high_pull: false,
                     far: self.door(slot, panel).is_some_and(|d| {
                         (pos - d.c).dot(d.n.with_y(0.0).normalize_or_zero()) < 0.0
                     }),
@@ -729,6 +749,7 @@ impl Game {
                     self.spiders[i].climb.choose = None;
                     tear.legs = on;
                     tear.from = from;
+                    tear.high_pull = lowered() && up_share < knob("GRIP_UP", GRIP_UP) - 0.01;
                     tear.tries += 1;
                     tear.phase = Phase::Pull;
                     tear.since = tick;
@@ -753,7 +774,7 @@ impl Game {
                                     .panels
                                     .iter()
                                     .find(|p| p.body == f.2)
-                                    .map_or("other".to_string(), |p| p.id.clone())),
+                                    .map_or_else(|| self.body_said(slot, f.2), |p| p.id.clone())),
                             );
                         }
                         tear.swung = None;
@@ -800,6 +821,11 @@ impl Game {
                         choose[l] = Some(false);
                     }
                     self.spiders[i].climb.choose = Some(choose);
+                    // (at the door, it takes hold of the door, not the floor pan behind its skin
+                    // that the foot touches too, D-208's fourth addition)
+                    if takes_door() {
+                        self.spiders[i].climb.take[l] = Some(d.body);
+                    }
                     if tick > t + swing_due as u64 {
                         if cfg!(test) && std::env::var_os("TEAR_SAY").is_some() {
                             let s = &self.spiders[i];
@@ -816,7 +842,7 @@ impl Game {
                                     .panels
                                     .iter()
                                     .find(|p| p.body == f.2)
-                                    .map_or("other".to_string(), |p| p.id.clone())),
+                                    .map_or_else(|| self.body_said(slot, f.2), |p| p.id.clone())),
                                 s.climb.grips[l].is_some(),
                                 s.poise.as_ref().map(|p| p.feet[l]),
                             );
@@ -919,7 +945,11 @@ impl Game {
                 // the free edge as it wrenches it, D-208's third addition)
                 let high = lowered() && up_share < knob("GRIP_UP", GRIP_UP) - 0.01;
                 let (inw, up) = (
-                    knob("PULL_IN", PULL_IN),
+                    if tear.high_pull {
+                        knob("PULL_IN_HIGH", PULL_IN_HIGH)
+                    } else {
+                        knob("PULL_IN", PULL_IN)
+                    },
                     if high {
                         -knob("PULL_DOWN", PULL_DOWN)
                     } else {
@@ -1005,6 +1035,23 @@ impl Game {
         }
         self.spiders[i].rage.tear = Some(tear);
         Some((inward, 0.0))
+    }
+
+    /// For a trace: what body `b` is beside car `slot`'s panels (its chassis, a cage's frame, the
+    /// world's statics or something else).
+    pub(crate) fn body_said(&self, slot: usize, b: BodyId) -> String {
+        if b == self.vehs[slot].built.chassis {
+            return "chassis".into();
+        }
+        match self.world.body(b) {
+            Ok(body) => format!(
+                "{:?} body at {:?} ({:?})",
+                body.motion_type(),
+                pose(&self.world, b).map(|p| p.0),
+                b
+            ),
+            Err(_) => format!("{b:?}"),
+        }
     }
 
     /// Where spider at `pos` walks to reach `stand` by door `door_c` (facing out `closed_n`) on
@@ -1108,6 +1155,7 @@ impl Game {
     /// `TRIES` pulls the door given up. Whether it goes on.
     fn tear_again(&mut self, i: usize, tear: &mut Tear) -> bool {
         self.spiders[i].climb.choose = None;
+        self.spiders[i].climb.take = [None; lab::spider::LEGS];
         if self.spiders[i].poise.is_some() {
             self.poise_end(i);
         }
@@ -1125,6 +1173,7 @@ impl Game {
     /// for again (off, or it held: then the roof at once, `rage`).
     fn tear_end(&mut self, i: usize, mut tear: Tear, done: bool) {
         self.spiders[i].climb.choose = None;
+        self.spiders[i].climb.take = [None; lab::spider::LEGS];
         if self.spiders[i].poise.is_some() {
             self.poise_end(i);
         }
@@ -1178,11 +1227,33 @@ impl Game {
             .filter(|&l| s.climb.grips[l].is_some())
             .collect();
         let need = on.iter().map(|&l| s.climb.need[l]).fold(0.0, f32::max);
-        let angle = self.vehs[slot].built.panels[t.panel]
-            .hinge_angle(&self.world)
-            .map_or(0.0, f32::to_degrees);
+        let p = &self.vehs[slot].built.panels[t.panel];
+        let angle = p.hinge_angle(&self.world).map_or(0.0, f32::to_degrees);
+        // (what the hinge holds now, in the car's frame, kN: x across, y up, z along; and what it
+        // was judged to carry over its window)
+        let now = match p.weld {
+            Some(gmat::vehicle::Mount::Hinge(h)) => {
+                let f = self
+                    .world
+                    .constraint(h)
+                    .map_or(Vec3::ZERO, |c| Vec3::from(c.total_lambda_position()) / DT);
+                let r = pose(&self.world, self.vehs[slot].built.chassis)
+                    .map_or(Quat::IDENTITY, |p| p.1);
+                r.inverse() * f / 1000.0
+            }
+            _ => Vec3::ZERO,
+        };
+        let pulls: Vec<usize> = s.poise.as_ref().map_or(Vec::new(), |p| {
+            (0..lab::spider::LEGS)
+                .filter(|&l| p.pull[l].is_some())
+                .collect()
+        });
         format!(
-            "feet on the door {on:?} gripping {grips:?} need {need:.2}, swung {angle:.0} degrees"
+            "feet on the door {on:?} gripping {grips:?} need {need:.2}, swung {angle:.0} degrees, hinge now ({:.1}, {:.1}, {:.1}) kN judged {:.1}, pulling {pulls:?}",
+            now.x,
+            now.y,
+            now.z,
+            p.load().0 / 1000.0
         )
     }
 }
