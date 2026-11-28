@@ -3907,3 +3907,208 @@ fn softcar_cage_sag() {
         }
     }
 }
+
+/// A measure (cagesettle, D-202's open steady-load item): where a caged car's resting weight goes.
+/// Each car of `SOFTCAR_RIDE_CARS` (the sedan family) parked 3 s on the far floor, caged as the
+/// game has it or plain (`PLAY_CAGE=0`), kept awake with `SOFTCAR_RIDE_AWAKE=1`: its chassis's
+/// height and pitch, its wheels' suspension lengths and springs, what its suspension carries
+/// against the weight of every body of the car, and, caged, what the cage's held points passed a
+/// tick against its free points' weight and what its frames pushed on its points (the last second).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_ride -- --ignored --nocapture"]
+fn softcar_cage_ride() {
+    let cars = std::env::var("SOFTCAR_RIDE_CARS")
+        .unwrap_or("sedan,police,saloon,wagon,hatch,mini,muscle,cab".into());
+    let awake = std::env::var("SOFTCAR_RIDE_AWAKE").is_ok_and(|v| v == "1");
+    let ticks: usize = std::env::var("SOFTCAR_RIDE_TICKS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(180);
+    // (`SOFTCAR_RIDE_ENTER=N`: the first player put in the driver's seat at tick N, as the
+    // sightlines' scenes do at 90; `SOFTCAR_RIDE_TRACE=1` its height and sleep every 5 ticks)
+    let enter: Option<usize> = std::env::var("SOFTCAR_RIDE_ENTER")
+        .ok()
+        .and_then(|v| v.parse().ok());
+    let trace = std::env::var("SOFTCAR_RIDE_TRACE").is_ok_and(|v| v == "1");
+    for model in cars.split(',') {
+        let model: &'static str = Box::leak(model.trim().to_string().into_boxed_str());
+        let mut g = game();
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        let group = g.vehs.len() as u32 + 1;
+        let slot = g
+            .spawn_vehicle(
+                model,
+                file,
+                group,
+                AT + Vec3::new(0.0, 0.0, -20.0),
+                0.0,
+                false,
+                None,
+            )
+            .unwrap();
+        let ch = g.vehs[slot].built.chassis;
+        // (`SOFTCAR_RIDE_STIFF=1`: a plain car's springs set to the stiffness a cage's install
+        // gives them, the chassis's own effective mass at each wheel times its frequency squared)
+        if std::env::var("SOFTCAR_RIDE_STIFF").is_ok_and(|v| v == "1") && g.cage_of(slot).is_none()
+        {
+            let b = g.world.body(ch).unwrap();
+            let (m, inv_i, axes) = (
+                b.mass().unwrap(),
+                b.inverse_inertia_diagonal().unwrap(),
+                b.inertia_rotation().unwrap(),
+            );
+            let (p, r, com) = (
+                Vec3::from(b.position()),
+                Quat::from(b.rotation()),
+                Vec3::from(b.center_of_mass()),
+            );
+            let axes = glam::Mat3::from_quat(Quat::from(axes));
+            let own_inv = axes
+                * glam::Mat3::from_diagonal(Vec3::new(inv_i.x, inv_i.y, inv_i.z))
+                * axes.transpose();
+            let com_local = r.inverse() * (com - p);
+            if let gmat::vehicle::Ride::Car(id) = g.vehs[slot].built.vehicle
+                && let Ok(mut c) = g.world.vehicle_mut(id)
+            {
+                for i in 0..g.vehs[slot].file.wheel_count() as u32 {
+                    let (Some((at, _, _)), Some((f, zeta, true))) =
+                        (c.wheel_geometry(i), c.suspension_spring(i))
+                    else {
+                        continue;
+                    };
+                    let arm = (Vec3::from(at) - com_local).cross(Vec3::Y);
+                    let m_eff = 1.0 / (1.0 / m + arm.dot(own_inv * arm));
+                    let w = std::f32::consts::TAU * f;
+                    let _ =
+                        c.set_suspension_spring(i, m_eff * w * w, 2.0 * zeta * m_eff * w, false);
+                }
+            }
+        }
+        let (mut passed, mut pulled, mut lam, mut n) = (Vec3::ZERO, Vec3::ZERO, 0.0f32, 0);
+        let mut heights = Vec::new();
+        let mut traced = String::new();
+        for t in 0..ticks {
+            if enter == Some(t) {
+                g.enter_running(0, slot).expect("in it");
+            }
+            if awake && let Ok(mut b) = g.world.body_mut(ch) {
+                b.activate();
+            }
+            g.step();
+            if t % 30 == 29 {
+                heights.push(pose(&g.world, ch).unwrap().0.y);
+            }
+            if trace && t % 5 == 4 {
+                traced += &format!(
+                    " {}:{:.4}{}",
+                    t + 1,
+                    pose(&g.world, ch).unwrap().0.y,
+                    if g.world.body(ch).is_ok_and(|b| b.is_sleeping()) {
+                        "z"
+                    } else {
+                        ""
+                    }
+                );
+            }
+            if t + 60 >= ticks {
+                let (_, cr) = pose(&g.world, ch).unwrap();
+                if let Some(c) = g.cage_of(slot) {
+                    passed += cr.inverse() * c.body.anchor_imp;
+                    pulled += cr.inverse() * c.pulled;
+                }
+                if let gmat::vehicle::Ride::Car(id) = g.vehs[slot].built.vehicle
+                    && let Ok(c) = g.world.vehicle(id)
+                {
+                    lam += c.wheels().iter().map(|s| s.suspension_lambda).sum::<f32>();
+                }
+                n += 1;
+            }
+        }
+        let n = n.max(1) as f32;
+        let (cp, cr) = pose(&g.world, ch).unwrap();
+        let nose = cr * Vec3::Z;
+        let side = cr * Vec3::X;
+        let sleeping = g.world.body(ch).is_ok_and(|b| b.is_sleeping());
+        let jolt_mass = g.world.body(ch).ok().and_then(|b| b.mass()).unwrap_or(0.0);
+        // (the chassis's own mass, what it carries of its cage less, and every panel's: a cabin
+        // panel's mass is both its own body's and carried, its weight reaching the chassis
+        // through the cage)
+        let carried = g.carried_mass(slot);
+        let mut bodies_mass = jolt_mass - carried;
+        for p in &g.vehs[slot].built.panels {
+            bodies_mass += p.mass_of(&g.world);
+        }
+        let (mut lens, mut springs) = (String::new(), String::new());
+        if let gmat::vehicle::Ride::Car(id) = g.vehs[slot].built.vehicle {
+            if let Ok(c) = g.world.vehicle(id) {
+                for s in c.wheels() {
+                    lens += &format!(" {:.4}", s.suspension_length);
+                }
+            }
+            if let Ok(c) = g.world.vehicle_mut(id) {
+                for i in 0..g.vehs[slot].file.wheel_count() as u32 {
+                    if let Some((f, z, freq)) = c.suspension_spring(i) {
+                        springs += &format!(" {f:.1}/{z:.1}{}", if freq { "Hz" } else { "N/m" });
+                    }
+                }
+            }
+        }
+        let mut cage = String::new();
+        if let Some(c) = g.cage_of(slot) {
+            let held: Vec<u32> = c.body.anchors.iter().map(|a| a.node).collect();
+            let free_m: f32 = c
+                .body
+                .nodes
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !held.contains(&(*i as u32)))
+                .map(|(_, x)| x.m)
+                .sum();
+            let (most, which) = c.most_moved(&g.world);
+            cage = format!(
+                " | cage: free points {free_m:.1} kg (weight {:.2} N·s a tick), carried in Jolt {carried:.1} kg; held points passed {:.2?} a tick, frames pushed its points {:.2?}; most moved {:.1} mm ({which})",
+                free_m * 9.81 * DT,
+                passed / n,
+                pulled / n,
+                most * 1000.0
+            );
+        }
+        println!(
+            "CAGERIDE {model} caged {} asleep {sleeping} | chassis y {:.4} (every half second{}) pitch {:+.3}° roll {:+.3}° | Jolt chassis {jolt_mass:.1} kg, every body {bodies_mass:.1} kg, weight {:.2} N·s a tick, suspension carried {:.2} | lengths{lens} | springs{springs}{cage}",
+            g.cage_of(slot).is_some(),
+            cp.y,
+            heights
+                .iter()
+                .map(|h| format!(" {h:.4}"))
+                .collect::<String>(),
+            nose.y.asin().to_degrees(),
+            side.y.asin().to_degrees(),
+            bodies_mass * 9.81 * DT,
+            lam / n,
+        );
+        if trace {
+            println!("CAGERIDE {model} trace (tick:height, z asleep):{traced}");
+        }
+        // (`SOFTCAR_RIDE_PANEL`: that panel's place and turn in the chassis's frame, mm and
+        // millidegrees, against its file's)
+        if let Ok(id) = std::env::var("SOFTCAR_RIDE_PANEL") {
+            let v = &g.vehs[slot];
+            if let (Some(p), Some(spec)) = (
+                v.built.panels.iter().find(|p| p.id == id),
+                v.file.panels.iter().find(|s| s.id == id),
+            ) && let Some((x, q)) = pose(&g.world, p.body)
+            {
+                let local = cr.inverse() * (x - cp);
+                let [tx, ty, tz] = spec.tilt.map(f32::to_radians);
+                let filed = Quat::from_euler(glam::EulerRot::XYZ, tx, ty, tz);
+                let turn = (filed.inverse() * (cr.inverse() * q)).to_scaled_axis();
+                println!(
+                    "CAGERIDE {model} {id}: off its file's place {:.2?} mm, turned {:.1?} millidegrees",
+                    (local - Vec3::from(spec.at)) * 1000.0,
+                    turn * 180.0 / std::f32::consts::PI * 1000.0
+                );
+            }
+        }
+    }
+}

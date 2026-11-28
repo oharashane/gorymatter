@@ -603,16 +603,10 @@ pub(crate) fn install(g: &mut Game, slot: usize, carry: &mut Carry) {
     else {
         return;
     };
-    let (p, r, com) = (
-        Vec3::from(b.position()),
-        Quat::from(b.rotation()),
-        Vec3::from(b.center_of_mass()),
-    );
     // (its principal axes as Jolt keeps them, which may be the chassis's own in another order)
     let axes = glam::Mat3::from_quat(Quat::from(axes));
     let own_inv =
         axes * glam::Mat3::from_diagonal(Vec3::new(inv_i.x, inv_i.y, inv_i.z)) * axes.transpose();
-    let com_local = r.inverse() * (com - p);
     if let Ride::Car(id) = g.vehs[slot].built.vehicle
         && let Ok(mut c) = g.world.vehicle_mut(id)
     {
@@ -622,7 +616,14 @@ pub(crate) fn install(g: &mut Game, slot: usize, carry: &mut Carry) {
             else {
                 continue;
             };
-            let arm = (Vec3::from(at) - com_local).cross(Vec3::Y);
+            // (as Jolt's frequency mode takes it, `VehicleConstraint::SetupVelocityConstraint`:
+            // the wheel's suspension point in the body's frame crossed with its up, about the
+            // body's origin, not its centre of mass; its suspension straight down on every
+            // car, so its attachment's place along the travel does not count. Taken about the
+            // centre of mass, a caged car whose file moves its centre of mass off its middle
+            // stood pitched against its plain self: the saloon −0.53° against −0.12, the muscle
+            // car −0.46° against −0.005, cagesettle)
+            let arm = Vec3::from(at).cross(Vec3::Y);
             let m_eff = 1.0 / (1.0 / m + arm.dot(own_inv * arm));
             let w = std::f32::consts::TAU * f;
             let _ = c.set_suspension_spring(i, m_eff * w * w, 2.0 * zeta * m_eff * w, false);

@@ -212,6 +212,8 @@ pub(crate) struct CageCar {
     inside: Vec<(BodyId, Vec3, Vec3)>,
     /// Its points set at rest since its car fell asleep (`cages_prepare`).
     asleep_quiet: bool,
+    /// What its frames pushed on its points this tick (N·s, world; a measure's reading).
+    pub pulled: Vec3,
 }
 
 /// The frame three points make: the first to the second its x, the third's side its plane.
@@ -805,6 +807,7 @@ impl Game {
             seated: Vec::new(),
             inside: Vec::new(),
             asleep_quiet: false,
+            pulled: Vec3::ZERO,
         });
         true
     }
@@ -1191,6 +1194,7 @@ impl Game {
                 }
             }
             let c = &mut self.cagecars[i];
+            c.pulled = pulls.iter().map(|p| p.1).sum::<Vec3>() * DT;
             c.body.pulls = pulls;
             // (its panels' speeds as this step left them: the next step's start, so what pushes
             // them between steps, a hand's pull, a blow's impulse, counts as what met them; taken
