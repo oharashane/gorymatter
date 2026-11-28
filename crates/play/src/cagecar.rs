@@ -599,9 +599,21 @@ impl Game {
         }
         let drive = gmat::beam::jeep4(Vec3::ZERO, 0.0).drive.clone();
         let mut body = b.build(["afl", "afr", "cfl", "cfr"], drive, Vec3::ZERO, 0.0);
+        // (`PLAY_CAGE_PILLAR_SCALE`: the pillars and rails, the beams of `stuff::PILLAR`'s and
+        // `stuff::RAIL`'s bend, times this as well, a measure)
+        let pillars = std::env::var("PLAY_CAGE_PILLAR_SCALE")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| *v > 0.0)
+            .unwrap_or(1.0);
         for bm in body.beams.iter_mut() {
-            bm.deform *= strength;
-            bm.breaks *= strength;
+            let k = if bm.deform >= stuff::PILLAR.deform.min(stuff::RAIL.deform) {
+                strength * pillars
+            } else {
+                strength
+            };
+            bm.deform *= k;
+            bm.breaks *= k;
         }
         body.still_air = true;
         // (no damping of its own: its chassis carries its mass and Jolt damps that with the
