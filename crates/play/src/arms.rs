@@ -770,18 +770,20 @@ pub(crate) fn stick_of(model: &str) -> Option<Vec3> {
 
 /// Where the hands hold a wheel (`wheel_of`) turned by `steer` (-1 to 1 of its lock), in its
 /// car's frame: the left's and the right's places and palms, at ten and two. On handlebars
-/// (`bars_of`), at the grips, palms down, as the bars turn.
-pub(crate) fn on_wheel(model: &str, steer: f32) -> Option<[(Vec3, Vec3); 2]> {
+/// (`bars_of`), at the grips, palms down, as the bars turn. `k`: the size the car was made at
+/// against its file's lengths (`VehicleFile::made_at`), the wheel's place and size times it.
+pub(crate) fn on_wheel(model: &str, steer: f32, k: f32) -> Option<[(Vec3, Vec3); 2]> {
     if let Some((c, half, rake)) = bars_of(model) {
         let axis = v(0.0, rake.cos(), -rake.sin());
         let turn =
             Quat::from_axis_angle(axis, -steer.clamp(-1.0, 1.0) * std::f32::consts::PI / 6.0);
         return Some([1.0f32, -1.0].map(|side| {
-            let p = c + turn * v(side * half, 0.0, 0.0);
+            let p = (c + turn * v(side * half, 0.0, 0.0)) * k;
             (p, (turn * v(0.0, -1.0, 0.25)).normalize())
         }));
     }
     let (c, r, tilt) = wheel_of(model)?;
+    let (c, r) = (c * k, r * k);
     let lean = Quat::from_rotation_x(tilt);
     let turn = (steer.clamp(-1.0, 1.0) * WHEEL_TURN).clamp(-HANDS_TURN, HANDS_TURN);
     let spin = Quat::from_rotation_z(turn);
@@ -1117,9 +1119,10 @@ impl Game {
                         let (c, r) = posed[h::THIGH_L];
                         let at = c + r * Vec3::new(0.0, -0.1, 0.06) + Vec3::Y * 0.1;
                         set.push((0, b.arm(0, chest, at, -Vec3::Y, pole(0))));
-                    } else if let (Some(hands), Some(cp)) =
-                        (on_wheel(v.model, steer), pose(&self.world, v.built.chassis))
-                    {
+                    } else if let (Some(hands), Some(cp)) = (
+                        on_wheel(v.model, steer, v.file.made_at()),
+                        pose(&self.world, v.built.chassis),
+                    ) {
                         for (side, (at, palm)) in hands.into_iter().enumerate() {
                             set.push((
                                 side,
@@ -1139,7 +1142,7 @@ impl Game {
                 Mode::Beam { car } => {
                     let steer = self.beam_dials(car).3;
                     let cp = self.beams[car].body.frame();
-                    if let Some(hands) = on_wheel(self.beams[car].model, steer) {
+                    if let Some(hands) = on_wheel(self.beams[car].model, steer, 1.0) {
                         for (side, (at, palm)) in hands.into_iter().enumerate() {
                             set.push((
                                 side,
@@ -1588,6 +1591,9 @@ pub(crate) mod tests {
             let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
             let kit = g.pkit.as_ref().unwrap();
             let (c, r, _) = wheel_of(model).unwrap();
+            // (at the size its car was made at, carscale)
+            let k = g.vehs[slot].file.made_at();
+            let (c, r) = (c * k, r * k);
             let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
             let seats = [
                 pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body).unwrap(),

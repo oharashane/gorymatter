@@ -10,6 +10,9 @@
 # bonnet and the boot lid fold as the sedan's, a lip of a spoiler on the boot. Every piece tears
 # off when what holds it carries more than its rating.
 name = "saloon"
+# (made 1.15 times its lengths at the reclined driver's pose, the owner, 2026-11-27, of the
+# reclined sheet: "car size let's try them out"; its driver leans 0.45 rad with straight knees)
+scale = 1.15
 weld_window = 0.05
 about = "A late-80s two-door sports saloon: about 1,190 kg, a 230 N·m four revving to 7,200 rpm, rear drive, a close five-speed, firm springs it sits on; its body in 38 pieces, crumple zones front and back."
 

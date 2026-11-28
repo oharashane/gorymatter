@@ -201,6 +201,11 @@ pub struct VehicleFile {
     /// lab's cage's metal. None: no cage. Only behind play's `PLAY_CAGE` so far.
     #[serde(default)]
     pub cage: Option<CageSpec>,
+    /// The size it is made at against its file's lengths (the owner, 2026-11-26, of the legs
+    /// through the floor: "the 1.10 sedan is fine"): every length times this as it loads
+    /// (`VehicleFile::scale`); 1 if not given.
+    #[serde(default)]
+    pub scale: Option<f32>,
 }
 
 /// A cabin cage's spec (D-202 step two): its beams' bending and breaking forces as a share of the
@@ -1592,6 +1597,18 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
 /// A vehicle file's text, parsed and checked as `load` does (every problem listed).
 pub fn parse(text: &str) -> Result<VehicleFile, Vec<String>> {
     let mut v: VehicleFile = toml::from_str(text).map_err(|e| vec![e.to_string()])?;
+    // (carscale, a measure for the owner's review, not in the game: `PLAY_CAR_SCALE`)
+    // (its file's scale; `PLAY_CAR_SCALE` over it, a measure)
+    if let Some(s) = car_scale(&v.name)
+        .or(v.scale)
+        .filter(|s| (s - 1.0).abs() > 1e-6)
+    {
+        v.scale(s);
+        // (the size it was made at, whichever said it: `VehicleFile::made_at`)
+        v.scale = Some(s);
+    } else {
+        v.scale = None;
+    }
     let mut errors = Vec::new();
     if let Some(c) = v.cage
         && !(c.strength.is_finite() && c.strength > 0.0)
@@ -5347,9 +5364,13 @@ mod tests {
             // merged; it was [35.43241, 0.05799357, 0.3718185, -324.74573] on the springs alone)
             // (and again with its bumpers 1.70 m across, inside its wings; it was [35.725716,
             // 0.05853788, 0.37183347, -324.84003])
-            ("sedan", [35.84335, 0.06303649, 0.3719012, -324.3394]),
+            // (taken again for carscale: its file made 1.1 times its lengths and geared to drive as
+            // its file, the owner, 2026-11-26: "the 1.10 sedan is fine"; it was [35.84335, 0.06303649, 0.3719012, -324.3394])
+            ("sedan", [35.248062, 0.05186416, 0.4202548, -324.8943]),
             // (the police car the same; it was [48.235363, 3.0736961, 0.38398746, -312.31366])
-            ("police", [47.893875, 2.8338218, 0.38394558, -312.62805]),
+            // (taken again for carscale, its file made 1.1 times its lengths and geared to drive as its file; it was [47.893875,
+            // 2.8338218, 0.38394558, -312.62805])
+            ("police", [48.522762, 3.2178705, 0.4301764, -311.93985]),
             // (the jeep measured again for D-153, its targa roof taken off and its 8 kg put back on
             // its chassis, balanced where it was; it was [32.4868, 1.0568004, 0.57455134, -324.1425])
             // (and both jeeps taken again for D-160 on this build, after D-153's; they were
@@ -5685,13 +5706,15 @@ mod tests {
                 // 76.3103, -0.0009275208, 17.60608, 4433.5605] on the springs alone)
                 // (and again with its bumpers 1.70 m across; it was [9.950659, 17.646519, 75.82904,
                 // -0.00082133635, 17.298584, 4545.4053])
+                // (taken again for carscale, its file made 1.1 times its lengths and geared to drive as its file; it was [9.788873,
+                // 17.663414, 75.638245, -0.00085213775, 17.300842, 4591.409])
                 [
-                    9.788873,
-                    17.663414,
-                    75.638245,
-                    -0.00085213775,
-                    17.300842,
-                    4591.409,
+                    9.974338,
+                    18.082716,
+                    77.27606,
+                    -0.0012104311,
+                    17.735474,
+                    4453.245,
                 ],
             ),
             (
@@ -5701,13 +5724,15 @@ mod tests {
                 // (taken again for D-202: its 20 cm sprung bumpers, solved at 40 steps always, as the game tends them; it was [13.23177, 23.630907, 103.92023, 0.0043956023, 29.437988, 5461.156])
                 // (and on D-204's springs with D-202's bumpers, merged; it was [13.398149, 23.734255,
                 // 104.798645, 0.006067879, 29.6875, 5500.0] on the springs alone)
+                // (taken again for carscale, its file made 1.1 times its lengths and geared to drive as its file; it was
+                // [13.335024, 22.496918, 104.210205, 0.000551091, 26.107788, 4672.541])
                 [
-                    13.335024,
-                    22.496918,
-                    104.210205,
-                    0.000551091,
-                    26.107788,
-                    4672.541,
+                    13.43919,
+                    21.921745,
+                    100.06842,
+                    0.0014638094,
+                    25.47705,
+                    3714.153,
                 ],
             ),
             (
@@ -6134,7 +6159,136 @@ mod seam_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let file = load(&root.join("vehicles/sedan.toml")).unwrap();
         let roof = file.panels.iter().find(|p| p.id == "roof").unwrap();
-        assert_eq!(roof.breaks, sedan);
-        assert_eq!(roof.twist_arm, Some(arm));
+        // (its file's roof rated from its metal at the size it was made at, carscale: the sedan's
+        // file says 1.1, so its seam's edge, and the twist's arm, are 1.1 times as long)
+        let (made, made_arm) = seam_rating("steel", roof.size).unwrap();
+        println!(
+            "SEAM the sedan's file's roof, made at {}: {made:.0} N, its twist {:.0} N·m",
+            file.made_at(),
+            made * made_arm
+        );
+        assert!((made - sedan * file.made_at()).abs() < 1.0);
+        assert_eq!(roof.breaks, made);
+        assert_eq!(roof.twist_arm, Some(made_arm));
+    }
+}
+
+/// Carscale (a measure for the owner's review of the legs through the floor, never on by default):
+/// `PLAY_CAR_SCALE`, `name=scale` pairs comma separated (`sedan=1.24,police=1.24`; `*=1.1` for
+/// every file), the scale a file named so is made at.
+pub fn car_scale(name: &str) -> Option<f32> {
+    let spec = std::env::var("PLAY_CAR_SCALE").ok()?;
+    spec.split(',').find_map(|kv| {
+        let (k, v) = kv.split_once('=')?;
+        let k = k.trim();
+        (k == name || k == "*")
+            .then(|| v.trim().parse::<f32>().ok())
+            .flatten()
+            .filter(|s| s.is_finite() && *s > 0.0)
+    })
+}
+
+impl VehicleFile {
+    /// The size it was made at against its file's lengths (its `scale`, or `PLAY_CAR_SCALE`'s
+    /// over it): what's drawn or placed from numbers written for its file's lengths goes times
+    /// this.
+    pub fn made_at(&self) -> f32 {
+        self.scale.unwrap_or(1.0)
+    }
+
+    /// The vehicle made `s` times its size, every length of it (places, sizes, wheels, travel);
+    /// its masses, strengths, engine and springs' frequencies as they were, its gearing, brakes and
+    /// wheels' inertia so that it drives as its file (carscale: a bigger body, the same car).
+    pub fn scale(&mut self, s: f32) {
+        let v3 = |a: &mut [f32; 3]| a.iter_mut().for_each(|x| *x *= s);
+        let c = &mut self.chassis;
+        v3(&mut c.size);
+        v3(&mut c.centre_of_mass);
+        if let Some(h) = c.hull.as_mut() {
+            for p in h.iter_mut() {
+                p[0] *= s;
+                p[1] *= s;
+            }
+        }
+        for p in c.parts.iter_mut().chain(c.doorways.iter_mut()) {
+            v3(&mut p.at);
+            v3(&mut p.size);
+        }
+        let w = &mut self.wheels;
+        for x in [
+            &mut w.radius,
+            &mut w.width,
+            &mut w.track,
+            &mut w.dual,
+            &mut w.tandem,
+            &mut w.offset,
+            &mut w.wheelbase,
+            &mut w.attach,
+        ] {
+            *x *= s;
+        }
+        w.suspension.iter_mut().for_each(|x| *x *= s);
+        // (and it drives as its file: its wheels s times the radius push the road as hard and as
+        // fast for the same engine, the same brakes and the same spin up, by a final drive, brakes
+        // and an axle limit s times theirs and wheels s² times as hard to turn; the muscle car made
+        // 1.21 times its size, geared as its file, no longer stepped its tail out on W in third)
+        w.brake *= s;
+        w.hand_brake *= s;
+        w.inertia *= s * s;
+        self.gearbox.final_ratio *= s;
+        if let Some(a) = self.gearbox.axle_torque.as_mut() {
+            *a *= s;
+        }
+        for x in [&mut w.rear_track, &mut w.front_radius, &mut w.front_width]
+            .into_iter()
+            .flatten()
+        {
+            *x *= s;
+        }
+        for p in self.panels.iter_mut() {
+            v3(&mut p.at);
+            v3(&mut p.size);
+            if let Some(c) = p.crush.as_mut() {
+                c[0] *= s;
+            }
+            // (what turns it is held by torques that grow with its arm, so a part s times the size
+            // is held as today's under the same blow: its twist, its joints', its hinge's, its bend's)
+            match p.twist.as_mut() {
+                Some(t) => *t *= s,
+                // (a third of its breaks if not given, D-25's: that over the longer arm)
+                None if p.seam.is_none() && p.breaks > 0.0 => p.twist = Some(p.breaks / 3.0 * s),
+                None => {}
+            }
+            for j in p.joints.iter_mut() {
+                v3(&mut j.at);
+                j.bends *= s;
+            }
+            if let Some(h) = p.hinge.as_mut() {
+                v3(&mut h.at);
+                h.bends *= s;
+            }
+            if let Some(q) = p.pin.as_mut() {
+                v3(&mut q.at);
+            }
+            if let Some(b) = p.bend.as_mut() {
+                v3(&mut b.at);
+                b.bends *= s;
+            }
+            if let Some(l) = p.slide.as_mut() {
+                if let Some(a) = l.at.as_mut() {
+                    v3(a);
+                }
+                l.limits.iter_mut().for_each(|x| *x *= s);
+            }
+        }
+        for sh in self.sheets.iter_mut() {
+            sh.x.iter_mut().for_each(|x| *x *= s);
+            sh.z.iter_mut().for_each(|x| *x *= s);
+            sh.y *= s;
+            sh.crown.iter_mut().for_each(|x| *x *= s);
+        }
+        if let Some(t) = self.tank.as_mut() {
+            v3(&mut t.at);
+        }
     }
 }

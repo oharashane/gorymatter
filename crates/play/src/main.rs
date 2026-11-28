@@ -2837,12 +2837,40 @@ impl Game {
         // was left.
         let cars = game.city.cars.clone();
         let models = town_cars(&cars);
+        // (each one's footprint across the ground as made, its middle and two half axes: the
+        // generator keeps its cars 4.8 by 2 m apart, and two sedans made 1.1 times their size side
+        // by side 2.2 m apart met, carscale; the later of two that meet is left out, as the
+        // generator leaves out the later of two of its own, 0.15 m more each way)
+        let mut feet: Vec<(Vec3, Vec3, Vec3)> = Vec::new();
         for (car, &model) in cars.iter().zip(&models) {
             let mut file =
                 vehicle::load(&root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
             tune(&mut file);
             let fwd = Quat::from_rotation_y(car.yaw) * Vec3::X;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
+            let foot = {
+                let (lo, hi) = usable::file_bounds(&file);
+                let r = Quat::from_rotation_y(heading.to_radians());
+                let half = (hi - lo) / 2.0 + Vec3::splat(0.15);
+                (
+                    (car.at + r * ((lo + hi) / 2.0)).with_y(0.0),
+                    (r * Vec3::X).with_y(0.0) * half.x,
+                    (r * Vec3::Z).with_y(0.0) * half.z,
+                )
+            };
+            let meet = |a: &(Vec3, Vec3, Vec3), b: &(Vec3, Vec3, Vec3)| {
+                let d = b.0 - a.0;
+                [a.1, a.2, b.1, b.2].iter().all(|axis| {
+                    let n = axis.normalize_or_zero();
+                    let reach = |x: Vec3, z: Vec3| x.dot(n).abs() + z.dot(n).abs();
+                    d.dot(n).abs() <= reach(a.1, a.2) + reach(b.1, b.2)
+                })
+            };
+            if feet.iter().any(|f| meet(f, &foot)) {
+                game.city.cars.retain(|c| c.at != car.at);
+                continue;
+            }
+            feet.push(foot);
             let group = 1 + game.vehs.len() as u32;
             let slot = game.spawn_vehicle(
                 model,
@@ -6003,7 +6031,16 @@ impl Game {
                 // (the helicopter's skids, hub, rotor disc and tail rotor, D-134)
                 match heli::dress(model, name, at, slot, &file) {
                     Some(v) => vis.extend(v),
-                    None => vis.extend(dress(model, name, at, slot)),
+                    // (written for its file's lengths: drawn at the size it was made at, carscale)
+                    None => vis.extend(
+                        dress(model, name, at / file.made_at(), slot)
+                            .into_iter()
+                            .map(|mut v| {
+                                v.at *= file.made_at();
+                                v.dims = v.dims.map(|d| d * file.made_at());
+                                v
+                            }),
+                    ),
                 }
             }
             // (a wheel cover in the car's own paint, D-144)
@@ -6224,6 +6261,11 @@ impl Game {
                 // (driving itself whoever sits in it, D-148: its lamps lit as a driven car's)
                 if v.auto_seat == autodrive::AutoSeat::On {
                     e["auto"] = json!(true);
+                }
+                // (made at another size than its file's lengths, carscale: the page's tables in
+                // those lengths, its lamps, dash and handles, times this)
+                if (v.file.made_at() - 1.0).abs() > 1e-6 {
+                    e["scale"] = json!((v.file.made_at() as f64 * 1000.0).round() / 1000.0);
                 }
                 // (a factory-built car's dash as its spec has it, D-153's addition: an electric
                 // motor put in, its red line's and its top speed's shares of the model's)
@@ -6587,13 +6629,15 @@ impl Game {
                         // (sitting as the car is built for, `seats::sit`)
                         // (stuck in a wreck, free in the seat, off the wheel, D-196)
                         (Some(v), Some(seat)) if self.pry.stuck.iter().any(|s| s.id == id) => {
+                            let up = self.players[k].bare.up;
                             pose(&self.world, seat.body).map(|cr| {
-                                let mut posed = seats::seated_looking(
+                                let mut posed = seats::seated_up(
                                     &kit.spec,
                                     &stand,
                                     cr,
                                     v.model,
                                     (0.0, 0.0),
+                                    up,
                                 );
                                 pryout::free_in_seat(&mut posed, cr.1, look);
                                 posed
@@ -6622,9 +6666,10 @@ impl Game {
                     let (yaw, pitch) = (p.input.yaw, p.input.pitch);
                     self.players[k].stride.last = None;
                     let model = self.riding(k).map(|car| self.car_model(car));
+                    let up = self.players[k].bare.up;
                     self.rider_seat(k).zip(model).map(|(cr, m)| {
                         let look = (astride::yaw_in(cr.1, yaw), pitch);
-                        seats::seated_looking(&kit.spec, &stand, cr, m, look)
+                        seats::seated_up(&kit.spec, &stand, cr, m, look, up)
                     })
                 }
                 // (in a robot's bubble: frozen as they were, its head turned where they look,
