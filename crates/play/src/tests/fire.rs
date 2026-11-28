@@ -1062,10 +1062,16 @@ fn a_leaking_tank_leaves_its_petrol_where_it_ran_out() {
         )
         .expect("made");
     let s = g.vehs.len();
+    // (the striker without its cabin cage, D-202: what is asked is where a torn tank's petrol
+    // lies, not how a caged sedan strikes. Caged, its nose the same, the hatchback's rear bumper
+    // tore off at 51.4 kN before it was pushed in to the tank, which a plain sedan's pushes 0.32 m
+    // in, at 40.0 kN, and tears; the two the same to the millimetre until they met, softcar2-on)
+    let mut striker = load("sedan");
+    striker.cage = None;
     let sedan = g
         .spawn_vehicle(
             "sedan",
-            load("sedan"),
+            striker,
             (s + 1) as u32,
             AT - Vec3::Z * 14.0,
             0.0,
@@ -1098,6 +1104,23 @@ fn a_leaking_tank_leaves_its_petrol_where_it_ran_out() {
         g.step();
         g.events.clear();
         t += DT;
+        // (`FIRE_TANK_TRACE=1`: the two cars' noses, tails and speeds each tick of the first 1.5 s)
+        if std::env::var_os("FIRE_TANK_TRACE").is_some() && t < 1.5 {
+            let at = |s: usize| {
+                let b = g.world.body(g.vehs[s].built.chassis).ok();
+                (
+                    g.body_at(g.vehs[s].built.chassis).z,
+                    b.map_or(0.0, |b| Vec3::from(b.linear_velocity()).z),
+                )
+            };
+            let (sz, sv) = at(sedan);
+            let (hz, hv) = at(hatch);
+            println!(
+                "TANKTRACE tick {} sedan z {sz:.3} at {sv:.3} m/s, hatch z {hz:.3} at {hv:.3} m/s, apart {:.3}",
+                g.tick,
+                hz - sz
+            );
+        }
         if g.tick % fire::EVERY != 0 {
             continue;
         }
