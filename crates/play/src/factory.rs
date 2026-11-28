@@ -1874,7 +1874,15 @@ impl Game {
                 } else if to == Place::Garage {
                     Vec3::from([GARAGE_BAY[0], 0.0, GARAGE_BAY[1]])
                 } else {
-                    Vec3::new(DEALER_PAD[0], 0.0, DEALER_PAD[1])
+                    // (a car made bigger than its file's lengths, carscale: its rear axle short of
+                    // the pad by what its nose grew, so its nose stops where its file's size's
+                    // does, the showroom's roadster ahead; the wagon made 1.1 times its size
+                    // stopped its gap behind the roadster 0.72 m short of the pad, never there)
+                    let v = &self.vehs[slot];
+                    let w = &v.file.wheels;
+                    let nose = v.bounds.1.z - (-w.wheelbase.max(0.5) / 2.0 + w.offset);
+                    let grew = nose * (1.0 - 1.0 / v.file.made_at());
+                    Vec3::new(DEALER_PAD[0] + grew, 0.0, DEALER_PAD[1])
                 };
                 legs.push((Goal::To(end), ROAD_CRUISE));
             }

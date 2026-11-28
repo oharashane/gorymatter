@@ -1,0 +1,322 @@
+# The black robots' attack helicopter (D-205; the owner, 2026-11-14: "a black attack helicopter with
+# dual chain guns"; D-191 had it as "a later stage" of the robots on the roads). A two-seat attack
+# helicopter of no make, no badge, all black: a narrow armoured fuselage with its two seats one
+# behind the other (the gunner in front, low; the pilot behind, higher), stub wings, a chin turret
+# with two chain guns side by side (the game turns the turret and fires them, play's `gunship.rs`),
+# turboshafts under a long cowl behind the cockpit, a two-bladed rotor 11 m across, a long tail boom
+# with a fin, a stabiliser and a tail rotor. Flown by forces as the helicopter of D-134 is
+# (`crates/gmat/src/heli.rs`): the rotor's lift along its disc, the tail rotor's push, the
+# airframe's drag; its rotor a body on a hinge, turned by its engine through the hinge's motor.
+#
+# The two robots that fly it are drawn in its seats (D-192's rule: others see the real body); they
+# have no physics bodies of their own, so their 400 kg (D-183: a robot weighs 200 kg) are carried in
+# its chassis's mass.
+#
+# Its numbers in flight are measured in the game (D-205, play's `tests/gunship.rs`); see
+# decisions.md. The rest are its file's:
+#
+# | | |
+# |---|---|
+# | Type | two-seat attack helicopter: an armoured tandem cockpit on skids, stub wings, a chin turret of two chain guns, turboshafts under one cowl, a two-bladed hingeless rotor, a tail rotor on a long boom |
+# | Main rotor | 11.0 m across, two blades of 0.55 m chord, 400 rpm (a tip speed of 230 m/s) |
+# | Tail rotor | 2.6 m across, two blades, 1,480 rpm |
+# | Engine | 900 kW (1,200 shp) at the rotor at sea level |
+# | Mass | about 2.2 t as built, its two robots' 400 kg among it |
+# | Fuel | 220 litres in one unarmoured cell under its belly |
+name = "attack helicopter"
+about = "The black robots' attack helicopter: an armoured tandem cockpit on skids, a chin turret of two chain guns, 900 kW of turboshafts turning a two-bladed rotor 11 m across at 400 rpm, a tail rotor on a long boom; flown by its rotor's lift and its tail rotor's push."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["W, S", "climb, descend; nothing pressed, it holds its height"], ["A, D", "turn"], ["mouse", "tilt it: forward flies forward, the middle hovers"], ["left click", "the chain guns, along the nose"], ["wheel", "the view nearer, farther"]]
+kind = "heli"
+
+[chassis]
+size = [1.0, 0.3, 4.6]           # the fuselage's floor and keel under the cockpit and the cowl, full extents
+# (the frame and its armour, the engines, the gearbox and the mast's shaft, the guns'
+# feed and their rounds, the controls, the skids, and the two robots' 400 kg; the cockpit, the cowl,
+# the boom and the rotor are panels)
+mass = 1440                      # (its fuel's 60 kg are the belly tank's, a panel)
+centre_of_mass = [0, 0.45, -0.3]
+colour = "dark"
+# the skids' cross tubes and legs, boxes of the chassis's own body
+parts = [
+  { at = [0, -0.25, 1.3], size = [2.3, 0.08, 0.08] },
+  { at = [0, -0.25, -0.9], size = [2.3, 0.08, 0.08] },
+  { at = [1.1, -0.5, 1.3], size = [0.07, 0.5, 0.07] },
+  { at = [-1.1, -0.5, 1.3], size = [0.07, 0.5, 0.07] },
+  { at = [1.1, -0.5, -0.9], size = [0.07, 0.5, 0.07] },
+  { at = [-1.1, -0.5, -0.9], size = [0.07, 0.5, 0.07] },
+]
+
+# Its fuel (the owner, 2026-11-27: "only one rifle shot should bring it down, but it should be only
+# the fuel part"): one unarmoured cell slung under its belly between the skids' cross tubes, the
+# `fuel_tank` panel; play's `gunship_struck` has one rifle round there stop its engines and set its
+# fuel alight. 220 litres in a cell 0.5 by 0.28 by 1.6 m.
+[tank]
+litres = 220
+at = [0, -0.32, 0.2]
+guard = 0.25
+
+[skids]
+track = 2.2
+length = 3.6
+ahead = 0.2
+bottom = -0.85
+tube = 0.08
+
+[rotor]
+panel = "rotor"
+blades = 2
+chord = 0.55
+radius = 5.5
+rpm = 400                        # 41.9 rad/s, a tip speed of 230 m/s (Jolt turns no body past 450 rpm)
+pitch = [0, 16]                  # the collective at three quarters of the radius, lever down and up
+tilt = 10                        # the cyclic's most
+lock = 6
+hub = 1200                       # a hingeless hub's moment, N·m for each degree the disc tilts
+power = 900                      # kW at the rotor, at sea level (two turboshafts' 1,200 shp)
+spin_up = 6000                   # N·m its clutch passes while the rotor spins up
+friction = 150                   # N·m, the gearbox and the hub
+brake = 3000                     # N·m, the rotor brake
+# A blade's section: an aerofoil of 0.55 m chord, 12% thick, its skin and spar 3 mm of 2024-T3
+# aluminium (483 MPa at its strength): in the rotor's plane its section modulus is 2.43e-4 m³ (the
+# helicopter's 2.14e-5, D-134, by the chord squared and the skin), so it holds 117 kN·m in bending
+# there. The mast: a steel tube (4340, 745 MPa), 120 mm across and 10 mm thick, holds 65.4 kN·m in
+# bending (the rotor panel's twist) and 1,546 kN in shear (its breaks).
+blade_root = 117000
+mast = 0.7
+
+[tail_rotor]
+panel = "tail_rotor"
+at = [0.3, 1.45, -7.4]
+axis = [-1, 0, 0]                # its push on the tail at a pitch above 0: to the right, the nose to the left
+radius = 1.3
+blades = 2
+chord = 0.25
+gear = 3.7                       # 1,480 rpm at the main rotor's 400, a tip speed of 201 m/s
+pitch = [-8, 24]
+
+[airframe]
+front = 1.4                      # m², flat plate (drag coefficient times area): a narrow fuselage
+side = 10.0
+top = 12.0
+fin = 1.2
+fin_at = -7.2
+stab = 0.9
+stab_at = -6.2
+
+# Panels: centres against the chassis's centre, full extents; +X is its left, +Z its nose.
+# --- the nose, the turret and the cockpit ---
+[[panel]]
+id = "nose"
+at = [0, 0.2, 2.65]
+size = [0.8, 0.5, 0.7]
+mass = 40
+breaks = 80000
+colour = "olive"
+
+# (the chin turret's ring and its armour: the guns on it are the game's, `gunship.rs`)
+[[panel]]
+id = "turret"
+at = [0, -0.18, 2.5]
+size = [0.5, 0.25, 0.5]
+mass = 60
+breaks = 90000
+colour = "dark"
+
+[[panel]]
+id = "headlight"
+at = [0, 0.05, 3.02]
+size = [0.14, 0.06, 0.04]
+mass = 1
+breaks = 5000
+colour = "steel"
+
+# (the canopy is armoured glass: never "windscreen" by name, so a round does not shatter it, D-101)
+[[panel]]
+id = "canopy_front"
+at = [0, 1.0, 2.25]
+size = [0.8, 0.95, 0.04]
+tilt = [-50, 0, 0]
+mass = 25
+breaks = 40000
+colour = "steel"
+
+[[panel]]
+id = "canopy_top"
+at = [0, 1.66, 1.0]
+size = [0.85, 0.04, 1.9]
+tilt = [4, 0, 0]
+mass = 20
+breaks = 40000
+colour = "steel"
+
+[[panel]]
+id = "dash"
+at = [0, 0.62, 2.0]
+size = [0.7, 0.14, 0.25]
+mass = 8
+breaks = 20000
+colour = "black"
+
+# (the gunner's seat in front and low, the pilot's behind and higher: one behind the other)
+[[panel]]
+id = "seat_r"
+at = [0, 0.27, 1.55]
+size = [0.5, 0.24, 0.5]
+mass = 15
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "seat_l"
+at = [0, 0.52, 0.45]
+size = [0.5, 0.24, 0.5]
+mass = 15
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "door_l"
+at = [0.45, 0.62, 1.05]
+size = [0.04, 0.6, 2.2]
+mass = 15
+breaks = 60000
+hinge = { at = [0.45, 0.62, 2.15], axis = [0, 1, 0], limits = [-70, 0], bends = 10, latch = 20000 }
+colour = "olive"
+
+[[panel]]
+id = "door_r"
+at = [-0.45, 0.62, 1.05]
+size = [0.04, 0.6, 2.2]
+mass = 15
+breaks = 60000
+hinge = { at = [-0.45, 0.62, 2.15], axis = [0, 1, 0], limits = [0, 70], bends = 10, latch = 20000 }
+colour = "olive"
+
+[[panel]]
+id = "canopy_l"
+on = "door_l"
+at = [0.45, 1.25, 1.0]
+size = [0.03, 0.7, 2.0]
+mass = 10
+breaks = 30000
+colour = "steel"
+
+[[panel]]
+id = "canopy_r"
+on = "door_r"
+at = [-0.45, 1.25, 1.0]
+size = [0.03, 0.7, 2.0]
+mass = 10
+breaks = 30000
+colour = "steel"
+
+[[panel]]
+id = "firewall"
+at = [0, 0.85, -0.15]
+size = [0.9, 1.2, 0.05]
+mass = 15
+breaks = 80000
+colour = "dark"
+
+# (its fuel cell, under its belly between the skids' cross tubes, unarmoured: see [tank])
+[[panel]]
+id = "fuel_tank"
+at = [0, -0.32, 0.2]
+size = [0.5, 0.28, 1.6]
+mass = 60
+breaks = 60000
+colour = "dark"
+
+# --- the stub wings ---
+[[panel]]
+id = "wing_l"
+at = [1.05, 0.35, -0.1]
+size = [1.1, 0.08, 0.75]
+mass = 25
+breaks = 60000
+colour = "olive"
+
+[[panel]]
+id = "wing_r"
+at = [-1.05, 0.35, -0.1]
+size = [1.1, 0.08, 0.75]
+mass = 25
+breaks = 60000
+colour = "olive"
+
+# --- the engines, the mast and the rotor ---
+[[panel]]
+id = "engine"
+at = [0, 1.0, -0.95]
+size = [1.05, 0.75, 1.6]
+mass = 120
+breaks = 120000
+colour = "olive"
+
+[[panel]]
+id = "mast"
+at = [0, 1.62, -0.3]
+size = [0.3, 0.5, 0.35]
+mass = 20
+breaks = 120000
+colour = "dark"
+
+# (the rotor: both blades and the hub in one body from tip to tip, on a hinge about the mast with
+# no limits; its tearing off is the mast's, see [rotor])
+[[panel]]
+id = "rotor"
+at = [0, 1.95, -0.3]
+size = [11.0, 0.08, 0.55]
+mass = 120
+breaks = 1546000
+twist = 65400
+hinge = { at = [0, 1.95, -0.3], axis = [0, 1, 0], limits = [-180, 180] }
+friction = 0.5
+colour = "black"
+
+# --- the tail ---
+[[panel]]
+id = "tail_boom"
+at = [0, 0.8, -4.85]
+size = [0.42, 0.45, 5.5]
+mass = 90
+breaks = 150000
+twist = 60000
+colour = "olive"
+
+[[panel]]
+id = "stab"
+on = "tail_boom"
+at = [0, 0.8, -6.2]
+size = [1.8, 0.05, 0.5]
+mass = 8
+breaks = 15000
+colour = "olive"
+
+[[panel]]
+id = "fin"
+on = "tail_boom"
+at = [-0.02, 1.4, -7.25]
+size = [0.06, 1.2, 0.75]
+mass = 10
+breaks = 15000
+colour = "olive"
+
+[[panel]]
+id = "ventral"
+on = "tail_boom"
+at = [0, 0.35, -7.3]
+size = [0.05, 0.5, 0.45]
+mass = 3
+breaks = 8000
+colour = "olive"
+
+[[panel]]
+id = "tail_rotor"
+on = "tail_boom"
+at = [0.3, 1.45, -7.4]
+size = [0.05, 2.6, 2.6]
+mass = 12
+breaks = 25000
+colour = "dark"

@@ -251,7 +251,7 @@ impl Game {
         }
         let v = self.vehs.get(s.slot)?;
         let (c, r) = pose(&self.world, v.seat.as_ref()?.body)?;
-        Some(c + r * crate::seats::eye_on_seat(v.model))
+        Some(c + r * crate::seats::eye_up(v.model, self.players[k].bare.up))
     }
 
     /// The chassis of the car player `k` is stuck in.
@@ -947,27 +947,43 @@ impl Game {
                 else {
                     return;
                 };
+                // (carscale's pictures, a measure: `PLAY_PRY_MODEL` the car, `PLAY_PRY_OFFSET`
+                // where from you, x,z; the sedan 6 m behind you if not set)
+                let model: &'static str = match std::env::var("PLAY_PRY_MODEL") {
+                    Ok(m) => Box::leak(m.into_boxed_str()),
+                    Err(_) => "sedan",
+                };
+                let off: Vec<f32> = std::env::var("PLAY_PRY_OFFSET")
+                    .unwrap_or("0,-6".into())
+                    .split(',')
+                    .filter_map(|x| x.parse().ok())
+                    .collect();
+                let off = Vec3::new(
+                    off.first().copied().unwrap_or(0.0),
+                    0.0,
+                    off.get(1).copied().unwrap_or(-6.0),
+                );
                 let Some(old) = self.vehs.iter().position(|v| v.model == "sedan") else {
                     return;
                 };
                 let group = self.vehs[old].group;
                 let Ok(mut file) =
-                    vehicle::load(&lab::motion::repo_root().join(vehicle::model_path("sedan")))
+                    vehicle::load(&lab::motion::repo_root().join(vehicle::model_path(model)))
                 else {
                     return;
                 };
                 tune(&mut file);
                 self.despawn_vehicle(old);
-                let p = at + Vec3::new(0.0, 0.0, -6.0);
+                let p = at + off;
                 let p = p.with_y(self.floor_at(p.x, p.z, p.y + 2.0) + 0.05);
-                let Ok(slot) = self.spawn_vehicle("sedan", file, group, p, 0.0, false, None) else {
+                let Ok(slot) = self.spawn_vehicle(model, file, group, p, 0.0, false, None) else {
                     return;
                 };
                 if self.enter_vehicle(0, slot).is_err() {
                     return;
                 }
                 self.vehs[slot].ign.run = ignition::Run::On;
-                println!("play: the pry demo: the sedan at {p:.2?}, slot {slot}");
+                println!("play: the pry demo: the {model} at {p:.2?}, slot {slot}");
                 self.pry.demo = Some((tick, slot, 1));
             }
             1 if tick >= from + 90 && std::env::var_os("PLAY_PRY_SIDE").is_some() => {
@@ -1062,7 +1078,8 @@ impl Game {
                 println!("play: the pry demo: rolled ({roll:?})");
                 self.pry.demo = Some((tick, slot, 2));
             }
-            2 if tick >= from + 300 => {
+            // (carscale's pictures: `PLAY_PRY_STAY`, left sitting)
+            2 if tick >= from + 300 && std::env::var_os("PLAY_PRY_STAY").is_none() => {
                 // (E or Q as a page presses it: out along a path by its doors, D-193, which says
                 // when none lets them out)
                 if matches!(self.players[0].mode, Mode::Drive { .. }) && !self.begin_out(0) {

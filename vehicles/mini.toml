@@ -8,6 +8,9 @@
 # about 1.5 times as hard over shorter travel, its windscreen is bonded harder. Light: a heavier
 # car still shoves it about.
 name = "mini"
+# (made 1.07 times its lengths at the reclined driver's pose, the owner, 2026-11-27, of the
+# reclined sheet: "car size let's try them out"; its driver leans 0.45 rad with straight knees)
+scale = 1.07
 weld_window = 0.05
 about = "A little two-door city car, light but solid: 816 kg, 3.08 m long and 1.46 m wide on a 2.05 m wheelbase, 145 N·m, front drive, six gears, quick steering; welds about 1.8 times the sedan's, stiffer crush mounts; 35 pieces."
 

@@ -193,7 +193,7 @@ impl Game {
         let v = &self.vehs[slot];
         matches!(v.built.vehicle, Ride::Car(_))
             && v.file.kind == "car"
-            && v.model != heli::MODEL
+            && !heli::is_heli(v.model)
             && v.model != "roller"
             // (the track car's wheels keep to its frame alone, D-110's 2026-11-06 addition: with
             // its axles bending too, its frame test's hit at 30 km/h toed its front wheels 0.77°

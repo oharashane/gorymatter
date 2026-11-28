@@ -46,17 +46,22 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
         "cyber" | "cybercop" => Vec3::new(0.0, 0.408, 0.012),
         // (D-148: the cybercab's riders sit as the sedan's)
-        "sedan" | "police" | "wagon" | "cab" => Vec3::new(0.0, 0.316, -0.035),
-        "muscle" => Vec3::new(0.0, 0.24, -0.04),
+        // (carscale, the owner, 2026-11-27: "car size let's try them out": the closed cars' drivers
+        // lean back 0.45 rad with straight knees, `sit`; their eyes 0.055 m over and 0.091 m ahead
+        // of the head's middle as the saloon-seated roadster's are, which leaves them 0.159 m behind
+        // the seat and 0.632 m over it less the drop)
+        "sedan" | "police" | "wagon" => Vec3::new(0.0, 0.419, -0.159),
+        "cab" => Vec3::new(0.0, 0.452, -0.159),
+        "muscle" => Vec3::new(0.0, 0.427, -0.159),
         // (D-141: the lowrider's driver low under its long roof, as the muscle car's)
         "lowrider" => Vec3::new(0.0, 0.24, -0.04),
         "trackcar" => Vec3::new(0.0, 0.3, -0.04),
         // (D-109: the hatch's roof 5 cm lower than the sedan's, the mini's 3 cm higher; the tuk
         // tuk's driver upright under its canopy)
-        "hatch" => Vec3::new(0.0, 0.27, -0.035),
-        "mini" => Vec3::new(0.0, 0.33, -0.035),
+        "hatch" => Vec3::new(0.0, 0.419, -0.159),
+        "mini" => Vec3::new(0.0, 0.425, -0.159),
         // (D-117: the saloon's roof 3 cm lower than the sedan's; the rally car's as the hatch's)
-        "saloon" => Vec3::new(0.0, 0.286, -0.035),
+        "saloon" => Vec3::new(0.0, 0.422, -0.159),
         // (D-145: the roadster's seats and roof are the saloon's)
         "roadster" | "roadcop" => Vec3::new(0.0, 0.286, -0.035),
         "rally" => Vec3::new(0.0, 0.28, -0.035),
@@ -75,6 +80,8 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "trash" | "loader" | "tow" => Vec3::new(0.0, 0.522, 0.081),
         // (D-134: the helicopter's pilot upright in a low seat under the bubble)
         "heli" => Vec3::new(0.0, 0.43, 0.06),
+        // (D-205: the attack helicopter's pilot upright in the back seat under its canopy)
+        "gunship" => Vec3::new(0.0, 0.43, 0.06),
         // (D-142: the machines' drivers upright on their seats, as the dump truck's)
         "dozer" | "roller" => Vec3::new(0.0, 0.522, 0.081),
         _ => Vec3::new(0.0, 0.38, 0.06),
@@ -97,34 +104,56 @@ pub(crate) struct Sit {
 /// Each closed car's sitting: its head under its roof (`heads_sit_under_the_roofs`). The open
 /// cars keep D-27's.
 pub(crate) fn sit(model: &str) -> Sit {
+    // (carscale, a measure for the owner's review, never on by default: `PLAY_SIT`,
+    // `model=drop/recline/knee` pairs comma separated, the sitting tried in a scaled car)
+    if let Ok(spec) = std::env::var("PLAY_SIT")
+        && let Some(s) = spec.split(',').find_map(|kv| {
+            let (k, v) = kv.split_once('=')?;
+            (k.trim() == model).then_some(())?;
+            let n: Vec<f32> = v.split('/').filter_map(|x| x.trim().parse().ok()).collect();
+            (n.len() == 3).then(|| Sit {
+                drop: n[0],
+                recline: n[1],
+                knee: n[2],
+                ..sit_as_filed(model)
+            })
+        })
+    {
+        return s;
+    }
+    sit_as_filed(model)
+}
+
+fn sit_as_filed(model: &str) -> Sit {
     let d27 = Sit {
         drop: 0.0,
         recline: 0.0,
         ahead: 0.05,
         knee: -1.5,
     };
+    // (leant back 0.45 rad with straight knees, sat `drop` down: feet over the floor's underside,
+    // heads under the roof)
+    let reclined = |drop: f32| Sit {
+        drop,
+        recline: 0.45,
+        ahead: 0.14,
+        knee: 0.0,
+    };
     match model {
         // (D-148: the cybercab's riders sit as the sedan's)
-        "sedan" | "police" | "wagon" | "cab" => Sit {
-            drop: 0.35,
-            recline: 0.30,
-            ahead: 0.14,
-            knee: -0.2,
-        },
-        "hatch" => Sit {
-            drop: 0.40,
-            recline: 0.32,
-            ahead: 0.14,
-            knee: -0.2,
-        },
-        "mini" => Sit {
-            drop: 0.33,
-            recline: 0.28,
-            ahead: 0.14,
-            knee: -0.2,
-        },
+        // (made 1.10 times their size, their drivers lean back 0.45 rad with straight knees: feet
+        // over the floor's underside and heads under the roof; the owner, 2026-11-26: "the 1.10
+        // sedan is fine, the 1.25 is too big")
+        "sedan" | "police" | "wagon" => reclined(0.213),
+        // (the rest of the closed cars made their own size at the same reclined pose, the cab at
+        // its own; the owner, 2026-11-27, of the reclined sheet: "car size let's try them out")
+        "cab" => reclined(0.18),
+        "hatch" => reclined(0.213),
+        "mini" => reclined(0.207),
+        "saloon" => reclined(0.210),
+        "muscle" => reclined(0.205),
         // (D-117: low in the saloon, as in the hatch; upright in the rally car's bucket)
-        "saloon" | "roadster" | "roadcop" => Sit {
+        "roadster" | "roadcop" => Sit {
             drop: 0.38,
             recline: 0.31,
             ahead: 0.14,
@@ -158,7 +187,7 @@ pub(crate) fn sit(model: &str) -> Sit {
             knee: -0.5,
         },
         // (D-134: the helicopter's seats, as the dump truck's bench)
-        "dump" | "heli" | "trash" | "loader" | "tow" | "dozer" | "roller" => Sit {
+        "dump" | "heli" | "gunship" | "trash" | "loader" | "tow" | "dozer" | "roller" => Sit {
             drop: 0.18,
             recline: 0.10,
             ahead: 0.08,
@@ -172,7 +201,7 @@ pub(crate) fn sit(model: &str) -> Sit {
         },
         // (the muscle car's roof lower than the sedan's; the track car's seat low in its frame,
         // the legs out under the scuttle, D-110)
-        "muscle" | "lowrider" => Sit {
+        "lowrider" => Sit {
             drop: 0.4,
             recline: 0.35,
             ahead: 0.14,
@@ -227,9 +256,49 @@ pub(crate) fn seated_looking(
     model: &str,
     look: (f32, f32),
 ) -> Vec<(Vec3, Quat)> {
+    seated_up(kit_spec, stand, seat, model, look, 0.0)
+}
+
+/// How far on along the seat one leant back (`sit`'s 0.45 rad) slides to punch, sat up (m): the
+/// windscreen comes within `hands::PUNCH_REACH` of the eyes (carscale, the coordinator for the
+/// owner: the seated driver moves to punch the windscreen). Measured (`sit_up_probe`, the line from
+/// the eyes to the windscreen's middle): slid 0.3 m the sedan's is 0.935 m off, the hatch's 0.986,
+/// the muscle car's 0.980, the mini's 0.938, the cab's 0.828 (the saloon's 1.076, still out of
+/// reach), the head under the roof and the body over the floor pan as leant back; turned up from
+/// the lean instead, any turn put the head through the roof (0.1 rad: 2 to 3 cm in every one).
+pub(crate) const SIT_UP_SLIDE: f32 = 0.3;
+
+/// Whether a `model`'s seat sits you leant back (and so slides you on to punch).
+fn leant_back(model: &str) -> bool {
+    sit(model).recline >= 0.45 - 1e-4
+}
+
+/// Your eyes on the seat (`eye_on_seat`) sat up `up` of the way (0 to 1, `hands::Bare::up`).
+pub(crate) fn eye_up(model: &str, up: f32) -> Vec3 {
+    eye_on_seat(model) + slid(model, up)
+}
+
+/// How far on a seated body is slid, sat up `up` of the way.
+fn slid(model: &str, up: f32) -> Vec3 {
+    if leant_back(model) {
+        Vec3::Z * (SIT_UP_SLIDE * up.clamp(0.0, 1.0))
+    } else {
+        Vec3::ZERO
+    }
+}
+
+/// `seated_looking`, sat up `up` of the way to punch (slid on along the seat, `SIT_UP_SLIDE`).
+pub(crate) fn seated_up(
+    kit_spec: &h::Spec,
+    stand: &[f32],
+    seat: (Vec3, Quat),
+    model: &str,
+    look: (f32, f32),
+    up: f32,
+) -> Vec<(Vec3, Quat)> {
     let (c, r) = seat;
     let s = sit(model);
-    let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead);
+    let hips = c + r * (Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead) + slid(model, up));
     let facing = r * Quat::from_rotation_x(-s.recline);
     let mut posed = puppet_pose(kit_spec, hips, facing, &seated_as(stand, s), false);
     if look != (0.0, 0.0) {
@@ -595,7 +664,7 @@ impl Game {
         }
         if let Some(car) = self.riding(k) {
             let (c, r) = self.rider_seat(k)?;
-            return Some(c + r * eye_on_seat(self.car_model(car)));
+            return Some(c + r * eye_up(self.car_model(car), self.players[k].bare.up));
         }
         let c = self.world.character(self.players[k].character?).ok()?;
         Some(Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18))
@@ -1054,8 +1123,10 @@ pub(crate) mod tests {
         let driver_head = g
             .hand_eye(0)
             .unwrap_or(p + r * Vec3::new(0.38, 0.76, -0.09));
-        let (dp, _) = pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body).unwrap();
-        let across = shoot(&mut g, dp + r * Vec3::Y * 0.3).expect("a shot");
+        // (at the driver's chest as drawn: leant back 0.45 rad since carscale, a round aimed 0.3 m
+        // over the seat flew on past the driver, 120 m)
+        let chest = g.players[0].stride.pose.as_ref().expect("the driver drawn")[h::CHEST].0;
+        let across = shoot(&mut g, chest).expect("a shot");
         let glass = g.vehs[slot]
             .built
             .panels
@@ -1426,6 +1497,84 @@ pub(crate) mod tests {
             .map_or(f32::NAN, |p| p.at[1] - p.size[1] / 2.0)
     }
 
+    /// Carscale's probe for the punch at the windscreen: each car's seated driver slid `slide` m on
+    /// along the seat and turned up `rot` rad from its lean (`SIT_MODELS`): the head's top against
+    /// the roof, the lowest point against the pan, and how far the eyes are from the windscreen
+    /// along the line to its middle.
+    #[test]
+    #[ignore]
+    fn sit_up_probe() {
+        let models = std::env::var("SIT_MODELS").unwrap_or("sedan".into());
+        for model in models.split(',') {
+            let model: &'static str = Box::leak(model.to_string().into_boxed_str());
+            let (mut g, car) = two_aboard(model);
+            for _ in 0..30 {
+                g.step();
+            }
+            let Car::Jolt(slot) = car else { continue };
+            let kit = g.pkit.as_ref().unwrap();
+            let (sp, sr) = pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body).unwrap();
+            let (cp, cr) = g.car_pose(car).unwrap();
+            let pan = -g.vehs[slot].file.chassis.size[1] / 2.0;
+            let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+            let s0 = sit(model);
+            let ws = g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .find(|p| p.id == "windscreen")
+                .map(|p| p.body)
+                .unwrap();
+            let wat = pose(&g.world, ws).unwrap().0;
+            let hips0 = sp + sr * Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s0.drop, s0.ahead);
+            let eye0 = sp + sr * eye_on_seat(model);
+            let mut line = String::new();
+            for slide in [0.0f32, 0.1, 0.15, 0.2, 0.25, 0.3] {
+                for rot in [0.0f32, 0.1, 0.2, 0.3, 0.45] {
+                    let s = Sit {
+                        recline: s0.recline - rot,
+                        ..s0
+                    };
+                    let hips = hips0 + sr * Vec3::new(0.0, 0.0, slide);
+                    let facing = sr * Quat::from_rotation_x(-s.recline);
+                    let posed = puppet_pose(&kit.spec, hips, facing, &seated_as(&stand, s), false);
+                    let (mut low, mut top, mut tz) = (f32::MAX, f32::MIN, 0.0);
+                    for (i, (c, r)) in posed.iter().enumerate() {
+                        if let Some(m) = kit.meshes[i].and_then(|m| g.zrec.mesh(m as usize)) {
+                            for (v, _) in &m.vertices {
+                                let w = cr.inverse() * (*c + *r * *v - cp);
+                                low = low.min(w.y);
+                                if i == h::HEAD && w.y > top {
+                                    (top, tz) = (w.y, w.z);
+                                }
+                            }
+                        }
+                    }
+                    let roof = roof_over(&g, car, tz);
+                    let turn = sr * Quat::from_rotation_x(rot) * sr.inverse();
+                    let eye = hips + turn * (eye0 - hips0);
+                    let d = (wat - eye).normalize();
+                    let reach = g
+                        .world
+                        .cast_ray(
+                            &oxijolt::RayCast::new(crate::v3(eye), (d * 3.0).into()),
+                            &QueryFilter::new(),
+                        )
+                        .ok()
+                        .flatten()
+                        .filter(|h| h.body == ws)
+                        .map_or(f32::NAN, |h| h.fraction * 3.0);
+                    line += &format!(
+                        "\n  slide {slide:.2} up {rot:.2}: head {:+.3} under the roof, low {:+.3} over the pan, the windscreen {reach:.3} m from the eyes",
+                        roof - top,
+                        low - pan
+                    );
+                }
+            }
+            println!("SITUP {model}:{line}");
+        }
+    }
+
     /// Round eleven's probe: how low each car's seated driver's drawn body reaches against its
     /// floor pan's underside, at its own knee and bent further (`SIT_MODELS`, comma separated).
     #[test]
@@ -1448,6 +1597,22 @@ pub(crate) mod tests {
             let mut line = String::new();
             let roof = roof_over(&g, car, sp.z);
             let mut tries = vec![s0];
+            // (`SIT_TRY`: leans and knees to try, `recline/knee` comma separated)
+            if let Ok(t) = std::env::var("SIT_TRY") {
+                for rk in t.split(',') {
+                    let n: Vec<f32> = rk
+                        .split('/')
+                        .filter_map(|x| x.trim().parse().ok())
+                        .collect();
+                    if n.len() == 2 {
+                        tries.push(Sit {
+                            recline: n[0],
+                            knee: n[1],
+                            ..s0
+                        });
+                    }
+                }
+            }
             if std::env::var_os("SIT_SWEEP").is_some() {
                 for recline in [0.3f32, 0.45, 0.6, 0.75, 0.9] {
                     for drop in [0.35f32, 0.25, 0.15, 0.05] {
@@ -1483,12 +1648,16 @@ pub(crate) mod tests {
                     }
                 }
                 let fits = top <= roof && low >= pan;
+                // (the drops that fit this lean and knee: each the body's height moves by one for
+                // one)
+                let (most, least) = (s.drop + low - pan, s.drop + top - roof);
                 line += &format!(
-                    "\n  recline {:.2} drop {:.2} knee {knee:.1}: low {low:.3} head top {top:.3} (roof {:.3}) ahead {ahead:.2}{}",
+                    "\n  recline {:.2} drop {:.2} knee {knee:.1}: low {low:.3} head top {top:.3} (roof {:.3}) ahead {ahead:.2}{} | fits at drops {least:.3} to {most:.3}{}",
                     s.recline,
                     s.drop,
-                    roof - g.car_pose(car).map_or(0.0, |_| 0.0),
-                    if fits { " FITS" } else { "" }
+                    roof,
+                    if fits { " FITS" } else { "" },
+                    if least <= most { "" } else { " (none)" }
                 );
             }
             println!("SITFEET {model}: pan underside {pan:.3};{line}");

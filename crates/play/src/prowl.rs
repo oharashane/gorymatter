@@ -148,6 +148,11 @@ pub(crate) struct Tune {
     /// How long it is at a car with the roof still on before it pulls the roof off on purpose (s,
     /// `rip::PULL_AFTER`; a scene or a test that starts there sets 0).
     pub(crate) pull_after: f32,
+    /// Berserk at a car with someone in it and no way in near them, it tears the door by them off
+    /// first (D-208, `tear`; the owner, 2026-11-27: "rips the door off, rips the roof off if needed,
+    /// rips anything to get to the player"); `PLAY_SPIDER_TEAR=0` off: the glass and the roof as
+    /// before.
+    pub(crate) tear: bool,
     /// After someone up out of its reach on foot (on a ledge, a roof, a car), it climbs the face
     /// between them the learned way (D-187's second addition, `wall::Learn`); off: it hunts as
     /// before, from the ground.
@@ -171,9 +176,10 @@ impl Default for Tune {
             rip: true,
             poised: true,
             pull_after: crate::rip::PULL_AFTER,
+            tear: std::env::var("PLAY_SPIDER_TEAR").map_or(true, |v| v.trim() != "0"),
             // (off: the first night's pick crumpled at the wall's foot in the town, D-187's second
-            // addition; `PLAY_SPIDER_CLIMB_UP=1` on)
-            climb_up: std::env::var("PLAY_SPIDER_CLIMB_UP").is_ok_and(|v| v.trim() == "1"),
+            // addition; on since D-187's ninth addition, the owner's "let's try the new spider climb out too"; `PLAY_SPIDER_CLIMB_UP=0` off)
+            climb_up: std::env::var("PLAY_SPIDER_CLIMB_UP").map_or(true, |v| v.trim() != "0"),
         }
     }
 }

@@ -44,7 +44,7 @@ function check(name, pass, detail) {
       if (Date.now() - t0 > 120000) throw new Error('the server did not listen in 120 s');
       await sleep(250);
     }
-    browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
     const page = await browser.newPage();
     await page.addInitScript(() => { try { localStorage.setItem('gm-name', 'zdraw'); } catch (e) { /* none kept */ } document.cookie = 'gm-name=zdraw; path=/; max-age=86400; SameSite=Lax'; });
     const errs = [];

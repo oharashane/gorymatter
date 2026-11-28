@@ -732,7 +732,7 @@ async function phase(pages, track, who) {
     const where = await placeEveryone();
     await startServer({ PLAY_START: where.start, PLAY_GUNS: 'pistol' });
     note(`server on ${PORT}, players start at ${where.start}`);
-    browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
     const A = new Player('A', 'Ann', '#ff5fb0'), B = new Player('B', 'Bo', '#e8731c'), C = new Player('C', 'Cy', '#e8c21c');
     const everyone = [A, B, C];
     // ---- joining: one at a time (the start spots go by order of joining); D, the raw client, last

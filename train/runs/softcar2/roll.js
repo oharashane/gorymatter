@@ -12,7 +12,7 @@ const VIEW = process.env.VIEW || 'low';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(out, { recursive: true });
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const open = async (name) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.addInitScript((n) => { try { localStorage.setItem('gm-name', n); } catch (e) {} }, name);

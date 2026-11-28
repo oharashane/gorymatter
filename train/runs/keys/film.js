@@ -10,7 +10,7 @@ const [, , port, out] = process.argv;
 const PITCH = Number(process.env.PITCH || 0);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   // (a name before the page loads: since names2 the page joins only with one)
   await page.addInitScript(() => { try { localStorage.setItem('gm-name', 'film'); } catch (e) {} });

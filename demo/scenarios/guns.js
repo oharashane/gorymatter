@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 fs.mkdirSync(outDir, { recursive: true });
 
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => console.log('page error:', e.message));
   // the events the server sends, kept with when they came; and the mouse held as if locked
@@ -311,7 +311,7 @@ fs.mkdirSync(outDir, { recursive: true });
     // what it was told and draws: the other's name tag, lit blade, zap and its light, shield;
     // pictures of the first from the second, its body accented and tinted, moonlit and dark
     // (its own browser: a second page in the first is a tab behind, its frames and inputs held back)
-    const browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    const browserB = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
     const pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
     pageB.on('pageerror', (e) => console.log('page B error:', e.message));
     await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
@@ -378,7 +378,7 @@ fs.mkdirSync(outDir, { recursive: true });
     // pvp <port> <out dir>: a second page joins 1.5 m before the first (PLAY_START=a;b); the
     // first, alpha, lights the sword and swings it across the second, bravo, at about 230
     // degrees a second; then whether bravo died, and the deaths board as each page shows it
-    const browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    const browserB = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
     const pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
     pageB.on('pageerror', (e) => console.log('page B error:', e.message));
     await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
@@ -457,7 +457,7 @@ fs.mkdirSync(outDir, { recursive: true });
     // swingseen <port> <out dir>: a second page 4 m before the first (PLAY_START=a;b), facing
     // it; the first lights the sword and draws medium figure-eights (0.7 Hz) for 5 s; the
     // first's blade tip as it draws it and the second's drawing of it, each frame, by the clock
-    const browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    const browserB = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
     const pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
     await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
     await pageB.goto(`http://127.0.0.1:${port}/`);
@@ -645,7 +645,7 @@ fs.mkdirSync(outDir, { recursive: true });
     // B 3.5 m along +z from A); A picks `colour` (black) beside a name, lights the sword facing
     // B, zaps beside B and raises its shield; pictures from both, and what B is told and draws
     const colour = process.argv[5] || '#000000', tag = colour.slice(1);
-    const browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    const browserB = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
     const pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
     pageB.on('pageerror', (e) => console.log('page B error:', e.message));
     await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
@@ -742,7 +742,7 @@ fs.mkdirSync(outDir, { recursive: true });
     const rec = JSON.parse(fs.readFileSync(jsonPath, 'utf8'))[runName || 'circle'].rec;
     let pageB = null, browserB = null;
     if (obs) {
-      browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+      browserB = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
       pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
       await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
       await pageB.goto(`http://127.0.0.1:${port}/`);

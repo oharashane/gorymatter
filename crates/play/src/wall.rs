@@ -81,12 +81,14 @@ impl Game {
 
 /// The climb onto a wall, learned (D-187's second addition; the owner, 2026-11-17: "a video of the
 /// spider climb to get on a wall"): `lab::spider_wall`'s hand-written climb (the climbing walk at the
-/// wall, at its foot the mount above, once on the climbing walk up the face) with the night's
-/// correction on every hinge (`policies/spider/climb.gmpl`: the day run's climb-i it030400, D-187's
-/// fourth addition; the first night's climb-b end before), every tick as the environment drives it.
-/// `PLAY_SPIDER_CLIMB` names another policy file under the repo, or `ref` for the hand-written climb
-/// alone.
-const CLIMB_POLICY: &str = "policies/spider/climb.gmpl";
+/// wall, at its foot the mount above, once on the climbing walk up the face) with a learned
+/// correction on every hinge, every tick as the environment drives it: `policies/spider/climb-roof.gmpl`
+/// (round four's crest-h it036400, trained with the move over the top, D-187's eighth addition; the
+/// default since the ninth, the owner, 2026-11-27: "let's try the new spider climb out too").
+/// `PLAY_SPIDER_CLIMB` names another policy file under the repo (`policies/spider/climb.gmpl` is the
+/// default before: the day run's climb-i it030400, D-187's fourth addition), or `ref` for the
+/// hand-written climb alone.
+const CLIMB_POLICY: &str = "policies/spider/climb-roof.gmpl";
 /// Told at the wall at this share of its top speed, up it at this (`spider_wall`'s).
 const AT_SPEED: f32 = 0.4;
 const UP_SPEED: f32 = 0.5;
@@ -99,9 +101,10 @@ pub(crate) use lab::spider_wall::Phase;
 
 /// Held at the top and over the top (D-187's fourth addition; `lab::spider_wall::top_hold` and
 /// `crest_on`): `PLAY_SPIDER_TOP_HOLD=1` tells it to stand once the face runs out over it, not up
-/// into nothing; `PLAY_SPIDER_CREST=1` has the hand-written move over the edge onto a roof
-/// (`spider_climb::crest_begin`). Both off unless set (or set the lab's way), as the third night's
-/// pick was trained.
+/// into nothing (off unless set, or set the lab's way). The move over the edge onto a roof
+/// (`spider_climb::crest_begin`, with the owner's push and finish, D-187's seventh and eighth
+/// additions) is on since the ninth; `PLAY_SPIDER_CREST=0` as before, the climbing walk alone at
+/// the top (whatever the lab's `LAB_CLIMB_CREST` says: that is the training's).
 fn top_hold() -> bool {
     static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *C.get_or_init(|| {
@@ -111,10 +114,7 @@ fn top_hold() -> bool {
 }
 fn crest_on() -> bool {
     static C: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *C.get_or_init(|| {
-        std::env::var("PLAY_SPIDER_CREST").is_ok_and(|v| v.trim() == "1")
-            || lab::spider_wall::crest_on()
-    })
+    *C.get_or_init(|| !std::env::var("PLAY_SPIDER_CREST").is_ok_and(|v| v.trim() == "0"))
 }
 
 /// The learned climb's policy (`PLAY_SPIDER_CLIMB`), loaded once; none for `ref` or a file that

@@ -20,7 +20,7 @@ const SUN = process.env.SUN === '1', SECS = Number(process.env.SECS || 8);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.addInitScript(() => { try { localStorage.setItem('gm-name', 'tyres'); } catch (e) { /* none */ } document.cookie = 'gm-name=tyres; path=/; max-age=86400; SameSite=Lax'; });
   const errs = [];

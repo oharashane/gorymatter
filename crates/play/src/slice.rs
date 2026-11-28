@@ -119,13 +119,13 @@ pub(crate) fn cuts_through(part: usize) -> bool {
 }
 
 /// Where part `i`'s joint to its parent is in its own frame.
-fn joint_local(spec: &h::Spec, i: usize) -> Vec3 {
+pub(crate) fn joint_local(spec: &h::Spec, i: usize) -> Vec3 {
     let p = &spec.parts[i];
     h::bind_rotation(i).inverse() * (p.joint - p.centre)
 }
 
 /// Where part `child`'s joint to its parent `of` is, in `of`'s frame.
-fn child_joint(spec: &h::Spec, of: usize, child: usize) -> Vec3 {
+pub(crate) fn child_joint(spec: &h::Spec, of: usize, child: usize) -> Vec3 {
     h::bind_rotation(of).inverse() * (spec.parts[child].joint - spec.parts[of].centre)
 }
 
@@ -203,7 +203,7 @@ fn rebuild(
 /// `spec` with no part lighter than Jolt takes (`limits::MIN_MASS`, 1 g). A part cut short at the
 /// margin and then cut away by the same stroke's next cut keeps `h::CUT_SHARE` of a sliver: a
 /// forearm's 2.5 cm stub, 0.1 kg, came to 0.999 g, and making the piece panicked the server.
-fn least_mass(spec: Arc<h::Spec>) -> Arc<h::Spec> {
+pub(crate) fn least_mass(spec: Arc<h::Spec>) -> Arc<h::Spec> {
     // (a hair over, so the product in f32 does not round under it)
     let least = oxijolt::limits::MIN_MASS * 1.01 / spec.mass.max(f32::MIN_POSITIVE);
     if spec.parts.iter().all(|q| q.mass_fraction >= least) {

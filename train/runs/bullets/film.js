@@ -16,7 +16,7 @@ const SLOW = Number(process.env.SLOW || 20);
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 fs.mkdirSync(path.join(out, 'seen'), { recursive: true });
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const errs = [];
   const open = async (name) => {
     const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });

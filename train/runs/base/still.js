@@ -4,7 +4,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16
 const [, , port, ...rest] = process.argv;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.addInitScript((n) => { try { localStorage.setItem('gm-name', n); } catch (e) { /* none */ } document.cookie = `gm-name=${n}; path=/; max-age=86400; SameSite=Lax`; }, 'basecam');
   const errs = [];

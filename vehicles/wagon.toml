@@ -4,6 +4,9 @@
 # runs back to the tailgate, whose window is on it. Heavier, the weight at the back: slower than
 # the sedan (D-109's 2026-11-14 addition, the owner: "the wagon should be slower than the sedan").
 name = "wagon"
+# (made 1.10 times its lengths, the owner's choice of the legs through the floor, 2026-11-26: "the
+# 1.10 sedan is fine, the 1.25 is too big"; its driver leans 0.45 rad with straight knees)
+scale = 1.1
 weld_window = 0.05
 about = "The sedan as a station wagon: the same front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; about 220 kg more, at the back, and slower than the sedan; 36 pieces."
 

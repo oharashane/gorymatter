@@ -1,6 +1,11 @@
 //! The spider's learned climb onto a wall in the game (D-187's second addition): the night's pick
-//! (`policies/spider/climb.gmpl`) on `lab::spider_wall`'s hand-written climb (`wall::Learn`), on
+//! (`wall::CLIMB_POLICY`) on `lab::spider_wall`'s hand-written climb (`wall::Learn`), on
 //! the far floor's walls as `spiders3_floor_to_wall` set them, and on the town's buildings.
+//!
+//! Since D-187's ninth addition the game's defaults are the roof climb (`policies/spider/climb-roof.gmpl`,
+//! the move over the top on). The numbers recorded before it (D-187's second to sixth additions:
+//! the floor's walls, the town's, someone up high, the knock) were taken with climb-i and the move
+//! off: `PLAY_SPIDER_CREST=0 PLAY_SPIDER_CLIMB=policies/spider/climb.gmpl` for those again.
 //!
 //!     cargo test -p play --release climbship_ -- --ignored --nocapture
 
