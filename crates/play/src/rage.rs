@@ -499,10 +499,15 @@ impl Game {
         let window = inside.and_then(|head| {
             // (a doorway whose door is off or swung wide is a way in as a broken pane's is, and
             // the one it goes for before any glass, D-208)
+            // (any doorway near them, even one they sit beyond the end of; `TEARK_DOORWAY=0` in a
+            // test: only a doorway they sit beside, the glass beside them otherwise, which measured
+            // worse on the sedan, bitten in 1 of 5 against 3 of 5)
+            let any = crate::tear::knob("DOORWAY", 1.0) > 0.5;
             let doorways: Vec<crate::windows::Pane> = self
                 .doorways(slot)
                 .into_iter()
                 .filter(|p| p.c.distance(head) < STRIKE_NEAR)
+                .filter(|p| any || (head - p.c).dot(p.u.normalize_or_zero()).abs() < p.u.length())
                 .collect();
             // (but a pane already broken by them is gone for as before)
             let panes = self.panes(slot);

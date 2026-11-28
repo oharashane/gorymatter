@@ -50,13 +50,18 @@ const GO_MOST: f32 = 10.0;
 /// (lifted `SWING_LIFT` m, over `SWING_TIME` s); not gripping the door `GRIP_WAIT` s after it lands,
 /// it swings again; after `SWINGS` swings or `GRIP_MOST` s the try is over.
 const REACH_OK: f32 = 0.3;
+/// Its comfortable reach at the door's height, as a share of its rest foot's; a foot that lands
+/// short has its aim carried past by `FEEL` of its miss a second, `FEEL_MOST` m at most.
+const REACH_SHARE: f32 = 0.9;
+const FEEL: f32 = 3.0;
+const FEEL_MOST: f32 = 0.5;
 const SQUARE: f32 = 2.5;
 const READY_BACK: f32 = 0.4;
 const READY_UP: f32 = 0.45;
 const READY_TIME: f32 = 0.6;
 const SWING_LIFT: f32 = 0.15;
 const SWING_TIME: f32 = 0.8;
-const GRIP_WAIT: f32 = 0.8;
+const GRIP_WAIT: f32 = 1.5;
 /// The foot takes hold only within this of the door's face (m).
 const AT_DOOR: f32 = 0.12;
 const SWINGS: u32 = 3;
@@ -78,7 +83,7 @@ const AJAR: f32 = 0.9;
 
 /// A tear's number, or a test's own (`TEARK_<NAME>`, tests only: the measures try several in one
 /// build).
-fn knob(name: &str, d: f32) -> f32 {
+pub(crate) fn knob(name: &str, d: f32) -> f32 {
     if cfg!(test) {
         std::env::var(format!("TEARK_{name}"))
             .ok()
@@ -443,12 +448,15 @@ impl Game {
                 // (the front foot nearer the door, and the point of the door nearest where that
                 // foot comfortably stands, from where its body is now)
                 let (at, now, _, _) = self.spiders[i].spider.torso_state(&self.world);
-                let feet = self.spiders[i].spider.feet(&self.world);
                 let (leg, comfort, near) = [0usize, 4]
                     .into_iter()
                     .map(|leg| {
-                        // (where the foot stands now is where it stands easily)
-                        let comfort = feet[leg].with_y(grip.y);
+                        // (where the foot stands easily from where its body is now: its build's
+                        // rest foot, a little nearer at the door's height; a held foot stays where
+                        // it is as the body moves, so it is not the measure)
+                        let rest = b.rest_foot(leg);
+                        let rest = b.hip(leg) + (rest - b.hip(leg)).with_y(0.0) * REACH_SHARE;
+                        let comfort = (at + now * rest).with_y(grip.y);
                         // (on the door's middle plane, kept inside its edges)
                         let l = comfort - d.c;
                         let near = d.c
@@ -458,7 +466,6 @@ impl Game {
                     })
                     .min_by(|a, b| a.1.distance(a.2).total_cmp(&b.1.distance(b.2)))
                     .unwrap();
-                let _ = (at, now);
                 let gap = (near - comfort).with_y(0.0);
                 let swing_due = (SWING_TIME + GRIP_WAIT + READY_TIME) / DT;
                 if on.iter().any(|g| *g) {
@@ -490,6 +497,27 @@ impl Game {
                     let at_door = (rel.dot(d.n).abs() - d.half_thin) < AT_DOOR
                         && rel.dot(d.free).abs() < d.half_free
                         && rel.dot(d.up).abs() < d.half_up;
+                    // (landed short of where it was sent: its aim carried on past by what it
+                    // misses by, a little each tick, as a leg feels for a hold)
+                    if tear.stepped
+                        && !at_door
+                        && let Some(p) = self.spiders[i].poise.as_mut()
+                        && let crate::poise::Foot::Held {
+                            on: Some(body),
+                            at: held,
+                        } = p.feet[l]
+                        && body == d.body
+                        && let Some((dp, dq)) = pose(&self.world, d.body)
+                    {
+                        let miss = dq.inverse() * (near - foot);
+                        let aim = dq.inverse() * (near - dp);
+                        let next = held + miss * FEEL * DT;
+                        let next = aim + (next - aim).clamp_length_max(FEEL_MOST);
+                        p.feet[l] = crate::poise::Foot::Held {
+                            on: Some(body),
+                            at: next,
+                        };
+                    }
                     let mut choose = [None; lab::spider::LEGS];
                     if !at_door {
                         choose[l] = Some(false);
