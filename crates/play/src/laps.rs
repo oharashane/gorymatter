@@ -53,7 +53,7 @@ const RATE: u64 = 60;
 /// under way is called off, as the counters leave such a move out of the distances (D-77).
 const JUMP: f32 = 5.0;
 /// What laps nothing (D-136: "no racing helicopters").
-pub(crate) const NO_LAPS: [&str; 1] = [crate::heli::MODEL];
+pub(crate) const NO_LAPS: [&str; 2] = [crate::heli::MODEL, crate::gunship::MODEL];
 /// How often a server looks whether the other release wrote the file (5 s), as the stats do.
 const SYNC_EVERY: u64 = 300;
 /// The timing tower's laps under way.

@@ -583,6 +583,21 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   than a blade's root carries. A test that turns its assist off sets the world's `heli_assist`
   (`settings.set_for_test`), never `HELI_ASSIST` (an environment variable is the process's, and the
   tests run side by side).
+- The robots' attack helicopter (D-205, `vehicles/gunship.toml`, `crates/play/src/gunship.rs`) is a second
+  `kind = "heli"` file: `heli::is_heli` is every check that was the helicopter's model (its flight, its
+  rotor's sweep, its dressing, a wreck without its rotor), and a robot flies it through the same assist
+  (`fly_heli` takes `gunship_keys_now` with nobody aboard). Behind the world's `gunship` setting (on since the
+  owner's "attack helicopter great"; `PLAY_GUNSHIP=1` whatever the setting; a test only with
+  `g.gunship.on` and `g.base.on`), made at the end of the
+  first step after the robots' traffic, the last bodies of all, on `city::base::HELIPAD` (paint, no
+  part). Its sight and its guns' clear shot are rays against everything a round meets
+  (`gunship_sees`), never `clear_line`'s statics: a corner's edge let the line through while its rounds
+  struck the corner. The world's edge is a 120 m unseen fence (`track::EDGE_FENCE`): nothing flies out
+  of the town. A measure sets `g.gunship.test_goal` to fly it somewhere, `no_clear` to fly it into
+  what is there. It goes up only for termination (no chase trigger since the owner's 2026-11-27
+  answer). `gunship_struck` maps a struck panel's id to a weak place: `fuel_tank` (one rifle round,
+  `FUEL_TAKES`, then `fire_fuel_shot`), `engine`/`mast`, `tail_rotor`, the boom's panels; anything else
+  is armour counting `ARMOUR` toward the engines. A new panel on its file is armour unless it is named there.
 - Lap times (D-135, `crates/play/src/laps.rs`): a lap is west over the race track's start line, past
   the checkpoint at each corner's middle in turn (`city::Track::checkpoints`, lines across the whole
   ring from the sound wall to the closing wall), and over it again, timed in ticks; the helicopter laps

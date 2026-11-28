@@ -9,7 +9,8 @@
 //! and `burnt`, `catch`, `cells_vent`, `motor_sparks` and `tank_tore` (fire's own, D-188's third
 //! addition) the same way on 2026-11-17, and `engine_fire`, `engine_hot:0` and `engine_hot:1` (an
 //! engine overheating, D-188's fourth addition) the same way later that day, and the police's seven,
-//! `police_*`, on 2026-11-17 (D-191), and the robots' bubble's (D-194: `robot_bubble`, `bubble_squeeze`,
+//! `police_*`, on 2026-11-17 (D-191), the robots' attack helicopter's `chaingun` and its rotor's loop
+//! `rotor:gunship` the same way on 2026-11-26 (D-205), and the robots' bubble's (D-194: `robot_bubble`, `bubble_squeeze`,
 //! `bubble_pop`, the `bubble` hum's loop), `door_torn` and `bar_torn` the same way on 2026-11-18 (the police's grab,
 //! struggle and freeing gone with the bubble), and `saddle_creak`, `seat_squeak`, `shuffle` and
 //! `squeeze_fail` (getting in and out along a path, D-193) the same way that day, and prying out of a wreck's, `pry:*`, `pry_strain` and `crawl`, the same
@@ -43,6 +44,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("car_back", 0.0420, 4.0, 1.2),
     ("catch", 0.0224, 4.0, 1.2),
     ("cells_vent", 0.1632, 4.0, 1.2),
+    ("chaingun", 0.5645, 4.0, 1.2),
     ("chomp", 0.3054, 4.0, 1.2),
     ("connect-mode", 0.0422, 4.0, 1.2),
     ("connect-start", 0.0450, 4.0, 1.2),
@@ -171,6 +173,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("robot_honk", 0.0830, 4.0, 1.2),
     ("robot_pulled", 0.0384, 4.0, 1.2),
     ("robot_zap", 0.3093, 4.0, 1.2),
+    ("rotor:gunship", 0.1351, 4.0, 1.1),
     ("saddle_creak", 0.0160, 4.0, 1.2),
     ("search", 0.0998, 4.0, 1.2),
     ("seat_squeak", 0.0251, 4.0, 1.2),

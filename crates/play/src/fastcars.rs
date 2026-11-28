@@ -52,6 +52,8 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "tow" => Some(crate::tow::PAINT.into()),
         // (the helicopter an off-white, D-134)
         "heli" => Some(crate::heli::PAINT.into()),
+        // (the robots' attack helicopter black, D-205)
+        "gunship" => Some(crate::gunship::PAINT.into()),
         // (the lowrider a deep candy teal, D-141)
         "lowrider" => Some(crate::lowrider::PAINT.into()),
         // (the roadster pearl white, D-145)

@@ -551,6 +551,20 @@ impl Game {
                     what: "siren",
                 });
             }
+            // (the robots' attack helicopter's rotor, as the page plays it at its speed, D-205)
+            if v.model == crate::gunship::MODEL
+                && let (Some(h), Some(spec)) = (v.built.heli.as_ref(), v.file.rotor.as_ref())
+                && let Some((l, r, f)) = loud("rotor:gunship")
+            {
+                let k = (h.out.omega.abs() / spec.omega()).min(1.0);
+                if k > 0.05 {
+                    out.push(Noise {
+                        at,
+                        reach: reach_of_level(l * k * k, r, f),
+                        what: "engine",
+                    });
+                }
+            }
         }
         for c in &self.beams {
             if !c.ign.running() {

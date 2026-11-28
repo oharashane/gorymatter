@@ -1951,7 +1951,8 @@ fn cut(s: &str, n: usize) -> String {
 // ------------------------------------------------------------ the challenge
 /// The models the robot drives itself: any car but these (two halves welded, a rig, a trailer,
 /// no wheel, bars, a machine), which it races a sedan for.
-const NOT_RACED: [&str; 8] = [
+const NOT_RACED: [&str; 9] = [
+    crate::gunship::MODEL,
     "limo",
     "limo_rear",
     "semi",

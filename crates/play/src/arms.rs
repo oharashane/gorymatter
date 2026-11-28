@@ -762,6 +762,8 @@ pub(crate) fn bars_of(model: &str) -> Option<(Vec3, f32, f32)> {
 pub(crate) fn stick_of(model: &str) -> Option<Vec3> {
     Some(match model {
         "heli" => v(0.28, 0.45, 0.66),
+        // (the attack helicopter's, before its pilot's seat in the middle, D-205)
+        "gunship" => v(0.0, 0.62, 0.85),
         _ => return None,
     })
 }
