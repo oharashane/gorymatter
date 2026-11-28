@@ -458,6 +458,45 @@ const IK_STAY: f32 = 0.004;
 /// (but for its cut end, `HELD_END`). Ways round where the held arm was pushed into the chest or
 /// under the hips stalled there (`reattach_fetch_probe`'s ways 4 and 5, D-206's addition).
 const IK_CLEAR: f32 = 0.03;
+/// A stump on an arm whose upper arm is still on is brought forward along the body, this share of
+/// the way in toward its middle (D-206's addition: the forearm held to an elbow lying back by its
+/// hips had stalled 0.24 m off it, pressed against its own hips).
+const STUMP_IN: f32 = 0.3;
+
+/// The upper arm a stump is on, when it is still on: an elbow's (a forearm off at its joint), or a
+/// bone cut through in the upper arm or the forearm.
+fn stump_upper(spec: &h::Spec, stump: usize, socket: Socket) -> Option<usize> {
+    let upper = match (stump, socket) {
+        (h::FOREARM_L, _) | (h::UPPER_ARM_L, Socket::Cut) => h::UPPER_ARM_L,
+        (h::FOREARM_R, _) | (h::UPPER_ARM_R, Socket::Cut) => h::UPPER_ARM_R,
+        _ => return None,
+    };
+    (!spec.parts[upper].cut).then_some(upper)
+}
+
+/// Upper arm `upper`'s world turn `u` held to its shoulder's limits as Jolt reads them (`ArmFk`).
+fn shoulder_within(chest: Quat, upper: usize, u: Quat) -> Quat {
+    let Some(h::JointKind::Hinge { axis, min, max }) = h::joint_kind(upper + 1) else {
+        return u;
+    };
+    let (frame, b) = shoulder_joint(upper);
+    let p = h::CHEST;
+    let fk = ArmFk {
+        chest,
+        shoulder: Vec3::ZERO,
+        frame: h::bind_rotation(p).inverse() * frame,
+        bind_u: h::bind_rotation(p).inverse() * h::bind_rotation(upper),
+        bind_f: h::bind_rotation(upper).inverse() * h::bind_rotation(upper + 1),
+        hinge: (h::bind_rotation(upper).inverse() * axis).normalize(),
+        elbow_in_upper: Vec3::ZERO,
+        hand_in_fore: Vec3::ZERO,
+        tip_in_fore: Vec3::ZERO,
+        bounds: [b[0], b[1], b[2], (min, max)],
+    };
+    let q = fk.read(u, u * fk.bind_f);
+    fk.turns(q).0
+}
+
 /// An arm carried to its stump goes over the head when its straight way passes nearer the head
 /// than this (m, past both thicknesses), its cut end this far over the head's top (m).
 const OVER_CLEAR: f32 = 0.05;
@@ -1357,6 +1396,28 @@ impl Game {
                     _ => 0.0,
                 };
                 want[i] = (want[p] * j.rel[i] * Quat::from_rotation_z(bend * curl)).normalize();
+            }
+        }
+        // (an arm's stump with its upper arm still on, holding what goes on it: that upper arm
+        // brought forward beside its head on its own shoulder's motor, the elbow put where the free
+        // hand reaches across before its face, eased in over `CURL_IN` s from taking hold)
+        if j.phase == Phase::Bring
+            && let Some(su) = stump_upper(&body.spec, j.stump, j.socket)
+        {
+            let k = ((self.tick - j.since) as f32 * DT / CURL_IN).min(1.0);
+            let sp =
+                s.pos[h::CHEST] + s.rot[h::CHEST] * slice::child_joint(&body.spec, h::CHEST, su);
+            let out_s = (sp - s.pos[h::CHEST]).normalize_or_zero();
+            let ahead = (s.pos[h::HEAD] - s.pos[h::CHEST]).normalize_or_zero();
+            let to = (ahead - out_s * STUMP_IN).normalize_or(ahead);
+            let along = (-slice::joint_local(&body.spec, su)).normalize_or(Vec3::X);
+            let now = s.rot[su];
+            let full =
+                (Quat::from_rotation_arc((now * along).normalize_or(to), to) * now).normalize();
+            let wanted = shoulder_within(s.rot[h::CHEST], su, now.slerp(full, k));
+            want[su] = (want[h::CHEST] * (s.rot[h::CHEST].inverse() * wanted)).normalize();
+            if su + 1 < h::PART_COUNT && !body.spec.parts[su + 1].lost() {
+                want[su + 1] = (want[su] * (s.rot[su].inverse() * s.rot[su + 1])).normalize();
             }
         }
         let Some((shoulder, elbow, hand)) = self.arm_points(zi, j.hand) else {
