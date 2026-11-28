@@ -172,8 +172,8 @@ impl Default for Tune {
             poised: true,
             pull_after: crate::rip::PULL_AFTER,
             // (off: the first night's pick crumpled at the wall's foot in the town, D-187's second
-            // addition; `PLAY_SPIDER_CLIMB_UP=1` on)
-            climb_up: std::env::var("PLAY_SPIDER_CLIMB_UP").is_ok_and(|v| v.trim() == "1"),
+            // addition; on since D-187's ninth addition, the owner's "let's try the new spider climb out too"; `PLAY_SPIDER_CLIMB_UP=0` off)
+            climb_up: std::env::var("PLAY_SPIDER_CLIMB_UP").map_or(true, |v| v.trim() != "0"),
         }
     }
 }

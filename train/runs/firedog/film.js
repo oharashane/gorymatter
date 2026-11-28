@@ -34,7 +34,7 @@ let going = null;
 const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { const [t, w] = a.split(':'); return { t: Number(t), w, done: false }; });
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   // VIEW="w,h": the page's size (1280,720 unless given; a phone-sized film takes its frames small)
   const VIEW = num(process.env.VIEW) || [1280, 720];
   const page = await browser.newPage({ viewport: { width: VIEW[0], height: VIEW[1] } });
