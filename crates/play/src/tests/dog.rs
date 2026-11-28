@@ -298,10 +298,12 @@ fn a_shove_it_rides_out_and_a_hard_one_floors_it() {
         down_at, up_at, dog.blown, t
     );
     assert!(down_at.is_some(), "a hard shove did not floor it");
+    // (since D-207's third addition it gets up)
     assert!(
-        dog.blown || (dog.life == Life::Up && up(&g, d) > 0.9),
-        "neither up again nor destroyed: {:?}",
-        dog.life
+        !dog.blown && dog.life == Life::Up && up(&g, d) > 0.9,
+        "not up again: {:?}, blown {}",
+        dog.life,
+        dog.blown
     );
 }
 
@@ -971,4 +973,307 @@ fn its_hinges_turn_the_way_its_geometry_says() {
             "leg {leg}: {got:?} for {foot:?}"
         );
     }
+}
+
+// ------------------------------------------------------------ the get-up (D-207's third addition)
+
+/// How a dog is set down for a get-up: on its left side, its right side or its back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pose {
+    Left,
+    Right,
+    Back,
+}
+
+impl Pose {
+    fn named(s: &str) -> Pose {
+        match s {
+            "left" => Pose::Left,
+            "right" => Pose::Right,
+            _ => Pose::Back,
+        }
+    }
+}
+
+/// A dog let fall at `at` (its feet's floor) onto `pose`, its heading `yaw`, rolled `off` (rad)
+/// further than the pose, held as built `still` s from the fall (its start from rest), then left
+/// to get up (`held`: no mind of its own).
+fn lying(g: &mut Game, at: Vec3, pose: Pose, yaw: f32, off: f32, still: f32) -> usize {
+    let roll = match pose {
+        Pose::Left => -std::f32::consts::FRAC_PI_2,
+        Pose::Right => std::f32::consts::FRAC_PI_2,
+        Pose::Back => std::f32::consts::PI,
+    } + off;
+    let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(roll);
+    let high = if pose == Pose::Back { 0.34 } else { 0.31 };
+    let d = g
+        .spawn_dog_turned(at + Vec3::Y * high, turn)
+        .expect("a dog");
+    let tick = g.tick;
+    let dog = &mut g.dogs.list[d];
+    dog.brain.held = true;
+    dog.life = Life::Down(tick);
+    dog.falls += 1;
+    dog.rising = dog::Rising {
+        since: tick,
+        best: -1.0,
+        better_at: tick,
+        still_until: tick + (still / DT) as u64,
+        ..dog::Rising::default()
+    };
+    d
+}
+
+/// On its feet: up from its get-up, its back within 25 degrees of level, its middle at least
+/// 0.35 m up off the floor at `floor`.
+fn on_feet(g: &Game, d: usize, floor: f32) -> bool {
+    let dog = &g.dogs.list[d];
+    dog.up() && !dog.blown && up(g, d) > 0.9 && at(g, d).y - floor > 0.35
+}
+
+/// What `n` starts from `pose` came to: each start's seconds from its release to on its feet
+/// (held 1 s), or none in `secs`. Start `k` faces `0.9 k` rad and is rolled
+/// `0.06 (k - n/2)` rad off the pose; the dogs 8 m apart.
+fn rise_runs(g: &mut Game, how: Pose, n: usize, secs: f32, trace: bool) -> Vec<Option<f32>> {
+    let still = 1.5;
+    let dogs: Vec<usize> = (0..n)
+        .map(|k| {
+            lying(
+                g,
+                AT + Vec3::new(8.0 * k as f32, 0.0, 30.0),
+                how,
+                0.9 * k as f32,
+                0.06 * (k as f32 - n as f32 / 2.0),
+                still,
+            )
+        })
+        .collect();
+    let mut first: Vec<Option<f32>> = vec![None; n];
+    let mut since: Vec<Option<f32>> = vec![None; n];
+    let mut t = 0.0;
+    let mut next_print = 0.0;
+    while t < still + secs {
+        g.step();
+        t += DT;
+        for (k, &d) in dogs.iter().enumerate() {
+            if first[k].is_some() {
+                continue;
+            }
+            if on_feet(g, d, AT.y) {
+                let s = *since[k].get_or_insert(t);
+                if t - s >= 1.0 {
+                    first[k] = Some(s - still);
+                }
+            } else {
+                since[k] = None;
+            }
+        }
+        if trace && t >= next_print {
+            next_print += std::env::var("RISE_EVERY")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0.5);
+            for (k, &d) in dogs.iter().enumerate() {
+                let (p, q, _, w) = g.dog_state(d).unwrap();
+                let roll = (-(q * Vec3::X).y).atan2((q * Vec3::Y).y);
+                let feet: Vec<String> = g.dogs.list[d]
+                    .legs
+                    .iter()
+                    .map(|l| {
+                        let (sp, sr) = pose(&g.world, l.parts[2]).unwrap();
+                        let (kp, _) = pose(&g.world, l.parts[1]).unwrap();
+                        let f = sp + sr * Vec3::NEG_Y * (dog::SHIN_LEN / 2.0);
+                        format!("{:.2}/{:.2}", kp.y, f.y)
+                    })
+                    .collect();
+                println!(
+                    "  t={:.1} #{k} roll {:+.2} up {:+.2} y {:.2} spin {:.1} {:?} {:?} thigh/foot {}",
+                    t - still,
+                    roll,
+                    (q * Vec3::Y).y,
+                    p.y,
+                    w.length(),
+                    g.dogs.list[d].rising.lying,
+                    g.dogs.list[d].life,
+                    feet.join(" ")
+                );
+            }
+        }
+        if first.iter().all(|f| f.is_some()) {
+            break;
+        }
+    }
+    if trace || std::env::var_os("RISE_SUM").is_some() {
+        for (k, &d) in dogs.iter().enumerate() {
+            let dog = &g.dogs.list[d];
+            println!(
+                "  sum #{k}: best up {:+.2}, assist {:.1} N·m·s most {:.1}, now up {:+.2} y {:.2}, {:?} {:?}, rose {} falls {}",
+                dog.rising.best,
+                dog.rising.assist_nms,
+                dog.rising.assist_most,
+                up(g, d),
+                at(g, d).y,
+                dog.rising.lying,
+                dog.life,
+                dog.rose,
+                dog.falls
+            );
+        }
+    }
+    first
+}
+
+/// A measure: `RISE_K` starts (6) from `RISE_POSE` (left, right or back; all three unless given)
+/// for `RISE_SECS` (20), the get-up's numbers from `RISE_*`; `RISE_TRACE=1` a line each half
+/// second.
+#[test]
+#[ignore]
+fn dog_rise_probe() {
+    let env = |k: &str, d: f32| {
+        std::env::var(k)
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(d)
+    };
+    let poses: Vec<Pose> = match std::env::var("RISE_POSE") {
+        Ok(p) => p.split(',').map(Pose::named).collect(),
+        Err(_) => vec![Pose::Left, Pose::Right, Pose::Back],
+    };
+    for pose in poses {
+        let mut g = floor(0);
+        let r = &mut g.dogs.rise;
+        r.assist = env("RISE_ASSIST", r.assist as u8 as f32) > 0.5;
+        r.back = env("RISE_BACK", r.back);
+        r.belly = env("RISE_BELLY", r.belly);
+        r.straight = (
+            env("RISE_PITCH", r.straight.0),
+            env("RISE_KNEE", r.straight.1),
+        );
+        r.side_up = env("RISE_SIDE_UP", r.side_up);
+        r.side_under = env("RISE_SIDE_UNDER", r.side_under);
+        r.side_under_leg = (
+            env("RISE_UNDER_PITCH", r.side_under_leg.0),
+            env("RISE_UNDER_KNEE", r.side_under_leg.1),
+        );
+        r.back_low = env("RISE_BACK_LOW", r.back_low);
+        r.back_high = env("RISE_BACK_HIGH", r.back_high);
+        r.rock = env("RISE_ROCK", r.rock);
+        r.rock_top = env("RISE_ROCK_TOP", r.rock_top);
+        r.rock_rise = env("RISE_ROCK_RISE", r.rock_rise);
+        r.back_low_leg = (
+            env("RISE_BACK_LOW_PITCH", r.back_low_leg.0),
+            env("RISE_BACK_LOW_KNEE", r.back_low_leg.1),
+        );
+        r.crouch = env("RISE_CROUCH", r.crouch);
+        let rise = *r;
+        g.dogs.tune.cap = env("RISE_CAP", g.dogs.tune.cap);
+        let n = env("RISE_K", 6.0) as usize;
+        let secs = env("RISE_SECS", 20.0);
+        let trace = std::env::var_os("RISE_TRACE").is_some();
+        let got = rise_runs(&mut g, pose, n, secs, trace);
+        let ok: Vec<f32> = got.iter().flatten().copied().collect();
+        println!(
+            "rise {:?}: {} of {} on their feet in {secs} s: {:?} ({:?})",
+            pose,
+            ok.len(),
+            n,
+            got.iter()
+                .map(|t| t.map(|t| format!("{t:.1}")).unwrap_or("-".into()))
+                .collect::<Vec<_>>(),
+            rise
+        );
+    }
+}
+
+/// Starts for the get-up's test from each pose, and the bar: at least `RISE_MUST` of them on
+/// their feet within `RISE_WITHIN` s of their release (set from the runs of D-207's third
+/// addition).
+const RISE_STARTS: usize = 8;
+const RISE_MUST: usize = 7;
+const RISE_WITHIN: f32 = 6.0;
+
+/// Laid on its left side, its right side or its back and held there still, then let go, it gets
+/// itself onto its feet by its legs (and the robots' assist): `RISE_MUST` of `RISE_STARTS` from
+/// each within `RISE_WITHIN` s.
+#[test]
+fn it_gets_up_from_either_side_and_its_back() {
+    for pose in [Pose::Left, Pose::Right, Pose::Back] {
+        let mut g = floor(0);
+        let got = rise_runs(&mut g, pose, RISE_STARTS, RISE_WITHIN + 4.0, false);
+        let ok: Vec<f32> = got.iter().flatten().copied().collect();
+        let within = ok.iter().filter(|&&t| t <= RISE_WITHIN).count();
+        let mean = ok.iter().sum::<f32>() / ok.len().max(1) as f32;
+        let most = ok.iter().copied().fold(0.0f32, f32::max);
+        let assist: Vec<f32> = (0..RISE_STARTS)
+            .map(|d| g.dogs.list[d].rising.assist_nms)
+            .collect();
+        println!(
+            "dog: from its {:?}, {} of {} on their feet within {RISE_WITHIN} s, {} in {:.0} s: {:?} s (mean {:.2}, most {:.2}); the assist {:.1} to {:.1} N·m·s each",
+            pose,
+            within,
+            RISE_STARTS,
+            ok.len(),
+            RISE_WITHIN + 4.0,
+            got.iter()
+                .map(|t| t.map(|t| format!("{t:.2}")).unwrap_or("-".into()))
+                .collect::<Vec<_>>(),
+            mean,
+            most,
+            assist.iter().copied().fold(f32::MAX, f32::min),
+            assist.iter().copied().fold(0.0f32, f32::max),
+        );
+        assert!(
+            within >= RISE_MUST,
+            "from its {pose:?}: {within} of {RISE_STARTS} up within {RISE_WITHIN} s"
+        );
+    }
+}
+
+/// On its round in the town, a shove that floors it: it gets up and walks its round again.
+#[test]
+fn floored_on_its_round_it_gets_up_and_walks_on() {
+    let mut g = town_with_dog();
+    let p = at(&g, 0);
+    stand_at(
+        &mut g,
+        0,
+        p + Vec3::new(0.0, 0.0, -30.0) - Vec3::Y * (dog::STAND - 0.05),
+    );
+    secs(&mut g, 8.0);
+    let torso = g.dogs.list[0].torso;
+    {
+        let mut b = g.world.body_mut(torso).unwrap();
+        let _ = b.add_impulse(oxijolt::Vec3::new(120.0, 0.0, 0.0));
+    }
+    let shoved_at = at(&g, 0);
+    let (mut down, mut rose, mut t) = (None, None, 0.0);
+    let mut best = 1.0f32;
+    while t < 30.0 {
+        g.step();
+        t += DT;
+        let dog = &g.dogs.list[0];
+        best = best.min(up(&g, 0));
+        if down.is_none() && dog.falls > 0 {
+            down = Some(t);
+        }
+        if down.is_some() && rose.is_none() && on_feet(&g, 0, shoved_at.y - dog::STAND - 0.1) {
+            rose = Some(t);
+        }
+        if rose.is_some_and(|r| t > r + 1.0) || dog.blown {
+            break;
+        }
+    }
+    let from = at(&g, 0);
+    let falls = g.dogs.list[0].falls;
+    secs(&mut g, 15.0);
+    let walked = (at(&g, 0) - from).with_y(0.0).length();
+    let dog = &g.dogs.list[0];
+    println!(
+        "dog: a 120 N·s shove on its round: down {:?} s on (its back's up at least {:.2}), on its feet {:?} s on, then {:.1} m along its round in 15 s, falls {} then {}, job {:?}",
+        down, best, rose, walked, falls, dog.falls, dog.brain.job
+    );
+    assert!(down.is_some(), "the shove did not floor it");
+    assert!(!dog.blown, "it blew itself up");
+    assert!(rose.is_some(), "it never got up");
+    assert!(walked > 5.0, "up again, it went {walked} m in 15 s");
 }

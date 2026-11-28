@@ -9,22 +9,24 @@
 # scenes: round (it walks its round outside the fence), zombies (four zombies ahead of it on its
 # round: it burns them), player (the subject provokes it: it comes and flames them), tank (the
 # same, then a rifle round in its tank: the blast), legs (two legs off: unable to move, it destroys
-# itself 25 s on)
+# itself 25 s on), knock (knocked over three times, from one side then the other: it gets up each
+# time and walks on; D-207's third addition)
 cd "$(dirname "$0")/../../.."
 OUT=train/runs/firedog
 BIN=target/release/play
 PORT=${1:-8231}; [ $# -gt 0 ] && shift
-SCENES=${*:-round zombies player tank legs}
+SCENES=${*:-round zombies player tank legs knock}
 for s in $SCENES; do
   # (the subject and the camera's own player start out of the way east of the gate unless the
   # scene needs the subject by the dog)
-  DEMO=$s; AT=25; DUR=50; OFF="2.6,1.3,-3.2"; OFF2=; SWITCH=; START="150,122;154,120"
+  DEMO=$s; AT=25; DUR=50; OFF="2.6,1.3,-3.2"; OFF2=; SWITCH=; START="150,122;154,120"; HOLD=6
   case $s in
     round) DEMO=walk; DUR=30 ;;
     zombies) DUR=70; OFF="-2.8,1.5,-3.4" ;;
     player) DUR=50; START="97,130;154,120"; OFF="3.2,1.5,-3.6" ;;
     tank) DUR=50; START="97,130;154,120"; OFF="4.5,2.2,-6" ;;
     legs) DUR=70; OFF="3,1.4,-3.6" ;;
+    knock) DUR=50; AT=8; OFF="2.4,1.2,-3.0"; HOLD=30 ;;
   esac
   rm -rf $OUT/frames-$s $OUT/frames-$s-subject; rm -f $OUT/server-$s.log
   env PLAY_HORDE=- PLAY_SPIDERS=0 PLAY_NO_CABS=1 PLAY_POLICE=0,0 GORYMATTER_STATE= PLAY_FIREDOG=1 \
@@ -37,7 +39,7 @@ for s in $SCENES; do
   sub=$!
   n=0; until grep -qs "player 1 joined" $OUT/server-$s.log; do sleep 1; n=$((n + 1)); if [ $n -gt 240 ] || ! kill -0 $sub 2>/dev/null; then echo "scene $s: the subject never joined"; break; fi; done
   OBJ=$(grep -oE "the fire dog [0-9]+ t=[0-9.]+: on its round .* object [0-9]+" $OUT/server-$s.log | tail -1 | grep -oE "[0-9]+$")
-  env SUN=1 VIEW=640,360 HOLD=6 DUR=$DUR FOLLOW_OBJ=$OBJ OBJ_OFF=$OFF ${OFF2:+OBJ_OFF2=$OFF2} ${SWITCH:+SWITCH=$SWITCH} \
+  env SUN=1 VIEW=640,360 HOLD=$HOLD DUR=$DUR FOLLOW_OBJ=$OBJ OBJ_OFF=$OFF ${OFF2:+OBJ_OFF2=$OFF2} ${SWITCH:+SWITCH=$SWITCH} \
     NAME=film node $OUT/film.js $PORT $OUT/frames-$s > $OUT/film-$s.log 2>&1
   kill $sub 2>/dev/null; wait $sub 2>/dev/null
   # (nice, systemd-run --scope and taskset each exec the next: $pid is the server)
