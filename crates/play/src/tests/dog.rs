@@ -386,32 +386,56 @@ fn it_burns_a_zombie_and_only_a_player_who_provokes_it() {
     assert!(burning(&g, Key::Player(id)), "it did not flame its shooter");
 }
 
-/// Targeted for termination and nothing else, a player walking past it is left alone (D-207's
-/// addition; the owner: "not already out to kill you").
+/// Whoever the robots are after, the dog is after too (D-207's second addition; the owner,
+/// 2026-11-28: "robot dog should be engaged when robots are after you", which turns round his
+/// "not already out to kill you" of the day before): a player targeted for termination, and one
+/// only wanted, each 9 m from a dog, is gone after and set alight; one the robots do not want is
+/// left alone.
 #[test]
-fn a_player_at_termination_walking_past_is_left_alone() {
-    let mut g = floor(1);
-    let id = g.players[0].id;
-    let d = g.spawn_dog(AT, 0.0).expect("a dog");
-    g.base.doomed.insert(id);
-    let mut hunted = false;
-    // (past its nose from its left to its right, 4 m before it, a metre every second)
-    for n in 0..16 {
-        stand_at(&mut g, 0, AT + Vec3::new(-8.0 + n as f32, 0.05, 4.0));
-        for _ in 0..50 {
+fn the_dog_joins_when_the_robots_are_after_a_player() {
+    for how in ["nothing", "termination", "wanted"] {
+        let mut g = floor(1);
+        let id = g.players[0].id;
+        let d = g.spawn_dog(AT, 0.0).expect("a dog");
+        stand_at(&mut g, 0, AT + Vec3::new(-9.0, 0.05, 2.0));
+        let tick = g.tick;
+        match how {
+            "termination" => {
+                g.base.doomed.insert(id);
+            }
+            "wanted" => {
+                g.base.wanted.insert(
+                    id,
+                    crate::base::Wanted {
+                        since: tick,
+                        seen: tick,
+                        at: AT,
+                    },
+                );
+            }
+            _ => {}
+        }
+        let (mut t, mut hunted) = (0.0, false);
+        while t < 20.0 && !burning(&g, Key::Player(id)) {
             g.step();
+            t += DT;
             hunted |= matches!(g.dogs.list[d].brain.job, Job::Hunt(Prey::Player(_)));
         }
+        println!(
+            "dog: a player 9 m from it, the robots' {how}: gone after {hunted}, alight {} ({t:.1} s)",
+            burning(&g, Key::Player(id))
+        );
+        if how == "nothing" {
+            assert!(
+                !hunted && !burning(&g, Key::Player(id)),
+                "it went for someone nobody wants"
+            );
+            assert_eq!(g.dogs.list[d].thrown, 0);
+        } else {
+            assert!(hunted, "{how}: the dog did not join");
+            assert!(burning(&g, Key::Player(id)), "{how}: not flamed");
+        }
     }
-    println!(
-        "dog: a player targeted for termination walked past 4 m before it for 16 s: gone after {}, burning {}, blobs thrown {}",
-        hunted,
-        burning(&g, Key::Player(id)),
-        g.dogs.list[d].thrown
-    );
-    assert!(!hunted, "it went after someone who never provoked it");
-    assert!(!burning(&g, Key::Player(id)));
-    assert_eq!(g.dogs.list[d].thrown, 0, "it flamed");
 }
 
 /// The town with its base and its dog, one player joined at `start`, the horde away, a step
@@ -458,6 +482,131 @@ fn an_intruder_in_the_base_is_flamed() {
         p.x, p.z, g.dogs.list[0].brain.job, g.dogs.list[0].falls
     );
     assert!(burning(&g, Key::Player(id)), "the intruder was not flamed");
+}
+
+/// The shooting range is not the base (D-207's second addition; the owner, 2026-11-28: "using
+/// shooting range should not be trespassing on robot base"): a player in the range's yard is not
+/// wanted and the dog is not after them.
+#[test]
+fn the_shooting_range_is_not_trespass() {
+    let mut g = town_with_dog();
+    let id = g.players[0].id;
+    let r = crate::city::base::RANGE_YARD;
+    let spot = Vec3::new((r[0] + r[2]) / 2.0, 0.05, (r[1] + r[3]) / 2.0);
+    let base = g.city.base.clone().expect("a base");
+    assert!(base.inside(spot), "not in the range's yard");
+    stand_at(&mut g, 0, spot);
+    secs(&mut g, 8.0);
+    println!(
+        "dog: a player in the range's yard 8 s: wanted {}, the dog's provocations {}, its job {:?}",
+        g.base.wanted.contains_key(&id),
+        g.dogs.list[0].brain.angry.len(),
+        g.dogs.list[0].brain.job
+    );
+    assert!(g.base.wanted.is_empty(), "the range is trespass");
+    assert!(g.dogs.list[0].brain.angry.is_empty());
+    assert!(!g.base.log.iter().any(|l| l.2.contains("entered the base")));
+}
+
+/// With nobody within 60 m it sleeps where it stands, every body of it asleep in Jolt; a player
+/// coming near wakes it and it walks on; asleep again, a provocation wakes it.
+#[test]
+fn it_sleeps_with_nobody_near_and_wakes() {
+    let mut g = town_with_dog();
+    g.dogs.rest = true;
+    let id = g.players[0].id;
+    let asleep = |g: &Game| {
+        g.dogs.list[0]
+            .bodies()
+            .iter()
+            .all(|&b| g.world.body(b).is_ok_and(|b| !b.is_active()))
+    };
+    // far away: 200 m south of its round
+    stand_at(&mut g, 0, Vec3::new(100.0, 0.05, -70.0));
+    let mut t = 0.0;
+    while t < 20.0 && !(g.dogs.list[0].brain.resting && asleep(&g)) {
+        g.step();
+        t += DT;
+    }
+    let fell_asleep = t;
+    assert!(g.dogs.list[0].brain.resting && asleep(&g), "it never slept");
+    let p0 = at(&g, 0);
+    secs(&mut g, 10.0);
+    assert!(asleep(&g), "it woke by itself");
+    assert!((at(&g, 0) - p0).length() < 0.005, "asleep, it moved");
+    // someone comes within 60 m: awake, and on its round again
+    stand_at(
+        &mut g,
+        0,
+        p0 + Vec3::new(0.0, 0.0, -40.0) - Vec3::Y * (dog::STAND - 0.05),
+    );
+    secs(&mut g, 8.0);
+    let walked = (at(&g, 0) - p0).with_y(0.0).length();
+    assert!(!g.dogs.list[0].brain.resting && !asleep(&g), "it slept on");
+    assert!(walked > 2.0, "awake, it went {walked} m in 8 s");
+    // far again, asleep again; a provocation wakes it
+    stand_at(&mut g, 0, Vec3::new(100.0, 0.05, -70.0));
+    let mut t = 0.0;
+    while t < 20.0 && !(g.dogs.list[0].brain.resting && asleep(&g)) {
+        g.step();
+        t += DT;
+    }
+    assert!(asleep(&g), "it did not sleep again");
+    let here = at(&g, 0);
+    g.dog_provoked(id, here, Some(0));
+    g.step();
+    println!(
+        "dog: nobody within 60 m, asleep {fell_asleep:.1} s on, still for 10 s; a player 40 m off, awake and {walked:.1} m on in 8 s; asleep again, a provocation woke it: {}",
+        !g.dogs.list[0].brain.resting
+    );
+    assert!(
+        !g.dogs.list[0].brain.resting && !asleep(&g),
+        "a provocation did not wake it"
+    );
+    assert_eq!(g.dogs.list[0].falls, 0);
+}
+
+/// The cost of the town's dog asleep and awake: the step's wall clock and the dogs' own code, the
+/// town with no dog, with its dog asleep (the player 200 m off), and awake on its round.
+#[test]
+#[ignore]
+fn dog_sleep_cost_measured() {
+    let run = |dog: bool, rest: bool| {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        g.base.on = true;
+        g.dogs.on = dog;
+        let (tx, rx) = mpsc::channel();
+        drop(rx);
+        g.join(tx);
+        crate::tests::smart::clear(&mut g);
+        g.step();
+        g.dogs.rest = rest;
+        stand_at(&mut g, 0, Vec3::new(100.0, 0.05, -70.0));
+        secs(&mut g, 15.0);
+        g.dogs.cost = (0.0, 0);
+        let from = Instant::now();
+        let ticks = 1800;
+        steps(&mut g, ticks);
+        let ms = from.elapsed().as_secs_f64() * 1000.0 / ticks as f64;
+        let own = g.dogs.cost.0 / g.dogs.cost.1.max(1) as f64;
+        let active = g.dogs.list.first().map_or(0, |d| {
+            d.bodies()
+                .iter()
+                .filter(|&&b| g.world.body(b).is_ok_and(|b| b.is_active()))
+                .count()
+        });
+        (ms, own, active)
+    };
+    let mut rows = Vec::new();
+    for _ in 0..3 {
+        rows.push((run(false, true), run(true, true), run(true, false)));
+    }
+    for (none, asleep, awake) in rows {
+        println!(
+            "DOG sleep cost: the town's step {:.3} ms with no dog; {:.3} ms with it asleep ({} of its bodies active, its own code {:.1} µs a tick); {:.3} ms with it awake on its round ({} active, {:.1} µs)",
+            none.0, asleep.0, asleep.2, asleep.1, awake.0, awake.2, awake.1
+        );
+    }
 }
 
 /// A round into the dog is an attack on a robot: its shooter is wanted and the robots near go
@@ -622,15 +771,16 @@ fn legs_shot_off_it_limps_then_destroys_itself() {
     );
 }
 
-/// Off by default: the setting is off, and a town with its base made has no dog and no body of
-/// one; with `dogs.on` it has one, outside the fence.
+/// On by default since the owner's word of 2026-11-28 (the setting's default 1), and still no
+/// part of a test's world that does not ask: a town with its base made has no dog and no body
+/// of one; with `dogs.on` it has one, outside the fence.
 #[test]
-fn off_by_default_and_on_its_round_outside_the_fence() {
+fn on_by_default_and_on_its_round_outside_the_fence() {
     let spec = crate::settings::SPECS
         .iter()
         .find(|s| s.key == "firedog")
         .expect("the setting");
-    assert_eq!(spec.default, 0.0, "on by default");
+    assert_eq!(spec.default, 1.0, "off by default");
     let mut g = crate::tests::base::town(1);
     steps(&mut g, 5);
     assert!(g.dogs.list.is_empty() && g.dogs.blobs.is_empty());
@@ -654,7 +804,7 @@ fn off_by_default_and_on_its_round_outside_the_fence() {
     let [x0, z0, x1, z1] = crate::city::base::YARD;
     let inside = p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1;
     println!(
-        "dog: off by default; on, one dog at ({:.1}, {:.1}), outside the yard: {}",
+        "dog: the setting on by default; asked for, one dog at ({:.1}, {:.1}), outside the yard: {}",
         p.x, p.z, !inside
     );
     assert!(!inside);

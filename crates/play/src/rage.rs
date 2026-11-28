@@ -68,6 +68,11 @@ const REACH_EDGE: f32 = 0.04;
 /// Through an open doorway at someone who sits beyond its end, its head comes in turned this far
 /// toward them (rad, D-208).
 const SLANT: f32 = 0.8;
+/// Before it reaches in through a doorway it turns by its walk (at `TURN_SPEED` of its top speed)
+/// until its facing's share along the way in is `TURN_FACING`, `TURN_MOST` s at most.
+const TURN_FACING: f32 = 0.92;
+const TURN_SPEED: f32 = 0.12;
+const TURN_MOST: f32 = 5.0;
 /// While it reaches in its front pair are held up out of the way (in its own frame, m), raised over
 /// `RAISE_TIME` s, each foot first drawn in level `RAISE_DRAW` of the way toward its hip, out from
 /// under the car's sill or boot, then lifted (raised straight from where it stood, a front tibia
@@ -130,6 +135,8 @@ pub(crate) struct Rage {
     pub(crate) torn: Vec<crate::tear::Torn>,
     /// The car whose door held: its roof is gone for with no more wait.
     pub(crate) door_held: Option<usize>,
+    /// Since when it turns to face a doorway's way in before it reaches (D-208's addition).
+    pub(crate) turn_from: Option<u64>,
     /// What it did at the car this tick, for a trace: "round", "strike", "reach", "poised",
     /// "climb" (at it with no window to go for), "charge", "rip".
     pub(crate) way: &'static str,
@@ -274,6 +281,21 @@ impl Game {
         Some((stand, yaw))
     }
 
+    /// The way its head goes in through `pane`'s opening at `target` (level, a unit): square to the
+    /// opening; through an open doorway at someone who sits beyond its end, aslant, turned `SLANT`
+    /// rad toward them, so its fangs come round the doorway's post (D-208).
+    fn reach_heading(pane: &crate::windows::Pane, target: Vec3) -> Vec3 {
+        let inward = -pane.n.with_y(0.0).normalize_or(-pane.n);
+        let du = pane.u.normalize_or_zero();
+        let past = (target - pane.c).dot(du);
+        let room = (pane.u.length() - lab::spider::CEPH_HALF.x).max(0.0);
+        if pane.thick == 0.0 && past.abs() > room {
+            (inward * SLANT.cos() + du * past.signum() * SLANT.sin()).normalize_or(inward)
+        } else {
+            inward
+        }
+    }
+
     /// Spider `i` reaching in through `pane`'s opening at `target` poised (D-187): lined up square to
     /// it outside, its jaws `STANDOFF` m short of the target, then in until they are `DEEP` past it;
     /// its jaws not `CAUGHT_GAIN` m nearer in `CAUGHT_FOR` s, it is caught and lines up again.
@@ -309,17 +331,7 @@ impl Game {
             r.reach_in = Some((0, tick));
             r.best = (f32::INFINITY, tick);
         }
-        let inward = -pane.n.with_y(0.0).normalize_or(-pane.n);
-        // (through an open doorway at someone who sits beyond its end, D-208: aslant, its head
-        // turned `SLANT` rad toward them, so its fangs come round the doorway's post)
-        let du = pane.u.normalize_or_zero();
-        let past = (target - pane.c).dot(du);
-        let room = (pane.u.length() - lab::spider::CEPH_HALF.x).max(0.0);
-        let inward = if pane.thick == 0.0 && past.abs() > room {
-            (inward * SLANT.cos() + du * past.signum() * SLANT.sin()).normalize_or(inward)
-        } else {
-            inward
-        };
+        let inward = Self::reach_heading(pane, target);
         let rot =
             Quat::from_rotation_y(inward.x.atan2(inward.z)) * Quat::from_rotation_x(-REACH_PITCH);
         let jaws = crate::poise::jaws();
@@ -499,10 +511,15 @@ impl Game {
         let window = inside.and_then(|head| {
             // (a doorway whose door is off or swung wide is a way in as a broken pane's is, and
             // the one it goes for before any glass, D-208)
+            // (any doorway near them, even one they sit beyond the end of; `TEARK_DOORWAY=0` in a
+            // test: only a doorway they sit beside, the glass beside them otherwise, which measured
+            // worse on the sedan, bitten in 1 of 5 against 3 of 5)
+            let any = crate::tear::knob("DOORWAY", 1.0) > 0.5;
             let doorways: Vec<crate::windows::Pane> = self
                 .doorways(slot)
                 .into_iter()
                 .filter(|p| p.c.distance(head) < STRIKE_NEAR)
+                .filter(|p| any || (head - p.c).dot(p.u.normalize_or_zero()).abs() < p.u.length())
                 .collect();
             // (but a pane already broken by them is gone for as before)
             let panes = self.panes(slot);
@@ -641,11 +658,30 @@ impl Game {
                             .seat_target(slot, &pane)
                             .unwrap_or(head - Vec3::Y * 0.2);
                         reach = Some(at);
-                        self.spiders[i].rage.way = "poised";
-                        self.reach_poised(i, &pane, at);
-                        poised = true;
-                        speed = 0.0;
-                        (at - pos).with_y(0.0).normalize_or_zero()
+                        // (at a doorway it turns to face the way in by its walk first, `TURN_MOST`
+                        // s at most: a poise does not turn it far, and poised a quarter turn off
+                        // its jaws came no nearer than 1.35 m in 14 s, D-208's addition)
+                        let heading = Self::reach_heading(&pane, at);
+                        let facing = (self.spiders[i].spider.torso_state(&self.world).1 * Vec3::Z)
+                            .with_y(0.0)
+                            .normalize_or_zero();
+                        let from = *self.spiders[i].rage.turn_from.get_or_insert(tick);
+                        if pane.thick == 0.0
+                            && self.spiders[i].poise.is_none()
+                            && facing.dot(heading) < TURN_FACING
+                            && tick < from + (TURN_MOST / DT) as u64
+                        {
+                            self.spiders[i].rage.way = "turn";
+                            self.spiders[i].climb.sticky = false;
+                            speed = TURN_SPEED;
+                            heading
+                        } else {
+                            self.spiders[i].rage.way = "poised";
+                            self.reach_poised(i, &pane, at);
+                            poised = true;
+                            speed = 0.0;
+                            (at - pos).with_y(0.0).normalize_or_zero()
+                        }
                     }
                 }
             }
@@ -664,6 +700,9 @@ impl Game {
         if !poised && self.spiders[i].poise.is_some() {
             self.poise_end(i);
             self.spiders[i].rage.reach_in = None;
+        }
+        if reach.is_none() {
+            self.spiders[i].rage.turn_from = None;
         }
         self.spiders[i].rage.strike = strike;
         self.spiders[i].rage.reach = reach;

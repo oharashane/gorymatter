@@ -44,9 +44,10 @@
 //!   (`perimeter`), by the zombies' walk grid (`smart::plan`). A zombie or a spider it sees within
 //!   `SEE` it goes after and burns from `FLAME_FROM` in bursts. A player it leaves alone unless
 //!   they provoked it (a round or a fist on it, or a provocation of the robots within `ALERT` of
-//!   it, or being inside the base's fence: forgotten `COOL` s after it last saw them). Being
-//!   targeted for termination is nothing to it by itself (the owner: "not already out to kill
-//!   you").
+//!   it, or being inside the base's north yard: forgotten `COOL` s after it last saw them), or the
+//!   robots are after them, wanted or targeted for termination (the owner, 2026-11-28: "robot dog
+//!   should be engaged when robots are after you"; the day before, termination alone was nothing
+//!   to it).
 //!   Nothing further than `LEASH` off its round. With no player within `REST_FAR` it rests, as
 //!   the base's robots do. A fresh one comes `FRESH` s after one is lost.
 //! - **Driven by an `Input`** (ahead, sideways, a turn, the flame): the brain writes one each
@@ -1623,8 +1624,9 @@ impl Game {
     }
 
     /// What dog `d` (its torso at `pos`, its nozzle at `mouth`) goes after now, and where to aim
-    /// at it: a player who provoked it (the robots know where players are, D-177's second
-    /// addition; a provocation is forgotten `COOL` s after it last saw them), else the nearest
+    /// at it: a player who provoked it or whom the robots are after (the robots know where
+    /// players are, D-177's second addition; a provocation is forgotten `COOL` s after it last
+    /// saw them, the robots' chase by D-189's own rules), else the nearest
     /// zombie or spider it sees within `SEE`; nothing further than `LEASH` off its round.
     fn dog_prey(&mut self, d: usize, pos: Vec3, mouth: Vec3) -> Option<(Prey, Vec3)> {
         let tick = self.tick;
@@ -1632,10 +1634,21 @@ impl Game {
         let angry: Vec<(u32, u64)> = self.dogs.list[d].brain.angry.clone();
         let mut kept = Vec::new();
         let mut best: Option<(f32, Prey, Vec3)> = None;
-        // (only those who provoked it: the owner, "not already out to kill you", so termination
-        // alone is nothing to it)
-        let ids: Vec<u32> = angry.iter().map(|a| a.0).collect();
+        // (those who provoked it, and whoever the robots are after, wanted or targeted for
+        // termination: the owner, 2026-11-28, "robot dog should be engaged when robots are after
+        // you"; before, 2026-11-27, termination alone was nothing to it)
+        let ids: Vec<u32> = angry
+            .iter()
+            .map(|a| a.0)
+            .chain(self.base.wanted.keys().copied())
+            .chain(self.base.doomed.iter().copied())
+            .collect();
+        let mut done: Vec<u32> = Vec::new();
         for id in ids {
+            if done.contains(&id) {
+                continue;
+            }
+            done.push(id);
             let Some(k) = self.players.iter().position(|p| p.id == id) else {
                 continue;
             };
@@ -1663,7 +1676,9 @@ impl Game {
                         self.dogs.list[d].serial,
                         tick as f32 * DT
                     );
-                    continue;
+                    if !self.base.wanted.contains_key(&id) && !self.base.doomed.contains(&id) {
+                        continue;
+                    }
                 }
             }
             if self.dog_off_round(d, at, pos) > LEASH {

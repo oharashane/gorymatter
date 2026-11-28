@@ -142,7 +142,24 @@ pub(crate) fn tear_run(
                 hinge.1 / 1000.0,
                 if a.door_off.is_some() { "off" } else if a.unlatched.is_some() { "open" } else { "shut" },
                 if a.roof_off.is_some() { "off" } else { "on" },
-                g.tear_said(0, slot),
+                {
+                    let (tp, tq, _, _) = s.spider.torso_state(&g.world);
+                    let jaws = tp + tq * crate::poise::jaws();
+                    let (cc, cq) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+                    let jl = cq.inverse() * (jaws - cc);
+                    let fwd = cq.inverse() * (tq * Vec3::Z);
+                    format!(
+                        "{} jaws in the car's frame ({:.2}, {:.2}, {:.2}) facing ({:.2}, {:.2}, {:.2}), {:.2} m from its aim {:?}, reach_in {:?}, tries {}, opening {:?}, wait from {:?}",
+                        g.tear_said(0, slot),
+                        jl.x, jl.y, jl.z, fwd.x, fwd.y, fwd.z,
+                        s.rage.reach.map_or(-1.0, |r| r.distance(jaws)),
+                        s.rage.reach.map(|r| cq.inverse() * (r - cc)),
+                        s.rage.reach_in,
+                        s.rage.tries,
+                        s.rage.window.map(|w| (cq.inverse() * (w.0 - cc), w.1)),
+                        s.rage.at_car.map(|a| a.1 as f32 * DT),
+                    )
+                },
                 crate::tests::spiders2::car_state(&g, slot)
             ));
         }
