@@ -517,7 +517,7 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     // (D-207: the owner, 2026-11-27: "robot faction certainly", "let's do the robot dog first, see
     // how that fire goes"; off until he has seen its films)
     row(K::Firedog, "firedog", "Rules", "the robots' fire dog", "", Bool, (0.0, 0.0, 1.0, 1.0),
-        "On, a black four-legged robot with a flame thrower on its back walks a round outside the robots' base. It burns zombies and spiders it sees, and players only if they provoke it or are targeted for termination. One rifle round in its fuel tank blows it up; unable to move for 25 seconds, it blows itself up. A fresh one comes three minutes after one is lost.",
+        "On, a black four-legged robot with a flame thrower on its back walks a round outside the robots' base. It burns zombies and spiders it sees, and players only if they provoke it: a shot or a punch at it or at a robot near it, or getting inside the base's fence, which provokes the robots too. One rifle round in its fuel tank blows it up; unable to move for 25 seconds, it blows itself up. A fresh one comes three minutes after one is lost.",
         "D-207", Restart),
 ];
 

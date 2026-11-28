@@ -37,7 +37,7 @@ for s in $SCENES; do
   sub=$!
   n=0; until grep -qs "player 1 joined" $OUT/server-$s.log; do sleep 1; n=$((n + 1)); if [ $n -gt 240 ] || ! kill -0 $sub 2>/dev/null; then echo "scene $s: the subject never joined"; break; fi; done
   OBJ=$(grep -oE "the fire dog [0-9]+ t=[0-9.]+: on its round .* object [0-9]+" $OUT/server-$s.log | tail -1 | grep -oE "[0-9]+$")
-  env SUN=1 VIEW=640,360 DUR=$DUR FOLLOW_OBJ=$OBJ OBJ_OFF=$OFF ${OFF2:+OBJ_OFF2=$OFF2} ${SWITCH:+SWITCH=$SWITCH} \
+  env SUN=1 VIEW=640,360 HOLD=6 DUR=$DUR FOLLOW_OBJ=$OBJ OBJ_OFF=$OFF ${OFF2:+OBJ_OFF2=$OFF2} ${SWITCH:+SWITCH=$SWITCH} \
     NAME=film node $OUT/film.js $PORT $OUT/frames-$s > $OUT/film-$s.log 2>&1
   kill $sub 2>/dev/null; wait $sub 2>/dev/null
   # (nice, systemd-run --scope and taskset each exec the next: $pid is the server)
