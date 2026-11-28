@@ -461,7 +461,17 @@ mass = 3
 breaks = 8000
 colour = "black"
 
-# --- its cabin cage (D-202 step two, play's cagecar; only behind PLAY_CAGE so far): its metal as a
+# --- its cabin cage (D-202 step two, play's cagecar; on by default, PLAY_CAGE=0 for none): its metal as a
 # share of the softcar lab cage's, sturdier the heavier and sturdier the car
 [cage]
-strength = 1.0
+# (halved, the coordinator's call under the owner's standing word, 2026-11-28: "monster truck
+# should crush the sedan"; at full strength a monster truck tipped past 30 degrees over it and the
+# dually's plow stalled on it, D-202. Was 1.0)
+strength = 0.5
+# (its pillars and rails at three quarters of its strength before the halving, so the driver's
+# door's hinge reaches its rating before the A post it hangs on bends: a spider pulling the door
+# 29 kN bent the post at half and the hinge never felt more than 17 of its 33 kN, D-202)
+# (0.6, the one setting found passing the spider's door tear, its bite through the broken window,
+# the monster truck and the plow together: at 0.65 the door tear failed, at 0.7 and 0.75 one of the
+# five bites, D-202)
+pillars = 0.6

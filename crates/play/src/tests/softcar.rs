@@ -3047,21 +3047,34 @@ fn softcar_cage_rest() {
 #[test]
 #[ignore = "a measure: cargo test -p play --release softcar_cage_cost -- --ignored --nocapture --test-threads=1"]
 fn softcar_cage_cost() {
+    // (`SOFTCAR_CAGE_MODELS`: the cars measured, comma separated, each caged by its file; the
+    // sedan if not set; run it with `PLAY_CAGE=0` so the cars come without one)
+    let models = std::env::var("SOFTCAR_CAGE_MODELS").unwrap_or_else(|_| "sedan".into());
+    for model in models.split(',').map(str::trim) {
+        let model: &'static str = Box::leak(model.to_string().into_boxed_str());
+        cage_cost_of(model);
+    }
+}
+
+fn cage_cost_of(model: &'static str) {
     let n: usize = std::env::var("SOFTCAR_N")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(4);
-    let once = |caged: bool| -> [f64; 4] {
+    let file = || vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    let once = |caged: bool| -> [f64; 6] {
         let mut g = game();
         let mut slots = Vec::new();
         for i in 0..n {
             let at = AT + Vec3::new(i as f32 * 8.0 - 12.0, 0.0, -100.0);
             let group = g.vehs.len() as u32 + 1;
+            let f = file();
+            let strength = f.cage.map_or(cage_strength(), |c| c.strength);
             let s = g
-                .spawn_vehicle("sedan", Exp::Today.file(), group, at, 0.0, false, None)
+                .spawn_vehicle(model, f, group, at, 0.0, false, None)
                 .unwrap();
-            if caged {
-                g.add_cage_car(s, cage_strength());
+            if caged && g.cage_of(s).is_none() {
+                g.add_cage_car(s, strength);
             }
             slots.push(s);
         }
@@ -3090,6 +3103,7 @@ fn softcar_cage_cost() {
             );
             let _ = k;
         }
+        let spent0 = g.sleep.cages_spent;
         let driving = time(&mut g, 60, &mut |g| {
             for &s in &slots {
                 let (_, r, v) = frame_of(g, Ours::Jolt(s));
@@ -3099,21 +3113,35 @@ fn softcar_cage_cost() {
                 }
             }
         });
+        let spent1 = g.sleep.cages_spent;
         let crashing = time(&mut g, 120, &mut |_| {});
-        [asleep, awake, driving, crashing]
+        let spent2 = g.sleep.cages_spent;
+        // (the cages' own hooks a car a tick, driving and crashing: steadier than the step's
+        // difference on a loaded machine)
+        let own = |a: std::time::Duration, b: std::time::Duration, ticks: f64| {
+            (b - a).as_secs_f64() * 1000.0 / ticks / n as f64
+        };
+        [
+            asleep,
+            awake,
+            driving,
+            crashing,
+            own(spent0, spent1, 60.0),
+            own(spent1, spent2, 120.0),
+        ]
     };
-    let mut best = [[f64::MAX; 4]; 2];
+    let mut best = [[f64::MAX; 6]; 2];
     for _ in 0..3 {
         for (k, caged) in [false, true].into_iter().enumerate() {
             let r = once(caged);
-            for j in 0..4 {
+            for j in 0..6 {
                 best[k][j] = best[k][j].min(r[j]);
             }
         }
     }
     let d = |j: usize| (best[1][j] - best[0][j]) / n as f64;
     println!(
-        "SOFTCAR CAGECOST {n} sedans | step ms without / with: asleep {:.3} / {:.3}, awake {:.3} / {:.3}, driving {:.3} / {:.3}, crashing {:.3} / {:.3} | the cage's ms a car: asleep {:.3}, awake {:.3}, driving {:.3}, crashing {:.3}",
+        "SOFTCAR CAGECOST {n} of the {model} | step ms without / with: asleep {:.3} / {:.3}, awake {:.3} / {:.3}, driving {:.3} / {:.3}, crashing {:.3} / {:.3} | the cage's ms a car: asleep {:.3}, awake {:.3}, driving {:.3}, crashing {:.3} | its own hooks' ms a car a tick: driving {:.3}, crashing {:.3}",
         best[0][0],
         best[1][0],
         best[0][1],
@@ -3125,7 +3153,9 @@ fn softcar_cage_cost() {
         d(0),
         d(1),
         d(2),
-        d(3)
+        d(3),
+        best[1][4],
+        best[1][5]
     );
 }
 
@@ -3571,4 +3601,255 @@ fn softcar_cage_skin() {
             );
         }
     }
+}
+
+/// Softcar2-on's probe: every body of a sedan set going sideways at 25 mph on the far floor, as the
+/// axle tests launch it; its chassis's speed each tick, caged or not (`PLAY_CAGE=0`).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_set_going -- --ignored --nocapture"]
+fn softcar_cage_set_going() {
+    let mut g = game();
+    let at = AT + Vec3::new(0.0, 0.0, -20.0);
+    let group = g.vehs.len() as u32 + 1;
+    let slot = g
+        .spawn_vehicle("sedan", Exp::Today.file(), group, at, 0.0, false, None)
+        .unwrap();
+    for _ in 0..90 {
+        g.step();
+    }
+    let v = Vec3::X * 25.0 / 2.237;
+    let bodies: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+        .chain(g.vehs[slot].built.panels.iter().map(|p| p.body))
+        .collect();
+    for b in bodies {
+        if let Ok(mut b) = g.world.body_mut(b) {
+            b.activate();
+            let _ = b.set_linear_velocity(v.into());
+        }
+    }
+    let mut line = String::new();
+    for t in 0..30 {
+        g.step();
+        let s = g
+            .world
+            .body(g.vehs[slot].built.chassis)
+            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).x);
+        if t < 10 || t % 5 == 4 {
+            line += &format!(" {t}:{:.2}", s * 2.237);
+        }
+    }
+    println!(
+        "CAGESETGOING caged {} | chassis sideways mph by tick:{line}",
+        g.cage_of(slot).is_some()
+    );
+}
+
+/// D-202 step two, softcar2-on (open, a measure): a steady load through the cage. A parked
+/// sedan's roof pulled up and back with a steady 7.7 kN (128 N·s a tick along its length and 128
+/// up), the pull's other end on the chassis, as the wand's was: what of it the cage's held points
+/// pass to the chassis, and how far the car creeps in 4 s (a car takes such a pair without moving:
+/// plain, `PLAY_CAGE=0`, it stands).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_steady_load -- --ignored --nocapture"]
+fn softcar_cage_steady_load() {
+    let mut g = game();
+    let at = AT + Vec3::new(0.0, 0.0, -20.0);
+    let group = g.vehs.len() as u32 + 1;
+    let slot = g
+        .spawn_vehicle("sedan", Exp::Today.file(), group, at, 0.0, false, None)
+        .unwrap();
+    for _ in 0..90 {
+        g.step();
+    }
+    let chassis = g.vehs[slot].built.chassis;
+    let roof = g.vehs[slot]
+        .built
+        .panels
+        .iter()
+        .find(|p| p.id == "roof")
+        .map(|p| p.body)
+        .expect("a roof");
+    let (p0, _) = pose(&g.world, chassis).unwrap();
+    let (mut passed, mut n) = (Vec3::ZERO, 0);
+    for t in 0..240 {
+        let (cp, cr) = pose(&g.world, chassis).unwrap();
+        let j = cr * Vec3::new(0.0, 128.0, -128.0);
+        let point = pose(&g.world, roof).unwrap().0;
+        if let Ok(mut b) = g.world.body_mut(roof) {
+            b.activate();
+            let _ = b.add_impulse_at_point(j.into(), v3(point));
+        }
+        if let Ok(mut b) = g.world.body_mut(chassis) {
+            b.activate();
+            let _ = b.add_impulse_at_point((-j).into(), v3(cp + cr * Vec3::new(0.0, 0.5, 0.0)));
+        }
+        g.step();
+        if t >= 60
+            && let Some(c) = g.cage_of(slot)
+        {
+            passed += cr.inverse() * c.body.anchor_imp;
+            n += 1;
+        }
+    }
+    let (p1, _) = pose(&g.world, chassis).unwrap();
+    let mean = if n > 0 { passed / n as f32 } else { Vec3::NAN };
+    println!(
+        "CAGESTEADY caged {} | pulled (0, 128, -128) N·s a tick in the car's frame; the cage's held points passed {mean:.1?} a tick (less its weight, 26 N·s down); crept {:.2} m in 4 s",
+        g.cage_of(slot).is_some(),
+        (p1 - p0).with_y(0.0).length()
+    );
+}
+
+/// Softcar2-on's probe: a parked car's tail brushed. Its `SOFTCAR_BRUSH_PART` (the right
+/// quarter as built) given 60 N·s sideways and 30 up at its middle, as a spider's leg might: the
+/// chassis's mass, centre of mass and inertia in Jolt, and its speed and spin each tick after,
+/// caged or not (`PLAY_CAGE=0`); `SOFTCAR_EXPS` the car (the police car if not set).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_brush -- --ignored --nocapture"]
+fn softcar_cage_brush() {
+    let model: &'static str = Box::leak(
+        std::env::var("SOFTCAR_EXPS")
+            .unwrap_or("police".into())
+            .into_boxed_str(),
+    );
+    let part = std::env::var("SOFTCAR_BRUSH_PART").unwrap_or("quarter_r".into());
+    let mut g = game();
+    let at = AT + Vec3::new(0.0, 0.0, -20.0);
+    let group = g.vehs.len() as u32 + 1;
+    let file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    let slot = g
+        .spawn_vehicle(model, file, group, at, 0.0, false, None)
+        .unwrap();
+    for _ in 0..180 {
+        g.step();
+    }
+    let ch = g.vehs[slot].built.chassis;
+    let (m, com, inv_i) = g
+        .world
+        .body(ch)
+        .map(|b| {
+            (
+                b.mass().unwrap_or(0.0),
+                Vec3::from(b.center_of_mass()) - Vec3::from(b.position()),
+                b.inverse_inertia_diagonal()
+                    .map(|v| Vec3::new(v.x, v.y, v.z))
+                    .unwrap_or(Vec3::ZERO),
+            )
+        })
+        .unwrap();
+    let pb = g.vehs[slot]
+        .built
+        .panels
+        .iter()
+        .find(|p| p.id == part)
+        .map(|p| p.body)
+        .expect("the part");
+    let (pp, _) = pose(&g.world, pb).unwrap();
+    let (cp0, cq0) = pose(&g.world, ch).unwrap();
+    if let Ok(mut b) = g.world.body_mut(pb) {
+        b.activate();
+        let _ = b.add_impulse_at_point(Vec3::new(60.0, 30.0, 0.0).into(), v3(pp));
+    }
+    let mut line = String::new();
+    for t in 0..30 {
+        g.step();
+        if t < 6 || t % 6 == 5 {
+            let b = g.world.body(ch).unwrap();
+            let (v, w) = (
+                Vec3::from(b.linear_velocity()),
+                Vec3::from(b.angular_velocity()),
+            );
+            line += &format!(" | {t}: v {v:.3?} w {w:.3?}");
+        }
+    }
+    let (cp1, cq1) = pose(&g.world, ch).unwrap();
+    println!(
+        "CAGEBRUSH {model} caged {} | chassis mass {m:.0} kg, centre of mass {com:.3?} off its middle, inverse inertia {inv_i:.5?} | moved {:.3?} turned {:.2}°{line}",
+        g.cage_of(slot).is_some(),
+        cp1 - cp0,
+        cq1.angle_between(cq0).to_degrees()
+    );
+}
+
+/// Softcar2-on's probe: a parked car shoved from behind, as the limo shoves the sedan in its way: a
+/// steady `SOFTCAR_SHOVE` N (4000 if not set) forward at its rear bumper's middle for 4 s, its
+/// handbrake on: each half second its speed, its pitch and yaw, and its front and rear wheels'
+/// share of the load, caged or not (`PLAY_CAGE=0`); `SOFTCAR_EXPS` the car (the sedan).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_shoved -- --ignored --nocapture"]
+fn softcar_cage_shoved() {
+    let model: &'static str = Box::leak(
+        std::env::var("SOFTCAR_EXPS")
+            .unwrap_or("sedan".into())
+            .into_boxed_str(),
+    );
+    let f: f32 = std::env::var("SOFTCAR_SHOVE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4000.0);
+    let mut g = game();
+    let at = AT + Vec3::new(0.0, 0.0, -20.0);
+    let group = g.vehs.len() as u32 + 1;
+    let file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    let slot = g
+        .spawn_vehicle(model, file, group, at, 0.0, false, None)
+        .unwrap();
+    for _ in 0..180 {
+        g.step();
+    }
+    let ch = g.vehs[slot].built.chassis;
+    let bumper = g.vehs[slot]
+        .built
+        .panels
+        .iter()
+        .find(|p| p.id == "rear_bumper")
+        .map(|p| p.body)
+        .expect("a rear bumper");
+    let com = g
+        .world
+        .body(ch)
+        .map(|b| Vec3::from(b.center_of_mass()) - Vec3::from(b.position()))
+        .unwrap();
+    let mut line = String::new();
+    for t in 0..240 {
+        let (bp, _) = pose(&g.world, bumper).unwrap();
+        let (_, cq) = pose(&g.world, ch).unwrap();
+        if let Ok(mut b) = g.world.body_mut(bumper) {
+            b.activate();
+            let _ = b.add_impulse_at_point((cq * Vec3::Z * f * DT).into(), v3(bp));
+        }
+        g.step();
+        if t % 30 == 29 {
+            let (_, q) = pose(&g.world, ch).unwrap();
+            let v = g
+                .world
+                .body(ch)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            let nose = q * Vec3::Z;
+            let (mut front, mut rear) = (0.0, 0.0);
+            if let gmat::vehicle::Ride::Car(id) = g.vehs[slot].built.vehicle
+                && let Ok(c) = g.world.vehicle(id)
+            {
+                for (w, s) in c.wheels().iter().enumerate() {
+                    if w < 2 {
+                        front += s.suspension_lambda;
+                    } else {
+                        rear += s.suspension_lambda;
+                    }
+                }
+            }
+            line += &format!(
+                " | {:.1}s {:.2} m/s pitch {:+.2}° yaw {:+.2}° front {:.0}%",
+                (t + 1) as f32 * DT,
+                v.length(),
+                nose.y.asin().to_degrees(),
+                nose.x.atan2(nose.z).to_degrees(),
+                100.0 * front / (front + rear).max(1e-6)
+            );
+        }
+    }
+    println!(
+        "CAGESHOVED {model} caged {} | centre of mass {com:.3?} off the chassis's middle{line}",
+        g.cage_of(slot).is_some()
+    );
 }

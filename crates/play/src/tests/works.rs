@@ -50,10 +50,25 @@ fn turn(from: f32, to: f32) -> f32 {
 /// A car of `model` parked `ahead` m in front of machine `slot`, turned `heading` degrees, on its
 /// springs a second; its slot.
 fn park_ahead(g: &mut Game, slot: usize, model: &'static str, ahead: f32, heading: f32) -> usize {
+    park_ahead_with(g, slot, model, ahead, heading, true)
+}
+
+/// `park_ahead`, its cabin cage (D-202 step two) kept as its file has it or left out (`caged`).
+fn park_ahead_with(
+    g: &mut Game,
+    slot: usize,
+    model: &'static str,
+    ahead: f32,
+    heading: f32,
+    caged: bool,
+) -> usize {
     let (p, h, _) = place(g, slot);
     let r = Quat::from_rotation_y(h.to_radians());
     let at = (p + r * Vec3::Z * ahead).with_y(0.0);
-    let file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    if !caged {
+        file.cage = None;
+    }
     let group = g.vehs.len() as u32 + 1;
     let car = g
         .spawn_vehicle(model, file, group, at, h + heading, false, None)
@@ -375,13 +390,37 @@ fn the_steamroller_shoves_a_crate_and_leaves_it_whole() {
 /// nose at its axle's height, square on.)
 #[test]
 fn the_steamroller_flattens_a_sedan() {
+    roller_over_a_sedan(false);
+}
+
+/// The same with the sedan carrying its cabin cage (D-202 step two), as every sedan in the game
+/// does. Ignored at the owner's word, 2026-11-28: "monster truck should crush the sedan, steam
+/// roller optional, it might not be big enough". Measured (softcar2-on, the 1.10 sedan): plain, the
+/// roof comes off 10.0 s after W and the roller goes on 27.2 m; caged, the roller stops on the cabin
+/// at 15.6 m and the roof stays on, 29 of its 39 panels left.
+#[test]
+#[ignore = "the owner, 2026-11-28: steam roller optional over a caged sedan (D-202)"]
+fn the_steamroller_flattens_a_caged_sedan() {
+    roller_over_a_sedan(true);
+}
+
+/// `the_steamroller_flattens_a_sedan`, the sedan caged as the game has it or plain (its file's
+/// `[cage]` left out).
+fn roller_over_a_sedan(caged: bool) {
     let (mut g, slot) = at_the_wheel(ROLLER);
     steps(&mut g, 1.0);
     let (p, h, _) = place(&g, slot);
     let r = Quat::from_rotation_y(h.to_radians());
     g.make_ramp((p + r * Vec3::Z * 5.0).with_y(0.0), h).unwrap();
     let [_, slope, _, top] = crate::works::RAMP;
-    let car = park_ahead(&mut g, slot, "sedan", 5.0 + slope + top + 0.3 + 2.25, 180.0);
+    let car = park_ahead_with(
+        &mut g,
+        slot,
+        "sedan",
+        5.0 + slope + top + 0.3 + 2.25,
+        180.0,
+        caged,
+    );
     let panels0 = g.vehs[car]
         .built
         .panels

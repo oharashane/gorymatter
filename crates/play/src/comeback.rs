@@ -243,11 +243,26 @@ impl Game {
                 .world
                 .collide_shape(&probe, &QueryFilter::new())
                 .unwrap_or_default();
-            if hits.iter().any(|h| {
+            if let Some(h) = hits.iter().find(|h| {
                 self.world
                     .body(h.body)
                     .is_ok_and(|b| b.motion_type() != MotionType::Static)
             }) {
+                if std::env::var_os("COMEBACK_TRACE").is_some() {
+                    let owner = self.vehs.iter().enumerate().find(|(_, v)| {
+                        v.built.chassis == h.body || v.built.panels.iter().any(|p| p.body == h.body)
+                    });
+                    eprintln!(
+                        "COMEBACK {:?} home not clear: {:?} of {:?} at {:?}",
+                        c.kind,
+                        h.body,
+                        owner.map(|(k, v)| (k, v.model.clone())),
+                        self.world
+                            .body(h.body)
+                            .ok()
+                            .map(|b| Vec3::from(b.position()))
+                    );
+                }
                 return false;
             }
             // (players on foot are not bodies)

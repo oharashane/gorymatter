@@ -363,8 +363,13 @@ impl Gen {
                         .enumerate()
                         .any(|(j, o)| j != i && cars_touch(p, yaw, o.at, o.yaw))
                     && !g.c.wrecks.iter().any(|(w, y)| cars_touch(p, yaw, *w, *y))
+                    // (nor on the stretch limo's place or in its way out, softcar2-on)
+                    && !g.in_limo_way(p, yaw)
             };
-            let z = (0..40)
+            // (nearest first, along the whole stretch: one standing in the limo's way out finds
+            // its place past it, softcar2-on; 20 m either way was as far as any looked before)
+            let reach = ((zb - za) / 0.5).ceil() as usize;
+            let z = (0..reach)
                 .flat_map(|k| [k as f32 * 0.5, -(k as f32) * 0.5])
                 .map(|d| z0 + d)
                 .find(|&z| free(z, self));

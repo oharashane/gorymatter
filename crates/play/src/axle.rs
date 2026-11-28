@@ -294,7 +294,11 @@ impl Game {
             .angular_damping(WHEEL_ROLLING)
             .motion_quality(MotionQuality::LinearCast)
             // (spinning, it holds its axle as a real wheel does: it rolls on upright)
-            .gyroscopic_force(true);
+            .gyroscopic_force(true)
+            // (on the panels' layer until it is out of its car's box, as a wheel being fitted is
+            // (D-204): no wheel's cast meets it there. Its own bare hub stood on it as it left
+            // and, the car carrying a cabin cage, threw it 11 m at 6.6 m/s, D-202 step two)
+            .object_layer(gmat::vehicle::PANEL);
         let body = self.world.create_body(&shape, &settings).ok()?;
         if let Ok(mut b) = self.world.body_mut(body) {
             // (kept clear of its own car, its panels' group, until it is out of its box)

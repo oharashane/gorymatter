@@ -1505,7 +1505,7 @@ struct Game {
     /// Mesh cars (D-202's addition, behind `PLAY_CRASH_MESH`): a Jolt car's panels as points and
     /// beams on its chassis.
     meshcars: Vec<meshcar::MeshCar>,
-    /// Cabin cages (D-202 step two, behind `PLAY_CAGE`): a beam frame in a Jolt car's cabin, its
+    /// Cabin cages (D-202 step two; the sedan family, `PLAY_CAGE=0` off): a beam frame in a Jolt car's cabin, its
     /// cabin panels welded to frames it poses.
     cagecars: Vec<cagecar::CageCar>,
     built_beams: Vec<(usize, u64)>,
@@ -6181,7 +6181,7 @@ impl Game {
             self.van_doors(slot, van::VanDoor::Side, false);
             self.van_doors(slot, van::VanDoor::Back, false);
         }
-        // (a cabin cage, D-202 step two: behind `PLAY_CAGE`)
+        // (a cabin cage, D-202 step two: the sedan family, unless `PLAY_CAGE=0`)
         self.remove_cage_car(slot);
         if let Some(strength) = cagecar::strength_for(model, &self.vehs[slot].file) {
             self.add_cage_car(slot, strength);
@@ -18085,11 +18085,64 @@ mod tests {
         };
         let mut gaps = vec![gap(&g)];
         let mut bitten_at = None;
+        if std::env::var_os("SPIDER_TRACE").is_some()
+            && let Ok(mut tr) = g.flesh_contacts.trace.write()
+        {
+            // (the police car's every new contact, by its part's name)
+            for (k, v) in g
+                .vehs
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v.model == "police")
+            {
+                tr.insert(v.built.chassis, format!("police{k}:chassis"));
+                for p in &v.built.panels {
+                    tr.insert(p.body, format!("police{k}:{}", p.id));
+                }
+            }
+        }
         for t in 1..=60 * 40 {
+            if std::env::var_os("SPIDER_TRACE").is_some() && t % 30 == 0 {
+                println!("SPIDERTICK {:.1}", t as f32 / 60.0);
+                // (the police cars' poses and their tails', asleep or not)
+                for v in g.vehs.iter().filter(|v| v.model == "police") {
+                    let (cp, cq) = pose(&g.world, v.built.chassis).unwrap();
+                    let asleep = g.world.body(v.built.chassis).is_ok_and(|b| b.is_sleeping());
+                    let mut parts = String::new();
+                    for p in v.built.panels.iter().filter(|p| {
+                        ["quarter_r", "fin_r", "tail", "rear_bumper"].contains(&p.id.as_str())
+                    }) {
+                        if let Some((pp, _)) = pose(&g.world, p.body) {
+                            parts += &format!(" {} {:.3?}", p.id, cq.inverse() * (pp - cp));
+                        }
+                    }
+                    println!(
+                        "SPIDERPOLICE at {cp:.3?} turned {:.3?} asleep {asleep}:{parts}",
+                        cq.to_euler(glam::EulerRot::YXZ)
+                    );
+                }
+            }
             g.step();
             steps += 1;
             if t % 60 == 0 && bitten_at.is_none() {
                 gaps.push(gap(&g));
+                // (`SPIDER_TRACE`: where it is, and the nearest vehicle to it)
+                if std::env::var_os("SPIDER_TRACE").is_some() {
+                    let (p, q, _, _) = g.spiders[0].spider.torso_state(&g.world);
+                    let near = (0..g.vehs.len())
+                        .filter_map(|k| {
+                            pose(&g.world, g.vehs[k].built.chassis)
+                                .map(|(c, _)| (k, (c - p).with_y(0.0).length()))
+                        })
+                        .min_by(|a, b| a.1.total_cmp(&b.1));
+                    println!(
+                        "SPIDERTRACE {} s: at {p:.1?} up {:.2}, the player {:.1?}; nearest vehicle {:?}",
+                        t / 60,
+                        (q * Vec3::Y).y,
+                        feet,
+                        near.map(|(k, d)| (g.vehs[k].model, k, d, g.cage_of(k).is_some()))
+                    );
+                }
             }
             if bitten_at.is_none() && g.spiders[0].bitten > 0 {
                 bitten_at = Some(t as f32 / 60.0);

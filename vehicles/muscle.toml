@@ -426,7 +426,7 @@ mass = 3
 breaks = 3000
 colour = "steel"
 
-# --- its cabin cage (D-202 step two, play's cagecar; only behind PLAY_CAGE so far): its metal as a
+# --- its cabin cage (D-202 step two, play's cagecar; on by default, PLAY_CAGE=0 for none): its metal as a
 # share of the softcar lab cage's, sturdier the heavier and sturdier the car
 [cage]
 strength = 1.3
