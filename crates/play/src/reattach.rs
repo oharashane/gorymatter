@@ -40,6 +40,11 @@
 //!   whole zombie gets up and walks, grips and bites as it did; one still missing a limb crawls on.
 //!   It can be cut off again like any limb. A leg put back stops the bleeding a cut through it
 //!   started (D-199's addition).
+//! - **The arm's reach** (`reach_within`, D-206's addition): its shoulder's and elbow's turns are
+//!   searched within their limits as Jolt reads them, clear of its own trunk and head, its elbow,
+//!   hand and the piece held off the floor, at the end and on the way there; an arm whose straight
+//!   way to the stump passes through its head is carried over the head first; holding a forearm for
+//!   an elbow whose upper arm is still on, that upper arm comes forward beside its head to meet it.
 //! - **Giving up**: not there in `SEEK_MOST` s, not in hand in `REACH_MOST` s, not on in
 //!   `BRING_MOST` s, or the piece pulled from its hand: it leaves that piece for `GIVE_UP_FOR` s.
 
