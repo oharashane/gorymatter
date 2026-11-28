@@ -1,0 +1,19 @@
+title: The steamroller
+kind: vehicle
+summary: A single-drum works roller whose drum flattens zombies under its weight and, off the yard's loading ramp, rolls a parked car flat.
+order: 255
+model: vehicle roller
+covers: roller
+decisions: D-142
+words: steamroller, roller
+files: vehicles/roller.toml crates/play/src/works.rs
+tests: crates/play/src/tests/works.rs
+films: train/runs/works/roller-*.mp4
+
+The steamroller is the first name on the owner's list of construction machines, "real construction equipment, steamrollers tractors cranes bulldozer" [D-142], and it shares the works yard with the bulldozer. It is a single-drum roller, its tall drum made of two of Jolt's wheels side by side, standing on panels the way the monster truck's tyres do, and pressing flesh by the tyres' own rule.
+
+Its first lesson was that a real drum climbs nothing taller than its axle. On the flat it met a parked car's nose square on and simply shoved it along, and a drum hung higher on long springs did the same. Rather than script a crushing, the yard got a loading ramp of packed earth ending in a sheer face: the roller drives up it and off the top, comes down on a car parked at its foot, and rolls it flat, its roof torn off and most of its pieces with it. At first it also drove its tyres alone and spun them on the ramp, until its drum was driven too.
+
+The owner's verdict came quickly: "steamroller shouldnt crush boxes, but should flatten zombies" [D-142]. Crates had been passing under the drum, which as a cast had nothing solid in it, so the drum's upper half was made solid and a crate now goes ahead of it whole. Flattening was built physics first: the drum's real press on a body is read every tick, and past a bar each of the body's parts becomes a flat slab of its own mass where it lay, drawn squashed, so the dead lie as they were shaped. That rule later spread to the other heavy vehicles when the bus was found rolling on zombie remains [D-111]. He asked too that "the construction yard should have lights" [D-142], and the yard got its floodlights.
+
+Still open in the record is whether a car should be rolled flat on level ground, which a real drum would not do.

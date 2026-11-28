@@ -1,0 +1,17 @@
+title: The beam jeeps
+kind: vehicle
+summary: The v3 and v4 jeeps, cars of points and beams on a solver of their own, the game's boldest soft-body experiment and its lesson in what not to do.
+order: 195
+model: beam jeep4
+decisions: D-39 D-40 D-43 D-46 D-47 D-60 D-71
+words: beam jeep, beam jeeps, beam car, beam cars, v3 jeep, v4 jeep, jeep3, jeep4
+files: crates/play/src/beamcar.rs crates/play/src/beamtools.rs crates/gmat/src/beam.rs crates/gmat/src/beamtools.rs crates/gmat/src/beam/jeep4.rs crates/gmat/src/beam/marks.rs
+tests: crates/play/src/tests/beamfix.rs crates/gmat/src/beam/jeep4/tests.rs crates/gmat/src/beamtools.rs
+
+The beam jeeps were born of a disappointment. The owner drove [[tour/jeep2|the v2]] and wrote "the v2 jeep doesn't feel any different … the goal isn't a full beamng car, but maybe a simplified 10-20% of one" [D-39]. So the v3 was built the way BeamNG builds a car, at about a tenth of one: points joined by beams that spring, bend, keep their bend and tear, a ladder frame, a tub on mounts, an engine block, solid axles on links, all stepped many times a tick by a solver of its own, because Jolt's soft bodies could neither hold a wheel nor keep a bend.
+
+Living outside Jolt meant teaching it everything again. It had to meet itself, other beam cars, poles and people (D-40). The owner found the tools blind to it, "i cant pick it up with grav gun, and sword doesnt damage it" [D-43], so the wand and the blade learned to look for it themselves. His verdict on the v3 was warm but clear: "the jeep3 is interesting and i like where its going ... whats the plan for jeep4? i think the jeep3 too easily gets damage and stuck" [D-46]. The v4 answered with a ladder frame, a crumple zone kept to its nose, and an engine that limps rather than dies.
+
+The v4 kept him busy. It fishtailed at speed (D-60), it was "too light" [D-71] to kill zombies, and it produced the best bug report in the record: "the jeep4 crumpled and turned nearly inside out, and vertexes came outside of the car stretching across everywhere, pretty funny" [D-71]. Hubs were braced square, loose things were met by their mass, and a wreck now fails safe. Like every car it takes a gear down at once, even into the red line (D-47).
+
+In the end they became the measure of what not to do. When the soft-body work came back round, the owner wrote that "the physics cars should not be so easily bent and distorted as the current soft body jeeps, there should be some recoverable give, like bumpers" [D-202], and the beam jeeps were run as the too-soft end of the scale.

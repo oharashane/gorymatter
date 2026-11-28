@@ -1,0 +1,19 @@
+title: The helicopter
+kind: vehicle
+summary: A small two-seat helicopter flown by real rotor forces each tick, its spinning rotor a body that chops zombies and snaps on walls, with an assist for children that turns off.
+order: 275
+model: vehicle heli
+covers: heli
+decisions: D-134 D-138 D-152
+words: helicopter, helicopters, heli, chopper
+files: vehicles/heli.toml crates/play/src/heli.rs crates/gmat/src/heli.rs
+tests: crates/play/src/tests/heli.rs
+films: train/runs/heli/*.mp4 train/runs/heli2/*.mp4
+
+The helicopter is the third of the sandbox plan's vehicles that the owner answered with a "sure" [D-124], and the plan set it a hard brief: "the rotor is a real spinning part that chops zombies and breaks on walls. Lift and tail-rotor forces on a rigid body each tick; Jolt has no helicopter built in" [D-134]. So it flies by the textbooks. Each tick the main rotor's thrust is worked out by blade element and momentum theory, from the rotor's own speed, the collective's pitch, the air's density at its height and its motion through the air; the tail rotor's push holds the torque. Nothing is teleported: every push is a force or a torque, and Jolt moves the bodies.
+
+The rotor is a real body on a hinge, spun by the powered hinge the dump truck brought in, in a new mode that holds a speed as an engine's governor does. It had to be one body from tip to tip, because blades welded to a hub turning that fast would leave their welds every tick. Its blades sweep through a zombie by the game's own rules, and a wall can snap one at the strength of its aluminium. Because children would fly it, an assist holds its height and heading and brings it to a hover by itself, and a setting turns it off. It was also the game's first view from outside your own eyes.
+
+After his first flights the owner sent a list: "helicopter needs a bright light shining forward and downward at the ground below. it could be toggled by L / the pad should be lit from the ground, and another pad on top of a building in town, and also on the hospital, and it should heal people who land, and helicopter should allow one passenger" [D-138]. Each was built: a searchlight on L, three lit helipads that heal whoever lands on them, and a passenger seat. Then he moved its home: "lets move the helicopter to be on top of the dealership building, with outdoor stairs to access" [D-152], and it now waits on the showroom's roof.
+
+The sling the plan promised, to lift a car on the existing rope, has its hook point ready under the belly and is not built. The robots later got their own armed version of the same machine, [[tour/gunship|the gunship]].

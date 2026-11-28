@@ -1,0 +1,19 @@
+title: The station wagon
+kind: vehicle
+summary: The sedan with a long roof and a tailgate, the first of the everyday cars to stand on real springs and the one the owner asked to be slower.
+order: 105
+model: vehicle wagon
+covers: wagon
+decisions: D-109 D-113
+words: station wagon, wagon, wagons
+files: vehicles/wagon.toml crates/play/src/city/smallcars.rs crates/play/src/lot.rs crates/play/src/shop.rs
+tests: crates/play/src/tests/smallcars.rs
+films: train/runs/carscale/drive-wagon.mp4
+
+The wagon began as one line in a list. The owner wanted new cars while other work ran, and among them were "variations on the sedan: station wagon" [D-109]. So it is the sedan from its nose to its doors, the same floor, frame, engine and gears, with a long roof running back to a tailgate hung at the roof's edge and latched at its foot like a door. In the town it is parked among the sedans, and the auto shop learned to build it soon after, on his word that "the garage needs to be able to create the tuktuk, challenger, honda, station wagon" [D-113].
+
+Its quiet place in the story is the springs. Jolt sized each wheel's spring for the chassis alone, so the sedan and its family rode on their bump stops. The owner picked the wagon to try the fix on first: "try doing the springs on the station wagon and we can see how it goes" [D-109]. It alone of the family was changed, for him to feel, and it leaned into a hard turn and rode kerbs on its springs where the sedan rode its stops. Later the rest of the everyday cars followed it onto springs that carry their whole weight (D-204).
+
+Then the twist nobody planned: the heavier car was quicker. Its weight sat over its driven rear wheels and held them down, while the sedan spun its tyres pulling away. The owner's verdict was short, "the wagon should be slower than the sedan" [D-109], and the wagon was made slower, its test now asking that it reach speed after the sedan rather than within a fixed window.
+
+Most recently it grew. Closed cars showed their drivers' legs through the floor in a roll, and of a sedan made bigger the owner said "the 1.10 sedan is fine, the 1.25 is too big" [D-202]; the wagon was made the same size as the sedan.

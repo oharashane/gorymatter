@@ -1,0 +1,15 @@
+title: Getting up
+kind: feature
+summary: How a fallen zombie stands again: learned get-ups from the back, the front and the side, each trained again where the town kept beating it.
+order: 435
+decisions: D-55 D-123 D-186
+words: get-up, get-ups, getup, getting up
+files: policies/city-zombie/getup-140_08-edge.gmpl policies/city-zombie/getup-140_02.gmpl policies/city-zombie/getup-140_02-front.gmpl policies/city-zombie/getup-139_18-drop.gmpl policies/city-zombie/getup-139_18-hang.gmpl policies/city-zombie-strong/getup-140_02-front.gmpl policies/city-zombie-strong/getup-140_02-front-over.gmpl
+tests: scenarios/zombie-falls-on-its-face.toml scenarios/zombie-falls-on-its-side.toml
+runs: getup-* edge/* front/* over/* drops*/*
+
+A fallen zombie is not set back on its feet; the body stays fully physical [D-10]. It lies, its brain picks the get-up for how it landed, on its back, its front or its side, and a learned policy tracking a captured person getting up does the work with the body's own muscles. The record of the get-ups is a run of nights, each aimed at a place where zombies stayed down.
+
+When the horde took in what was already trained, the get-ups were part of every check, and some were turned away: of a quick face-down get-up the owner said "ok maybe for fast zombies, just not all zombies" [D-55]. One night went to the edge of a step. Knocked off one backwards, the city zombie used to lie there; trained half its episodes across an edge, its back get-up now stands where it used to lie, and that pick shipped. The front's pick from the same night stayed out because it was the one that died stuck, and a trace later showed why: it rose and fell again and again by the step, and the stuck rule caught it standing [D-123]. Under the owner's standing go, "as many training nights as we need to get excellent zombies and spiders" [D-123], a night went into the front get-up from real falls. It stood more often and sooner, and was held again at the last step because it broke the walled-off zombie's scene [D-123].
+
+The hills and the wand brought new ways to land. A zombie dropped from the wand's grab came down square on its side, so the side get-up was trained on drops, then on drops the way the grab really lets go, and both shipped [D-186]. Then the bite: the owner ruled "zombies falling after biting is fine, part of the lunge, if it can get back up later" [D-186], and a run trained the get-ups with someone standing over the fallen. Only the strong zombie's pick shipped; the city zombie's three were held, and getting up after a bite has no bar yet [D-186].

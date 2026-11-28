@@ -1,0 +1,19 @@
+title: The police car
+kind: vehicle
+summary: The sedan in black and white with a light bar, built tougher and quicker, first a prop that had to move and now the black robots' car.
+order: 170
+model: vehicle police
+covers: police
+decisions: D-29 D-30 D-31 D-137 D-191
+words: police car, police cars
+files: vehicles/police.toml crates/play/src/retro.rs crates/play/src/police.rs
+tests: crates/play/src/tests/police.rs
+films: train/runs/carscale/drive-police.mp4 train/runs/police/traffic.mp4
+
+The police car started as scenery. In the first city it was set dressing, and the owner wanted the props to be things: "the fire barrels and lamp posts and police car should be destructible/movable ... find a way!" [D-29]. So it became a real vehicle, the sedan in every piece with a light bar welded to its roof, flashing red and blue until a knock tears it off.
+
+Right away it was made the sedan's tougher sibling: more torque, a taller final drive, grippier tyres, stiffer springs and bars, crush mounts twice as stiff and everything held harder, so into a wall its bumper crushes less than the sedan's. Its lights and a wailing siren came on as you set off, L to toggle them (D-30). The owner then asked that "if the police car gets destroyed (badly damaged) a new one should spawn in the middle" [D-31], and a wrecked, abandoned one is replaced near the middle of town.
+
+Its place in the world settled over a few rounds. When the car lot became a dealership he moved it out, wanting "some police cars surrounding a bldg" [D-131], so they stand round the tallest building. Then: "police cars should leave their lights on / dealership should stop producing police cars" [D-137]; the bar now flashes all night whether anyone drives it, and no terminal builds one. The retro-future restyle gave it raked screens, a wedge nose, fins and a wing, black and white paint and a cyan stripe that glows at night (D-144).
+
+Its biggest turn came with the robots. "Trump robots stay in the city trucks, black robots in police cars." [D-191] Two police cars now drive about town with black robots at the wheel, on their own business and patrolling nothing, as he wanted: "outside of the robot compound, it should be chaos" [D-191]. Steal one and they come after you. Now and then a patrol car is one of its rare siblings, [[tour/roadcop|the police roadster]] or [[tour/cybercop|the police cyber truck]].

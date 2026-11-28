@@ -1,0 +1,19 @@
+title: The spider
+kind: creature
+summary: A car-sized black widow on real legs and motors that hunts out of the dark alleys on gmgof's old walk, with a small learned correction on top.
+order: 320
+model: spider
+bodies: spider
+decisions: D-38 D-48 D-51 D-57 D-61 D-100 D-107 D-182 D-187
+words: spider, spiders
+files: crates/play/src/spider.rs crates/play/src/prowl.rs crates/play/src/spiderdemo.rs crates/play/src/city/alleys.rs crates/lab/src/spider.rs crates/lab/src/spider_gait.rs
+tests: crates/play/src/tests/prowl.rs crates/play/src/tests/spiders2.rs
+runs: spider-walk* spider-smoke*
+policies: spider
+films: train/runs/spiders2/squeeze.mp4
+
+It began as one line of the design: "Huge spiders: car-sized hunters that climb anything, hate light and string webs." [D-18] The first one in the town walked on spider3, a walk learned from scratch, hunting the nearest player and biting whatever its front reached [D-38]. The owner was torn: "its interesting and decent scramble when trying to chase something physically, but it lacks the beautiful walk of the old gmgof spider" [D-48]. His idea was to restrict the legs, and the plan he took made gmgof's alternating walk the target of every leg's motors, narrowed the hinges to it, and let a small learned correction ride on top (`tetrapod.gmpl`). That walk has carried the town's spider ever since. Two other walk branches, `spider4` and `spider5`, left training logs that are counted below but were never merged, and the record says nothing more about them.
+
+Killing it came next. "the spider needs to be killable with a car at high speed i think but shrugs off bullets and crates. and should damage the car significantly" [D-51]. Nothing was scripted: it was made ten times as heavy, with motors to match, so it walks as trained and whatever hits it meets two tonnes. Then "i don't think clipping a leg with the car should kill it, just the main body" [D-57]: a fast car or the sword takes off the leg it meets, and the spider walks on what it has left. A walk trained for missing legs is still not built. The stuck rule that followed got the owner's softening for a spider at rest: "idle spiders can just stay idle" [D-61].
+
+Then it had to get smarter. "spiders need to be a lot smarter, they seem to get stuck on everything" [D-100]: routes planned for its size, two dark alleys of its own, a taste for the dark, flanking, and red hip joints a rifle round can break. A second spider came on the owner's terms: "spiders should hunt alone, each end of town" [D-107]. Spiders v2 taught it to pull its legs in and squeeze past things, and gave it the black-widow look: "let's remove the red hourglass on the spider" [D-182], and "the eyes should glow in the dark too" [D-182]. From there the story branches out into [[tour/spider-climb|the climb]], [[tour/webs|webs]], [[tour/berserk-spider|the berserk attack on cars]] and [[tour/spider-doors|tearing doors off]], each with its own page.

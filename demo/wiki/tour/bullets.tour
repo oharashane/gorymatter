@@ -1,0 +1,17 @@
+title: Rounds that fly
+kind: feature
+summary: Every round is a real thing in the air, at its gun's real speed, falling as it goes and glancing off steel, metal, concrete and asphalt when it meets them at a shallow angle.
+order: 515
+decisions: D-198
+words: round, rounds, bullet, bullets, ricochet, tracer
+files: crates/play/src/flight.rs crates/play/src/wounds.rs
+tests: crates/play/src/flight.rs
+films: train/runs/bullets/*.mp4
+
+Until the realism push a round was a line drawn in an instant from the eye to whatever it met first. The owner wanted more: "bullets- maybe you should set them fly out, and hit the targets, we're already mock the recoil and kick back, maybe those can be more physics based. maybe gravity pulls the bullets eventually? maybe they can ricochet?" [D-198]. Offered real muzzle speeds or slower rounds you could watch, he answered "real" [D-198], and to rounds glancing only at shallow angles, as real ones do, "yes" [D-198].
+
+So every round now flies a short falling segment each tick at its gun's own speed, each gun's sights zeroed at one distance, and comes off steel, a car's metal, concrete or asphalt only when it meets them shallow enough, keeping a share of its speed. The push you feel firing comes from what leaves the gun, with one stated exception kept from earlier: the shotgun shoves you back as hard as the owner asked when he said it should feel "like it actually pushed you backwards when you use it" [D-198]. A setting turns it all back into the old instant line.
+
+Then came the part that did not stay. The owner wanted to try rounds slowing in the air, carefully: "let's experiment with rounds slowing but i'm not committing to it yet" [D-198]. Drag was fitted to each round's published figures, a round shot straight up came back down, and on a branch of its own a path laser showed the shooter where a round would glance and land. A day later he called it: "the path laser and round slowing ended up being not that interesting, let's write a short bit somewhere what we tried and learned, but let's remove from the game" [D-198]. What was learned is written down: at real speeds a lob over cover is not a plausible shot, and a bank shot off the street under a car can only reach feet and shins. The drag came out, and the laser's branch was kept for reference and never merged.
+
+Two questions are still his: at these speeds the rounds hardly fall inside the town, and the tracer is a solid orange streak even by day. The guns that fire them are on [[tour/guns]].

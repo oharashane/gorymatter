@@ -1,0 +1,15 @@
+title: The junk yard
+kind: feature
+summary: A fenced yard of wrecks by the factory with a magnet crane and a press that crushes cars flat, fed by a tow truck that drives the streets bringing in what is broken or abandoned.
+order: 665
+decisions: D-147
+words: junk yard, junkyard, press, gantry crane, derby
+files: crates/play/src/junk.rs
+tests: crates/play/src/tests/junk.rs
+films: train/runs/junk/*.mp4
+
+The junk yard was asked for in one long breath with the tow truck that feeds it: "and an automated towtruck to take broken abandoned cars away maybe it just goes around looking cars (except the racetrack clearing should be instant) / also by the factory should be a junk yard where the crashed or abandoned cars are taken to, and that's where a couple monster trucks sit, and a dirt course for demolition derby)" [D-147]. He added "the junk yard should be mostly but not completely full, and yes fully demolished or excess cars can get crushed and destroyed" [D-147], and the standing ask behind the whole north district, "real industrial stuff that does real physics things" [D-147].
+
+So nothing in it is a shortcut. The wrecks stand two high as single bodies, a gantry crane on rails lifts them with a magnet, and a press with a heavy platen comes down on a car and flattens it before it is taken away. A full yard crushes its oldest wrecks to make room; the old half-hour clear-out stays only as a backstop for wrecks no truck can reach. Beside it a dirt course of loose ground waits for the monster trucks and a derby.
+
+The owner's first look at the pictures changed its size: "can the tire truck actually drop off at the junk yard? seems like the junk yard would need to be a lot bigger" [D-147], and it grew east past its plot onto the open ground. Then, on dev, the tow trucks jammed: "the current build is getting tow trucks stuck in traffic, i think due to the police cars stopped in the road?" [D-147]. The cause was not the police alone: the town's abandoned cars stand in the traffic lanes on purpose, a town left in a hurry, so the cars stayed and the whole-town driver learned to judge a way past from its own line and to go round another way when held. The record still leaves open whether the yard's east half should hold more rows, and the trash trucks' debris still fades where they took it instead of coming here. The tow truck itself has its own page, [[tour/tow]], and the driver it shares is [[tour/robot-drivers]].

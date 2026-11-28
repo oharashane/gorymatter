@@ -1,0 +1,19 @@
+title: The roadster
+kind: vehicle
+summary: An electric supercar wedge with butterfly doors, cold-gas thrusters and suction fans, and a vertical loop built just so it could drive upside down.
+order: 145
+model: vehicle roadster
+covers: roadster
+decisions: D-145
+words: roadster, roadsters
+files: vehicles/roadster.toml crates/play/src/roadster.rs crates/play/src/coaster.rs crates/play/src/battery.rs crates/play/src/electric.rs
+tests: crates/play/src/tests/roadster.rs crates/play/src/tests/loopcars.rs
+films: train/runs/roadster/*.mp4 train/runs/race2/roadster*.mp4 train/runs/screens/roadster.mp4
+
+The roadster was wanted twice before it was built. First, early on, as "an electric super car (tesla's roadster 2.0?) as police car" [D-145]; then, properly, as "a 2026 tesla roadster 2.0 concept car (search it up, the one with cold air boosters) that can self drive, but you can override" [D-145]. It is generic like every car here: a low two-seat wedge with butterfly doors, a T-top and gold glass, two rear motors with the torque split between the rear wheels, at home in the dealership's showroom.
+
+The cold air boosters are where physics first earned its keep. They are not a speed cheat but forces from a vessel of compressed air that empties as it is used and refills: Shift for a launch, F to level it in the air or press it round a corner, the air on the dash and the puffs on the page. Its battery was set alongside the cyber truck's, on his word: "and move the cybertruck to more like a 90sec battery (similar for roadster)" [D-145].
+
+Then the fun escalated. "i'd be interested in a button to try the suction fans for the roadster" [D-145], he wrote, and in the next breath "then we need a vertical roller coaster-like loop to try it out on" [D-145]. Both were built, fans on B as a real force and a real loop of road west of town, along with the self-driving: T hands it over, any driving key takes it back.
+
+The loop did not go well at first: "aw i couldnt get the roadster to do the loop (thats what ive been waiting to try). maybe the roadster got lowered? it hits the ramp and immediately explodes lol" [D-145]. The old rule that blows up a car losing speed fast had been judging speed over the ground, which falls away as a car turns up a wall. That was fixed, the loop enlarged, every car measured on it, and after he asked for "mph for me please!" [D-145] a sign at the run-up now reads "40-45 MPH  FANS ON" [D-145]. Its police twin is [[tour/roadcop|the police roadster]].

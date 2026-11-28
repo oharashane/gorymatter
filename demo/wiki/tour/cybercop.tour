@@ -1,0 +1,18 @@
+title: The police cyber truck
+kind: vehicle
+summary: The cyber truck in police black and white with a light bar and a siren, the rarest car the robots drive about town.
+order: 180
+model: vehicle cybercop
+covers: cybercop
+decisions: D-191
+words: police cyber truck, cybercop
+files: vehicles/cybercop.toml crates/play/src/police.rs
+tests: crates/play/src/tests/police.rs
+
+This truck exists because of one bracket in the owner's plan for the robots. He wanted them on the roads: "Later: robots drive the police cars (incl. the rare police roadster and police cyber truck) and chase you for a reason, e.g. stealing a police car." [D-191] The police roadster already existed as an easter egg; the police cyber truck did not, so it was made for this.
+
+It is [[tour/cyber|the cyber truck]] in every piece, its motor and its battery, black with its doors white as the police car's, with a light bar on the roof's back slope that flashes red and blue until it tears off, and its siren on L. No badge, and the bar's weight is taken off the chassis so it weighs what the cyber truck weighs. It is on no terminal's list: the robots drive it, now and then, when a patrol car about town is drawn as one of the rare ones.
+
+What the robots do with it was settled in the owner's words too: "Always a steady walk, but excellent drivers." [D-191] And on what their driving means: "while the robots are clearly in charge, i don't want any kinds of rules or infractions. outside of the robot compound, it should be chaos. robots can drive around, but they aren't patrolling" [D-191]. So the truck rolls about town on its own business. Steal it, or attack the robot in it, and that counts against you, because, as he put it, "interfering with the robots or attacking them is still punishable, stealing their car, or throwing things at them is considered an attack" [D-191].
+
+A player can take it, so its driver's view was checked like every other car's: its light bar first stood a little into the driver's head and was moved back along the roof until the road, the dials and the wheel were all clear. See [[tour/police|the police car]] and [[tour/roadcop|the police roadster]] for its two siblings.

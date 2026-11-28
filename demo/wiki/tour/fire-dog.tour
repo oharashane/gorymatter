@@ -1,0 +1,18 @@
+title: The fire dog
+kind: creature
+summary: The robots' black four-legged machine with a flame thrower on its back, trotting a round outside their base and burning the zombies and spiders it finds.
+order: 340
+model: dog
+decisions: D-207
+words: fire dog, firedog, robot dog
+files: crates/play/src/dog.rs
+tests: crates/play/src/tests/dog.rs
+films: train/runs/firedog/*.mp4
+
+The fire dog started with a product page. The owner sent one of a real remote-controlled robot dog carrying a flame thrower, placed it in a word, "robot faction certainly" [D-207], and made it the first step of fire as a whole: "we've done some fire already, let's do the robot dog first, see how that fire goes, and then we unlock fire spells" [D-207]. No make or name was copied; it is the game's own machine, black as the police robots are.
+
+It is fourteen bodies on hinges and motors, and nothing moves it but its motors and what its feet meet. Its trot is hand-written: the diagonal legs together, each foot placed by Raibert's rule, its hinges aimed by the leg's own geometry, with the robots' self-balancing assist [D-197] kept for rough ground though it walks without it. The decision records the dead ends on the way: legs aimed for a fully level body pitched it onto its nose, feet that started and ended their swing still scuffed and spun it round, and fewer solver iterations made it fall.
+
+His design gave it its rules: unlimited fuel, "the blast on the tank should be significant" [D-207], and "if it can't move for a while it should self destruct" [D-207]. So one rifle round in its tank is a real blast that throws burning fuel all round, a leg shot off leaves it limping, and a dog that cannot move for long blows itself up. On its back it cannot right itself; that was put to him and left as it is.
+
+Then came the answers that decide who it hunts. At first termination alone was, in his words, "not already out to kill you" [D-207]; a day later he turned that round: "robot dog should be engaged when robots are after you" [D-207]. The shooting range stopped counting as trespass ("using shooting range should not be trespassing on robot base" [D-207]), and he switched it on for everyone: "robot dog should be on for all but can go to sleep if no one is around" [D-207]. Still open for him is whether it should chase further from its round than it does.

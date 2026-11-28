@@ -1,0 +1,15 @@
+title: The sun switch
+kind: feature
+summary: A lever that brings the sun up for a few minutes over a town otherwise at permanent night, now inside the court house under a sunroof, over a night made a little lighter.
+order: 675
+decisions: D-121 D-125 D-146
+words: sun switch, sun, moon, night, ambient
+files: crates/play/src/sun.rs
+tests: crates/play/src/tests/sun.rs
+films: train/runs/court/pics/*.mp4
+
+The game's night was one of its first rules, "permanent night, but a moon that goes up and down only" [D-125], and the owner has guarded the darkness since. When it had grown too dark he asked to ease it without losing it: "i like the general darkness, but i think the ambient lighting during the moon should be the new default, and then the actual moon should be a little brighter again" [D-121]. So the pale light the moon brought now stays all night, the moon itself a touch brighter, and the lamps and the spiders' dark alleys are as they were.
+
+Asked how day and night should work in the sandbox plan, he answered with a joke that was built exactly as said: "add a light switch near center for the sun to come out lol, on means 5min sun. off means normal moon cycle" [D-125]. A post with a red lever stood on the sidewalk near the start; E on it brings the sun up for a world setting's time with the lamps dimmed, and E again or the time running out brings the night and its moon back as they were. The state is the server's and recorded like any input. The sun casts no shadows, for the reason the moon never did, which the owner had refused because "they draw too slowly" [D-125].
+
+When the court house was built on the main street, he asked that "the sun switch should get moved to the court house (include a window or sunroof nearby to see)" [D-146]. Now it stands on the hall's floor under the middle pane of a glass sunroof, so whoever throws it looks up and sees the sky change. Anyone may still use it, as anyone always could.

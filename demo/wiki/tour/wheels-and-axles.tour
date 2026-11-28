@@ -1,0 +1,17 @@
+title: Wheels and axles
+kind: feature
+summary: A hard blow at a wheel bends its axle so the car pulls, a harder one tears the wheel off to roll away on its own, and you carry it back in your hands to fit it again.
+order: 565
+decisions: D-200
+words: axle, axles, wheel off, bent axle, hub
+files: crates/play/src/axle.rs
+tests: crates/play/src/tests/axles.rs
+films: train/runs/wheels/*.mp4
+
+This one began as a passing thought while the owner checked on the flat tyres: "did we finish the flat tire work? could be cool to use physics to knock a wheel off a car, or bend the axle," [D-200]. The research found a gap worth closing: a side hit right at a wheel did nothing to it at all, because the old crush only toed a wheel at the crush panels' corners.
+
+Now the cars on Jolt feel the jolt at each hub, the bikes, the track car, the tracked machines and the beam jeeps (which bend their own) aside, while something is pressed against that wheel, so a nose into a wall bends nothing but a post at the wheel does. Past one threshold the axle bends, toeing the wheel in so the car pulls; past a higher one, set by measure, the wheel comes off as a real rolling body, spinning and holding itself upright as a loose wheel does, and the corner drops onto its hub and grinds along in sparks. On the sedan a side hit bends from about fifteen miles an hour and takes the wheel off from about thirty-three.
+
+The owner chose how you mend it: "sure i like putting the wheel back but i think you should have wheel in hand, repair bay can fix with a new wheel" [D-200]. So you pick the wheel up, carry it to the bare hub and hold E while your hands offer it up, everyone seeing it. Could a loose wheel kill a zombie? "seems unlikely but sure if it hits hard enough, probably just knock over" [D-200], and that is how it measured: it knocks one over well before it can take one apart. Shown the thresholds, he said "fine" [D-200], and on fixing an axle by hand, "bent axle only fixable at the bay" [D-200].
+
+Leaving out the track car was a choice. With its axles bending too, the track car's front wheels toed far more than its bent frame asked and its own test failed, and rather than loosen the test's bar the track car kept its old wheels, with his blessing: "if changing the track car makes it less stable then no, i'd rather not mess with that one yet" [D-200]. Flat tyres, where this started, are on [[tour/flat-tyres]].

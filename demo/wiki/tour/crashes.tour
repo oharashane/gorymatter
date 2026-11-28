@@ -1,0 +1,17 @@
+title: Crashes
+kind: feature
+summary: Cars that crumple at the nose and tail, fold their bonnets and stay bent, with whoever sits inside a body thrown about in the cabin; and the long search for soft-body crashes that feel real.
+order: 555
+decisions: D-25 D-32 D-45 D-71 D-171
+words: crash, crashes, crumple, crumpled, crush
+files: crates/play/src/crash.rs crates/play/src/meshcar.rs crates/gmat/src/vehicle.rs crates/gmat/src/sheet.rs crates/gmat/src/push.rs
+tests: crates/play/src/tests/crash.rs crates/play/src/tests/beamfix.rs scenarios/sedan-into-a-wall.toml scenarios/sedan-into-a-wall-offset.toml scenarios/jeep-into-a-wall.toml scenarios/jeep-into-a-wall-fast.toml
+films: train/runs/crash2/*.mp4
+
+Crashes became a project after one of the owner's early drives, when he asked to "really explore what soft body physics we can add" [D-24]. A survey of the options went back to him and he picked from it: "dents i don't care about, but i am interested in 1 and 2 and 4" [D-25], a crumple zone, panels that bend on hinges and stay bent, and wheels and engines a crash can hurt. Jolt's own soft bodies were left out at first because they spring back. When he still wanted "to see how far we can push the soft body physics in these cars (without a custom engine, although it is a consideration)" [D-32], the second jeep got a bonnet of real sheet metal, rebuilt each time it bent so its crush stays.
+
+Some turns came from a single detail. A crumpled bonnet should leave at speed: "going over 40mph should have the hood disconnect and fly away" [D-45]. It was built with no speed in any rule: a folded bonnet's catches are sprung, and the air tears it off. The beam jeeps, cars of points and rods on their own solver, could fail spectacularly, "crumpled and turned nearly inside out, and vertexes came outside of the car stretching across everywhere, pretty funny" [D-71], and got fail-safes in their solver.
+
+The biggest turn put people in the crash. "Car crashes must be physical" [D-171]: whoever sits in a car is a body held in the seat, let go by a hard enough crash to meet the glass, the doors and the roof, and killed by what that body goes through, with no air bags. The dead stay in their seat until someone pulls them out or ten minutes pass, and jumping out at speed tumbles you on at the car's speed.
+
+The search for better metal goes on. He wants crashes that are "not to look real, but to feel real" [D-202], where "fender benders shouldn't destroy a car" [D-202], and of the posts he wanted "a crumple, not a smooth curve, but mesh based damage, so diagonals and triangles and stuff" [D-202]. Most of the everyday cars now have bumpers that spring back from a knock; a mesh sedan that creases in triangles, which he called "right direction for sure" [D-202], is only behind a switch, as is the cabin cage ([[tour/cabin-cage]]). See also [[tour/wheels-and-axles]] and [[tour/stuck-in-a-wreck]].

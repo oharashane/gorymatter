@@ -1,0 +1,14 @@
+title: Gore
+kind: feature
+summary: Blood and pieces: limbs that come off by what hits them, stumps that pump, trails, pools and red tyre tracks, and a celebratory instagib.
+order: 450
+decisions: D-88 D-97
+words: gore, blood, gibs, stumps, instagib
+files: crates/play/src/gore.rs crates/play/src/spatter.rs crates/play/src/instagib.rs
+tests: crates/play/src/gore.rs crates/play/src/spatter.rs crates/play/src/instagib.rs
+
+The owner's brief for the gore fit in three lines: "also let's dial up the blood and gore a bit, losing limbs, blood trails, gibs, spurts / zombies who get a player should really get in with their mouth and bite and leave blood / comical is good" [D-88]. So shots add up on the part they strike and the pistol takes a forearm at last; a car below the speed that takes a zombie apart takes the limb it jolts; stumps pump a heartbeat at a time and then drip, the injured leave trails, and the dead lose limbs too. How much blood the pages draw is a world setting, and at none limbs still come off. Nothing physical was added for it: the server's step measured the same before and after.
+
+He came back wanting more: "the new blood/gore is fantastic, im even interested in more" [D-97]. From a list he picked blood on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, and splatter behind a head shot; halved bodies, rolling heads and guts he called "basically already there" [D-97]. Then the request that sets the tone of the whole game: "if you bhop past 20m/s and into an obstacle you should instagib into a big celebratory bloody mess" [D-97]. It comes with fireworks, gore confetti and a party horn.
+
+The page draws nearly all of it; the server sends only what the page cannot know cheaply, such as the wall behind a head shot. More limbs off meant more [[tour/crawlers|crawlers]], and the sword later learned to cut along the line its blade takes (D-199). Left open in the record: chunks as bodies on the server, blood on a zombie's own stump end, and "whether 1 should be less for the kids' machines" [D-88].

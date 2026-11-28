@@ -1,0 +1,19 @@
+title: The bulldozer
+kind: vehicle
+summary: A works-yellow crawler on two tracks with a big straight blade on held levers, which turns on the spot and shoves whatever it meets.
+order: 250
+model: vehicle dozer
+covers: dozer
+decisions: D-142
+words: bulldozer, dozer
+files: vehicles/dozer.toml crates/play/src/works.rs
+tests: crates/play/src/tests/works.rs
+films: train/runs/works/dozer-at-work.mp4
+
+The bulldozer came out of one of the owner's most direct wishes: "real industrial stuff that does real physics things / real construction equipment, steamrollers tractors cranes bulldozer" [D-142]. Of that list it and the steamroller were the two machines finished first, side by side in a works yard on the south outskirts, works yellow and nameless like every new vehicle.
+
+It is the game's first vehicle on tracks. Jolt already had a tracked vehicle hidden in its vendored copy, and the bulldozer woke it up: two tracks over road wheels, steered by running one slower than the other. Jolt did two things its own way and both had to be met. It refused a heavy track against a hull that rolls easily, so the track frames' weight went into the hull at its sides. And it drove a track by its own speed, so under a crawler's torque the track spun far past the ground and the engine read itself at its limit and blew a few seconds after the gas went down. The game now reads a tracked machine's revs from its faster track over the ground, and gives its diesel a governor so it runs at its rated speed all day without ever reaching its red line.
+
+The blade is on held levers, as a real machine's valves are held open: Z lowers it and X raises it, and let go it holds where it stopped, up to its motor's strength. Stopped in gear with the steering held over, it turns on the spot. It pushes a parked sedan sideways across the floor and moves a steel block of many tonnes, and later, with the bus and the dump truck, it learned to flatten the zombies it runs over rather than ride up on them [D-111].
+
+Of the owner's list, the tractor was built and dropped because its loader never truly scooped, and the crane was not started in the works yard. Whether the machines should go on a build list was left for the owner.

@@ -22743,3 +22743,55 @@ The owner, 2026-11-27: "it would be cool if the spider just rips apart the car d
 - **The binary**: `tear.rs` named `crate::poise::Foot`, a name play re-exports for tests only, so the tests built and `cargo build --release -p play` did not, from d231410f until this; it names `lab::spider_climb::Foot` now.
 - **Films, the sedan at 1.10** (`train/runs/spiderrip/`, `PLAY_SPIDER_DEMO=door`, a phone's screen, no page errors): `door-d.mp4` and `door-d-zoom.mp4` (`door-d-zoom-sheet.png`; the spider set 0.8 m behind the car's middle along it): the driver's door off 3.1 s after it went for it, knocked off by its legs with no pull begun, the roof gone for about 18 s into the scene and off about 20 s, the driver bitten about 29 s. `door-c.mp4` (the first film's start): the door off 3.8 s after it went for it, no bite in its 45 s.
 - **Tests** (the defaults as they were): `tests::spiderrip` 3 passed (the sedan's door off 3.7 to 5.5 s in 5 of 5, bitten 5 of 5 at 12.0 to 38.2 s), `the_bite_lands_through_a_broken_window_every_time` 2.5 to 3.8 s, `a_roof_left_on_is_pulled_off_on_purpose` 2.5 to 6.6 s. The other segments and the full suite not run again here.
+
+## D-210 — The lab's tour: every car, creature and ability on a page of its own, turning, with a director's commentary made from the record (2026-11-28)
+
+The owner, 2026-11-28: "let's also add all of these new cars and features and abilities to the wiki, i want to be able to tour and see each individually (client side only is fine). let's also capture ballpark how much training each thing got, how many revisions, etc. i want it to be a like a very detailed behind the scenes directors commentary thing".
+
+- **What it is.** A tour in the lab (`/lab/`, its menu's Tour): a page for each car, creature and
+  ability, 90 of them (37 vehicles, 9 creatures, 44 abilities and features), and the props after
+  them, walked with next and previous. Each page that is a thing shows it turning in the game's own
+  drawing; beside it (under it on a phone) its commentary. A page is `demo/wiki/tour/<id>.tour`: a
+  head of `key: value` lines (its decisions, the record's words for it, its files, its tests, its
+  training logs, its kept brains, its films, its model, the vehicle files and bodies it stands for)
+  and its opening words written by hand under the topic pages' rules (D-73: every quote checked
+  word for word against its decision, no number outside a quote). Everything after them is made
+  from the repo by `crates/lab/src/bin/wiki/tour.rs` when the wiki is made: every decision the page
+  names in order with each addition to it and every quote of the owner's in each; what the record
+  says was tried and dropped, measured, and left open; and the ballpark numbers.
+- **Ballpark, and how each is counted** (said on every page): revisions are the decisions named and
+  the additions under them (an addition filed under a later heading, as D-201's second to eighth
+  are under D-204's, goes to the decision it names, and a quote of it checks against that decision);
+  commits are `git log` over the files named; training is every trainer's log of `train/ppo.py`
+  found under `train/runs` in any worktree of this repo (git's list of them) whose name matches the
+  page's patterns, its last line's samples and minutes; brains kept are the policy files in the
+  page's `policies/` folders; tests are the `#[test]`s (and scenario files) in the files named;
+  films are those the record names in a part of its decisions (the decision's own words or one addition) that names the thing by one of its words, or by a path its own film patterns match, so a film of another thing in a shared decision is not counted (the coordinator's fix: the spider's doors had counted the climb's films of D-187), and those found on disk under its own patterns. Counted, not measured: a shared file
+  counts whole on each page that names it, and a run whose log is gone does not count.
+- **The models, client side.** `target/release/play --tour demo/wiki` makes each thing a page's head
+  asks for (`model: vehicle sedan`, `beam jeep4`, `zombie city-zombie !thigh_l !thigh_r` for a
+  crawler, `spider`, `robot trooper`, `dog`, `bat`) and every free prop of the spawn list, one at a
+  time on a floor of its own far east of the town, lets it settle 0.75 s, and writes
+  `demo/wiki/tour-<id>.json`: its objects exactly as a welcome carries them, each posed as a full
+  snapshot sends it, and the meshes they use. The game page opened as `/?tour=<url>` (a file from
+  its own server only) draws that file with its own `addObj`, with no socket and no town, under an
+  orbit camera (drag, wheel or pinch, double-click to turn again); the wiki shows it in a frame.
+  Measured here: 62 made, none failed, 2.3 MB in all (the zombies' meshes the most, 0.33 MB each);
+  each drew in headless Chromium with no page error once the bat was placed by the bats' shared
+  parts. `tour-props.json` lists the props.
+- **Films** (`scripts/wiki-films.py`): the newest three of each page's films, found in any
+  worktree, copied to at most 360 lines, the first 30 s, no sound, as `demo/wiki/film-<id>-<n>.mp4`;
+  the server now sends `.mp4` as `video/mp4`. Measured here: 587 found for 69 pages, 169 copied,
+  27 MB in all; none in `data.json`, which names them. Deploy runs the models and the films before
+  the wiki, a failure leaving the last ones; none of it is committed.
+- **Checked** (`--check`, `the_repo_s_wiki_has_no_problems`): every vehicle file must be on a page
+  (`covers:`), every body and brain (`bodies:`), each creature's own code a creature page's file,
+  and every file, test, policy folder and decision a head names must exist. 422 pages, 0 problems.
+  `data.json` is 5.96 MB (the tour's pages 0.99 MB of it). Each data page of a vehicle file or a
+  body names its tour page.
+- **Written by**: the coordinator's wikitour branch; the 89 pages after the sedan's were written by
+  five helpers from this record, each quote checked by the generator. Their doubts are in the
+  hand-back, not on the pages: where the record does not say (spider4 and spider5 are logs and an
+  unmerged branch, nothing more), the page says the record does not say.
+- **Not yet**: a page per prop's own story (the props show their thing file's words); the bats' and
+  the gunship's look in the dark is as the game draws them, so small and black.

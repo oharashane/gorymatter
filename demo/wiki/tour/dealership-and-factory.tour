@@ -1,0 +1,15 @@
+title: The dealership and the factory
+kind: feature
+summary: Where cars come from: the auto shop that once built them, the dealership on the outskirts that builds on demand, the factory's assembly line that delivers them, and the bolt-on kits.
+order: 660
+decisions: D-113 D-128 D-131 D-149 D-158
+words: dealership, factory, auto shop, assembly line, kits, kit, car lot
+files: crates/play/src/dealer.rs crates/play/src/city/dealer.rs crates/play/src/shop.rs crates/play/src/factory.rs crates/play/src/crane.rs crates/play/src/kits.rs crates/gmat/src/kit.rs
+tests: crates/play/src/tests/dealer.rs crates/play/src/tests/factory.rs crates/play/src/tests/kits.rs
+films: train/runs/factory/*.mp4
+
+Cars in this game have always come from somewhere you can walk into, and where that is has moved twice. At first the auto shop built them: a terminal by its pad, the owner's ask that it should "create the tuktuk, challenger, honda, station wagon, but not the track car or the 18 wheeler" [D-113], those few instead coming home a minute after they are taken. When the sandbox plan's questions came round he moved the job out of town: "let's move the car lot selection to a car dealership on outskirts, autoshop should change to fix and color only, dealership can create on demand though" [D-128]. After playing it he trimmed the lot to "only cars that you might find at a dealership" [D-131], sent the bus, the plow and the police cars out round the town, and put two favourites behind the showroom's glass.
+
+Then he wanted the magic taken out of it: "let's make a real auto factory that created cars on an assembly line, customize colors and engines and settings, and get a car delivered to race track or dealership instead of it magically appearing" [D-149], with no money, mining or crafting in the way. The car is built on a skid moved station to station by a powered slider, its body hoisted on, painted and checked, and then it drives itself out of the factory door to wherever it was ordered. His notes after a first go asked for a camera feed while you wait, orders made in the factory itself to come at once, and a supply shelf of parts, and he reported plainly "i also couldnt get the crane working inside the factory" [D-149].
+
+The factory was also meant to build other things: "the factory needs to be big and used for building other contraptions" [D-158]. Asked for ideas, it became bolt-on kits read from text files, a plow blade, hydraulics, a trailer hitch, a rear winch, a roof saw and a cow-catcher, fitted free and at once on the auto shop's paint bay and welded on with their own mass. Where the dealership and the factory sit now is the north district's story, on [[tour/town]].

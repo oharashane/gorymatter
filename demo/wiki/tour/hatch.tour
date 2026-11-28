@@ -1,0 +1,19 @@
+title: The hatchback
+kind: vehicle
+summary: A short, boxy early-eighties three-door with a little engine that loves to rev, the town's runabout and its accidental crash dummy.
+order: 110
+model: vehicle hatch
+covers: hatch
+decisions: D-109 D-113
+words: hatchback, hatch, hatches, honda
+files: vehicles/hatch.toml crates/play/src/city/smallcars.rs crates/play/src/lot.rs crates/play/src/shop.rs
+tests: crates/play/src/tests/smallcars.rs
+films: train/runs/carscale/drive-hatch.mp4 train/runs/softcar2/r10-*hatch*.mp4
+
+The hatch came from the same request as the wagon: the owner asked for "variations on the sedan: station wagon, shorter old honda hatchback" [D-109]. The make was only his shorthand for a feel, so in the game it is the `hatch`, no badge: a small, light, boxy three-door, built as the sedan is with crumple zones front and back, but shorter and narrower, on small wheels, its little four across the front driving the front wheels where the sedan drives its rear. The point of it was to be modest, and the measures said so: it reaches highway speed seconds after the sedan and tops out well under it. What the record asked him to judge was exactly that, whether its little engine felt weak enough.
+
+He called it the honda, and that is how it got onto the auto shop's terminal: "the garage needs to be able to create the tuktuk, challenger, honda, station wagon" [D-113]. In the town it parks among the sedans; on the lot it first stood in mustard paint.
+
+Its later life is darker. When fire came to the game, the owner picked this car for the oldest bad-car story there is: "let's have the hatchback car ready to explode in flames if hit from behind at moderate speed (wasn't there a car in the 70s famous for that?)" [D-188]. So it carries a petrol tank behind its rear axle, guarded only by the rear bumper's crumple, and a hard enough knock from behind tears it.
+
+And when the soft-body experiments needed a second car beside the sedan, it was the hatch that took the door hits in the cabin cage trials (D-202); its roof, torn by its own thrown riders, was one of the results accepted and known rather than fixed. When the closed cars were made bigger so their drivers could lean back, the owner's word was "car size let's try them out" [D-202], and the hatch grew more than most.
