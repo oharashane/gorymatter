@@ -11,3 +11,8 @@ demo/wiki/data.json.new
 # the town print test's own print, written beside the kept one when they differ (D-127)
 *.now.txt
 caster/.venv/
+# the lab's tour (D-210): the models `play --tour` writes and the films scripts/wiki-films.py copies
+demo/wiki/tour-*.json
+demo/wiki/films.json
+demo/wiki/film-*.mp4
+demo/wiki/film-*.mp4.from

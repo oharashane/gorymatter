@@ -1,0 +1,19 @@
+title: The monster truck
+kind: vehicle
+summary: A purple pickup body perched high over four giant tyres on long springs, whose tyres stand on cars and tear their roofs off.
+order: 215
+model: vehicle monster
+covers: monster
+decisions: D-132 D-137
+words: monster truck, monster trucks, monster
+files: vehicles/monster.toml crates/play/src/monster.rs
+tests: crates/play/src/tests/monster.rs
+films: train/runs/monster/*.mp4 train/runs/vehicles2/monster-wheelie.mp4
+
+The monster truck came from the sandbox plan, where it was written down as "Monster truck: Tyres about 1.7 m, long springs, light body up high; drives over cars and flattens their roofs" [D-132]. The owner's answer to it, along with the dump truck and the helicopter, was one word: "sure" [D-124]. What was built is a tube frame between four tyres about as tall as a person, soft long-travel springs, all four wheels driven by a V8, and a light purple pickup body on posts high above it all.
+
+The hard part was making the tyres stand on cars at all. Every car's wheels in this game are casts that pass through panels, so that a wheel never rests on its own fender, and a monster truck driven at a sedan would have sunk through it to the road. So its casts were given a layer of their own that meets every panel but never flesh, and the weight on a tyre bears on the panel beneath it. Nothing is scripted: a parked sedan's roof tears off because the truck is heavy and the roof's welds have a rating. One wrinkle the record keeps: a torn roof falls through its car to the road instead of lying crushed on the seats.
+
+It was built wide on purpose, and every turn, swerve, hand-brake pull and kerb tried, up to the highest speed tested, failed to roll it; its tyres slide long before it leans far enough to go over. Then the owner asked for more drama: "the monster truck should be incredibly over powered in first gear, enough to do a wheelie" [D-137]. Measured first, it barely lifted its nose and its front wheels never left the ground, because its engine's spinning parts weighed like tonnes through first gear. The cure was physical: a blown V8 with all its torque let through in first, a light flywheel, grippier lugs and its weight moved back. Now its front wheels come up off the line, and a stronger trial that came near going over was left out.
+
+It first waited on the race track's grass; later it moved to the junk yard by the factory, where the owner wanted "a couple monster trucks sit" [D-147], and a second one joined it. The record still leaves steering on the back wheels, a crumpling body and the demolition derby for later.

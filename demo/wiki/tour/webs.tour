@@ -1,0 +1,15 @@
+title: Spider webs
+kind: feature
+summary: Silk spun strand by strand across the spiders' alleys that holds a player, a bike, a bat or a zombie until it is cut, while a car tears through.
+order: 420
+decisions: D-184
+words: web, webs
+files: crates/play/src/webs.rs crates/play/src/webdemo.rs
+tests: crates/play/src/tests/webs.rs
+films: train/runs/webs/*.mp4
+
+Webs were in the first design, and in spiders v2 the owner gave them a purpose: spiders "spin webs to catch and eat bats" [D-184]. He gave them rules too: webs "slow players, the sword cuts you free, cars tear through, bikes don't, a helicopter maybe gets stuck" [D-184]. Of the spiders as a whole he asked for "not just the typical programmatic shortcuts done with video games" [D-184], so a web is physical. A spider with nobody to hunt spins it across its alley one strand at a time. Each strand is a spring that parts past its own force, sticks to whatever touches it, and gives back only part of the work that stretched it, so whatever flies in stays in.
+
+The first web's glue crept, and a held player slipped free on their own. Told so, the owner set the rule: "webs should be strong enough to catch a player or a bike until you cut it. you don't need to be able to walk through one" [D-184]. The creep survives as a world setting, left off. The sword and a passing round cut strands; a fist does not have the energy to. A motorbike is held, and a sedan is held at low speed but tears through a little faster. A helicopter edging into one at low speed was caught and pulled back until its rotor hit the wall. A bat that flies in shakes the web, and the spider comes and eats it. A zombie held in a web while it hunts dies by the stuck rule, which the record reads as being about being stuck, not about what holds you.
+
+What stays open is in the owner's hands: whether the strength is right, whether a zombie caught in a web should die like any stuck zombie, whether spiders should learn to climb their webs to reach bats caught high, and whether a round alone cutting you free is fine without a sword. The record holds no answers to these yet.

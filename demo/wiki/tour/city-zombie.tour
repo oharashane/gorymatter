@@ -1,0 +1,19 @@
+title: The city zombie
+kind: creature
+summary: The town's zombie: a cut-up open model on learned walks, dealt in builds and clothes, one in ten a runner.
+order: 300
+model: zombie city-zombie
+bodies: city-zombie
+decisions: D-55 D-63 D-87 D-92 D-123 D-186
+words: city zombie, city zombies, city-zombie
+files: bodies/city-zombie.gmbd policies/city-zombie/brain.toml crates/gmat/src/brain.rs
+tests: crates/play/src/tests/mix.rs scenarios/walker-turns.toml scenarios/zombie-changes-its-mind.toml scenarios/zombie-takes-a-shove.toml scenarios/three-walk-into-a-wall.toml
+runs: walk-city-zombie-0* walk-city-zombie-1* walk-city-zombie-3* walk-city-zombie-a* walk-city-zombie-idle* walk-city-zombie-own* walk-city-zombie-run* walk-city-zombie-sleep* stand-city-zombie-* steer-city-zombie-* runfast/* slopes/*
+policies: city-zombie
+films: train/runs/runfast/film/*.mp4 train/runs/zombies/video/*.mp4 train/runs/slopes/*.mp4
+
+The city zombie began as one of the open models cut into bodies for the learned-motion lab, and it is the one that won the town. When the horde first grew, the owner wanted every gait and model that had been trained put to use: "i want to be sure we include all those other interesting zombie trainings learnings gaits and models" [D-55]. Each walk had to pass the same checks before it joined, and most did not. After a playtest he settled it: "i really like the city zombie but the others just keep tumbling over and are pointless" [D-87]. So the town became city zombies alone, told apart by size, the pace of their walk and one of ninety-six tints of shirt, trousers and skin [D-87].
+
+Then the runners. Asked whether any zombie should run, he answered "i think a random 10% city zombies should suddenly run at you when they are close." [D-63], and later, still not having seen one, the charge moved out to fifteen metres [D-87]. Nothing on that body ran faster, so the run was taken up a speed ladder, a clip a rung quicker each time, trained and measured in the town at every step [D-92]. His verdict on the result: "the zombie runners seem fast... i would still be interested in even smarter and faster ones though, worth trying and see" [D-92], and one more rung shipped.
+
+Everything a city zombie does is a learned policy correcting a reference clip on a fully physical body, so every change is a night of training and a morning of counting falls. Its get-up from the back was trained across the edge of a step [D-123], and when the town grew hills the owner said "train on slopes, timing doesn't matter" [D-186]. Only one slope walk shipped, and then not in place of the old one: "the new zombie walk is ok as an additional walk style, but let's keep it as variation" [D-186]. Its crawls when it loses limbs are on [[tour/crawlers]], its get-ups on [[tour/getting-up]].

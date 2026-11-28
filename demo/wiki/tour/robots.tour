@@ -1,0 +1,21 @@
+title: The black robots
+kind: creature
+summary: Heavy black metal skeletons on a slow, controlled, hand-written walk that shrug off bullets, run the base, and come to kill whoever kills one of them.
+order: 330
+model: robot trooper
+bodies: trooper trooper-bones trooper-cyborg trooper-enforcer trooper-manny evil-cyborg
+decisions: D-183 D-189 D-197
+words: black robots, black robot, trooper, troopers, evil cyborg
+files: crates/play/src/trooper.rs crates/play/src/balance.rs crates/lab/src/march.rs crates/lab/src/march_env.rs train/trooper.py bodies/trooper.gmbd bodies/trooper-cyborg.gmbd bodies/trooper-bones.gmbd bodies/trooper-enforcer.gmbd bodies/trooper-manny.gmbd bodies/evil-cyborg.gmbd
+tests: crates/play/src/tests/troopers.rs crates/play/src/tests/balance.rs crates/play/src/tests/robotrun.rs
+runs: robotwalk/* walk-evil-cyborg-* getup-evil-cyborg-* idle-evil-cyborg* steer-evil-cyborg-*
+policies: evil-cyborg
+films: train/runs/robots/*.mp4 train/runs/balance/*.mp4 train/runs/robotrun/*.mp4
+
+The robots were written as the zombies' opposite: "All-black Terminator-style metal skeletons; slow, diligent, tough and stable, 'opposite of the zombies'" [D-183]. The evil cyborg was one of the three bodies the owner kept from the first model hunt ("i like the two zombies (city and lq) and the evil cyborg" [D-13]); it was trained on the zombies' recipe, joined the horde for a while (D-55) and left the town's spawns (D-87). When the robots came he said "drop the cyborg" [D-183], but "its model may be tried for the robots unless a Terminator-like model is found" [D-183]. Of the looks tried on one shared skeleton, the refitted cyborg won: "so far i still like the top row robot A best" [D-183].
+
+Their walk is hand-written: a controller that places each foot by the capture point and aims the joint motors, in five styles tuned by search, to his bar of "zero flailing, controlled, still physical" [D-183]. A learned correction on top of it was built and trained on nights (the `robotwalk` runs), but the walk in the town is still the hand-written march. Damage follows his correction: "only big sword hits to the head, or big physics to the head should kill it. and only big hits to a limb should remove the limb, not typical sword hits" [D-183].
+
+Then they fell, often. A fallen robot got a zap back upright, his idea: "maybe they have simple short range teleportation, a quick zap to a near by spot back to upright posture" [D-189]. Still they fell, and he said so: "robots should be exceptionally stable walkers. i think we're should look into cheating with self balancing for the robot's maybe" [D-197]. The assist he allowed, a capped torque toward the tilt the walk wants that lets go at a knock, cut their falls in the town to about a twentieth, while a car or a blast still floors one.
+
+"Robots never run" [D-183], he said at first, and later: "slow walking robots. maybe in terminator mode they could run" [D-197]. They now jog in termination, and his verdict on the film was "termination looks good for now" [D-197]. Still open: no robot walk holds on stairs, and the get-up stays off in favour of the zap.

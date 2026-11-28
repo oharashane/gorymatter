@@ -215,6 +215,11 @@ pub struct VehicleFile {
 #[serde(deny_unknown_fields)]
 pub struct CageSpec {
     pub strength: f32,
+    /// The pillars' and rails' own strength, where it is not `strength` (softcar2-on, D-202: the
+    /// sedan family's cages at half, their A posts at three quarters, so a door's hinge reaches its
+    /// rating before the post it hangs on bends).
+    #[serde(default)]
+    pub pillars: Option<f32>,
 }
 
 /// A vehicle's petrol tank (D-188's addition): what it holds full (litres), its middle against the
@@ -1611,9 +1616,13 @@ pub fn parse(text: &str) -> Result<VehicleFile, Vec<String>> {
     }
     let mut errors = Vec::new();
     if let Some(c) = v.cage
-        && !(c.strength.is_finite() && c.strength > 0.0)
+        && (!(c.strength.is_finite() && c.strength > 0.0)
+            || c.pillars.is_some_and(|p| !(p.is_finite() && p > 0.0)))
     {
-        errors.push(format!("cage.strength: {} is not positive", c.strength));
+        errors.push(format!(
+            "cage: strength {} and pillars {:?} must be positive",
+            c.strength, c.pillars
+        ));
     }
     // (a panel welded all round by a seam: its rating from its metal and its size, D-187)
     for p in v.panels.iter_mut() {

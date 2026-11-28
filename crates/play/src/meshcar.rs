@@ -464,6 +464,10 @@ pub(crate) struct Carry {
     pub(crate) drag: f32,
     /// The chassis's centre of mass, turn, speed and spin as the tick began.
     start: Option<(Vec3, Quat, Vec3, Vec3)>,
+    /// Mass (kg) of the carried points' own that the car already weighed in its chassis, taken
+    /// off the chassis as it is installed, with its share of the chassis's inertia: a cage's bare
+    /// points, which are its body's frame, not mass added to it (`bare_points`); none for a mesh.
+    bare: f32,
 }
 
 impl Carry {
@@ -496,13 +500,25 @@ impl Carry {
             share: 1.0,
             drag: 0.0,
             start: None,
+            bare: 0.0,
         }
+    }
+
+    /// Its free points' own mass, `each` kg a point, counted as the chassis's already (a cabin
+    /// cage's: carried on top of the chassis, its 16 points' 32 kg sat the sedan and the police car
+    /// 2.5 mm lower than plain, softcar2-on), taken off the chassis when installed.
+    pub(crate) fn bare_points(&mut self, body: &BeamBody, each: f32) {
+        let held: std::collections::HashSet<u32> = body.anchors.iter().map(|a| a.node).collect();
+        let free = (0..body.nodes.len() as u32)
+            .filter(|i| !held.contains(i))
+            .count();
+        self.bare = each * free as f32;
     }
 
     /// The mass it gives its chassis in Jolt (kg), once installed.
     pub(crate) fn carried(&self) -> f32 {
         if self.installed {
-            self.mass * self.share
+            self.mass * self.share - self.bare
         } else {
             0.0
         }
@@ -613,11 +629,13 @@ pub(crate) fn install(g: &mut Game, slot: usize, carry: &mut Carry) {
         }
     }
     let added = axes.transpose() * glam::Mat3::from_diagonal(carry.inertia * carry.share) * axes;
-    let own = Vec3::new(inv_i.x, inv_i.y, inv_i.z).recip();
+    // (the bare points' mass taken off the chassis spread as its own is, its inertia with it)
+    let own_m = (m - carry.bare).max(m * 0.5);
+    let own = Vec3::new(inv_i.x, inv_i.y, inv_i.z).recip() * (own_m / m);
     let inertia = own + Vec3::new(added.x_axis.x, added.y_axis.y, added.z_axis.z);
     if let Ok(mut b) = g.world.body_mut(chassis) {
         let _ = b.set_inverse_mass_and_inertia(
-            1.0 / (m + carry.mass * carry.share),
+            1.0 / (own_m + carry.mass * carry.share),
             inertia.recip().into(),
         );
     }

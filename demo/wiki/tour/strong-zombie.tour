@@ -1,0 +1,17 @@
+title: The strong zombie
+kind: creature
+summary: A city zombie with stronger arms and trunk, dropped from the town once and brought back bigger and darker for variety.
+order: 305
+model: zombie city-zombie-strong
+bodies: city-zombie-strong
+decisions: D-55 D-87 D-92 D-186
+words: strong zombie, strong zombies, city-zombie-strong
+files: bodies/city-zombie-strong.gmbd policies/city-zombie-strong/brain.toml
+runs: walk-city-zombie-strong-* idle-city-zombie-strong* run-city-zombie-strong* getup-city-zombie-strong-* drops2/strong-front.log over/over-strong.log
+policies: city-zombie-strong
+
+The strong zombie is the city zombie's own file with stronger muscles in its arms, forearms and trunk, made a body of its own at the owner's word: "let's try a stronger zombie model as a new model so we can still keep some the existing stuff" [file:bodies/README.md]. The idea was a zombie strong enough to get itself up. When the horde first took in everything already trained, it joined with a brain of its own, trained in a morning on the city zombie's recipe, and under the shoves it fell less than the city zombie and was on its feet more often at the end, nearly matching it at the kerb [D-55].
+
+In the town it did worse. Measured walking up the street, it lay down more of the time than the bar the city zombies set allows, and it looked like a city zombie anyway, so it was taken out of the town's spawns along with every other kind [D-87]. The owner's reply set its second life: "strong zombie doesnt seem needed to get itself up (thats why we created it) but if there are other benefits, or even just for variety, then sure." [D-92] It came back on a city zombie walk that drives its stronger muscles within the bar, a twentieth bigger, never a runner, and drawn darker all over so it reads as its own kind under the lamps [D-92].
+
+Its weak spot has been lying face down. On the slope walk it lands on its front far more often, and its front get-up seldom stood it up [D-186]. Two nights went into that: one trained the front get-up from shoves onto its front, and one trained it with someone standing over the fallen, as after a bite. Both picks shipped, the second where the city zombie's own front pick from the same night was held [D-186]. It still has no walk of its own that passes, no side get-up and no crawl; legless, it lies [D-92]. Its get-ups are told in full on [[tour/getting-up]].

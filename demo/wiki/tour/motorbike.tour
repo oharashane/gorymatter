@@ -1,0 +1,19 @@
+title: The motorbike
+kind: vehicle
+summary: The game's first bike, a tippable motorbike held up only by its rider's steering and lean, faired later as an eighties concept bike.
+order: 265
+model: vehicle motorbike
+covers: motorbike
+decisions: D-14 D-16 D-22 D-24 D-27 D-30 D-31 D-85 D-151 D-192
+words: motorbike, motorbikes, motorcycle, motorcycles, bike
+files: vehicles/motorbike.toml crates/play/src/astride.rs crates/play/src/retro.rs
+tests: scenarios/bike-full-lean.toml scenarios/bike-into-a-wall.toml scenarios/bike-into-zombies.toml scenarios/bike-leans-into-a-turn.toml scenarios/bike-parked-falls-over.toml scenarios/bike-rides-straight.toml crates/play/src/tests/riders.rs
+films: train/runs/transitions/bike*.mp4 train/runs/transitions/lift-bike*.mp4
+
+The motorbike is as old as the game. When the owner first asked to play, his order was "physics first everything! let's give it some crates and a couple jeeps and motorcycles" [D-16], and he had already set its hardest rule: "the motorcycle should be tippable, which is kinda crazy for a video game" [D-14]. So no torque holds it up from nowhere; what keeps it upright is a rider steering and leaning, and a parked bike nudged still falls over. The first playable let you hop on, and a fallen bike stood back up with you on it, the one shortcut taken until a player could lift a bike.
+
+Its first day of playtests was a run of short notes, each answered. It got paddle gears like the cars [D-22]. It was too slow and needed Shift, so W was made to hold a much higher speed and it shifted itself [D-24]. Then "the motorcycle just cant turn enough, even at full tilt" [D-27], so the rider's whole lean was let through on grippier tyres. It threw its rider on every landing until the seat's mount learned that a rider's legs take a jump [D-30]. And "the motor cycle guages arent visible" [D-31], so the dials were turned up to the eye.
+
+The feel round came a few days later: "when you first get on, your feet should keep it up right instead of instant tipping" [D-85]. The rider grew feet that push the bike back up at a standstill and lift off once it is moving, and the steering, which he found "too delayed" [D-85], was made to answer several times quicker. Then the look: "the motorbike needs updating, some retro futurism" [D-151], and it became a wedge-nosed concept bike in fairings, its body, mass and handling untouched.
+
+For a long time other players saw an old box-shaped rider on it. The owner caught that: "the third person view of the motorcycle showed the old box shaped driver, we'll need to replace that with the actual player model" [D-192]. Now the player's own body sits astride it with its hands on the grips, feet down at a stop and up on the pegs under way. The black robots ride it too, from their base's gate [D-189].

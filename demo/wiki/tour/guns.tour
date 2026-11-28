@@ -1,0 +1,17 @@
+title: The guns
+kind: feature
+summary: A pistol, a bolt-action rifle and a pump shotgun, seven rounds each and drawn on the gun, one carried at a time where everyone can see it, and a shooting range to try them.
+order: 510
+decisions: D-24 D-35 D-65 D-66 D-70 D-91 D-174 D-195
+words: gun, guns, pistol, rifle, shotgun
+files: crates/play/src/guns.rs crates/play/src/range.rs crates/play/src/city/range.rs
+tests: crates/play/src/guns.rs
+films: train/runs/reload/*.mp4 train/runs/onegun/*.mp4
+
+The first gun was a pistol lying on the spell circle, with iron sights and a reload on R [D-24]. Most of what it became came from the owner holding it. Down the sights he wanted to peek, "like rainbow six games peaking around a corner" [D-35], and he wanted kick. Then he noticed his shots landing high, "quite a bit above the hard sights" [D-65]: two things, the kick reaching the server with the very click it came from, so the round flew along its own kick, and sights drawn a little under the eye. Both were fixed, and the round went where the sights were.
+
+A rifle and a shotgun followed, with a shooting range indoors and out, and his brief for the shotgun was blunt: it "should insta gib a zombie close up" [D-66]. One round of play later he asked for the feel of an old shooter: "i'm really aiming for the original doom game pump action and load cartridge click" [D-70], and the rifle became a bolt action. The pump's sound took two more tries before it stopped being "a tingy clink" [D-91] and became "a hefty kerchunk" [D-91].
+
+He wanted no counter on the screen, "i dont want a hud, or messages" [D-91], so every gun holds seven and the rounds are drawn on the gun itself, where you can count them; spares became endless, "lets say they all get infinite clips for now" [D-91]. The rifle's scope got a broken orange cross and a faint laser with a dot where it points. Later the guns were cut to one carried at a time: "you should only carry one gun at a time" [D-174], the pistol in a holster on the hip, a long gun across the back, so you can always see what someone has, and E swaps it for one lying there. The last change was the reload, held to the end or cancelled: "holding R key to fully reload the cartridge" [D-195], a tap still working the bolt or the pump.
+
+One loose end sits in the record: when rounds began to fly, the measure of the shotgun taking a zombie apart close up was found failing, because no shot had taken a zombie apart since D-84, and the record leaves it there [D-198]. How the rounds themselves fly, drop and glance is on [[tour/bullets]]; guns bolted to cars are on [[tour/mounted-guns]].

@@ -1,0 +1,18 @@
+title: The police robots
+kind: creature
+summary: Black robots who drive police cars and black motorbikes about town on their own business, and come after you by road when you attack, rob or pull one out.
+order: 335
+model: robot trooper
+decisions: D-191 D-194
+words: police robot, police robots, police bike, police bikes
+files: crates/play/src/police.rs
+tests: crates/play/src/tests/police.rs
+films: train/runs/police/*.mp4
+
+The owner wanted the robots on the roads long before they drove: "Later: robots drive the police cars (incl. the rare police roadster and police cyber truck) and chase you for a reason, e.g. stealing a police car." [D-191] They were to be "Always a steady walk, but excellent drivers." [D-191], and fond of bikes: "they love motorbikes and are really good on them; a robot can grab a player while still riding and take them to jail." [D-191]
+
+The turn came over what they police. He wanted no police force at all: "while the robots are clearly in charge, i don't want any kinds of rules or infractions. outside of the robot compound, it should be chaos. robots can drive around, but they aren't patrolling" [D-191]. So the cars and bikes drive the town's roads on their own business, watching nobody, and a police car goes through a person rather than swerve. Only an attack counts, and he kept that: "interfering with the robots or attacking them is still punishable, stealing their car, or throwing things at them is considered an attack" [D-191]. Then every unit comes by road with its siren on, a robot may bail out and let its car roll on at you as a weapon, and in termination they take over the cabs and city trucks.
+
+Catching people changed shape within a day. At first a bike's robot slung a player across its seat to struggle free with E. Then he asked for something better: "i think the robot should basically create and electric bubble around the player, freezing them in place" [D-194]. Now whoever a police robot takes is frozen in a real sphere and towed behind its car or bike to the cells, and a friend can knock them free, by a crate or a car flung hard at the robot or the bubble.
+
+At the wheel and astride the bikes sit the base robots' own trooper bodies. At the gate he was blunt about players caught among the zombies: "definitely not save a player, that would be a waste of energy to a robot, if anything it would be entertainment to let it proceed" [D-191].

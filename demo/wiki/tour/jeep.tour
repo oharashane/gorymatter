@@ -1,0 +1,18 @@
+title: The jeep
+kind: vehicle
+summary: The open-top four-by-four that was the game's first vehicle file, its nose a crumple zone, its riders open to every zombie in the street.
+order: 185
+model: vehicle jeep
+covers: jeep
+decisions: D-14 D-16 D-24 D-27 D-144
+words: jeep, jeeps, jeep v1, open-top jeep
+files: vehicles/jeep.toml crates/gmat/src/vehicle.rs crates/play/src/retro.rs
+tests: scenarios/jeep-straight-line.toml scenarios/jeep-brakes.toml scenarios/jeep-hard-turn.toml scenarios/jeep-into-a-wall.toml scenarios/jeep-into-a-wall-fast.toml scenarios/jeep-through-zombies.toml
+
+Before there was a town, there was the jeep. When the owner agreed that the platform came first, his list began with it: "let's proceed with foundational platform work for a little bit first, open top jeep sounds great" [D-14]. It became the first vehicle file, an open-top four-by-four in the Willys mould: a ladder frame and floor, an open tub, a bonnet, a fold-up windscreen and a roll bar, every piece its own body on a weld that tears past its rating, and a nose of crush mounts that give and stay given. The scenario system was built alongside it, and its scenarios still drive it into walls and through zombies from text files.
+
+In the first playable there were two of them, and E put your body in the left seat, welded on and thrown when the weld broke (D-16). After an early drive the owner wrote "i love the cars! and the sound" [D-24], and soon wanted more crash physics from every car. For the jeep his answer was not to rebuild this one but to make a second: "maybe we can create a new v2 jeep with much more physics and detail to see how it feels" [D-27]. From then on this jeep was the plain original against which [[tour/jeep2|the v2]] and [[tour/beam-jeeps|the beam jeeps]] were measured; its bonnet slides back flat in a crash and never rises (D-45).
+
+Being open has a price. The owner's rule was blunt: "jeep and motorcycle you are exposed and vulnerable to zombies and spiders" [D-86], and the open jeeps have been test seats for bites ever since.
+
+Its look changed late. In the retro-future restyle it kept what it was but got a wedge nose, a smoked glass targa roof, glass wind wings and burnt orange paint, and on one point the owner was firm: "and jeeps have to have black wheels" [D-144]. On the dealer's lot it stands in a row with its three successors.

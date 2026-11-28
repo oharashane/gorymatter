@@ -440,6 +440,12 @@ pub struct BeamBody {
     /// No air on its points (softcar lab, D-202: a frame inside a car's shell, which the rigid
     /// car's own air does not push either).
     pub still_air: bool,
+    /// Its points and edges rub on a Jolt body as two Jolt bodies rub: their friction and the
+    /// body's combined as Jolt combines them (the square root of the product), not their own
+    /// alone (a car's cabin cage, which stands in for the panels' skin where it meets another
+    /// vehicle: at its own 0.6 it gripped a plow's polished blade, friction 0.1, that a panel
+    /// slides along at 0.24, and a car caught on the blade, softcar2-on, D-202).
+    pub rub_as_jolt: bool,
     /// Jolt's linear damping on its points instead (per second; 0 as built): a frame standing in
     /// for a car's panels slows as their bodies did (Jolt's 0.05 on 137 kg of the sedan's shell
     /// held its top at 90.6 mph; without it 99.4).
@@ -798,6 +804,7 @@ impl Builder {
             anchor_turn_p: Vec3::ZERO,
             held_mass: 0.0,
             still_air: false,
+            rub_as_jolt: false,
             damping: 0.0,
             substeps: SUBSTEPS,
             govern_yield: false,
@@ -928,6 +935,17 @@ fn tri_closest(p: Vec3, t: [Vec3; 3]) -> (Vec3, [f32; 3]) {
 }
 
 /// A body's velocity at a point, and whether it is moved by what pushes it.
+/// A point's or an edge's friction `mu` against Jolt body `b`: its own, or with `rub` the two
+/// combined as Jolt combines two bodies' (`BeamBody::rub_as_jolt`).
+fn rubbed(rub: bool, mu: f32, world: &PhysicsWorld, b: BodyId) -> f32 {
+    if !rub {
+        return mu;
+    }
+    world
+        .body(b)
+        .map_or(mu, |b| (mu * b.friction().max(0.0)).sqrt())
+}
+
 fn body_at(world: &PhysicsWorld, body: BodyId, p: Vec3) -> (Vec3, bool) {
     world.body(body).map_or((Vec3::ZERO, false), |b| {
         let v = Vec3::from(b.linear_velocity());
@@ -1109,6 +1127,7 @@ impl BeamBody {
         let layers = self.layers.clone();
         let ignore = self.ignore.clone();
         let only = self.only.clone();
+        let rub = self.rub_as_jolt;
         let mut found = Vec::new();
         // (a body that looks first (`look_first`): one box round its points that collide, as far as
         // the fastest of them goes in a tick and a half; nothing it may meet in it, no point or edge
@@ -1188,12 +1207,13 @@ impl BeamBody {
             for h in hits.into_iter().take(2) {
                 let p = g(h.point_on_body);
                 let (vb, dynamic) = body_at(world, h.body, p);
+                let mu = rubbed(rub, n.mu, world, h.body);
                 found.push(Touch {
                     a: i as u32,
                     b: i as u32,
                     t: 0.0,
                     r: n.r,
-                    mu: n.mu,
+                    mu,
                     at: Surface {
                         body: h.body,
                         p,
@@ -1264,12 +1284,13 @@ impl BeamBody {
                     continue;
                 }
                 let (vb, dynamic) = body_at(world, h.body, p);
+                let mu = rubbed(rub, na.mu.min(nb.mu), world, h.body);
                 found.push(Touch {
                     a: ia,
                     b: ib,
                     t,
                     r,
-                    mu: na.mu.min(nb.mu),
+                    mu,
                     at: Surface {
                         body: h.body,
                         p,

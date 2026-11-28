@@ -1,0 +1,15 @@
+title: Explosions
+kind: feature
+summary: Fire barrels that go off where they land, cars that blow up when shot in the nose or rammed near their top speed, and the engine you blow by dropping gears far past its red line.
+order: 550
+decisions: D-30 D-31 D-47 D-49
+words: explosion, explosions, explode, blast, blows up, blown up
+files: things/barrel.toml
+
+The game's blasts arrived early, on the first of November, and from the owner: barrels and car engines blow up [D-30]. A fire barrel went at its sixth pistol round or a hard enough knock, a car at its twelfth round in the nose or when rammed at near its top speed, killing whoever drove it. A blast kills those close in, throws the rest, takes zombies apart and tears panels off cars nearby.
+
+The first barrel taught the first lesson. Thrown, it went off the moment it left the hand, because the throw's own jolt read as a knock, and the owner said so: "the barrel shouldnt detonate on yeet, it should detonate on impact" [D-31]. Now a thrown barrel arms and bursts on the first thing it hits. The same day a wrecked police car got its replacement: "if the police car gets destroyed (badly damaged) a new one should spawn in the middle" [D-31].
+
+Engines came next, out of the gearbox. "i want to be able to down shift at any time, even if it red lines, i want it to basically engine brake / although maybe if you red line for too long, it explodes :)" [D-47]. The first build showed a strain bar filling beside the gear; he wanted it gone, "i want to minimize hud elements, so i don't really want that rev bar message" [D-49], and he wanted the blast to matter: "blowing the engine should kill you and anyone around you / it should be easy to die in the game but easy to respawn as well" [D-49]. He settled the time himself, "the redline blow should be more like 7 seconds not 1.5" [D-49].
+
+That rule did not survive fire. Two weeks later he asked for heat instead, "it needs a similar fire effect instead of explosion" [D-188], and the red line now overheats an engine into smoke and flames rather than a blast. A crash still blows a car up as before, and an engine still blows at the one he named, "i mean the double-downshift boom" [D-188], a gear dropped far past the red line. The blast itself lives on elsewhere: in the robots' fire dog, whose tank he wanted to go up hard, "the blast on the tank should be significant" [D-207] ([[tour/fire-dog]]). How fire took the red line's place is on [[tour/fire]].

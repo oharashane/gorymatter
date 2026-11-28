@@ -1,0 +1,19 @@
+title: The dually
+kind: vehicle
+summary: A lifted diesel crew-cab truck on six driven tyres with a yellow V-plow on its nose, built rigid to clear a street.
+order: 210
+model: vehicle dually
+covers: dually
+decisions: D-53 D-60 D-69 D-137 D-144
+words: dually, dualie, duallie, plow truck, plow
+files: vehicles/dually.toml crates/play/src/plow.rs crates/play/src/retro.rs
+tests: crates/play/src/tests/dually.rs
+films: train/runs/vehicles2/plow-up-down.mp4
+
+The dually was the game's first big truck, and the owner's order for it is a small manifesto: "ready to create some big trucks? i want a big lifted dualie with big tires and a snow plow attached that can basically clear a road easily" [D-53]. Asked whether it should be soft or rigid, he answered: "dualie: let's actually make this one rigid body, yes v plow, no new keys" [D-53]. So it is a lifted crew-cab with a long bed, two tyres either side of the rear axle and all six driven, a big diesel, and a steel V-plow welded to its frame. Building it taught the vehicle files new words: dual rear wheels, heavier front springs, wheel inertia, a clutch.
+
+The plow did not clear a road easily at first: on the test street it cleared at only a couple of speeds out of eleven. Traced tick by tick, the point turned a parked car flush against one wing and the blade's grip held it there while the truck's tyres gave out. A whole table of shapes and surfaces was tried, with nothing scripted (D-03): the wings' point made clean, blades of several frictions, wings swept further while still grippy. What worked was the pair together: wings swept further back and made slick, so a car slides off along the wing and goes. The owner's other note, "the plow needs to accelerate more slowly" [D-69], became a turbo diesel's own torque curve, soft below its boost.
+
+Along the way he asked that the trucks sit lower, "cyberstruck and duallie need lower centers of gravity" [D-60], and wondered why a severed leg could roll it: "it seems weird that running over a leg, will send a dually truck rolling" [D-93]. On a problem with the plow he answered simply: "not sure i follow the issue with the plow, but maybe L key can lower and raise the plow?" [D-137]. The plow now rises and falls on a powered hinge pivoting under the engine, after a first hinge at the nose barely lifted it.
+
+The restyle gave it gunmetal paint, buttresses, a wing and an orange band that glows at night [D-144]. What is still open in the record: a barrel the plow knocks aside can fall, roll back under the rear duals and go off, and whether such barrels should be thrown clear is left for the owner.

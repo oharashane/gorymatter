@@ -1,0 +1,16 @@
+title: Your body
+kind: feature
+summary: The players' body, a LibreQuake figure posed by the server each tick, whose arms hold what you hold, whose head looks where you look, and which everyone sees in every seat.
+order: 635
+bodies: lq-player
+decisions: D-27 D-104 D-106 D-192
+words: your body, player's body, players' body, arms, astride, lq-player
+files: crates/play/src/arms.rs crates/play/src/astride.rs
+tests: crates/play/src/tests/riders.rs
+runs: walk-lq-player*
+
+The body you play in started as a failure in the lab. When the open models were cut into bodies to learn to walk, the LibreQuake player was one whose walker never got going, and the record put it plainly: a body "whose walker never walked (the XCVG person, the LibreQuake player) ships no walker until one does" [D-11]. One hour's run is the only training log it left behind. It came back a few days later for a different job. When the owner said "bodies for other players and for your own body yes" [D-27], the Ranger became the players' body: not physical while alive, but posed every tick by the server from a captured walk, seated at a wheel, and drawn for others in place of a capsule.
+
+Then it grew arms. The owner asked "any chance we can add real arms? for the hands, and holding guns, and wands, and other players can see our arms move?" [D-104], and the arms became the body's own, reaching by two bones for whatever is held, so the arm others see is the arm a round meets. The first version gave you a separate pair in view, and the next morning he turned that down: "the hands in you pov should be the player model that everyone else sees, not a custom model" [D-106]. Since then what you see of yourself is what everyone sees of you.
+
+The last gaps were found on the bikes. Riding a motorbike, other players still saw the old box-shaped rider, and the owner set a rule that outlived the fix: "should always see the real player, and what the player is doing" [D-192]. Now the body sits astride, its hands on the grips turning with the bars, feet down at a stop and up on the pegs under way, and its head turns where the player looks in every seat. A first try pedalled the e-bike's feet; he stopped it with "no pedaling because there are no pedals" [D-192]. How this body gets in and out of things is [[tour/transitions]], and how it lands from a height is [[tour/falls]].

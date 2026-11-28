@@ -333,7 +333,8 @@ fn spiderrip_trace() {
     );
 }
 
-/// Every car family with a door (`TEAR_CASES`, the closed cars by default), three starts each,
+/// Every car family with a door (`TEAR_CASES`, the closed cars by default), three starts each
+/// (`TEAR_STARTS`),
 /// `TEAR_SECS` (45): when the door came off, when the driver was bitten, the pulls against the
 /// ratings.
 #[test]
@@ -348,9 +349,16 @@ fn spiderrip_families() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(45.0);
+    // (`TEAR_STARTS`, the places: 1, 2 and 3 of the five by default)
+    let starts: Vec<usize> = std::env::var("TEAR_STARTS")
+        .unwrap_or("1,2,3".into())
+        .split(',')
+        .filter_map(|s| s.trim().parse().ok())
+        .collect();
+    let per = starts.len();
     let mut jobs: Vec<Job> = Vec::new();
     for &m in &cases {
-        for k in 1..4 {
+        for &k in &starts {
             jobs.push(Box::new(move || {
                 tear_run(m, k, 2.0, secs, true, false, true)
             }));
@@ -360,8 +368,8 @@ fn spiderrip_families() {
     for (n, a) in runs.iter().enumerate() {
         println!(
             "TEAR {} start {}: {} unlatched {:?} off {:?}, bitten {:?}, roof off {:?}, panels off {} of {}, moved {:.2} m, {:.2} ms a step; {}",
-            cases[n / 3],
-            n % 3 + 1,
+            cases[n / per],
+            starts[n % per],
             a.door,
             a.unlatched,
             a.door_off,

@@ -1,0 +1,15 @@
+title: Robot drivers
+kind: feature
+summary: The road-following driver that steers the town's self-driving machines, and the cheerful chauffeur mannequin at their wheels that sparks when shot, heals itself, and goes haywire when pulled out.
+order: 650
+decisions: D-143 D-148 D-154
+words: robot driver, road driver, autodrive, self-driving, self driving, johnny cab
+files: crates/play/src/autodrive.rs crates/play/src/robot.rs
+tests: crates/play/src/tests/robot.rs crates/play/src/tests/blocks.rs
+films: train/runs/robot/*.mp4 train/runs/robot2/*.mp4
+
+Every machine in the town that drives itself shares one driver, and it began with the trash trucks. The owner asked for "automated trash trucks that clean the roads of gibs and debris" [D-143], and to make them move a driver was written that gives a vehicle exactly the inputs a player would, throttle, brake, wheel and gears, following the roads and looking ahead for what is in its way. The physics still drives the truck; the driver only works its controls. When the cybercabs came the same driver learned the whole town, the highway and its bridge included, and the owner set what it should care about: "i think the self driving cars should watch for cars and other big debris but not players, and certainly not zombies, that sounds fun" [D-148].
+
+Then the machines got a face. The owner asked to "search up the robot taxi driver from the old total recall movie, i want something like that to drive/operate some of the self driving cars (trash, tow, crane, mcdonalds drive through), and let's give him a face that looks like trump" [D-154], one you can shoot that heals itself quickly, but "teslas self driving don't need a robot driver" [D-154]. It is an original chauffeur mannequin, none of the film's look copied, switched on with one line wherever a self-driving vehicle is made, and its head spins and jokes as it talks. His verdict on it, with the next change: "trump robot looks good, melee hits should work like bullets, self healing is good / maybe you need to pull out the robot to get it out of the car instead of disappearing on e key" [D-154]. So now it is hauled out by the door, goes haywire on the road, and pops in a small blast before a new one blinks into the seat.
+
+The driver's blind spot was found much later, by the learned-driving work measuring it as a baseline: on hilly roads it drove into a static block in its lane, taking it for the road rising. The fix stood its look on the road's height as the town was built [D-148]. Whether a learned driver could do better is [[tour/learned-driving]].

@@ -1,0 +1,16 @@
+title: Sword cuts
+kind: feature
+summary: The blade cuts a zombie along the very line it takes through the body, on a slant if it went on a slant, and what is cut in two writhes and bleeds out.
+order: 505
+decisions: D-199
+words: slice, sliced, cut through, top half, halves, writhe
+files: crates/play/src/slice.rs crates/play/src/slicedemo.rs
+tests: crates/play/src/slice.rs
+runs: halves/*
+films: train/runs/slice/*.mp4
+
+For a long while a sword hit took a limb off at its joint, and the owner liked it, but he had always meant to come back to it: "right now i love the limbs falling off from sword hits, but i wonder what it would take to actually follow the swords path through a zombie and actually cut the model appropriately" [D-199]. Asked whether clean halves through the torso should come first, he would have none of it: "i don't want to divide as halves, i want to follow the line the sword takes through the body in any shape" [D-199]. So a part is now cut where the blade's plane passes through it, the near side shortened, the far side falling with whatever is still joined to it, each face capped in flesh with the bone in the middle, and one stroke keeps one plane through an arm and the chest together.
+
+The first round raised a problem nobody had trained for. Cut in two at the chest, the top half crawled away from the player: the legless crawl it borrowed had learned with its hips on, and a cut through the waist takes them. The owner asked for the reasons first, "let's walk through why it's complicated and not cheap" [D-199], and set the kill rules while he was at it: "only deep cuts through neck or head should kill it" [D-199], with legs and the trunk leaving a zombie helpless until it dies a while later.
+
+Three ways out were put to him: steer by the chest, train a crawl for top halves, or let halves writhe and bleed out. Steering by the chest was measured and was not reliably better. Training ran for five nights. The first did not learn to crawl at all; the second did, and that crawl sits in the game behind a switch that is off, because it would not turn toward someone behind its head; the third, fourth and fifth nights never beat the writhe in the game's own strokes, the fourth not even after doing better in the lab, and none was shipped. In the meantime the halves writhe, and on the films his verdict was short: "writhe looks good" [D-204]. The writhe stays. Where the cutting began, the sword itself, is on [[tour/sword]]; the crawls the halves borrow are on [[tour/crawlers]].

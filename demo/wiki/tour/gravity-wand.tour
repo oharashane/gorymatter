@@ -1,0 +1,17 @@
+title: The gravity wand
+kind: feature
+summary: The wand on the third key: a tap knocks things over, a hold grabs anything by the point you aimed at and shocks what lives, a long charge erases, and on the world it is a rope to swing from.
+order: 530
+decisions: D-22 D-26 D-43 D-50 D-56 D-58 D-62 D-79 D-95
+words: gravity wand, grav wand, physics wand, grav gun, eraser, grapple
+files: crates/play/src/wand.rs crates/play/src/grapple.rs crates/play/src/pulse.rs crates/play/src/eraser.rs crates/play/src/shock.rs
+tests: crates/play/src/wand.rs crates/play/src/grapple.rs crates/play/src/pulse.rs crates/play/src/eraser.rs
+films: train/runs/hands/wandyeet.mp4
+
+In the first plans the wand did everything the hands could not, a gravity beam that grabs at a distance [D-18], and it went on the third key [D-22]. It soon lifted cars by the point it caught [D-26], and when the beam jeeps arrived and the owner found "i cant pick it up with grav gun" [D-43], it learned to hold them too.
+
+Then he remembered something left behind in gmgof: "using the grav wand as a grappling hook or ninja rope to attach to a wall or ceiling or even floor and use it to lift yourself and fly around" [D-50]. The line came back as a rod. Aimed at a car too heavy to lift, he said, "if you can't lift the car, then it should catch and drag you" [D-56]. A rope and a hybrid were then built beside the rod and measured, and he chose the hybrid: "yes i love the idea of the rope that goes stiff when reeling it out!" [D-58].
+
+The overturned truck took two rounds. He wanted a middle ground, to "upright the cybertruck without picking it up and launching it, so maybe it just feels heavy?" [D-62], and still could not, so the wand had to "attach at a particular point, not just the center/end of the entity i'm pointing at" [D-79], with a rope on the left button and a charged rigid beam on the right. The great rework came with his own design: a tap that knocks things over, a hold that grabs, and on the right "an eraser bfg9000 blast" [D-95] that charges for seconds and, held too long, "blows yourself up as if bfg-ing yourself and everything around you" [D-95]. The rope on things was dropped; the line on the world stayed.
+
+A creature caught in the grab is electrocuted, convulsing, smoking, its skeleton flashing. He loved it and wanted it slower, "it needs to take longer to kill" [D-95], and its timing has been reset more than once since, the grab now holding a while before the current starts, as he set it: "let's change the grip electrocution to start after 5 seconds" [D-95]. There is one wand for every power, given free at a machine by the hospital and lost with a thrown sword ([[tour/spells]]); stuck in a wreck it is how you pry your way out ([[tour/stuck-in-a-wreck]]).

@@ -1,0 +1,17 @@
+title: The lowrider
+kind: vehicle
+summary: A long, low late-sixties luxury hardtop on hydraulics that pumps up, drops, stands on three wheels and hops its nose off the road.
+order: 150
+model: vehicle lowrider
+covers: lowrider
+decisions: D-141
+words: lowrider, low rider, lowriders
+files: vehicles/lowrider.toml crates/play/src/lowrider.rs crates/gmat/src/powered.rs
+tests: crates/play/src/tests/lowrider.rs
+films: train/runs/lowrider/*.mp4
+
+The owner's request was a picture in one line: "i want to make a low rider cadillac with pneumatics that can bounce up and down like they do" [D-141]. The make was shorthand again, so it is a long, low late-sixties two-door hardtop with no badge or crest, a white vinyl top, chrome bumpers, skirts over the rear wheels, small whitewall wheels with spinners and a deep candy teal, its batteries and pumps carried in the boot.
+
+The interesting part was refusing to fake the bounce. A lowrider that simply set its own height would have broken the physics-first rule, so each wheel's spring sits on a hydraulic ram. A ram pumped out lengthens the spring's seat, and the spring then lifts the car with its own force; dumped, the car's weight pushes the oil back out. The rams stall when the load beats the pump, and a wheel thrown clear hangs where its ram left it. The springs had to be short and stiff and the dampers light before a hard tap at the front would really throw the nose up; at the game's usual damping the front tyres barely left the road. The switches follow a real switch box: L all four, F the front, B the back, Z and X the sides. A quick tap hops it, the back and one side up stand it on three wheels, and tapping in time with the bounce hops it higher.
+
+He drove it and came back with three notes and a wish: "i want a pump sound, and steering wheel is covering the gear and dials (maybe due to head placement?) and i think you should hold down F/B for bigger pumps / the dealership should be able to make one" [D-141]. So the pumps whine and buzz by what the rams are actually doing, not by the keys, the dials moved clear of the wheel, a longer press pumps further, and the dealership builds it. It waits at the corner building's kerb.

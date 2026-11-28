@@ -1,0 +1,17 @@
+title: Stuck in a wreck
+kind: feature
+summary: Roll a car hard enough and its doors jam or are pinned shut; free in your seat, you pry your way out with your wand or punch out the glass, and a wreck that traps you catches fire at a minute.
+order: 575
+decisions: D-196
+words: stuck, wreck, pry, prying, trapped, jammed
+files: crates/play/src/pryout.rs
+tests: crates/play/src/tests/pryout.rs
+films: train/runs/pryout/*.mp4
+
+The owner found this one fun before it existed: "one interesting scenario it's getting stuck in a crashed or rolled car / what if you can't get out? i think this is fun actually." [D-196]. He sketched the way out, the wand prying, blasting or bending, and singled out one part: "the idea of bending the roof is a fascinating problem, sounds fun to look into" [D-196]. Three ways to bend a roof were compared, beam points pulled by the wand, a roof on a hinge that folds and stays folded, and a soft sheet, and the hinge was chosen, folding back like a can's lid. A door whose latch took most of its rating in the crash and held is jammed, and with no door opening far enough you are stuck.
+
+The first films drew corrections. He wanted no wand handed to you, "hopefully you have a wand already with you, not given one" [D-196], and no driving it from the wheel: "you shouldn't just telepathically control a wand while still on the steering wheel" [D-196]. So a stuck player is off the wheel and free in the seat, turning to look, and everyone sees that body. For the player with no wand at all: "maybe after a while a car like that should catch fire and end you" [D-196], and a Respawn on the pause screen for any stuck situation. Asked whether roofs should crush in a roll instead of tearing off whole, he said "q200 roof tearing off is good" [D-196].
+
+A second round made every trapping wreck burn at a minute, wand or not, its engine smoking first as a warning, and gave the fists their part: windows you punch until they crack and break. Sixty punches was too many, "breaking window with fist should take only a few punches, 2-5 or so" [D-196], so a side window goes at the third and the windscreen at the fifth.
+
+The record lists what is not physical: crawling out is the seated body carried along and turned head first through the opening, not a body working its way out, and the minute's fire is a rule rather than a heat source. Whether prying should take longer he was "not sure" [D-196], so it stands. He has since called the whole thing "fun but an edge case and not critical" [D-202]. See also [[tour/fists]] and [[tour/gravity-wand]].

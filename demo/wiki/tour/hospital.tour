@@ -1,0 +1,15 @@
+title: The hospital
+kind: feature
+summary: Where the dead start again and the wounded are healed, a refuge creatures walk away from, moved north with a helideck on its roof and a stairwell up to it.
+order: 625
+decisions: D-80 D-84 D-86 D-140
+words: hospital, refuge, lobby, helideck
+files: crates/play/src/hospital.rs crates/play/src/city/hospital.rs crates/play/src/refuge.rs
+tests: crates/play/src/tests/hospital.rs
+films: train/runs/transitions/stairs-*.mp4
+
+Coming back from the dead is the one jump the owner lets stay instant [D-193], so the place you come back to matters. His first word on it was short: "respawning dead players should exit a small hospital in downtown" [D-80]. It was first built on a spot nearer the start, until three of the footing tests that build their walls and steps on that same open ground failed there; it moved one corner over and they all passed.
+
+Then it took on a second job. When the owner settled where a hit lands, he added "if you get to the hospital while injured, you are healed" [D-84], and right after, "hospitals should be a refuge, zombies stay away" [D-86] and "driving up into the hospital entrance should also heal you" [D-86]. The refuge keeps creatures out by how they steer, not by a wall, and a zombie that lost you at the doors used to stand where it lost you, which by the doors read as waiting; so came the addition "i think players in hospital should basically be invisible to creatures, so they just ignore and walk away" [D-86].
+
+The building has not stayed put. In the north district the owner wanted it beside the factory and the dealership, "with a bigger wider roof to land on" [D-140], and it went north whole with a helideck on its roof. He asked for its red cross to be moved, because "i keep hitting it with the helicopter blades" [D-140]. The lift to the roof gave way to a real stairwell when he answered "q198 yes a real lift (with doors and buttons), or stair well" [D-193], with the real lift left for later. And once the town began to change, the hospital and the spawn became a site of their own that moves with each new layout, kept close by his rule that "hospital should be near home" [D-180]. The ways in and out of it, and the lift that once zapped you up to its roof, belong to [[tour/transitions]].

@@ -1,0 +1,17 @@
+title: Spells
+kind: feature
+summary: One wand for every power, free from a machine by the hospital, and on its sixth key a short list of spells: spawn anything from the game's own files, despawn anything but a player, set things alight, and dark magic.
+order: 535
+decisions: D-169 D-177
+words: spell, spells, spawn, despawn, vending machine
+files: crates/play/src/spells.rs crates/play/src/wands.rs
+tests: crates/play/src/tests/spells.rs crates/play/src/tests/spawnzs.rs crates/play/src/wands.rs
+films: train/runs/spells/*.mp4 train/runs/wand/*.mp4 train/runs/spawnzs/*.mp4
+
+Spells began with the wand itself becoming a thing you can lose. The owner: "it's just one wand for all spells, if you lose your wand (sword boomerang throw) you lose it for all the other spell stuff / you should spawn with no wand / but there should be a vending machine by the hospital where you get a free wand" [D-169]. So you start empty-handed, a machine by the hospital hands you one as a real object, and a thrown sword that never comes home is the wand lying where it stopped, for anyone to pick up.
+
+His list of spells was short: "spawning, despawning, dark-magic editing (LLM/MCP changing attributes), fire. Hold on water." [D-177]. The sixth key opens a list in the corner that fades when you stop touching it, because he wants little on the screen. Spawn makes a prop or a vehicle from the game's own data files where you look, only where it fits; despawn takes things away, and a town thing you despawn comes back by its home's rules or at the daily change. Each player has ten of each: an eleventh spawn takes your oldest away, an eleventh despawn brings your earliest back.
+
+He then asked for creatures too: "zombies and spiders should be spawnable, and they should be in berserk/run mode quickly" [D-177]. What a spawned creature costs the server was measured and set the caps, which he approved in two words, "spawn limits good" [D-177]. Despawn widened from loose things and empty cars to everything but a player, at his word: "despawn should remove anything including town zombies" [D-177]. Along the way a spawned zombie that simply knew where you were gave way to one that has to see or hear you like every other creature.
+
+The fire spell came fourth on the list ([[tour/fire]]), and dark magic, greyed as later at first, came after ([[tour/dark-magic]]). Water is still on hold, and the trial of casting by the shape you draw with the wand, which the owner asked to have proven [D-124], is set down for later [D-177].

@@ -1,0 +1,19 @@
+title: The trash truck
+kind: vehicle
+summary: A municipal green rear-loading refuse truck that drives itself round the streets, backs its scoop into the dead and packs them away.
+order: 240
+model: vehicle trash
+covers: trash
+decisions: D-143 D-154 D-168
+words: trash truck, trash trucks, rear loader, refuse truck
+files: vehicles/trash.toml crates/play/src/trash.rs crates/play/src/autodrive.rs
+tests: crates/play/src/tests/trash.rs
+films: train/runs/trash/trash-clears-a-street-sun.mp4
+
+The owner wanted the streets to clean themselves: "automated trash trucks that clean the roads of gibs and debris" [D-143]. The sandbox plan had already sketched the comedy of it, a hopper whose blade sweeps in "bins and bodies included, slapstick" [D-143]. What was built is a generic rear-loading refuse truck on the dump truck's frame and cab, painted a municipal green, with a scoop hung at the hopper's sill on the dump truck's powered hinge and a packer that tips up to push what it carries into the closed body.
+
+Getting a dead zombie onto the scoop was a small saga of its own. Backed in gently, the plate's edge just shoved the body along the road; a thin sloping lip still shoved it at a walking pace; only backed in briskly did the body ride up onto the plate and stay. So the truck reverses into the dead at a brisk pace, slapstick by measurement.
+
+The trucks had to drive themselves, and the driver written for them became one of the game's foundations: it gives the inputs a player gives, gas, brake, wheel and gears, so nothing moves the truck but its own wheels, and it follows the town's streets as junctions and carriageways. It was written to be reused, and the tow truck and the cabs later drove on it. Then the owner asked for a face at the wheel, a robot chauffeur after the taxi in an old film, a caricature that heals when shot, and the trash trucks were its first job [D-154]. He also asked that "tire trucks and trash trucks should sleep until needed, etc" [D-168], so they rest in their depot in the south-west outskirts until there is mess to collect.
+
+The owner's first verdict was "the trash truck is awesome, i was expecting a front picker upper and dumping on the top, maybe it can have both? or one truck for each?" [D-143]. Between his two choices the coordinator chose one truck of each, and the front loader got its own page, [[tour/loader|the front loader]]. The rear loader leaves some of the mess behind, and in the first debris test it picked up none where the front loader got nearly half.

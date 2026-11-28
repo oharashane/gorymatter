@@ -1,0 +1,18 @@
+title: The bats
+kind: creature
+summary: Small black bats that sleep in the town's dark places, pour out at night to circle the lamps, and give you away to the zombies when they burst.
+order: 325
+model: bat
+decisions: D-181
+words: bat, bats
+files: crates/play/src/bats.rs crates/play/src/bats/flight.rs
+tests: crates/play/src/tests/bats.rs
+films: train/runs/bats/*.mp4
+
+The bats began as one line from the owner: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." [D-181] They were meant to be harmless. Asked when they should fly, he set their night: "bats should be out all night, maybe most active during darkest part of the night, and go away during sun" [D-181]. So a share of them are out while the moon is up, all of them once it sets, and the sun switch sends every one home to hang asleep.
+
+Physics first [D-03] held even here. A bat is never flown along a path: each is a light body whose two wings make lift and drag worked out every tick from the air going past them, with coefficients measured on a model flapping wing, and it banks, twists its wings and beats harder to go where it wants. The first try was too heavy for its wings and fell out of the sky, so the bat was made lighter, its weight chosen with its wings so it holds level flight at a real bat's speed.
+
+Then came the cost. Shown the first numbers, the owner wondered whether they earned their keep: "they probably serve no purpose other than wasting cpu and network" [D-181]. He kept them on a condition: "keep the bats for now, but let's keep a close eye on impact" [D-181]. So a guard test fails if they ever cost too much, they are drawn instanced, only colonies near a player go out, and a sleeping colony costs nothing measurable.
+
+What gave them a purpose was hearing. A colony startled by a player, a blade, headlights or a shot lets go in a burst the zombies can hear, so walking under the bridge or opening an abandoned car with bats inside calls the nearest of them. Their colour was his call too: "the bats should be black, but if you need some color to see them then those parts should be brown, not gray blue" [D-181]. The factory's dark corners were left out, since a bat steers by a ray ahead and could not find a building's doors. Later the spiders' webs caught them and the spiders ate them [D-184], as he had asked when he listed what the spiders should do [D-182].
