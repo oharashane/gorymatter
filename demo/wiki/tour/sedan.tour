@@ -1,0 +1,17 @@
+title: The sedan
+kind: vehicle
+summary: The town's everyday late-80s car: the first car to crumple, and the car nearly every crash idea is tried on first.
+order: 100
+model: vehicle sedan
+covers: sedan
+decisions: D-24 D-25 D-26 D-34 D-144 D-171 D-196 D-202 D-204
+words: sedan, sedans
+files: vehicles/sedan.toml crates/gmat/src/vehicle.rs crates/play/src/crash.rs crates/play/src/cagecar.rs crates/play/src/meshcar.rs crates/play/src/retro.rs
+tests: crates/play/src/tests/crash.rs crates/play/src/tests/driving.rs crates/play/src/tests/softcar.rs scenarios/sedan-into-a-wall.toml scenarios/sedan-into-a-wall-offset.toml
+films: train/runs/crash2/*.mp4 train/runs/softcar2/*.mp4
+
+The sedan is where the cars of this game began, and it has been the test car ever since. After his first drive the owner wrote "i love the cars! and the sound" [D-24], and in the same breath asked for more: "the cars need even more collision mechanics ... front end smashing, let's really explore what soft body physics we can add" [D-24]. A survey of the options went back to him, and his answer set the course for every car after it: "dents i don't care about, but i am interested in 1 and 2 and 4" [D-25], which meant a crumple zone, panels that bend on hinges that stay bent, and wheels and an engine that a crash can hurt.
+
+Then came the look. He asked for the everyday cars to get "a retro futuristic touch up, can still tell what they were, but a new style" [D-144], liked the first pictures and wanted "an even bolder proposal" [D-144], and chose "C full bolder look, minus wheel covers" [D-144]. What a sedan is made of, its panels and hinges and latches, did not change with its paint.
+
+Crashes stopped being something that happens to the car and became something that happens to whoever sits in it: the driver is a body in the seat, thrown against the glass and the doors and the roof [D-171]. After that the sedan is where a wreck can trap you [D-196], where the cabin cage was tried behind a switch [D-202], and where the everyday cars learned to stand on springs that carry their whole weight [D-204]. The record below is the whole story, decision by decision, in the owner's own words where he gave them.

@@ -1,0 +1,17 @@
+title: Flat tyres
+kind: feature
+summary: A round or the sword through a tyre puts it flat, broken glass on the road now and then; a flat sits lower, grips less and drags, and the repair bay or ten seconds of your hand on it fixes it.
+order: 570
+decisions: D-165
+words: flat, flats, flat tyre, tyre, tyres, puncture
+files: crates/play/src/puncture.rs
+tests: crates/play/src/tests/tyres.rs
+films: train/runs/tyres/*.mp4
+
+The owner's idea came with its own limits: "i'm thinking a fun addition might be flat tires - caused by bullets or melee to tires - maaaybe some debris but certainly not all debris / auto shops can fix flat tires, but also getting out of your car and holding E on the tire for 10s should fix it too" [D-165]. A flat is Jolt's own wheel made smaller, slipperier and draggier, so nothing steers the car toward the flat by rule: the pull is what those changes do. Taken hard at speed, a flat comes off its rim and the bare rim sparks along the road.
+
+The "maaaybe" [D-165] got measured. Broken window glass on the road punctures a tyre now and then. Torn metal punctured too at first, and the dually's plow, tearing panels off a street of cars and rolling over them, punctured its own tyres forty times over its runs and failed its test: far too often for what he had asked, so torn metal punctures nothing by default. He then asked for some trucks to shrug it off, "trash trucks, tow trucks and monster trucks should be immune to broken glass and debris" [D-165], and a round or the blade still flattens them. On the glass rate he wondered whether ten shards in one spot made it too likely, so glassy ground now counts as one area however many windows broke there.
+
+The self-driving machines look after themselves: a robot driver pulls over and fixes its own flat, while a cybercab, which has no robot, limps on, as he put it: "teslas self driving don't need a robot driver" [D-165]. And the first pictures were not flat enough for him, "i need a flatter bottom when still, or some other indicator" [D-165], so a flat is now drawn as its own squashed tyre with a long patch on the road.
+
+One result was kept because it was physical: the sedan pulled away from its flat, not toward it, because it rode on its bump stops and the lowered corner stood it on the other diagonal. Since then D-204 has put the everyday cars on springs that carry their whole weight, and the record does not say how a flat pulls now. Still for the owner to feel: whether one round should be enough for the biggest tyres, and the ten seconds by hand. Wheels knocked clean off came later, on [[tour/wheels-and-axles]].

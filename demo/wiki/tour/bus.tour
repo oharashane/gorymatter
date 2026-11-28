@@ -1,0 +1,18 @@
+title: The school bus
+kind: vehicle
+summary: A full-size yellow school bus whose riders stand and walk about inside while it drives, slow, heavy and easy to smash.
+order: 220
+model: vehicle bus
+covers: bus
+decisions: D-111 D-115
+words: bus, school bus
+files: vehicles/bus.toml crates/play/src/bus.rs crates/play/src/riding.rs
+tests: crates/play/src/tests/bus.rs crates/play/src/tests/busroll.rs
+
+The bus began as one of the owner's wishes, and nearly every word of it became a rule: "school bus (slow, other players can get in and ride in the back, like actually walk around while moving, easy to smash up, maybe some soft body physics)" [D-111]. It was built as an ordinary Jolt car rather than a beam car precisely so players could stand on its floor, and riding was written for it: "A walker stood on a vehicle's body (the bus's floor, a truck's bed, a car's roof) is carried by it" [file:crates/play/src/riding.rs]. The floor pulls on your feet only so hard, so a hard stop throws riders down the aisle and a sharp turn slides them to the back.
+
+Easy to smash meant glass that breaks at a fraction of a car's force and walls below the windows that fold on bend joints; the soft body he mentioned is its bonnet, a sheet of metal that folds in a crash. The folding door first worked on the police siren's key, and the owner set a rule for every vehicle after: "school bus should use E for the door, always E for all doors" [D-111]. Then he went further: "so for the bus, where you are looking should determine whether to drive or use the doors" [D-115], and E has acted on what you look at ever since.
+
+The low point came the day after it shipped: "oh for the bus, not sure if it's the soft body stuff but it tops over way too easily, can't drive it at all / and it's too heavy to flip back / so the bus is useless at the moment" [D-111]. Measured, it was not the soft body: its springs were far too soft, its rear wheels sat on their stops, and it took every kerb as a blow to a rigid frame. Stiffer springs and no anti-roll bars put it back on its wheels, and the wand could right it again. Much later a rare roll at the corner by the lot was traced to zombie remains pinched under its tyres, and from then on the heavy vehicles flatten the dead they run over.
+
+It moved out of the dealership when the owner asked for "one bus, one plow, some police cars surrounding a bldg" [D-131], and now waits at a bus stop in town.

@@ -1,0 +1,19 @@
+title: The front loader
+kind: vehicle
+summary: The trash truck's front-loading sibling, a bucket on long telescoping arms with a spinning broom that sweeps the dead and the wreckage into its body.
+order: 245
+model: vehicle loader
+covers: loader
+decisions: D-143
+words: front loader, loader, front picker upper
+files: vehicles/loader.toml crates/play/src/trash.rs
+tests: crates/play/src/tests/trash.rs
+films: train/runs/trash/front-loader-*.mp4 train/runs/trash2/*.mp4
+
+The front loader exists because the owner pictured a different truck from the one he got. Seeing the first rear loader, he wrote "the trash truck is awesome, i was expecting a front picker upper and dumping on the top, maybe it can have both? or one truck for each?" [D-143], and added "slapstick is good, definitely pick up debris too" [D-143]. The coordinator chose one truck of each. So the front loader is the rear loader's frame, cab and diesel under an open-topped body, with two long arms on a powered hinge that carry a bucket ahead of the bumper, drive it into what lies on the road, and swing it up over the cab to tip it in. Both trucks were set to gather debris too, the panels torn off wrecks and things knocked loose, and the front loader proved the one that got it.
+
+The first version swung its bucket very high, and the owner came back with an engineer's note: "a broom mechanism to sweep items into the loader that gets dumped into the back, and the loader arms should shrink when it goes up so that it doesnt have to empty so high above the truck" [D-143]. Both were built physically. The arms telescope on a powered slide, new to the vehicle format, so the bucket draws in as it rises. The broom is a brush across the bucket's mouth, spun on a hinge like the helicopter's rotor, its bristles sweeping back under the lip faster than the truck drives in.
+
+He watched the film of that round and was not fooled: "based on the video, the trash truck s are still struggling picking things up?" [D-143]. He was right, and the record says so plainly. Timing every phase showed where the minutes went, and the loader was changed to sweep along a line through everything near it before lifting, to lift faster and shake its bucket empty, and to shove an abandoned wreck out of its way instead of waiting for it. In the same scene it then gathered a good deal more of the mess, debris and dead alike.
+
+One fault is left open in the record: a dead body can drape itself over the bucket's back wall at the top of the tip and ride back down with it.

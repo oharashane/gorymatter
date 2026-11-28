@@ -1,0 +1,15 @@
+title: The robots' base
+kind: feature
+summary: The black robots' walled compound round the factory and the shooting range, with its gate, its command tower, its cells and the robots at work who jail or terminate whoever crosses them.
+order: 615
+decisions: D-189
+words: robots' base, the base, base, command tower, cells, termination, zap
+files: crates/play/src/base.rs crates/play/src/city/base.rs
+tests: crates/play/src/tests/base.rs
+films: train/runs/base/*.mp4
+
+The base is where the robots of [[tour/robots]] stop being a rumour and start having somewhere to be. The owner's design for them was unusually complete before a wall went up: "All-black Terminator-style metal skeletons; slow, diligent, tough and stable, 'opposite of the zombies'. Neutral unless you interfere with their work" [D-189]. They run a secret compound round the factory and the shooting range, "Trump is the secret leader, in a protected command tower on the base" [D-189], and "They take you to a cell on base that you can fight, break out of, or friends can break you out of" [D-189]. Asked about the street running between the two yards, he said "two walls is fine" [D-189], and on the coordinator's note the tower was rebuilt tall and imposing.
+
+The robots at work are physics, not scripts: a guard's fist knocks a zombie's head off by the momentum its forearm gives up, and provoking one brings every robot near. The first round asked whether they should walk faster, and his answer set a tone: "slow walking robots. maybe in terminator mode they could run" [D-189]. Fallen robots were replaced from the factory as a stopgap, which he accepted as "fine for now but we need something eventually, maybe they have simple short range teleportation, a quick zap to a near by spot back to upright posture" [D-189].
+
+That one line grew into the zap, which went through several looks. The first was a flash of sparks; then came a liquid-metal puddle the robot sinks into and rises from on the level, and a stream of light where the height changed, and the owner's verdict on the pair was "the robot zapping is excellent" [D-189] but "puddles vs zaps look too different" [D-189]. The stream was dropped; now it is always the puddle, fading out over a wall or a ledge so nothing is seen passing through, and on whether a robot may zap where it cannot see, "i like the idea of zapping anywhere, even out of sight" [D-189]. Along the way a fix for robots stepping down off a kerb's very edge was tried on the courses and not kept, and turning all the way round before walking on was. How the robots carry whoever they catch, and how a friend breaks them out, is the story of [[tour/electric-bubble]].

@@ -1,0 +1,19 @@
+title: The police roadster
+kind: vehicle
+summary: The roadster in police black and white with a light bar, an easter egg you order by a tiny star, and now and then a robot's patrol car.
+order: 175
+model: vehicle roadcop
+covers: roadcop
+decisions: D-145 D-191
+words: police roadster, roadcop
+files: vehicles/roadcop.toml crates/play/src/roadster.rs crates/play/src/police.rs
+tests: crates/play/src/tests/roadster.rs crates/play/src/tests/police.rs
+films: train/runs/screens/roadcop.mp4
+
+This car is the oldest wish in the roadster's story. Before there was any roadster at all, the owner asked for "an electric super car (tesla's roadster 2.0?) as police car" [D-145]. When the roadster itself was built, the police one was left as a question, and his answer came back in two parts: "yes let's see a police roadster, and pit garage can create roadsters" [D-145], and then how it should feel to find: "police roadster should be an ester egg, mostly hidden, a special option you might overlook when selecting a police car maybe? or roadster?" [D-145].
+
+So it is the roadster in every piece, its motors, its vessel of air and its thrusters, with a light bar across the spine of its roof, its weight taken off the chassis so it weighs what the roadster does. Black with white doors and a white spine, like the police car, with the police car's glowing cyan stripe. Its bar flashes red and blue whether anyone is in it or not, and L turns its siren off and on. The self-driving keeps off L on purpose, so the two never fight over a key.
+
+The hiding is the charm. It has no home, it is on no terminal's list and in no help. On the menu of a terminal that builds the roadster, the roadster's button carries a tiny dim star in its corner, and a click on the star itself, not the button, lights it and orders the police one. The record's own description of the car ends on a wink: "There may be more to the roadster than meets the eye." [D-145]
+
+Then the robots took to the roads. The owner wanted them driving "the police cars (incl. the rare police roadster and police cyber truck)" [D-191], so every so often a robot's patrol car turns out to be this one, rolling about town on its own business. See [[tour/roadster|the roadster]] for the car underneath and [[tour/police|the police car]] for the everyday one.

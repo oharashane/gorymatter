@@ -1,0 +1,19 @@
+title: The crawlers
+kind: creature
+summary: City zombies that have lost an arm, a leg or both, and the top halves the sword leaves, crawling on brains trained for cut bodies.
+order: 310
+model: zombie city-zombie !thigh_l !thigh_r
+bodies: city-zombie-no-arms city-zombie-no-legs city-zombie-one-arm city-zombie-one-leg city-zombie-top-half
+decisions: D-55 D-199
+words: crawler, crawlers, crawls, legless
+files: bodies/city-zombie-no-arms.gmbd bodies/city-zombie-no-legs.gmbd bodies/city-zombie-one-arm.gmbd bodies/city-zombie-one-leg.gmbd bodies/halves bodies/cuts.sh policies/city-zombie-no-arms/crawl.gmpl policies/city-zombie-no-legs/brain.toml policies/city-zombie-one-arm/crawl.gmpl policies/city-zombie-one-leg/crawl.gmpl policies/city-zombie-top-half/brain.toml
+tests: scenarios/zombie-drops-to-crawl.toml scenarios/zombie-legless-crawls.toml scenarios/zombie-loses-its-legs.toml
+runs: crawl* head* turn* halves/*
+policies: city-zombie-no-arms city-zombie-no-legs city-zombie-one-arm city-zombie-one-leg city-zombie-top-half
+films: train/runs/slice/half*.mp4
+
+The crawls were trained on the city zombie cut four ways, without an arm, both arms, a leg or both legs, on the day the owner turned from the lab to the game: "let's put a pin in the zombie and character model training and demos and get back to the rest of the game" [D-15]. For days they sat unused. When the horde was built from what was already trained, every cut was measured, and a city zombie that lost an arm or a leg got the crawl made for that body; a crawl trained without one side's limb now drives the other side's loss as its mirror image, the same controller on a mirrored body, nothing filtered [D-55]. The legless crawl stayed the weak one: in the first count only three of eight legless zombies crawled more than a metre, and the record files it under that parked work [D-55].
+
+The sword reopened it. Once a blade could cut a body along its own line, a zombie cut in two at the trunk kept its top half, and the legless crawl, learned with its hips on, sent that half the wrong way. The owner asked for the fix and the reasons: "should fix the backwards crawl when cut in half, but let's walk through why it's complicated and not cheap" [D-199]. The interim was a writhe, the crawl asked one way and then the other, and the halves bleed out. A crawl for top halves of many cuts was then trained over five runs: the first did not learn to crawl; the second learned, but in the game did no better than the writhe, and nor did the three nights after it, because a real stroke leaves halves the lab never made and the crawl does not turn toward someone behind its head [D-199]. It is kept behind a switch that stays off. On the films the owner's verdict was plain: "writhe looks good" [D-204].
+
+A crawler is not finished when it falls: it bites at the feet and legs [[tour/bites]], and it can pick up a limb that fits and put it back on [[tour/limb-reattach]].

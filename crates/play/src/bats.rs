@@ -417,7 +417,7 @@ fn folded_shape() -> Result<Shape, Box<dyn std::error::Error>> {
 
 /// The bat as the page draws it: one part the page builds (its body, head, ears and two wings that
 /// beat while it flies), dead or alive.
-fn vis(dead: bool) -> Vec<Vis> {
+pub(crate) fn vis(dead: bool) -> Vec<Vis> {
     let mut c = json!({"bat": 1});
     if dead {
         c["dead"] = json!(1);

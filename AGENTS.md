@@ -54,6 +54,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - `demo/wiki`: the lab's wiki (D-73), what `/lab/` serves: `index.html` the shell,
   `pages/*.wiki` the topic pages, `data.json` made from the repo by `cargo run --release -p lab
   --bin wiki` (deploy runs it; not committed). The player is its Replays page, `/lab/player`.
+  Its tour (D-210): `demo/wiki/tour/<id>.tour`, a page per car, creature and ability, its head and
+  opening words by hand, the rest made from the record (`crates/lab/src/bin/wiki/tour.rs`); the
+  models it turns are `tour-<id>.json`, written by `target/release/play --tour demo/wiki` and drawn
+  by the game page itself opened as `/?tour=<url>`; `scripts/wiki-films.py` copies its films small.
+  Every vehicle file, body and brain must be on a tour page (`--check` says which is not).
 - `docs/`: findings and design notes. `docs/jolt-spike.md` is why the engine is Jolt.
 - `vendor/oxijolt` (the Rust binding) and `vendor/oxijolt-sys` (joltc and Jolt 5.6 itself), both
   with our additions, used through `[patch.crates-io]` in the root `Cargo.toml`. Jolt is compiled

@@ -1,0 +1,18 @@
+title: The 18-wheeler
+kind: vehicle
+summary: A long-nose tractor coupled by a real joint to a loaded box trailer, very heavy, with a real heavy hauler's gearbox, a jackknife on the hand brake and no getting it back once it tips.
+order: 225
+model: vehicle semi
+covers: semi trailer
+decisions: D-112
+words: 18-wheeler, 18 wheeler, 18wheeler, semi, rig, tractor, trailer
+files: vehicles/semi.toml vehicles/trailer.toml crates/play/src/semi.rs
+tests: crates/play/src/tests/semi.rs crates/play/src/tests/trucks2.rs
+
+The owner's ask was short and unusually exact: "18 wheeler, by the warehouse (real two piece, tractor pulling the trailer, very very heavy, more gears, try to be somewhat realistic)" [D-112]. So the rig is two vehicles, not one: a long-nose tractor on ten wheels and a loaded box trailer on eight, held together by a joint from the fifth wheel to the kingpin that swings freely, pitches and rolls a little, and tears loose in a hard enough crash. It stands hitched in the freight yard.
+
+Very very heavy turned out to fight the physics engine at every step. Jolt's default damping, harmless on a car, held the whole rig far below a truck's speed, so the vehicle files learned to set their own drag. Jolt's locked tyres never slid sideways, so the hand brake could not fold the trailer, and a sliding tyre was added to the engine's own code so that a locked axle lets go across as well as along; with it, the hand brake pulled in a turn swings the trailer round in a real jackknife. Its anti-roll bars at first pumped the parked rig off the ground and kicked the tractor about under power until they were softened.
+
+The owner drove it that evening: "18 wheeler is great, if you tip it, there is no turning back but that might be part of the fun. it might need more then 10 gears?" [D-112]. The tipping was left alone, and the ten gears became eighteen on a real heavy hauler's ratios, two paddle presses to skip one. Then a sharper question: "im not sure about the 18wheeler gears, are the low gears correctly tuned? because it seems like 1-5 are all the same" [D-112]. They were the same, though not for the ratios: full throttle spun the drive tyres in every low gear. The answer was physical, an engine controller that limits torque in the low gears as a real heavy truck's does, so each low gear now pulls through its own speeds.
+
+It went on to be built at the race track's pit garage too, its trailer coupled behind it [D-136]. Still open in the record: hitching a trailer by backing under it, and the air brakes' lag.

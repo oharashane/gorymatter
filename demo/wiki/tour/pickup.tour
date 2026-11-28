@@ -1,0 +1,18 @@
+title: The pickup
+kind: vehicle
+summary: A compact late-80s style work truck on a turbo diesel, slow to top speed and built to be very hard to wreck.
+order: 200
+model: vehicle pickup
+covers: pickup
+decisions: D-118 D-144
+words: pickup, pickups, compact pickup
+files: vehicles/pickup.toml crates/play/src/pickup.rs crates/play/src/retro.rs
+tests: crates/play/src/tests/workcars.rs crates/play/src/tests/trucks2.rs
+
+The pickup came out of a list of new cars the owner asked for, and his one line for it set its whole character: "toyota hilux pickup (not fast, but nearly indestructible)" [D-118]. The make was only a pointer, as he said himself: "generic names are great, it's just inspiration" [D-118]. So it is a nameless late-80s style compact pickup: a small turbo diesel on a ladder frame, four-wheel drive, a bench for two and an open bed that carries riders standing.
+
+Nearly indestructible had to be earned by its metal, because nothing in this game skips damage; the rule stays "in a real physical game, no one is safe" [D-84]. Its panels, latches and frame ends were rated far above the sedan's, and the engine was set back on the frame's rails behind a low steel bull bar, so a wall meets the bar before it reaches the engine or the lamps. The test that came out of it is plain: into a wall at speed, the pickup loses nothing where the sedan loses its lamps.
+
+His verdict came back: "the van and truck are great. i think the truck should be and feel a little lighter, but its nice" [D-118]. It was taken toward a real compact pickup's weight, with a lighter flywheel and wheels, firmer springs and a slightly weaker diesel, so it pulls off the line quicker but stays as slow at the top and as hard to break. The weak spot the record admits is its side: a car into it at speed can still roll it.
+
+Then came the restyle, the owner's "retro futuristic touch up, can still tell what they were, but a new style" [D-144]. The faded red pickup went pearl white, with a wedge nose and buttresses from the cab's roof to the bed. Without its bull bar it lost its lamps in a wall again, until its front bumper took the bar's place and strength and it came through whole once more. Later, when berserk spiders learned to tear doors off, the pickup's door held in every start [D-208].

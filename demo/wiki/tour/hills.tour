@@ -1,0 +1,16 @@
+title: Gentle hills
+kind: feature
+summary: A proof of concept that lays the town over gentle swells behind a setting, measured against the level town for everything that moves, with the zombies' walks trained again on slopes.
+order: 610
+decisions: D-186
+words: hills, hilly, slopes, slope
+files: crates/play/src/city/hills.rs
+tests: crates/play/src/tests/hills.rs
+runs: slopes/slope-*
+films: train/runs/slopes/*.mp4
+
+The hills came out of the daily town. While the owner was looking at regenerated plots he added "part of the city regen work i want to consider slight hills and elevation changes, nothing huge, just some general unevenness, but careful with self driving cars and zombies, so consider it a poc" [D-186]. So it was built as exactly that: a setting, off by default, that lays the town over a few broad swells and hollows fading to level before the highway, with every street, kerb and building set down on the ground beneath it.
+
+Then everything that moves was measured on it against the level town. The cabs arrived as before, the spiders hunted as before, but the zombies fell over more, and that became the question put to the owner: "zombies falling 70% more on 2 m hills and 36% more on 1 m" [D-186]. He chose the gentler ground, "let's try 1m for now" [D-186], and on doors that stood off the street he asked that they "does need to meet street, so either level or create foot steps/porches" [D-186]. On the one-metre hills two quiet faults turned up and were mended: severed pieces falling through the laid asphalt, and two sleeping zombies endlessly waking each other with a touch.
+
+The walking was the real work. His word was "train on slopes, timing doesn't matter" [D-186], and a run of about four hours by day retrained both of the city zombie's walks with the floor tilted in most episodes. The first try to ship both broke a long list of tests, and when the owner looked at the flaky ones his answer was that they "sound like flaky tests that should either be dropped or rewritten" [D-186]. In the end only one of the two slope walks shipped, and not as a replacement: "the new zombie walk is ok as an additional walk style, but let's keep it as variation" [D-186]. The getting-up training that grew out of those falls is on [[tour/getting-up]]. The hills are still a proof of concept, turned on for real at one metre, with the level town one setting away.

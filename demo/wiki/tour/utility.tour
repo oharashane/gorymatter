@@ -1,0 +1,17 @@
+title: The utility trailer
+kind: vehicle
+summary: A small open steel trailer on two little axles that comes with the trailer hitch kit and rides behind a truck on a real ball joint.
+order: 260
+model: vehicle utility
+covers: utility
+decisions: D-158
+words: utility trailer, small trailer, trailer hitch, hitch
+files: vehicles/utility.toml kits/hitch.toml
+tests: crates/play/src/tests/kits.rs
+films: train/runs/contraptions/kit-hitch.mp4
+
+The utility trailer is the smallest vehicle on the tour, and it exists because the owner wanted the factory to make more than cars. He asked for contraptions and, unsure which, opened the door wide: "im not sure yet what contraptions, give some suggestions, try some things out, maybe stuff that we already have code for (like adding blades or cold air boosters to other cars? or plows, or trailer hitches?), maybe stuff we dont have yet?" [D-158]. He did not want money, mining or crafting, so every bolt-on kit is free and goes on at once at a station. The trailer hitch was one of the first six, and the utility trailer is what it pulls.
+
+It is a vehicle file like any other: a steel bed with low sides and a drop tailgate on two small axles close together, an A-frame tongue out to a coupler, and a jack leg it rests on alone. Its weight sits a little ahead of its axles so that a share of it bears on the tongue, the way a trailer should be loaded, and its wheels roll free like the big rig's trailer's. Fitting the hitch rebuilds the truck where it stands with a receiver and a ball on its tail, and the trailer is made behind it and held to the ball by a ball joint that tears off past a rating, judged the way a weld is.
+
+The hitch fits the pickups, the dually, the jeeps, the van and the cyber truck. On foot, E at the ball uncouples the trailer, and with the ball backed under its coupler E couples it again; standing alone, its hand brake holds it. In its test the pickup pulled it up to speed, through a held turn and to a stop with the coupler never straying from the ball. The record holds no verdict from the owner on it yet, only a list of further kit ideas put to him.

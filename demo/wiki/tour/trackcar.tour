@@ -1,0 +1,17 @@
+title: The track car
+kind: vehicle
+summary: A light open car of exposed tubes, fast and sharp, first hidden in a lock-up garage and later lined up ready in the pit garage in the owner's own spec.
+order: 130
+model: vehicle trackcar
+covers: trackcar
+decisions: D-110 D-113 D-156
+words: track car, track cars, trackcar
+files: vehicles/trackcar.toml crates/play/src/fastcars.rs crates/play/src/ready.rs crates/play/src/comeback.rs
+tests: crates/play/src/tests/fastcars.rs crates/play/src/tests/trackbend.rs crates/play/src/tests/trackspec.rs
+films: train/runs/trackspec/*.mp4 train/runs/sightlines/sound/trackcar-electric.mp4
+
+The owner's line for this car read like a treasure hunt: "ariel atom (light fragile, but fast and excellent control, hiding in a garage somewhere in town)" [D-110]. So it is an open car with its tube frame in plain sight, a high-revving four behind the seats, sticky tyres and a low centre of mass, and it was hidden: a brick lock-up on the edge of town, the farthest such spot from where players start, its steel door swinging up at E.
+
+The frame was the first puzzle. Its front end swung up in a hit and sprang back, and nobody found where the load went. The owner's ruling had a condition in it: "track car can bend the frame but only if it doesn't effect the cars stability" [D-110]. Then he sharpened it: "i didn't mean the car should drive perfectly after being bent. i only meant what ever changes you make to the car, make sure an unfinished car still drives really well on the track" [D-110], unfinished meaning undamaged. So it now bends and stays bent in a hard hit, and a fresh one drives exactly as it did. The same care came up again much later, when bent axles arrived: "if changing the track car makes it less stable then no, i'd rather not mess with that one yet" [D-202].
+
+The shop was never allowed to build it ("but not the track car or the 18 wheeler" [D-113]); instead a taken one comes home to its garage after a minute. Then the race track gave it a second home. The pit garage keeps two ready in red and blue (D-156), and after the owner built one at the factory and drove it, he wrote "it was absolutely amazing ... i think we need the cars prebuilt by the track to have some of these specs, at least the track car" [D-156]. His own order, a race engine, stiff springs, lowered, soft tyres and the electric motor, is now what the pit garage's track cars carry.

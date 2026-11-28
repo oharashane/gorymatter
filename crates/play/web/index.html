@@ -65,6 +65,9 @@
 html, body { height: 100%; margin: 0; background: var(--void); color: var(--ink); overflow: hidden; }
 body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; background: var(--void); }
+/* the lab's tour (D-210): the thing alone, nothing of the game over it */
+body.tour > :not(#view):not(.tour-say) { display: none !important; }
+.tour-say { position: fixed; left: 12px; right: 12px; bottom: 10px; font: 14px/1.3 ui-monospace, Menlo, monospace; color: #8a90a0; text-align: center; pointer-events: none; }
 /* the frame rate and a dot for the connection: green live, amber waiting, red gone (D-103) */
 .status { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 7px; align-items: center; color: var(--dim); font-size: 17px; font-variant-numeric: tabular-nums; text-shadow: 0 0 6px #000; pointer-events: none; }
 .status i { display: block; width: 7px; height: 7px; border-radius: 50%; background: #e0a030; box-shadow: 0 0 4px #000; }
@@ -13067,6 +13070,7 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (TOUR) { tourFrame(dt); return; } // (the lab's tour: the thing alone, D-210)
   U.time.value += dt;
   moonT = (moonT + dt * moonRate) % 1;
   // (the sun switch's day, faded in and out, D-125)
@@ -13081,7 +13085,115 @@ camera.position.set(0, 40, 120);
 camera.lookAt(0, 0, 0);
 resize();
 // (into the game at once with a name kept from before; else when one is typed and play clicked)
-if (hasName()) connect();
+// ---------------------------------------------------------------- the lab's tour (D-210)
+// `/?tour=<url>`: one car, creature or prop drawn alone from the file `play --tour` wrote for it (its
+// objects as a welcome carries them, each posed as a full snapshot sends it, the meshes they draw
+// with), by this page's own `addObj`, turning under an orbit camera, for the wiki's tour. No socket,
+// no town. Drag turns it, the wheel or two fingers zoom, a double click starts it turning again. Only
+// a file from this page's own server is read.
+const TOUR = (() => {
+  try {
+    const v = new URLSearchParams(location.search).get('tour');
+    if (!v) return null;
+    const u = new URL(v, location.href);
+    return u.origin === location.origin ? u.href : null;
+  } catch (e) { return null; }
+})();
+const tour = { yaw: 0.7, pitch: 0.3, dist: 8, near: 1, far: 60, centre: new T.Vector3(), spin: true, drag: null, pinch: 0, ground: null };
+function tourSay(text) {
+  let el = document.querySelector('.tour-say');
+  if (!el) { el = document.createElement('div'); el.className = 'tour-say'; document.body.appendChild(el); }
+  el.textContent = text;
+}
+function tourStart() {
+  document.body.classList.add('tour');
+  // (nothing of the night's sky or the game's effects: the moon's disc and the stars follow a
+  // player's eye, and here there is none)
+  for (const c of scene.children) if (!c.isLight) c.visible = false;
+  scene.fog = null;
+  scene.background = new T.Color(0x0d1018);
+  ambient.intensity = 0.62;
+  moon.intensity = 0.9; moon.position.set(6, 12, 8); moon.target.position.set(0, 0, 0);
+  sun.intensity = 0.35; sun.color.set(0xffd2a0); sun.position.set(-8, 5, -6); sun.target.position.set(0, 0, 0);
+  for (const l of [moon, moon.target, sun, sun.target]) { l.updateMatrix(); l.updateMatrixWorld(true); }
+  camera.fov = 38; camera.near = 0.05; resize();
+  // (every input is the orbit's: none reaches the game's own handlers)
+  const stop = (e) => { e.stopImmediatePropagation(); };
+  addEventListener('pointerdown', (e) => { stop(e); if (e.button > 0) return; tour.drag = { x: e.clientX, y: e.clientY }; tour.spin = false; }, true);
+  addEventListener('pointermove', (e) => {
+    stop(e);
+    if (!tour.drag || tour.pinch) return;
+    tour.yaw -= (e.clientX - tour.drag.x) * 0.008;
+    tour.pitch = Math.max(-0.15, Math.min(1.45, tour.pitch + (e.clientY - tour.drag.y) * 0.006));
+    tour.drag = { x: e.clientX, y: e.clientY };
+  }, true);
+  addEventListener('pointerup', (e) => { stop(e); tour.drag = null; }, true);
+  addEventListener('pointercancel', (e) => { stop(e); tour.drag = null; }, true);
+  addEventListener('wheel', (e) => { stop(e); e.preventDefault(); tour.dist = Math.max(tour.near, Math.min(tour.far, tour.dist * Math.exp(e.deltaY * 0.0012))); }, { capture: true, passive: false });
+  addEventListener('touchstart', (e) => { stop(e); if (e.touches.length === 2) tour.pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }, { capture: true, passive: true });
+  addEventListener('touchmove', (e) => {
+    stop(e);
+    if (e.touches.length !== 2 || !tour.pinch) return;
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    tour.dist = Math.max(tour.near, Math.min(tour.far, tour.dist * tour.pinch / Math.max(1, d)));
+    tour.pinch = d;
+  }, { capture: true, passive: true });
+  addEventListener('touchend', (e) => { stop(e); if (e.touches.length < 2) tour.pinch = 0; }, { capture: true, passive: true });
+  addEventListener('dblclick', (e) => { stop(e); tour.spin = true; }, true);
+  for (const k of ['click', 'mousedown', 'mouseup', 'contextmenu', 'keydown', 'keyup']) addEventListener(k, stop, true);
+  fetch(TOUR, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('not made here (' + r.status + ')')))).then((d) => {
+    meshDefs = [];
+    for (const k of Object.keys(d.meshes || {})) meshDefs[Number(k)] = d.meshes[k];
+    const box = new T.Box3(), groups = [];
+    for (const o of d.objs || []) {
+      addObj(o);
+      const e = objs.get(o.id);
+      if (!e) continue;
+      e.group.position.set(o.p[0], o.p[1], o.p[2]);
+      e.group.quaternion.set(o.q[0], o.q[1], o.q[2], o.q[3]);
+      e.group.visible = true;
+      e.group.updateMatrix(); e.group.updateMatrixWorld(true);
+      if (e.flame) e.flame.visible = false;
+      groups.push(e.group);
+      // (a bat is drawn by the bats' shared instanced parts, D-181: placed once, its wings spread)
+      if (e.flap && batParts) {
+        e.flap.open = 1; e.flap.a = 0.25; placeBat(e);
+        for (const m of [batParts.body, batParts.head, batParts.ears, batParts.wings]) m.instanceMatrix.needsUpdate = true;
+        box.expandByPoint(e.group.position.clone().addScalar(0.35)).expandByPoint(e.group.position.clone().addScalar(-0.35));
+      }
+      // (a little light of its own on what the town's lamps would light, so its colours read)
+      for (const m of e.mats) if (m.mat && m.mat.emissive && !m.glow && m.albedo) m.mat.emissive.copy(m.albedo).multiplyScalar(m.mesh ? 0.18 : 0.08);
+    }
+    for (const g of groups) box.expandByObject(g);
+    if (box.isEmpty()) { tourSay('nothing to draw'); window.__tour = { ready: true, error: 'empty' }; return; }
+    const size = box.getSize(new T.Vector3()), r = Math.max(0.3, size.length() / 2);
+    box.getCenter(tour.centre);
+    // (far enough that it fits across the narrower of the frame's two ways)
+    const half = Math.min(T.MathUtils.degToRad(camera.fov / 2), Math.atan(Math.tan(T.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+    tour.dist = Math.max(1.2, r / Math.sin(half) * 1.02);
+    tour.near = tour.dist * 0.25; tour.far = tour.dist * 4;
+    // a floor to stand it on: a dark disc and a faint grid of metres
+    const R = Math.max(2, r * 1.6);
+    const disc = new T.Mesh(new T.CircleGeometry(R, 64), new T.MeshLambertMaterial({ color: 0x1a1e28 }));
+    disc.rotation.x = -Math.PI / 2; disc.position.set(tour.centre.x, box.min.y - 0.005, tour.centre.z);
+    const grid = new T.GridHelper(Math.ceil(R) * 2, Math.ceil(R) * 2, 0x3a4256, 0x262c3a);
+    grid.position.set(tour.centre.x, box.min.y - 0.002, tour.centre.z);
+    for (const m of [disc, grid]) { m.updateMatrix(); m.matrixAutoUpdate = false; scene.add(m); m.updateMatrixWorld(true); }
+    tourSay('');
+    window.__tour = { ready: true, objs: groups.length, size: [size.x, size.y, size.z], min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] };
+  }).catch((e) => { tourSay(String(e && e.message || e)); window.__tour = { ready: true, error: String(e && e.message || e) }; });
+}
+function tourFrame(dt) {
+  if (tour.spin) tour.yaw += dt * 0.35;
+  const c = tour.centre, cp = Math.cos(tour.pitch);
+  camera.position.set(c.x + Math.sin(tour.yaw) * cp * tour.dist, c.y + Math.sin(tour.pitch) * tour.dist, c.z + Math.cos(tour.yaw) * cp * tour.dist);
+  camera.lookAt(c);
+  camera.updateMatrixWorld();
+  renderer.info.reset();
+  renderer.render(scene, camera);
+}
+if (TOUR) tourStart();
+else if (hasName()) connect();
 requestAnimationFrame(frame);
 window.__carried = () => carried;
 // (the tests: a sound made offline, its envelope: the level each 5 ms, and its peaks, D-70)

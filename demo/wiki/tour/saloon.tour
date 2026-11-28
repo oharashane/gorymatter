@@ -1,0 +1,19 @@
+title: The sports saloon
+kind: vehicle
+summary: A light late-eighties two-door that pulls hard and keeps its line, the owner's beamer, kept in the dealership's showroom.
+order: 135
+model: vehicle saloon
+covers: saloon
+decisions: D-117 D-131
+words: sports saloon, saloon, beamer, old bmw
+files: vehicles/saloon.toml crates/play/src/sportcars.rs crates/play/src/city/homes.rs
+tests: crates/play/src/tests/sportcars.rs
+films: train/runs/carscale/drive-saloon.mp4
+
+The saloon and the rally car were ordered together, in one short note: "some new cars please: / old bmw (great control and acceleration) / rally car (amazing control and acceleration, not as light/fast as track car)" [D-117]. As with every car here, the make was a mood and not a model, and he said so himself: "generic names are great, it's just inspiration" [D-117]. So the game has the `saloon`, with no badge and no twin grille.
+
+Great control and acceleration became a recipe. A light two-door built as the sedan is, shorter, lower and wider at its arches; a high-revving four along the car driving the rear wheels through a close-ratio five-speed; its weight about half on each axle; firm, well-damped springs it actually sits on, because the bus had taught that Jolt sizes springs for the chassis alone. Its tests ask it to reach speed a second and more before the sedan with little slip, and to come through the held turn and the lane change without spinning or swinging. On the dirt track it went round nearly as fast as the rally car, while the sedan got stuck in the rock garden. What was left for the owner was the feel: whether it turns in sharply enough.
+
+It first stood in the car lot's north row. When the lot became a dealership, the owner called it by his own name for it: "yeah let's put the beamer and the challenger in the show room for now" [D-131], and it moved onto the showroom floor behind clear glass beside the muscle car. Later, when the cars by the race track were given sticky tyres, he added that "the beamer should get the sticky tires, maybe not the stiff ride" [D-156].
+
+Like the other closed cars it was made bigger in the end, so its driver could lean back with the head still under the roof and the feet inside the floor (D-202).

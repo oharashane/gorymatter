@@ -1,0 +1,18 @@
+title: The city e-bike
+kind: vehicle
+summary: A heavy teal step-through share bike on a weak hub motor, slow to build speed, quick to steer, waiting in its rack for whoever takes it.
+order: 270
+model: vehicle ebike
+covers: ebike
+decisions: D-119 D-151 D-192
+words: e-bike, e-bikes, ebike, ebikes, city e-bike, share bike
+files: vehicles/ebike.toml crates/play/src/ebike.rs
+tests: crates/play/src/tests/ebike.rs
+
+The e-bike started as a throwaway line from the owner, "also add some city ebikes" [D-119], and a first plan that was much too elaborate: several docks of bikes and a motor that helped only while you pedalled. He cut it down to what he wanted: "let's just say the ebike can go to 25mph slowly (unless downhill), lighter and quicker/easier to steer / we don't need so many bikes, maybe two racks, one bike each, but they respawn when taken" [D-119]. So the town has two racks with one teal share bike in each, and a fresh one stands in its rack a little while after one is ridden away.
+
+Under the drawing it is the motorbike's kind of vehicle, Jolt's motorcycle with nothing holding it up but its rider, so it can be dropped like any bike. A weak motor geared straight to the back wheel builds speed slowly and runs out of push on its own, with no cap. Quick steering came from a steeper fork, a quicker lean and a rule that never asks for more lean than its bars can hold at its speed. There is no key: a pedalled bike has no starter and nothing to stall, so no zombie hears an engine; only a faint whirr from the hub while it gives. A small display on a stalk turns with the bars, because the owner had said "everything should be physical as much as possible" [D-81].
+
+The first drawing was too busy. The owner asked to "simplify the ebike design, its too elaborate compared to the other models, and needs a retro futurism push as well" [D-151], and some seventy drawn pieces became about twenty. On the pictures he trimmed it further: "ebike: yeah let's drop the crank and pedals, and keep the wheels empty/spoked" [D-151]. Later, when the real player's body took the place of the old box rider on both bikes, his answer settled how you sit on it: "no pedaling because there are no pedals" [D-192]. Your feet rest either side of its frame.
+
+Still open in the record: the front mudguard and the basket do not turn with the bars, and nothing charges a bike in its rack.

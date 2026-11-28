@@ -1,0 +1,16 @@
+title: Bites
+kind: feature
+summary: How a zombie bites: by contact and never by distance, its head on your body for the hold and its hands gripping, and then the slow red turn into one of them.
+order: 425
+decisions: D-84 D-139 D-185
+words: bite, bites, bitten, lunge
+files: crates/play/src/bite.rs crates/play/src/wounds.rs crates/lab/src/bite.rs
+tests: crates/play/src/tests/bite.rs crates/play/src/wounds.rs crates/lab/src/bite.rs
+runs: bite/*
+films: train/runs/bite/*.mp4
+
+A bite began as a matter of distance, and the owner's rules for wounds made it count: "zombie bite: injury and turn into zombie in 10s" [D-84], healed if you reach the hospital in time. After playing it he wanted the turn drawn out, "extended to 20s with increasingly redeeming and distortion of the first pov" [D-139], reddening as the record reads it, so now the view tints, sways and blurs until you stand up as one of them.
+
+Then he looked at how a zombie got you and did not like it: "zombies need the same physical attack too, no kill by distance" [D-185], and "i just want to make sure it isn't just proximity, i want contact" [D-185]. Measured first, the old bite had worked through a solid wall. Contact means the zombie's head itself on your body for the hold: a lunge head first once its body is on you, a crawler biting at your feet and legs. It bit about half as often as the distance had, eight tests failed, and the branch waited for the owner, who was in no hurry: "no rush on merging, no one playing for a while" [D-185]. He also said "yes fighting or running to break free" [D-185], so a punch or a sprint breaks a hold.
+
+A learned bite lunge was trained over three rounds of nights on the city zombie. Its picks bit more often in the town than the walk's own lunge but fell more, no pick passed every test the walk's lunge passes, and it stays behind a switch, off. Watching the films, the owner asked "can the zombie arms pull its head closer to the player when trying to bite, with grippy hands?" [D-185] and ruled "zombies lunging backwards is no good though, like that one video" [D-185]. So the hands grip on a spring, the lunge goes forward only, and a zombie holding someone it cannot reach shuffles in rather than leaning on locked arms. He kept the contact bite and asked for a reach to seated riders and broken windows: "attempt reach to bite" [D-185]. The windows have their own page, [[tour/windows|the windows]].

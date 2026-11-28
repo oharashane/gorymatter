@@ -1,0 +1,17 @@
+title: The cyber truck
+kind: vehicle
+summary: A stainless-steel wedge of one rigid body on an electric motor to all four wheels, so good it had to be nerfed with a small battery.
+order: 165
+model: vehicle cyber
+covers: cyber
+decisions: D-52 D-74 D-86 D-164
+words: cyber truck, cyber trucks, cybertruck
+files: vehicles/cyber.toml crates/play/src/cyber.rs crates/play/src/battery.rs crates/play/src/electric.rs
+tests: crates/play/src/cyber.rs crates/play/src/battery.rs crates/play/src/electric.rs crates/play/src/tests/ev.rs
+films: train/runs/fire/cyber.mp4 train/runs/screens/cyber.mp4 train/runs/hands/cyberpull.mp4 train/runs/loop2/loop-cyber-*.mp4
+
+The cyber truck is the exception to every rule the other cars live by, and the owner wrote the exceptions himself: "i want to add a tesla cyber truck (no soft body, just steel unibody, no gears, just pure electric power)" [D-52], and "jeep and cyber truck should be 4wd" [D-52]. So its chassis became something new in the files, one rigid body made from a side view carried across its width. Nothing crumples, nothing comes off, and an electric motor drives all four wheels through one fixed reduction, all its torque from a standstill.
+
+That made it too good. The record keeps the complaint, "perfect fast, perfect control" [D-74], and his choice of cure: "for now let's do the battery idea, minimal hud, just a small phone-like battery icon that turns red when on low, and let's use power fairly quickly" [D-74]. He also asked it to be quicker, "0-60 in 3s?" [D-74], and having driven it, "cyber truck needs much smaller battery, like 30s atfull throttle, 1 minute at moderate usage" [D-74]. When the roadster came he eased it: "move the cybertruck to more like a 90sec battery" [D-145].
+
+Its steel set other rules too. "let's say cybertruck windows are bullet proof" [D-86]: a round stops on its glass in sparks, and its sealed cabin keeps out what would reach anyone else. His later wish for "the silver cybercab" [D-164] to reflect was read as this truck, so its steel now shows the sky. The spiders were told to leave it alone, "i don't think any car should be safe (maybe cyber truck though)" [D-187], then "cyber truck safe from spiders (for now)" [D-187]: its roof is its hull, with nothing to tear off. It has not always won, though: on the vertical loop, "cyber truck didn't make it" [D-145] at first, and it had to be lowered and made uprightable with the gravity wand along the way (D-60, D-79). The robots drive a black and white one, [[tour/cybercop|the police cyber truck]].

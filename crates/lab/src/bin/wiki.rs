@@ -30,6 +30,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+#[path = "wiki/tour.rs"]
+mod tour;
+
 /// What this writes, against the repo's root; the page fetches it as `wiki/data.json`.
 const OUT: &str = "demo/wiki/data.json";
 /// The hand-written pages.
@@ -125,6 +128,8 @@ struct Page {
 
 struct Wiki {
     pages: Vec<Page>,
+    /// The tour in its order (D-210): each page's id, title, kind and model file.
+    tour: Vec<Value>,
     /// For each page, the pages that link to it.
     cited_by: BTreeMap<String, BTreeSet<String>>,
     problems: Vec<String>,
@@ -162,6 +167,7 @@ impl Wiki {
             "commit": self.commit,
             "made_by": "cargo run --release -p lab --bin wiki",
             "nav": nav.iter().map(|p| &p.id).collect::<Vec<_>>(),
+            "tour": self.tour,
             "problems": self.problems,
             "pages": pages,
         })
@@ -215,6 +221,17 @@ fn build(root: &Path) -> Wiki {
             &mut problems,
         ));
     }
+    // the tour's pages (D-210), in their order
+    let mut specs = Vec::new();
+    for path in files_in(root, tour::TOUR_DIR, "tour") {
+        let rel = format!("{}/{path}", tour::TOUR_DIR);
+        specs.push(tour::parse_spec(
+            &path,
+            &read(&rel, &mut problems),
+            &mut problems,
+        ));
+    }
+    specs.sort_by(|a, b| (a.order, &a.title).cmp(&(b.order, &b.title)));
     let vehicles: Vec<(String, Toml)> = files_in(root, "vehicles", "toml")
         .into_iter()
         .map(|f| {
@@ -256,7 +273,9 @@ fn build(root: &Path) -> Wiki {
         files: RefCell::new(HashMap::new()),
     };
     for d in &decisions {
-        let words = norm(&format!("{} {}", d.title, d.body));
+        // (with its additions written under a later decision's heading, D-210: quoted as its own)
+        let elsewhere: String = tour::filed_elsewhere(&decisions, d.n);
+        let words = norm(&format!("{} {} {elsewhere}", d.title, d.body));
         if ctx.decisions.insert(d.n, (d.id.clone(), words)).is_some() {
             problems.push(format!("decisions.md: {} twice", d.id));
         }
@@ -265,6 +284,11 @@ fn build(root: &Path) -> Wiki {
     ctx.paths.insert("decisions.md".into(), "story".into());
     for t in &topics {
         ctx.titles.insert(t.id.clone(), t.title.clone());
+    }
+    for s in &specs {
+        if ctx.titles.insert(s.id.clone(), s.title.clone()).is_some() {
+            problems.push(format!("{}: twice", s.id));
+        }
     }
     for (path, text) in &sources {
         ctx.titles
@@ -350,9 +374,24 @@ fn build(root: &Path) -> Wiki {
         });
     }
 
+    // (each vehicle file's and body's tour page, D-210, named at the top of its data page)
+    let tour_of = |covers: &dyn Fn(&tour::Spec) -> bool, s: &mut Sink| -> String {
+        match specs.iter().find(|x| covers(x)) {
+            Some(x) => {
+                s.links.insert(x.id.clone());
+                format!(
+                    "<p class=\"lede\">Behind the scenes: <a href=\"#/{}\">{}</a>, its story from the record and its model turning, on the tour.</p>",
+                    esc(&x.id),
+                    esc(&x.title)
+                )
+            }
+            None => String::new(),
+        }
+    };
     for (stem, t) in &vehicles {
         let mut s = Sink::default();
-        let html = vehicle_page(t, &ctx, &mut s);
+        let html = tour_of(&|x: &tour::Spec| x.covers.iter().any(|c| c == stem), &mut s)
+            + &vehicle_page(t, &ctx, &mut s);
         let id = format!("vehicle/{stem}");
         links.push((id.clone(), std::mem::take(&mut s.links)));
         sink.problems.extend(s.problems);
@@ -394,6 +433,7 @@ fn build(root: &Path) -> Wiki {
     for b in &bodies {
         let mut s = Sink::default();
         let (html, summary) = body_page(b, &rows, &manifest, &ctx, &mut s);
+        let html = tour_of(&|x: &tour::Spec| x.bodies.iter().any(|c| c == b), &mut s) + &html;
         let id = format!("body/{b}");
         body_rows.push((id.clone(), b.clone(), summary.clone()));
         links.push((id.clone(), std::mem::take(&mut s.links)));
@@ -479,6 +519,38 @@ fn build(root: &Path) -> Wiki {
         }
         h + "</ul>"
     };
+    // the tour's index (D-210): its pages by kind, each a card
+    let tour_cards = {
+        let mut h = match specs.first() {
+            Some(f) => format!(
+                "<p><a class=\"tour-start\" href=\"#/{}\">Start the tour: {} of them, then the props →</a></p>",
+                esc(&f.id),
+                specs.len()
+            ),
+            None => String::new(),
+        };
+        for (kind, title) in [
+            ("vehicle", "Vehicles"),
+            ("creature", "Creatures"),
+            ("feature", "Abilities and features"),
+        ] {
+            let of: Vec<&tour::Spec> = specs.iter().filter(|s| s.kind == kind).collect();
+            if of.is_empty() {
+                continue;
+            }
+            h.push_str(&format!("<h2>{title}</h2><div class=\"cards tour-cards\">"));
+            for s in of {
+                h.push_str(&format!(
+                    "<a class=\"card\" href=\"#/{}\"><b>{}</b><small>{}</small></a>",
+                    esc(&s.id),
+                    esc(&s.title),
+                    esc(&s.summary)
+                ));
+            }
+            h.push_str("</div>");
+        }
+        h + "<h2>Props</h2><div class=\"tour-props\"></div>"
+    };
     let directive = |line: &str, s: &mut Sink| -> Option<String> {
         let mut words = line.split_whitespace();
         let name = words.next()?;
@@ -490,6 +562,7 @@ fn build(root: &Path) -> Wiki {
             "bodies" => body_table.clone(),
             "sources" => source_list.clone(),
             "player" => "<div class=\"player-slot\"></div>".into(),
+            "tour" => tour_cards.clone(),
             "world-settings" => "<div class=\"world-settings\"></div>".into(),
             "live-stats" => "<div class=\"live-stats\"></div>".into(),
             "lab-reports" => "<div class=\"lab-reports\"></div>".into(),
@@ -541,6 +614,46 @@ fn build(root: &Path) -> Wiki {
         });
     }
 
+    // ---- the tour's pages (D-210): the hand-written words, then what the repo says
+    let facts = tour::Facts::find(root);
+    let all_parts = tour::all_parts(&decisions);
+    let mut tour_list = Vec::new();
+    for spec in &specs {
+        let mut s = Sink::default();
+        let strict = Strict {
+            page: &spec.id,
+            directive: &directive,
+        };
+        let mut html = format!(
+            "<div class=\"tour-slot\" data-id=\"{}\"></div>",
+            esc(&spec.id)
+        );
+        html.push_str("<section class=\"commentary\">");
+        html.push_str(&md(&spec.body, 0, &ctx, Some(&strict), &mut s));
+        html.push_str("</section>");
+        let (made, stats) = tour::made(spec, &decisions, &all_parts, root, &facts, &ctx, &mut s);
+        html.push_str(&made);
+        links.push((spec.id.clone(), std::mem::take(&mut s.links)));
+        sink.problems.extend(s.problems);
+        tour_list.push(json!({
+            "id": spec.id,
+            "title": spec.title,
+            "kind": spec.kind,
+            "model": spec.model,
+            "stats": stats,
+        }));
+        pages.push(Page {
+            id: spec.id.clone(),
+            title: spec.title.clone(),
+            kind: "tour",
+            summary: spec.summary.clone(),
+            html,
+            source: format!("{}/{}.tour", tour::TOUR_DIR, &spec.id[5..]),
+            ..Page::default()
+        });
+    }
+    tour::coverage(root, &specs, &mut sink.problems);
+
     // ---- every link lands somewhere; who links to whom
     let mut cited_by: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (from, to) in &links {
@@ -556,6 +669,7 @@ fn build(root: &Path) -> Wiki {
     problems.extend(sink.problems);
     Wiki {
         pages,
+        tour: tour_list,
         cited_by,
         problems,
         commit: commit(root),
@@ -2302,6 +2416,55 @@ mod tests {
             h.contains("<td>1</td>") && h.contains("<li>two</li></ul><p>after</p>"),
             "{h}"
         );
+    }
+
+    /// The tour (D-210): every quote of the owner's in a sentence, each addition with the decision it
+    /// names, logs and names matched as counted.
+    #[test]
+    fn the_tour_reads_the_record() {
+        let q = tour::owner_quotes(
+            "The owner, 2026-11-01: \"first words here\"; \"and the second ones\". Then \"not his own words\".",
+        );
+        assert_eq!(q, vec!["first words here", "and the second ones"]);
+        let src = "## D-1 — One (2026-11-01)\n\nIts words.\n\n## D-2 — Two (2026-11-02)\n\nBody.\n\n**D-1's addition (2026-11-03): later.** The owner: \"a later call of his\".\n\n**D-2's addition (2026-11-04): its own.** More.\n";
+        let ds = parse_decisions(src);
+        let all = tour::all_parts(&ds);
+        assert_eq!(all[&1].len(), 2, "D-1 and the addition that names it");
+        assert_eq!(all[&1][1].date, "2026-11-03");
+        assert_eq!(
+            tour::owner_quotes(&all[&1][1].text),
+            vec!["a later call of his"]
+        );
+        assert_eq!(all[&2].len(), 2);
+        assert!(tour::glob("crawl*", "crawl2-city-zombie.log"));
+        assert!(tour::glob("bite/*", "bite/round2-a.log"));
+        assert!(!tour::glob("bite/*", "bites.log"));
+        assert!(tour::glob("spiderclimb*/*", "spiderclimb10/run.log"));
+        assert!(tour::has_word("a tuk tuk on three wheels", "tuk tuk"));
+        assert!(!tour::has_word("the sedans", "sedan"));
+        assert_eq!(
+            tour::mp4s("films `door-d.mp4` and train/runs/x/y.mp4."),
+            vec!["door-d.mp4", "y.mp4"]
+        );
+        let dir = std::env::temp_dir().join(format!("wiki-tour-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("t.log");
+        std::fs::write(&log, "walk (track): 24 envs\nit    1    0.01M    0.0 min    6352 sps\nit    2    1.50M    9.5 min    6352 sps\ndone\n").unwrap();
+        let (m, mins, _) = tour::log_tail(&log).expect("a trainer's log");
+        assert_eq!((m, mins), (1.5, 9.5));
+        std::fs::write(&log, "not a trainer's log\n").unwrap();
+        assert!(tour::log_tail(&log).is_none());
+        std::fs::create_dir_all(dir.join("vehicles")).unwrap();
+        std::fs::write(dir.join("vehicles/a.toml"), "").unwrap();
+        let mut problems = Vec::new();
+        tour::coverage(&dir, &[], &mut problems);
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.contains("vehicles/a.toml is on no tour page")),
+            "{problems:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The wiki as the repo has it builds without a problem: every quote stands in its source,

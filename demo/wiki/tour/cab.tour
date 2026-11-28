@@ -1,0 +1,17 @@
+title: The cybercab
+kind: vehicle
+summary: A small gold two-seat taxi with no wheel and no pedals that you hail from the kerb, pick a place on its screen, and ride across town.
+order: 160
+model: vehicle cab
+covers: cab
+decisions: D-148 D-201
+words: cybercab, cybercabs, cab, cabs
+files: vehicles/cab.toml crates/play/src/cab.rs crates/play/src/cabshell.rs crates/play/src/autodrive.rs
+tests: crates/play/src/tests/cabs.rs
+films: train/runs/cabs/*.mp4 train/runs/cabs2/*.mp4 train/runs/carscale/drive-cab.mp4 train/runs/screens/cab.mp4 train/runs/ld4films/*-cab.mp4 train/runs/ld5films/*-cab.mp4
+
+The owner asked for "self driving tesla cybercabs that can take you places on command (menu) (no steering wheel)" [D-148], and the cab is a car with no driver's controls at all. A small two-seat, two-door taxi with butterfly doors and no wheel or pedals, it waits at a rank; E gets you in, the screen in the middle of its dash is the menu, a number picks a place, and it drives you there by road and stops at the kerb. The road driver learned the whole town for it, highway included.
+
+Its manners were his call. "i think the self driving cars should watch for cars and other big debris but not players, and certainly not zombies, that sounds fun" [D-148], and "teslas self driving don't need a robot driver" [D-148]. So it stops for vehicles and heavy wrecks and drives straight on through people. Then the look: he wanted it to "look more like a one piece exoskeleton, even if it's just tight seams. but the gold color is right" [D-148], so its panels are drawn as one shell with thin seams, in gold that reflects the sky. And then its life on the street: "you should be able to stand on a sidewalk or road and look in the direction of a cyber cab to hail it, they otherwise drive around or pull over and keep themselves busy" [D-148]. It is electric with no gears, and on his word its battery never runs down.
+
+The cab is also where learned driving was tried. The owner was "interested in learned driving (not full city static paths, maybe some small scenarios that can be assembled, chained, that can apply to any road configuration)" [D-201]. Manoeuvres were trained in a gym and a planner taught cabs to back into kerb gaps; after watching the films he judged cabs stopping in their lane as before to be fine, so the parking went back behind a switch while turning round in dead ends stayed on. The learned residual stays in the gym; see [[tour/learned-driving|learned driving]].

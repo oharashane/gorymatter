@@ -1,0 +1,10 @@
+title: Behind the scenes: the tour
+nav: Tour
+order: 5
+summary: Every car, creature and ability on its own, turning, with the story of how it was made: the decisions in order, the owner's own words, what was tried and dropped, and ballpark numbers.
+
+Every car, creature and ability of the game on a page of its own, and the props after them. A thing you can see turns in the game's own drawing, made by the game alone on a floor of its own; drag it round. Beside it is its commentary: a few words written by hand, every quote checked against the record word for word, then everything the record says about it in order, every decision and every addition to it, with the owner's calls in his own words; what was tried and dropped; what was measured; what is still open; and ballpark numbers for how much work went into it. Use next and previous to walk the whole tour.
+
+The owner asked for it: "i want to be able to tour and see each individually (client side only is fine). let's also capture ballpark how much training each thing got, how many revisions, etc. i want it to be a like a very detailed behind the scenes directors commentary thing" [D-210].
+
+{{tour}}

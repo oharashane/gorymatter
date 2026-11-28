@@ -1,0 +1,14 @@
+title: Windows
+kind: feature
+summary: Zombies beating on a closed car's glass until it cracks and breaks, then reaching in to bite whoever sits there, while the cyber truck holds.
+order: 445
+decisions: D-101
+words: window, windows, car window
+files: crates/play/src/windows.rs
+tests: crates/play/src/windows.rs
+
+Until this a closed car was a fortress: zombies were kept out of every one, a broken window too (D-86). The owner opened it up: "yes a smashed window sounds like a fun way to get the player / i'd even be interested in having zombies bang on the glass to break it" [D-101]. The sedan and the police car got real glass in side windows that had only been drawn before, and a zombie after someone inside now beats on a window with both arms, elbows drawn back and fists thrown at the glass, each blow only as fast as its own muscles make it.
+
+Getting there took a run of failed swings. The arm's target stepped straight to the glass struck hard and the zombie fell within seconds; the arms by turns swung its chest until it fell; brought down from over the shoulder, the fist slid along the pane instead of into it [D-101]. Now the glass cracks at the first blow, so you see it coming, clouds as the cracks spread, and breaks at the fifth unless the world's setting says otherwise. Dumb zombies pound on whatever glass is in front of them; smart ones walk round to the window by where you sit, which, measured, made them slower to get in, losing their time walking round the car and falling at it.
+
+Through the hole a zombie leans in and bites, as in an open jeep. Drive off and it lets go; press E with one at your window and you get out on the far side. The cyber truck's steel windows knock and spark and never break, and the dually's side glass sits above every zombie's head. The record leaves the falls open: a zombie falls at a car as often with its arms still as beating, because it is the car and not the blows, and no skill was ever trained to stand at a car and pound. When the bite became contact (D-185), reaching through a broken window got harder; that story is on [[tour/bites|the bites]].

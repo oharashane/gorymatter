@@ -1,0 +1,15 @@
+title: The town that changes every day
+kind: feature
+summary: Plots of the town re-made from new seeds each morning, whole new street layouts in rotation, and the spawn, the hospital and the track set down as sites that move with them.
+order: 605
+decisions: D-176 D-180
+words: daily, plots, plot, layouts, layout, regeneration, regen, sites
+files: crates/play/src/city/daily.rs crates/play/src/daily.rs crates/play/src/city/layouts.rs crates/play/src/city/streets.rs crates/play/src/city/sites.rs
+tests: crates/play/src/tests/daily.rs crates/play/src/tests/layouts.rs crates/play/src/tests/streets.rs
+films: train/runs/city/*.mp4
+
+It began with one plain sentence from the owner: "i just want the city to be different each day" [D-176]. His answers filled in the rest: change in the small hours a few blocks at a time, the whole town new in about a fortnight, nothing worth memorising, and "not always a perfect grid" [D-176]. So the town's generated blocks were cut into plots, and each morning two of them are torn down and built again from fresh seeds, while the spawn, the hospital, the highway, the track and its records stay put.
+
+The grid was the harder habit to break. A first try bent and jogged the outer streets, and the owner saw straight through it: "meh that's still a perfect grid, just with crooked connector streets" [D-180]. Three sketches went back instead, a diagonal boulevard, a crescent with a plaza and an old town, and he took all of them: "i like all three city layouts, let's have those (and maybe others eventually) as part of the occasional rotation" [D-180]. A whole new layout comes weekly, or once nobody has joined for two days, and only while the server is empty, because "a complete city regen wipes everything" [D-180]. On the first stills of the newer layouts his verdict was "cities look great" [D-180].
+
+The last stage loosened the fixed places. The owner allowed "the track, spawn, hospital, highway can have variations as well, i just want to make sure they are close by, like the factory to the track garages" [D-180], but "don't change the track itself, but you can rotate it" [D-180]. The places became sites with an origin and a turn, the town turned inside the ring, and two more layouts joined, the diagonal and the quarter. Asked whether the spawn and the hospital could move as one piece, he said "spawn and hospital move as their own piece yes" [D-180]; asked whether a regeneration might sometimes put the hospital far from home, "hospital should be near home" [D-180], so it is never left to chance. The hills that ride on top of all this started in the same conversation and have their own page, [[tour/hills]].

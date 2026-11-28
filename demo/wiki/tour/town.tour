@@ -1,0 +1,16 @@
+title: The town
+kind: feature
+summary: The ruined late-80s town at permanent night, grown block by block from one generator: shops with insides, an outskirts ring, things that break, places to climb and a north district of its own.
+order: 600
+decisions: D-15 D-36 D-37 D-54 D-102 D-116 D-140
+words: town, downtown, the town, outskirts, north district
+files: crates/play/src/city.rs crates/play/src/city/places.rs crates/play/src/city/grow.rs crates/play/src/grow.rs crates/play/src/city/raised.rs crates/play/src/city/north.rs crates/play/src/city/bridge.rs crates/play/src/breakables.rs
+tests: crates/play/src/tests/north.rs crates/play/src/tests/breakables.rs crates/play/src/tests/print.rs
+
+Everything else in the game happens somewhere, and this is the somewhere. The owner set its terms before a single street existed: a first-person sandbox in a city that died in the late 80s, invented rather than copied ("real city isn't a goal, but could supply useful data" [D-15]), low poly, at permanent night. The first playable stepped a generated town ported call for call from a throwaway browser look test, and its seed, `1987`, is still the game's own [D-16].
+
+Then it filled in. The owner wanted somewhere to get a car fixed and a burger place with a drive-through: "i feel like we need an auto shop building, where we can drive in a car to get fixed" [D-36], and in the same breath "can were work on some building interiors too?" [D-37], so the low shop rows stopped being solid and became rooms behind glass. Asked whether to copy the town four times or build round it, he said "town: let's grow not copy" [D-54], and the ring highway moved out to make an outskirts band with a freight yard and rough ground.
+
+The town learned to break. His ask was blunt: "i want to move toward extreme destructability. like the big blocks of debris in places already in the map, those should definitely be movable" [D-102], and every lamp, sign, booth and block of rubble the generator made became a body that can be knocked down. A survey for the zombies' step-up skill then found nothing in the streets knee high to climb, and his answer was "yes give the town some things to climb" [D-116]: stoops, porches, planters and bus stops.
+
+The biggest single move was the north district, where he asked to "turn the north part of the highway into a bridge so that you can access the bldgs under the highway" [D-140] and gather the factory, the dealership, the auto shop and the hospital in one place, with players starting by a fountain. His notes on each build after that, the red cross he kept clipping with the helicopter's blades among them, are in the record below. A trick runs through the whole town's history: each new place draws from random numbers of its own, so everything already standing stays exactly where it was.

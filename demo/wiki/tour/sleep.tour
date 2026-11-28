@@ -1,0 +1,15 @@
+title: Sleep
+kind: feature
+summary: What lies still stops costing anything: the page lets still things rest, parked vehicles sleep in the physics, and the service trucks wait asleep until they are needed, woken whole before anything touches them.
+order: 680
+decisions: D-166 D-168
+words: sleep, sleeping, asleep, rest, frame rate
+files: crates/play/src/sleep.rs
+tests: crates/play/src/tests/sleep.rs
+films: train/runs/sleep2/*.mp4
+
+This one started as a complaint about speed. The owner wrote that "the fps is now 40-50 fps, even on my fast machine, and resolution settings dont change that" [D-166], suspected the self-driving cars and the robot drivers, and listed what might help: "either sleeping vehicles, or sleeping sections, or just not rendering some when not in view" [D-166]. It was measured before anything was built, and the measure pointed away from the pixels: the page was spending its frame on the thousands of things that lie still. Three changes were built, two kept and one taken out again. The main one lets anything that has lain still a second rest until a snapshot moves it, and the page's CPU a frame fell from "16.5 ms → 8.2" [D-166]. His verdict: "much better now" [D-166].
+
+The server's side was his call, and he made it: "yes parked cars should sleep after a while" [D-168], and the tow and trash trucks should sleep until needed. In the same message he set the limit on it: "i think everything should collide ... recall that this is a physics sandbox and physicality is paramount" [D-168]. So sleeping is never a shortcut through the physics: a vehicle comes to rest on its own, Jolt puts it to sleep, and whatever is about to touch it wakes the whole vehicle first.
+
+He did not want a dead town either: "i still want some activity in the city, not just a stagnant abandoned town, so lets keep a trash truck making its rounds" [D-168], and of the cabs, "maybe the cabs should sleep to the side until it senses players in the city needing a ride" [D-168]. Later a parked sedan that never quite came to rest, kicked every so often with nothing touching it, was traced and a physical fix found and measured, not armed. Why it never rested led on to the springs the everyday cars stand on today [D-204], on [[tour/sedan]].
