@@ -421,3 +421,7 @@ colour = "steel"
 # should crush the sedan"; at full strength a monster truck tipped past 30 degrees over it and the
 # dually's plow stalled on it, D-202. Was 1.0)
 strength = 0.5
+# (its pillars and rails at three quarters of its strength before the halving, so the driver's
+# door's hinge reaches its rating before the A post it hangs on bends: a spider pulling the door
+# 29 kN bent the post at half and the hinge never felt more than 17 of its 33 kN, D-202)
+pillars = 0.75

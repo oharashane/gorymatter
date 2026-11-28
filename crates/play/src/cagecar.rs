@@ -601,11 +601,18 @@ impl Game {
         let mut body = b.build(["afl", "afr", "cfl", "cfr"], drive, Vec3::ZERO, 0.0);
         // (`PLAY_CAGE_PILLAR_SCALE`: the pillars and rails, the beams of `stuff::PILLAR`'s and
         // `stuff::RAIL`'s bend, times this as well, a measure)
-        let pillars = std::env::var("PLAY_CAGE_PILLAR_SCALE")
-            .ok()
-            .and_then(|v| v.parse::<f32>().ok())
-            .filter(|v| *v > 0.0)
+        // (and its file's `[cage] pillars` against its `strength`, D-202)
+        let own = self.vehs[slot]
+            .file
+            .cage
+            .and_then(|c| c.pillars.map(|p| p / c.strength))
             .unwrap_or(1.0);
+        let pillars = own
+            * std::env::var("PLAY_CAGE_PILLAR_SCALE")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .filter(|v| *v > 0.0)
+                .unwrap_or(1.0);
         for bm in body.beams.iter_mut() {
             let k = if bm.deform >= stuff::PILLAR.deform.min(stuff::RAIL.deform) {
                 strength * pillars
@@ -616,6 +623,10 @@ impl Game {
             bm.breaks *= k;
         }
         body.still_air = true;
+        // (it meets another vehicle where the panels' skin would: rubbing as a panel does, its
+        // friction combined with what it meets as Jolt's, softcar2-on; `PLAY_CAGE_RUB=0` for its
+        // own alone, a measure)
+        body.rub_as_jolt = std::env::var("PLAY_CAGE_RUB").as_deref() != Ok("0");
         // (no damping of its own: its chassis carries its mass and Jolt damps that with the
         // chassis; damped here too, the sedan's top fell from 95.6 mph to 87.5)
         body.damping = 0.0;
