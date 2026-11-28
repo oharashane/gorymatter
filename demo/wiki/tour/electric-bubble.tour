@@ -1,0 +1,15 @@
+title: The electric bubble
+kind: feature
+summary: A real sphere of field a robot freezes whoever it catches inside and floats to a cell, which a friend can break with a flung crate, a car or a battling wand.
+order: 620
+decisions: D-194
+words: bubble, electric bubble, jailbreak, barred windows, battling wands
+files: crates/play/src/bubble.rs
+tests: crates/play/src/tests/bubble.rs
+films: train/runs/bubble/*.mp4
+
+The robots used to catch you by the hand and drag you, and running for a second broke their grip. The owner wanted something stranger and more final: "i think the robot should basically create and electric bubble around the player, freezing them in place. like a special gravity wand, and so pressing e or running is useless, while the robot transports you while in the bubble to the cell. and then release the bubble" [D-194]. Later the same day he saw a second reason to like it: "i like the electric bubble idea for another reason, it incentivizes multiplayer play / maybe it requires a friend to intervene and rescue you" [D-194].
+
+So the bubble is a real body in the world, not a picture: a sphere of the player's own weight that meets walls, carried along on foot or towed behind a police car or a bike, with the player's body frozen inside in whatever pose it was in, its head still turning to look. A sphere that size cannot pass a cell's door, so at the doorway it narrows to an upright egg and rounds out again inside. In the first film the escorting robot fell over every few seconds, because its arm kept reaching out for the bubble; the reaching came out.
+
+Getting out is the multiplayer half. A friend's crate or car flung hard enough at the robot or the bubble breaks the hold, and from inside a cell the gravity wand can tear the door off its hinge or bend it open, the owner's "blast or bend the cell door or window bars out with it" [D-194]. His answers to the first round gave it more: "q209 yes let's add barred windows / q210 yes let's look into battling wands / q211 definitely, plus if you really try resist or escape, termination mode should be triggered" [D-194]. Now each cell has a barred window whose bars are real bodies welded at both ends, a friend's wand can win a tug of war with a robot's field only from close in, and walking off after a rescue or fighting the robot that holds you brings termination. Where the cells stand and what the robots do there is [[tour/robot-base]].

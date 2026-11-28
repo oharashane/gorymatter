@@ -1,0 +1,17 @@
+title: Fire
+kind: feature
+summary: Fire as a state of things by what they are made of, passed on by flames and heat, burning out to char; lit by a spell, by a bad crash, by spilled petrol or by an engine pushed too hard.
+order: 545
+decisions: D-188
+words: fire, fires, burn, burning, flames, petrol
+files: crates/play/src/fire.rs crates/play/src/firedemo.rs crates/play/src/overheat.rs crates/play/src/battery.rs
+tests: crates/play/src/tests/fire.rs crates/play/src/battery.rs crates/play/src/overheat.rs
+films: train/runs/fire/*.mp4
+
+Fire was in the plan from the first week, spreading by material and burning out to char [D-18], and the two-week order put it last. Before it nothing in the town passed heat to anything. The owner's standing rule set the bar, "physicality is paramount" [D-188]: so things catch at their own ignition temperatures, from the flames, the radiation and the plume of what burns near them, at rates taken from fire-safety tables, and go out as char. Zombies burn and keep coming, spiders flee, and a player dies in seconds unless they stop and roll.
+
+His first films brought two wishes: "i think bad car crashes should catch fire, when its ready" [D-188] and the hatchback "ready to explode in flames if hit from behind at moderate speed (wasn't there a car in the 70s famous for that?)" [D-188]. Cars got petrol tanks, a bad enough crash lights the engine bay or tears the tank, and the hatchback's tank sits exposed behind its rear axle.
+
+His answers to the films reshaped it the same day. He caught a bug by eye, "the fire starts but then the cars leave the fire and then fire jumps back to the cars. odd." [D-188], traced to the leaking pool moving with the car. He wanted it to "burn faster, maybe spread after a minute" [D-188], the spell to "work on almost everything, eventually even walls but let's wait on that" [D-188], the roll on Q, and electric cars that catch fire when pushed flat out. Then the electric fire was tied to the motor's own heat, "only sustained 95% full throttle should make it overheat" [D-188], with a warning spark and, by his general rule, a sound: "most things should have a sound effect" [D-188].
+
+The last change took away an old explosion. "ice engine cars, we had explode off you redline for too long, i think it needs a similar fire effect instead of explosion" [D-188]: a petrol engine now heats, smokes and catches instead of blowing up, cools if you lift off, and shows its heat on a small dial in the dash, after he turned down a bar on the screen: "it should still be on the car dashboard, and look like a dash gauge" [D-188]. Left for later in his own words: "let's iron out spreading rules later with more specifics" [D-188]. See also [[tour/stuck-in-a-wreck]], [[tour/fire-dog]] and [[tour/explosions]].

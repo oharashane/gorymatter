@@ -1,0 +1,15 @@
+title: The race track
+kind: feature
+summary: A track round the outside of the ring highway with gates, pits and race control, lap times and a record for every car, a lit start, and a gold robot to race against.
+order: 645
+decisions: D-129 D-135 D-136 D-157 D-173
+words: race track, track, laps, lap, pits, race, records, rival
+files: crates/play/src/track.rs crates/play/src/city/track.rs crates/play/src/laps.rs crates/play/src/city/laps.rs crates/play/src/race.rs crates/play/src/city/pits.rs crates/play/src/rival.rs
+tests: crates/play/src/tests/track.rs crates/play/src/tests/laps.rs crates/play/src/tests/race.rs crates/play/src/tests/pits.rs crates/play/src/tests/rival.rs
+films: train/runs/trumprace/*.mp4 train/runs/race2/*.mp4
+
+The track was the first new place of the sandbox plan, and the owner named it in one line: "race track, outside around the highway loop with gated entrances NSWE" [D-129]. It runs right round the highway beyond its sound wall, with gates E opens and shuts, and the world's edge moved out past it. Records came next from another of his answers, "records, leader board" [D-135]: a lap is timed in ticks over the start line and past a checkpoint at each corner, with a leaderboard and a timing tower by the line.
+
+Before he had even played those, the owner asked for the place to feel like a circuit: the start at the north gate, and "like a fake audience stadium, tower, and garage and pit stop (that actually repairs vehicles)" [D-136], with a footbridge over the track. Build after build his notes moved it about, the pits inside the loop, the start after the walkway, a clear switch on race control, a countdown of lights, a help point that sends you back to the pits. Then a small mystery: not one lap record had ever been saved. Every lap set had been by an unnamed player, and unnamed players' laps were never written down, so each vanished at the next deploy. His ask was "track records need to be saved as basically who was able to get the fastest lap per car" [D-157], and now each car keeps its fastest lap ever, whoever set it.
+
+The robot rival is what the owner asked for while he was away: "a Trump-robot opponent to race on the track (same car as you by default or chosen; easy/medium/hard)" [D-173]. It drives through its car's own controls on a racing line measured from the track's edges, its pace anchored to the car's lap record so that easy stays beatable by a casual player, the owner's children among them. Watching the race films he said "i like that trump racer would have a gold car" [D-173]. Its laps go on no record. That the robots then claim every close finish is the screens' doing, on [[tour/screens]].

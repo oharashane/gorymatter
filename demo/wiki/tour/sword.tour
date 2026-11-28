@@ -1,0 +1,16 @@
+title: The sword
+kind: feature
+summary: The light saber on the wand: a blade you wave with the mouse, swung in circles over your head, thrown like a boomerang, and deadly to players at the speed of a real swing.
+order: 500
+decisions: D-21 D-24 D-43 D-78 D-83 D-90 D-95
+words: sword, light saber, saber, sabre, blade
+files: crates/play/src/saber.rs crates/play/src/swing.rs crates/play/src/throw.rs crates/play/src/colours.rs
+tests: crates/play/src/saber.rs crates/play/src/swing.rs crates/play/src/throw.rs
+
+The sword started as a swipe, and the swipe did not work: cutting heads off sideways was too hard. The owner's fix after his fourth playtest set the sword's whole character: "what if holding the left click just makes the beam extend, and you just wave the mouse around in the direction you want" [D-21]. From then on the blade went where the hand went, and the server cut along the line it swung [D-24]. When the beam jeeps arrived it could not touch them at first, the owner reporting "sword doesnt damage it" [D-43], so the blade learned to cut their beams too.
+
+Then came a right button: "right click should shoot out a small zap, hold down to create a little electric shield" [D-78]. Both were built, measured and given each player's own colour, and both were later dropped in a sentence: "the shield is too cheating, and the zap is pointless" [D-95]. In their place the sword is thrown and loops home like a boomerang, cutting what it passes and cutting you if your back is turned when it comes back [D-95].
+
+The swing itself took three goes. The owner wanted it "more exaggerated and pronounced, not delayed/trailing" [D-78], and the first answer swung the blade by how fast the look turned. That read every wobble of the hand as a swing, and he called it "too chaotic" [D-90]: he wanted to draw circles and have it follow, "like spinning it above your head like a helicopter" [D-90]. So the blade now follows the path the mouse draws, and a bigger swing lays it into a twirl, for his "i think numchucks are the best way to describe it" [D-95]. On the same day black became the dark blade, "a black core with a white glow around it, like in mandolorian" [D-90].
+
+Against players, a real swing kills and a slow brush only hurts, judged by how fast the blade moves where it meets them [D-83]. The sword is also how the wand gets lost: a throw that never comes home leaves the wand lying where it fell (see [[tour/spells]]). What happens to the zombie when the blade goes through it is its own story, on [[tour/sword-cuts]].

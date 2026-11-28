@@ -1,0 +1,16 @@
+title: The berserk spider
+kind: feature
+summary: What a spider does to a car with someone in it: charges, breaks the glass, reaches in with its fangs, and tears the roof off if it must.
+order: 415
+model: spider
+decisions: D-177 D-182 D-187
+words: berserk
+files: crates/play/src/rage.rs crates/play/src/rip.rs
+tests: crates/play/src/tests/spiders3.rs crates/play/src/tests/spiders4.rs crates/play/src/tests/spawnzs.rs
+films: train/runs/spiders2/car*.mp4 train/runs/spiders3/bite.mp4 train/runs/spiders3/eyes*.mp4 train/runs/spiders3/sedan.mp4 train/runs/spiders4/*.mp4 train/runs/spawnzs/spider-*.mp4
+
+The owner's list for spiders v2 asked them to "hate moving cars (berserk: charge, sometimes flip, claw bodywork, break glass, kill the driver, chase a while)" [D-182], and soon narrowed it: "spiders hate humans, so human cars only" [D-182]. The first version charged a car with a player in it, stuck its feet to the car and struck at the glass with its front pair, and it tore panels off, but no film of that round shows a bite. The owner held the line on how it should be done: "it should break the glass with its legs and actually reach its pinchers into the car to get the player, i just want to make sure we're keep aiming for that kind of realistic physicality, not just the typical programmatic shortcuts done with video games" [D-182].
+
+Spiders v3 was the answer. He allowed a simpler proof: "maybe a simpler test would work to prove that it CAN work" [D-187]. The poise, a body moved by its legs alone, then brought its fangs in through a broken window in every start of that test. He also wanted no hiding place: "i don't think any car should be safe (maybe cyber truck though), perhaps the spider could rip the roof off?" [D-187]. Roofs were given seams rated from their metal. A first grip-and-pull never landed in its own scene, and it turned out the spider's legs striking a roof's edge as it climbed on tore most roofs off anyway. His rule settled it: "spiders only need to deliberately pull a roof off if they didn't already unintentionally while climbing on it" [D-187]. The wait before that deliberate pull was cut on his "ok, but shorter would be better" [D-187], and the cyber truck stays "safe from spiders (for now)" [D-187]. Its eyes run hot while it rages, on his "the spider eyes should glow brighter when berserk too" [D-187].
+
+A spell can make one too: "zombies and spiders should be spawnable, and they should be in berserk/run mode quickly / eventually is fine" [D-177], so a spawned spider goes berserk a moment after it is cast. The newest turn, the door torn off to get at whoever sits behind it, has its own page: [[tour/spider-doors]].

@@ -1,0 +1,16 @@
+title: Learned driving
+kind: feature
+summary: Short driving manoeuvres learned on the real vehicles over random road pieces, measured against the road driver as it ships, and the planner that came out of it and went into the cabs.
+order: 655
+decisions: D-201
+words: learned driving, learndrive, driving gym, gym, manoeuvres, road pieces, planner
+files: crates/play/src/gym.rs crates/play/src/manoeuvre.rs crates/lab/src/roadgen.rs
+tests: crates/play/src/tests/learndrive.rs
+runs: learndrive*
+films: train/runs/learndrive/*.mp4 train/runs/learndrive2/*.mp4 train/runs/learndrive2/films/*.mp4 train/runs/learndrive4/films/*.mp4 train/runs/learndrive5/films/*.mp4 train/runs/ld4films/*.mp4 train/runs/ld4films/before/*.mp4 train/runs/ld5films/*.mp4 train/runs/planned/films/*.mp4
+
+The owner's brief was careful about what he did not want: "interested in learned driving (not full city static paths, maybe some small scenarios that can be assembled, chained, that can apply to any road configuration)" [D-201]. So the first phase trained nothing at all. It built a generator of random road pieces, one kind for each of seven manoeuvres, and measured the road driver as it ships on them as the bar to beat. It took bends cleanly, never parked in a gap and never turned round, and on hilly roads it drove into a static block in its lane, a fault fixed on its own branch [D-148].
+
+The owner said yes to a gym and a first night, adding that "any of these 3/5/7/10 etc numbers are just ballpark, not hard requirements" [file:decisions.md]. The policy learned a correction on top of the road driver. Night one's early snapshot was its best, and the record is honest about how close it was: "Honestly 25 of 35 against 24" [file:decisions.md]. Its later snapshots were no better because the reused game kept growing and the run slowed to a crawl overnight. Run two fixed that and made four times the decisions, yet scored lower; run three's two seeds side by side were meant to tell luck from cause, and going round was the tell: "Over six runs it has been learned twice" [file:decisions.md].
+
+The turn came in phase three. Turning round and parking between cars had beaten every driver so far, written or learned, so they were planned instead, searched for move by move like a driver backing and filling, and then driven on the car's own wheels. On the pieces the planner made the sedan "35 of 35 (without the planner 25 of 35 on this build)" [file:decisions.md]. The owner's word was "so might as well keep working on the driving" [file:decisions.md], and the planner, not the learned part, went into the game's road driver. Shown the cabs pulling into kerb gaps, he said "cabs in lane fine" [file:decisions.md], so parking is behind a switch and turning round with the planner is on. The learned residual stays in the gym. The road driver it set out to beat is [[tour/robot-drivers]].

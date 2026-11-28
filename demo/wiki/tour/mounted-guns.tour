@@ -1,0 +1,17 @@
+title: Mounted guns
+kind: feature
+summary: A chain gun on the bonnet that the driver aims with a look, and a roof turret a passenger climbs into, both bolted on as kits, turned by motors and stopped by heat rather than ammunition.
+order: 520
+decisions: D-163
+words: chain gun, chaingun, turret, mounted gun, mounted guns
+files: kits/chaingun.toml kits/turret.toml crates/play/src/mounted.rs crates/gmat/src/kit.rs
+tests: crates/play/src/tests/mounted.rs
+films: train/runs/carguns/*.mp4
+
+The owner put it as a contraption: "i think some fun contraptions would be guns you can mount on the hood or roof of your car, automatic chain gun style (driver controlled), also maybe a turret you can mount on top that a passenger can get in and control and shoot" [D-163]. He would rather have no money, no mining and no crafting, so the guns are kits fitted free at the kit stations, and they never need ammunition: a long burst heats the gun until it stops, and it fires again once it has cooled.
+
+Both are physical in the way the game likes. The chain gun sits on a pedestal welded over the bonnet; the turret is a ring on the roof with a seat in it. Each is turned by powered hinges, so a round leaves along the barrel where the motors have actually got it, not where the eye is looking. Holding the trigger slows the cooling, which is why a gunner who never lets go overheats sooner.
+
+Looking at the first pictures, the owner checked one rule: "zombies should only die when they are gibbed or head removed, just want to make sure that still applies to chain gun" [D-163], and "body shot to the zombie could knock it down, just shouldn't kill it" [D-163]. It does. A mounted gun's round is judged the way the pistol's is: a head comes off, a limb comes off once it has taken enough, and the trunk is only knocked, so a burst at the hips can put a zombie on the ground minus a leg and leave it still a zombie. When rounds began to fly, the mounted guns' rounds flew too, at the pistol's speed ([[tour/bullets]]).
+
+The kits keep their own colours, the turret its olive drab and the guns their black, whatever the car is painted [D-164]. The robots' attack helicopter later carried two chain guns of its own in a chin turret: see [[tour/gunship]].

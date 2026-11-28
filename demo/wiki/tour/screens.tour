@@ -1,0 +1,15 @@
+title: The screens
+kind: feature
+summary: The billboard downtown and every screen after it: the deaths board, the robots' big-brother broadcast in ASCII, the race's countdown and finish, and the welcome and map on the cars' centre screens.
+order: 670
+decisions: D-126 D-178
+words: screens, screen, billboard, broadcast, ascii, centre screens, deaths board
+files: crates/play/src/screen.rs crates/play/src/show.rs crates/play/src/city/billboard.rs crates/play/src/map.rs crates/gmat/src/anim.rs
+tests: crates/play/src/tests/shows.rs
+films: train/runs/screens/*.mp4 train/runs/screens2/*.mp4 train/runs/screens3/*.mp4
+
+The first screen came from the owner's wish to keep the HUD bare: "let's move the death score and some stats to a billboard downtown" [D-126]. The deaths board left the pause screen for a big lit sign on two steel posts in the middle of town, rows of text drawn retro by the page.
+
+A week later he asked for everything at once: "let's utilize these awesome screens in game for some ascii art, and ascii animations, and let's go all out with this" [D-178], with welcome animations on the Tesla-like cars' centre screens, a race start and finish "like in mario kart" [D-178], and on the city's screens "some hl2 big brother watching you and techno fascist messages from the robots" [D-178]. Every animation is a text file the server rereads when it changes, every word and picture original. The billboard now gives part of each minute to the robots' broadcast, six new screens joined it, and a round or a blow nearby glitches them.
+
+His reaction set the tone for the next round: "everything sounds perfect so far / the messages are hilarious" [D-178]. Then the character note that made the robots who they are: "the robots are ostensibly perfect and never fail, certainly not to a pathetic human" [D-178], and he was "ok with robots cheating, in case of a close finish, claiming that it won" [D-178], with "a truman show vibe too" [D-178]. So the watching eye never blinks and you blinked first, a close race the robot loses is claimed under review, and a test reads every message for a robot admitting failure. The cars' screens got a map, as he asked, that "still must be ascii and retro futuristic" [D-178]. The stare-down was slowed after he said it "needs to take longer, unless that was a sped up video" [D-178]; it had been real time. The race it claims is on [[tour/racing]].

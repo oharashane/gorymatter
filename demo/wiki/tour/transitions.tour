@@ -1,0 +1,15 @@
+title: Physical transitions
+kind: feature
+summary: No more instant hops: players walk to a car's doorway and squeeze in along a path, swing a leg over a bike, get up by way of the knees, and travel far only by the robots' zap.
+order: 630
+decisions: D-193
+words: transitions, transition, squeeze, getting in, getting out
+files: crates/play/src/transit.rs
+tests: crates/play/src/tests/transit.rs
+films: train/runs/transitions/car*.mp4 train/runs/transitions/bike*.mp4 train/runs/transitions/lift-*.mp4 train/runs/transitions/zap-*.mp4
+
+For a long time a player got into a car by being eased into the seat in half a second, and got out by appearing beside it. The owner asked for the gaps to be hunted down: "i want us to spend some time looking for these gaps where players hop instantly from one place to another, and find a more realistic physical path instead / another one is when you die, you respawn, but i think i'm okay with that one exception" [D-193]. So the work began with an audit of every place a player's position or pose snapped in one tick, sent to the coordinator before anything was built.
+
+Getting into a car is now a small piece of choreography: your own body walks to the doorway, pushes the door wide if it has to, turns its back to the seat, ducks under the roof, sits on the seat's edge with its legs outside, and swings them in last. Out is the same backwards. A door that cannot open wide slows the squeeze, and a door held to a crack stops it, which is exactly where being trapped in a wreck begins; of that the owner said "what if you can't get out? i think this is fun actually." [D-193] A thrown body gets up by way of its knees, and the eye rides the body's own head the whole time, so what others see is what is happening.
+
+The long jumps were kept but given a body: "keep the teleport, but give it the robot zap effect. like the robots programmed these long range zaps that you are able to use" [D-193], so the pits' help point now sinks you into the robots' liquid-metal puddle and raises you out of it far away. A fallen bike is no longer snapped upright; the owner asked to "watch the bike be moved upright instead of instant snapping" [D-193], and the player now heaves it up by hand before the leg goes over. The last round replaced the hospital's lift with a stairwell you climb on your own feet. The robots' capture, the other half of the owner's ask, is [[tour/electric-bubble]].

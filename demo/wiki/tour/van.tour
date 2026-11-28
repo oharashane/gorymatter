@@ -1,0 +1,18 @@
+title: The cargo van
+kind: vehicle
+summary: A boxy white panel van with no glass behind its cab, whose riders stand in the back with the doors open or shut.
+order: 205
+model: vehicle van
+covers: van
+decisions: D-118
+words: van, cargo van, panel van
+files: vehicles/van.toml crates/play/src/van.rs
+tests: crates/play/src/tests/workcars.rs
+
+The van is three words from the owner's list of new cars: "windowless cargo van" [D-118]. It arrived alongside the pickup as one of the work trucks, and the brief took those three words literally. A cab with glass in its windscreen and its two doors, a steel bulkhead behind the seats, and behind that a cargo box with no glass at all, tall enough for a player to stand in.
+
+Its doors are the fun of it. There is no key for them and no latch: twin doors at the back that swing out together and a side door on the kerb side, each opened or shut by looking at it and pressing E, from the street or from inside the box, because "E acts on the first usable thing your look meets" [file:crates/play/src/usable.rs]. Each is held open by its hinge's motor, so a hard enough push turns it and a hard enough crash tears it off. Riders walk in over the step bumper or the side step and ride standing, carried by the floor as the school bus carries its riders: floor it and they slide back, brake hard and they are thrown forward against the bulkhead.
+
+Nothing was added to keep zombies out. With the doors shut the box has no glass to beat on, so a zombie presses against the van's body and bites nobody; with the back doors open, a rider standing by them is in reach. That is the whole of its defence, and it is the van's body doing it, not a rule. The first build's doorways were too low and its side door had no step, and both were fixed after a player stopped dead on the bumper.
+
+The owner's verdict on the pair was short: "the van and truck are great" [D-118]. The pickup was made lighter after it; the van was left as it was. What the record still lists as open is that a car driven into its side at speed can roll it, and that the sword reaches a rider through its wall. Later it was one of the cars given sprung bumpers when the soft-body work came [D-202].

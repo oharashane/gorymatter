@@ -1,0 +1,19 @@
+title: The dump truck
+kind: vehicle
+summary: A works-orange dump truck whose bed tips on a powered hinge while you drive, its load riding on friction alone until it slides out.
+order: 230
+model: vehicle dump
+covers: dump
+decisions: D-133 D-137
+words: dump truck, dump trucks, dump
+files: vehicles/dump.toml crates/play/src/dump.rs crates/gmat/src/powered.rs
+tests: crates/play/src/tests/dump.rs
+films: train/runs/dump/*.mp4
+
+The dump truck is another of the sandbox plan's three vehicles that the owner waved through with a "sure" [D-124]. The plan already held the idea in a sentence: "A tipping bed you raise with a key; loads rubble and bodies, dumps them. A hinge with a motor under the bed; the load rides on friction" [D-133]. It was built in the style of a late-80s medium-duty truck, no badge, on the work trucks' recipe: a ladder frame, a long bonnet over a straight-six diesel, duals at the back.
+
+Its real gift to the game is the powered hinge. The bed is a real body on a hinge at the frame's tail, driven by a motor that asks for an angle, holds against a push the way a hydraulic ram does, and gives way past its torque. It was written apart from vehicles, in its own module, so that other contraptions could use it, and later the dually's plow did. Nothing touches the load: the dead and the crates ride on the bed by their contacts and slide when it tips far enough. The tailgate was first hung from its top edge, and the dead slid out under it but a tall crate never could, so it was rehung at the floor to fall open as the bed rises. The key is L, because E was already use and a bed raised while you drive would not suit looking at it.
+
+Trying the vehicles on dev, the owner came back with a clear list: "dump truck wheels need to be much bigger / dump trucks should be very lowgrav and hard to tip but shouldn't go that fast either" [D-137]. Loaded with crates and turned hard, it had rolled. So it went onto much bigger tyres on a wider track, with ballast a metre under its frame at its axles' feet and truck tyres that let go across a little sooner than a car's, and in the steps taken the roll went away. Now, loaded and thrown into a turn, it slides rather than tips, and it tops out lower than before.
+
+The record leaves a few things open: a player standing in the bed slides to the tailgate and stays on their feet rather than tumbling out, the hoist's ram is not drawn, and the hoist works with the engine off.

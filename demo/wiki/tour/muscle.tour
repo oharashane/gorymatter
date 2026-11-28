@@ -1,0 +1,19 @@
+title: The muscle car
+kind: vehicle
+summary: A seventies muscle coupe with too much engine for its tyres, meant to be a handful, tamed once and then put on show behind glass.
+order: 125
+model: vehicle muscle
+covers: muscle
+decisions: D-110 D-113 D-131
+words: muscle car, muscle coupe, muscle, challenger
+files: vehicles/muscle.toml crates/play/src/fastcars.rs crates/play/src/city/homes.rs crates/play/src/shop.rs
+tests: crates/play/src/tests/fastcars.rs crates/play/src/tests/grip.rs
+films: train/runs/carscale/drive-muscle.mp4
+
+The owner described this car with its flaw built in: "dodge challenger (over powered, hard to control)" [D-110]. The make was a feel, not a badge, so the game has a long, wide, low seventies coupe with two heavy doors and a big V8 driving the rear wheels through four gears, built the way the sedan crumples. The trick that makes it hard to control is in its tyres: they share their grip between along and across, so a rear tyre spinning under power holds almost nothing sideways and the tail comes round. It was the only car in the files with tyres like that. At first, at full throttle from a standstill, it spun every time.
+
+Then the owner drove it. "the challenger is definitely a challenge to drive, might need to tone down the fishtail at least a little bit though, i cant even get it to fourth gear, and i can't go around a turn" [D-110]. The fix stayed physical: bias-ply tyres that grip most at a later slip, so a little wheelspin keeps most of the grip sideways, wider rear tyres, its weight moved back, and a big cam's softer pull low down. An open differential was tried and not kept. It is still a handful: full throttle in first and second breaks the rear loose, but fed the gas it now runs up through all four gears and holds a turn at part throttle.
+
+His shop list named it next ("tuktuk, challenger, honda" [D-113]), so the auto shop's terminal was taught to build it, in its orange. When the dealership opened he gave it a place of honour: "yeah let's put the beamer and the challenger in the show room for now" [D-131], and it stands on the showroom floor behind clear glass beside the sports saloon.
+
+Its last change was its size. When the closed cars grew so their drivers could lean back, the muscle car grew most of all, and its gearing had to follow so that it still stepped its tail out under power the way its file intends (D-202).

@@ -1,0 +1,17 @@
+title: Bare hands
+kind: feature
+summary: Your two hands on the first key, each on its own mouse button: a quick click jabs, a held one grabs, both together throw, and in a wreck they punch out the glass.
+order: 525
+decisions: D-172 D-196
+words: fists, fist, punch, punches, jab, bare hands
+files: crates/play/src/hands.rs crates/play/src/doors.rs crates/play/src/arms.rs
+tests: crates/play/src/tests/hands.rs
+films: train/runs/hands/*.mp4 train/runs/pryout/fists*.mp4
+
+Hands were always meant to come first, before any wand [D-18], but until then they had only carried and thrown things. The owner asked for them properly: "first-person hands on the default tool 1, swaying when moving, faster when running" [D-172], with "left click punch, hold left click to grab. save right click for something else later" [D-172]. A punch was built from measured Olympic boxers' straight punches, a fist and forearm with the body behind them, and nothing is decided for the zombie it lands on: its own balance keeps it up or does not. Over the whole thing hung one rule of his, "physicality is paramount" [D-172].
+
+The same work gave the cars doors that open on their hinges, and an occupied seat that E never empties: "the game should always make you work for it" [D-172], and "no door locks" [D-172]. You pull someone out with your hands or the gravity wand. When he asked "why are cyber truck and semi included in list of cars without doors?" [D-172], both got real doorways.
+
+The same day the hands split in two. He wanted "left hand is left click, right hand right click" [D-172], so that you can "grab a zombie with one hand and punch with the other hand" [D-172]; holding one thing in both and letting go with either throws it, "not that far, grav wand is further" [D-172]. One hand pulls a driver out, as he asked: "you should be able to pull people out of cars with just your hands" [D-172]. The old right-button throw went.
+
+Then the fists found a second job. Trapped in a wreck, he thought, "you should be able to use your fists to punch crack and eventually break the glass on windows" [D-196]. The first version took sixty jabs; his answer was "breaking window with fist should take only a few punches, 2-5 or so" [D-196], so a side window, tempered, goes at the third jab and the laminated windscreen at the fifth. Still open: whether a punch should hit harder, and whether a two-handed throw should go further. The rest of getting out is on [[tour/stuck-in-a-wreck]].

@@ -1,0 +1,19 @@
+title: The tow truck
+kind: vehicle
+summary: A wrecker-red tow truck that drives itself round the town, backs its wheel-lift under broken and abandoned cars and hauls them to the junk yard.
+order: 235
+model: vehicle tow
+covers: tow
+decisions: D-147 D-154 D-168
+words: tow truck, tow trucks, towtruck, tire truck, wrecker
+files: vehicles/tow.toml crates/play/src/tow.rs
+tests: crates/play/src/tests/junk.rs
+films: train/runs/junk/tow-*.mp4
+
+The tow truck arrived as half of a bigger idea. The owner wanted "an automated towtruck to take broken abandoned cars away maybe it just goes around looking cars" [D-147], and in the same breath a junk yard by the factory for them to go to, with a crusher, because he wanted "real industrial stuff that does real physics things" [D-147]. So the town got a red wrecker that patrols the streets by itself, takes a car that is broken or left in the road too long, and brings it in.
+
+How it lifts a car was a question of what the physics would allow. A tilt bed is a panel, and every car's wheels sink through panels to the ground, so a car on a bed would sit on its own floor. A car hung on a chain swings into the truck at every stop. A crossbar slid under a car's nose, short of its wheels, holds it both ways, so the tow truck has a wheel-lift on a powered hinge: it drives past the car, pulls onto its line, backs up straight, takes hold and lifts, and the car rolls behind on its other wheels. On the first pictures the owner asked "can the tire truck actually drop off at the junk yard? seems like the junk yard would need to be a lot bigger" [D-147], and the yard grew, with gates the truck opens as it comes.
+
+Driving itself turned out to be the hard part. On dev the owner saw it plainly: "the current build is getting tow trucks stuck in traffic, i think due to the police cars stopped in the road?" [D-147]. Traced, a truck on patrol had stared at an abandoned sedan with police beyond it and was still waiting when the trace was stopped. The police and the abandoned cars were meant to be there, so the driver was taught to get past them instead: to mind only what stands on its own line, judge a way past from that line, and go round another way when held.
+
+It took the robot chauffeur at its wheel with one line [D-154], and at the owner's word "tire trucks and trash trucks should sleep until needed, etc" [D-168] it rests until there is a car to fetch.

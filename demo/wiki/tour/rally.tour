@@ -1,0 +1,16 @@
+title: The rally car
+kind: vehicle
+summary: A wide hatchback on long springs with a turbo driving all four wheels, waiting where the town's street runs out onto the dirt.
+order: 140
+model: vehicle rally
+covers: rally
+decisions: D-117 D-156
+words: rally car, rally cars, rally
+files: vehicles/rally.toml crates/play/src/sportcars.rs crates/play/src/city/sportbays.rs crates/play/src/ready.rs
+tests: crates/play/src/tests/sportcars.rs
+
+The rally car was ordered alongside the sports saloon, and the owner placed it carefully on the ladder of fast cars: "rally car (amazing control and acceleration, not as light/fast as track car)" [D-117]. That bracket became one of its tests. It must be heavier than the track car and slower to speed and at the top, while still getting there quickly and keeping its line.
+
+It is built as the old hatch is, but wider and longer, its arches flared over gravel tyres, white with a blue band, a red pin stripe and a roundel on each door, a pod of lamps across the bonnet, mud flaps, a skid plate and a roll cage inside. A turbo four drives all four wheels through six short gears, little below its boost and all of it from half its revs, so the turbo's whistle comes in with the shove. Its first build on Jolt's limited slip slid wide out of slow turns; on open differentials, a wheel that lifts in a corner spins alone while the other three keep their grip, and it holds its line. Its long, stiff springs sit in the middle of their travel, so it takes a kerb on its springs where the saloon reaches its stops.
+
+It waits at the trailhead where the east street runs out onto the off-road ground, beside the jeep, and on the dirt track it was the quickest of the cars measured round the loop. The race track gave it a second home: the owner asked for ready cars in the pit garage, "2 track cars, 2 motorcycles, 2 rally cars ... red and blue each" [D-156], coming back in orange or green when taken, and then for sticky tyres on them: "i think the rally cars and bikes (maybe all of them) and the beamer should get the sticky tires, maybe not the stiff ride" [D-156]. Its livery's band, stripe and roundels stay whatever colour it is painted.

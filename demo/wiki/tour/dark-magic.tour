@@ -1,0 +1,17 @@
+title: Dark magic
+kind: feature
+summary: Type a spell at what the wand points at and a language model proposes new numbers for it, which the game holds to each field's range; cast at nothing, it changes a whole kind, and only the owner can make a change permanent.
+order: 540
+decisions: D-23 D-124 D-203
+words: dark magic, cast, casts, caster
+files: crates/play/src/darkmagic.rs crates/gmat/src/cast.rs caster/dark_caster.py
+tests: crates/play/src/tests/darkmagic.rs crates/gmat/src/cast.rs
+films: train/runs/darkmagic/*.mp4
+
+Dark magic is one of the oldest ideas in the game, and it waited three weeks to be built. His early answers have it as "an LLM/MCP interface: point at something (a zombie), tell the agent what to do with it, and the spell comes out of the wand and makes it happen. Needs more thought; that is the idea." [D-23]. When the sandbox plan came round he settled who would pay for it and who would use it: "you can use the local qwen (used by darkoak already, but mostly unused) for some initial and routine testing, i have claude api credits too. it'll be just me" [D-124].
+
+By the time it was built that last part had turned around. His answers to the proposal: "if the spell cast has a target on screen then it only applies to what you are pointing at / but some spells you can apply from anywhere and therefore apply to all instances, to the definitions themselves" [D-203]; "anyone can cast dark magic, not everyone can publish and make things permanent (only me)" [D-203]; "no speech to text, text box is great" [D-203]; and a budget, "$10/mo initial monthly cap" [D-203]. A cast was first to last until a restart, and he moved it: "casts not until a restart but until the world resets" [D-203].
+
+The rule that keeps it safe is that the model only proposes. A spell changes the real numbers a thing is made with, the ones its data file gives, a car's mass or grip, a thing's friction, a zombie's pace, and the game holds whatever comes back to each field's own range, so a sedan cannot be made a billion kilograms. Every cast is kept in a history that later spells can undo, repeat, restore or tweak, and publishing, which writes casts into the files on a branch of their own, is the owner's alone. Claude casts by default and the local model is the backup. The same day he added a toggle between casting at what is selected and casting at everything of a kind, with shift and ctrl to pick several, each outlined on screen [D-203].
+
+What is still open is the real thing: whether the first real casts read right once the key is in, and which model to keep. Dark magic lives on the sixth key with the other spells ([[tour/spells]]).

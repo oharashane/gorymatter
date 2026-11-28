@@ -1,0 +1,19 @@
+title: The mini
+kind: vehicle
+summary: The smallest car in town, light but built tough for its size, quick and darty through a slalom and pushed around by anything heavier.
+order: 115
+model: vehicle mini
+covers: mini
+decisions: D-109 D-113
+words: mini, minis, mini cooper
+files: vehicles/mini.toml crates/play/src/city/smallcars.rs crates/play/src/lot.rs crates/play/src/shop.rs
+tests: crates/play/src/tests/smallcars.rs
+films: train/runs/carscale/drive-mini.mp4
+
+The owner's brief for this one was three words of character in brackets: "mini cooper (light but solid)" [D-109]. Light was easy; solid took building. So, in the record's words, "its welds, hinges, latches and frame ends hold about 1.8 times the sedan's" [D-109], its crush mounts push back harder over shorter travel, and its lamps sit back in the bonnet's corners behind the bumper and grille, so a crash folds them back with the bonnet instead of scattering them. Nothing holds it in place but its weight, though: a heavier car still shoves it about, and the record says so plainly.
+
+It got wheels at its corners, quicker steering than the sedan and stiffer springs, and the slalom proved the point, the mini clearing the cones faster than the sedan. What the owner was asked to feel was whether that steering read as quick and darty or as twitchy.
+
+The first mini came out bigger than the hatch, which was backwards. His correction was direct, "the mini should be smaller than the hatch back" [D-109], and it was rebuilt shorter, narrower and lighter, with a shorter wheelbase and a smaller engine, put on springs that carry it the way the wagon's do, its test now asking it to be smaller and lighter than the hatch. The auto shop builds it too, on his word: "garage should build the mini, but not the bus" [D-113].
+
+Since then it has been one of the cars the spiders are measured against, roofs and all (D-187), one of the family that got sprung bumpers in the soft-body work (D-202), and, when the closed cars were enlarged so their drivers could lean back, the one that grew least.

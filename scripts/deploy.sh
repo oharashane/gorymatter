@@ -29,6 +29,12 @@ mkdir -p "$STATE/releases"
 # the lab's wiki (D-73), made from the repo as it stands: demo/wiki/data.json, which every
 # release serves at /lab/ (their demo is this one, linked below); a wiki that fails to make
 # leaves the last one up and the deploy goes on
+# (and its tour, D-210: each car, creature and prop made alone by this build for the wiki to turn,
+# and the small copies of the films the tour's pages name; either failing leaves the last ones)
+[ -z "$BUILD_IT" ] || nice -n 19 target/release/play --tour demo/wiki > /dev/null \
+  || echo "deploy: the tour's models were not remade; /lab/ shows the last ones" >&2
+[ -z "$BUILD_IT" ] || nice -n 19 python3 scripts/wiki-films.py \
+  || echo "deploy: the tour's films were not remade" >&2
 [ -z "$BUILD_IT" ] || cargo run --release -q -p lab --bin wiki \
   || echo "deploy: the wiki was not remade; /lab/ shows the last one" >&2
 dirty=""

@@ -1,0 +1,15 @@
+title: Learned motion
+kind: feature
+summary: How the bodies learn to move: a policy that corrects a recorded human motion through real motors, never a played animation, and the step-up skill it grew.
+order: 440
+decisions: D-07 D-08 D-09 D-10 D-98 D-108
+words: learned motion, learned correction, reference motion, step-up, stander
+files: docs/learned-motion.md docs/climb.md crates/lab/src/learn.rs crates/lab/src/motion.rs crates/lab/src/env.rs crates/lab/src/stand.rs crates/lab/src/climb.rs crates/lab/src/step.rs crates/lab/src/policy.rs crates/lab/src/wiggle.rs train/ppo.py train/select.py train/retarget.py train/unfold.py crates/play/src/stepup.rs
+tests: crates/lab/src/learn.rs crates/lab/src/motion.rs crates/lab/src/env.rs crates/lab/src/climb.rs crates/play/src/tests/stepup.rs
+runs: climb/* climb2/*
+
+It began with a climb that would not balance. Written by hand, the step climb placed its feet exactly and stalled in the rise, so the lab turned to training under a rule that still stands: a policy replaces a hand-written controller only when it beats it on the same test [D-07]. The first learned stander beat it handsomely on the shove ladder, and the owner saw the price at once: "we need to tackle that wiggle while standing" [D-08]. A filter on its output was tried and lost the balance at any strength, so stillness went into the reward instead, and smoothing a policy at runtime was ruled out for good. His next note was about the body: "it shouldn't be able to bend joints backwards" [D-09]. The humanoid got human joint ranges, and the solver enough iterations that its limits hold.
+
+Then the turn. "the flail is still ridiculous" [D-10], he wrote, and "we're either doing the learning wrong or the learning isn't working" [D-10]. The diagnosis was that the learning worked and the reward had never asked for human motion. So standing and walking became reference motion with a learned correction: a clip the motors chase and never a clip that is played, so the legs that swing are the legs that carry the body. That is the "animation around this" [D-10] he allowed and the "fully physical" [D-10] he demanded, in one mechanism. His word on the first learned walk was "quirky but ok" [D-10], and recorded people soon took the hand-made clips' place, motion capture retargeted onto the body. The tracking stander never learned to catch a shove and was parked, waiting for a recovery clip of its own.
+
+The step-up shows the whole method. The town's walks never lift a knee high enough, so a first night taught them on slabs, and its picks were stopped by the measure: they fell more and lay longer than the walks they would replace [D-108]. A second night gave the policy a capture that does lift, a person stepping up onto a platform, as a skill of its own the walk hands over to. It shipped, and it reads quick and athletic, an acrobat's hop rather than a zombie's clamber, the same move every time [D-108]. The owner decided who climbs: "dumb zombies should still be able to climb and step, but smart zombies will use that skill more intelligently" [D-108], and then "yes give the town some things to climb" [D-116].

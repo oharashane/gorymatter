@@ -1,0 +1,17 @@
+title: The cabin cage
+kind: feature
+summary: A coarse cage of beams inside a car's cabin that carries its doors, pillars and roof, so a hard hit bends the cabin in rather than swinging a door open; built and tuned over many rounds, and still behind a switch, off.
+order: 560
+decisions: D-202
+words: cage, cabin cage, caged, soft body, softcar
+files: crates/play/src/cagecar.rs crates/gmat/src/beam.rs
+tests: crates/play/src/tests/softcar.rs
+films: train/runs/softcar2/*.mp4 train/runs/crash2/softcar*.mp4 train/runs/carscale/*.mp4
+
+The cage came out of the owner's ask for "further soft body hybrid for cars" [D-202], and out of a long message that set the target: "i do still want somewhat believable crash effects. generally, things should bend and break on impact." [D-202], but "the physics cars should not be so easily bent and distorted as the current soft body jeeps, there should be some recoverable give, like bumpers." [D-202]. Six experiments on the sedan were built in the lab and run through one crash set, the handling measures and the cost, and two came out ahead: bumpers that spring back, which went into the everyday cars first, and a coarse cage in the cabin carrying the shell's panels.
+
+Of the cage he said only "cage strength maybe should depend on the car" [D-202], and on the mesh sedan beside it, "i do want to avoid crashes that still just look like squares falling off. that's not soft body physics" [D-202]. The cage went into the game on the sedan behind a switch, and the work after that was mostly about everything a cage touches: the stiff beams rang and shook an open door, a spider's legs set the cage ringing under a driver, a door swinging on its hinge was mistaken for a blow, and the people inside had to meet the cage as it came in.
+
+The films for him, plain over caged, show the difference: struck in the door, the caged sedan dents in and turns where the plain one's door swings open; rolled, it lands on its wheels with its roof on where the plain one loses its roof and a door. They also showed a driver's legs through the floor of a car on its back, in both, which led to the closed cars being made larger with their drivers leant back, after his look at the sizes: "the 1.10 sedan is fine, the 1.25 is too big" [D-202], then "car size let's try them out" [D-202].
+
+The cage is still off. No car in the town has one, the plan's later steps for the sedan family and for town use wait on the interactions still open, and one caged test is known to fail, the roof climb. Meanwhile he has put the trapped-in-a-wreck side of it in its place: "being trapped in a wreck and prying out is fun but an edge case and not critical" [D-202]. The wider story is on [[tour/crashes]].

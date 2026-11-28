@@ -1,0 +1,17 @@
+title: Zombie senses
+kind: feature
+summary: How a zombie finds you: born smart or dumb, it knows only what it sees in the light, what it hears and what it touches, and goes to where it last saw you.
+order: 430
+decisions: D-89 D-105 D-179 D-177
+words: smart zombies, smart zombie, telepathy, telepathically, sneak
+files: crates/play/src/eyes.rs crates/play/src/hear.rs crates/play/src/loud.rs crates/play/src/smart.rs
+tests: crates/play/src/tests/ears.rs crates/play/src/tests/smart.rs crates/play/src/tests/smarter.rs
+films: train/runs/ears/*.mp4 train/runs/smart/shots/*.mp4
+
+For their first weeks the zombies simply knew. Every one went after the nearest player in its reach, through buildings, in the dark and behind its back [D-179]. The first change was to their wits, not their senses. The owner: "some zombies that are dumb and trip over obvious stuff is funny, but to keep a challenge other zombies should see that and find new routes" [D-89]. So each zombie is born smart or dumb, a quarter of them smart to start: a smart one plans a way round on a map of the town, learns from the falls it actually saw, and pushes at what blocks it. Nothing on the page marks one, only what it does. Walled off, the dumb ones walked into the wall and died there; the smart ones stood a moment and went round.
+
+His verdict was "actually quite good" [D-105], and then "i would still be interested in even smarter and faster ones though" [D-105]. Of the ways offered he chose three: heading for where you are going, surrounding you from several sides, and hearing, so shots, engines and crashes draw zombies from streets away. Memory was left for later, because it needed more design.
+
+Then he took the cheat away: "yeah zombies should hear as much as possible, that should their guidance not just telepathically sensing nearby players" [D-179]. A zombie now knows where you are only by a line of sight from its head, shorter in moonlight than under a lamp and blind behind it; by every sound the page plays, as far as the page plays it; and by touch. Footsteps grew louder with the pace, and holding C became a sneak no zombie hears. The film of it has a player sneak behind a zombie unnoticed, until the car door they opened swings shut. Losing you, a zombie goes to where it last saw you.
+
+The other creatures followed: "all creatures should use sight and sound to see player. but robots can cheat and know everything" [D-177]. A zombie that finds nobody where it went now searches round the place, a length the owner signed off as "10s zombie search time good" [D-177]. D-89 left probing that gets through and hordes that plan together for later.

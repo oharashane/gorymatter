@@ -1,0 +1,15 @@
+title: Falls
+kind: feature
+summary: A fall from a great height kills you where you land and a middling one throws you down to roll and get up, judged by how hard you meet the ground along its face.
+order: 640
+decisions: D-175
+words: falls, fall, fall and roll
+files: crates/play/src/falls.rs
+tests: crates/play/src/tests/falls.rs
+films: train/runs/falls/*.mp4
+
+Until this, no fall hurt anyone. The measure that opened the work dropped a player from heights up to twenty-five metres onto the floor, a car's roof and two slopes, and every time they landed on their feet; the only death by speed was the old instagib into a wall, whose own test said "a fall is not an instagib" [D-175]. The owner's ask was simple: "oh players should die when jumping off of large heights ... medium heights you fall and roll like coming off the motorbike" [D-175], large meaning about ten metres and up, medium about four, and no injury from a fall at all.
+
+The rule is physical rather than a height check: what counts is how fast you meet what you land on, along that face's normal, so a slope softens a landing by its angle and a car's roof counts as the ground does. Players fall at about twice the world's gravity, so the bars were worked out from the players' own gravity rather than copied from the coordinator's first numbers, which had used the world's; set that way, the owner's heights stay his if the gravity setting changes. A fall that rolls you throws your body down as a bail from a bike does, tumbling on across the ground, and you are on your feet when it comes to rest.
+
+In the town it was walked off the loop's top, down the court house's steps and off its roof. Fixing three crash tests found by the full suite came with it, each of which had assumed a driver who leaves a car lands on foot. What the record still leaves open is the creek, whose water is drawn but is not a body, so a fall into it is a fall onto its bed.

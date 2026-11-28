@@ -1,0 +1,19 @@
+title: The stretch limo
+kind: vehicle
+summary: A full-size SUV stretched into an all-black limo whose riders stand in the back, welded at its middle so a hard enough blow snaps it in two.
+order: 155
+model: vehicle limo
+covers: limo limo_rear
+decisions: D-155
+words: stretch limo, limo, limos, limousine
+files: vehicles/limo.toml vehicles/limo_rear.toml crates/play/src/limo.rs
+tests: crates/play/src/tests/limo.rs
+films: train/runs/limo/pics/*.mp4 train/runs/limo/pics2/*.mp4 train/runs/limo/pics3/*.mp4
+
+The limo is the one car whose breaking point was in the brief. The owner asked for "a stretch limo (might need to be an suv style, so it fits people sorta standing) where people can ride in the back and a person or robot can drive, the stretch limo should have some break points in the middle so it can basically be broken in half with enough force" [D-155].
+
+Breaking in half shaped everything. It is really two vehicles welded at the middle: the front half a car like any other, with the engine, the driver's cab, a steering front axle and a driven middle axle; the back half the rest of the riders' room, its doors and the bench across the back, on an axle of its own that steers at a walk. Six wheels, because a stretch on four could not snap into two halves that each roll on. Riders stand in the long room under a raised roof and stay with their half when it goes.
+
+The owner's first look: "stretch limo needs to be longer, but looks pretty decent, it should start in all black" [D-155]. It gained a metre in each frame and went black. His second: "limo it's great but i don't like the vertical white line, it should look seamless / it should break when t boned at speed from other cars" [D-155]. The chrome band at the break went, the body lapped over the gap in its own paint, and the weld was measured with a weld that never lets go, then set to give between what a sedan at forty and at fifty kilometres an hour puts on it, well above anything a kerb, a turn or a ramp does. The dually and the tractor of the eighteen-wheeler break it at every speed tried; he answered that with "ok sounds good" [D-155].
+
+It waits outside the court house and the dealership builds it. Later it was among the cars the soft-body cage trials ran their tests on (D-202).

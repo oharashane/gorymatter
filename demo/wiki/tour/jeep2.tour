@@ -1,0 +1,18 @@
+title: The v2 jeep
+kind: vehicle
+summary: The open-top jeep rebuilt with much more physics, a bending frame, a folding windscreen and a bonnet of real sheet metal that blows off at speed.
+order: 190
+model: vehicle jeep2
+covers: jeep2
+decisions: D-27 D-32 D-34 D-45
+words: jeep2, jeep v2, v2 jeep
+files: vehicles/jeep2.toml crates/gmat/src/sheet.rs crates/gmat/src/vehicle.rs
+tests: crates/gmat/src/sheet.rs
+
+The v2 jeep was the owner's experiment by request: "maybe we can create a new v2 jeep with much more physics and detail to see how it feels" [D-27]. It is the same open-top four-by-four as [[tour/jeep|the jeep]], built the way the sedan had learned to crumple and then some: a frame whose ends bend in a crash and stay bent, a nose that crushes with round headlights that smash off, a windscreen that folds down when its latch is knocked loose, a three-bar roll cage and a tailgate that drops.
+
+He liked it and pushed further: "the current jeep is great but not very soft physics yet, the hood crumples like the other cars, but thats it. i still want to see how far we can push the soft body physics in these cars (without a custom engine, although it is a consideration)" [D-32]. So its bonnet became a true soft body, a sheet of points from Jolt that is rebuilt where it lies whenever a crash leaves it folded, so the fold is the shape it keeps. Then a surprise from the first live build: "it seems the jeep was already damaged so i couldn't drive it much" [D-34]. Parked in town it had slowly crushed itself under the solver's corrections, and crush pieces were made to stay welded while a car stands still.
+
+The honest verdict came next: "the v2 jeep doesn't feel any different, head on collisions feel the same" [D-39]. Its tub and frame were one rigid body carrying most of its mass, and that answer is what sent the work off to the points-and-beams cars, [[tour/beam-jeeps|the beam jeeps]].
+
+The v2 kept its own story going. A folded bonnet in your view should go at speed, he said, "going over 40mph should have the hood disconnect and fly away" [D-45], and the wind now tears a crash-sprung bonnet off by the air's real push. Much later, settling a test bar on how far it folds, his word was "jeep bonnet 24cm fine" [D-204]. The restyle painted it deep teal with a glowing magenta stripe (D-144).

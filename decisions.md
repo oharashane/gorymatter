@@ -22779,3 +22779,85 @@ The owner, 2026-11-27: "it would be cool if the spider just rips apart the car d
 - **The binary**: `tear.rs` named `crate::poise::Foot`, a name play re-exports for tests only, so the tests built and `cargo build --release -p play` did not, from d231410f until this; it names `lab::spider_climb::Foot` now.
 - **Films, the sedan at 1.10** (`train/runs/spiderrip/`, `PLAY_SPIDER_DEMO=door`, a phone's screen, no page errors): `door-d.mp4` and `door-d-zoom.mp4` (`door-d-zoom-sheet.png`; the spider set 0.8 m behind the car's middle along it): the driver's door off 3.1 s after it went for it, knocked off by its legs with no pull begun, the roof gone for about 18 s into the scene and off about 20 s, the driver bitten about 29 s. `door-c.mp4` (the first film's start): the door off 3.8 s after it went for it, no bite in its 45 s.
 - **Tests** (the defaults as they were): `tests::spiderrip` 3 passed (the sedan's door off 3.7 to 5.5 s in 5 of 5, bitten 5 of 5 at 12.0 to 38.2 s), `the_bite_lands_through_a_broken_window_every_time` 2.5 to 3.8 s, `a_roof_left_on_is_pulled_off_on_purpose` 2.5 to 6.6 s. The other segments and the full suite not run again here.
+
+**D-208's third addition (2026-11-28): trucks' doors, the reach not the pull; the grip set low on a high door, the stance further out and taller, the pull down; the bus's door walked round to; the second foot's count fixed; the pry built, measured no better, off.** The owner's words standing: "rips the door off, rips the roof off if needed, rips anything to get to the player"; asked whether to use both front feet so truck doors come off too: "yes". Built in `crates/play/src/tear.rs` and `tests/spiderrip.rs` (`TEAR_STARTS`). No rating, no panel strength and no test's bar is changed.
+
+- **The second leg in the quartering stand** (the brief's first item; `PLAY_SPIDER_TEAR_TWO=2`, the lines every 0.1 s, 45 s): on the pickup no foot touched the door at all (its swings ended 0.4 to 1.8 m inside the door's face and 0.4 to 1.9 m under its middle, the pickup shoved 6.45 m); on the mini one foot at a time, leg 0 or leg 1, never both (151 and 76 lines of 449); on the van one line. Two causes: (1) a count: a first foot that took hold in its own swing was counted as the second foot's swing, so no second foot was ever swung after a first that gripped at once (fixed, `PLAY_SPIDER_TEAR_SECOND=0` for the count as it was; it changes nothing with `PLAY_SPIDER_TEAR_TWO` unset); (2) with the count fixed, the second foot's easy place stood 1.05 to 1.76 m from the door, past `SECOND_REACH` (0.7 m), so it was not swung; swung anyway (`TEARK_SECOND_REACH=2`), it ended 0.24 to 0.65 m out from the door's face and did not hold, on the pickup, the mini and the van, and with both front feet (`=1`) on the pickup and the van. In no run were two feet on the door at once.
+- **What held the trucks' doors** (the one-foot pull traced on the six families): mostly not the pull. Where it stands poised, its body (its hips) is 0.56 to 0.63 m over the ground; the grip point is 0.54 m up on the sedan, 0.57 on the mini, 0.97 on the pickup, 1.07 on the van, 1.42 on the dually and 1.94 on the semi (the doors' bottoms 0.22, 0.25, 0.63, 0.74, 0.90 and 1.41 m up). A leg cannot set a foot close in and high (D-187), so on the dually and the semi each swing ended 0.4 to 0.6 m under the grip and short of the door, never holding; on the pickup two swings of three ended past the door's free edge. Only where the foot took hold was strength the limit: the pickup's hinge then carried up to 26.6 of 30.0 kN·m.
+- **The change, on by default** (`PLAY_SPIDER_TEAR_LOW=0` for the grip as before): the grip no higher than 0.15 m over its hips and no lower than 0.08 m over the door's bottom edge (`GRIP_OVER`, `GRIP_EDGE`); where even that is over its hips by more than `GRIP_OVER` it stands taller on its legs, up to 0.6 m (`RISE_MOST`); for a grip more than 0.1 m over its hips it stands further out, its easy reach 0.8 longer a metre over, 1.2 of its rest foot's at most (`REACH_HIGH`, `REACH_FROM`, `REACH_HIGH_MOST`; D-187: 1.8 to 2.4 m out at its hips' height, 2.0 to 2.4 m 0.5 m over); and on a door gripped low it pulls the foot 0.8 m down instead of 0.1 m up (`PULL_DOWN`), its weight on the free edge as it wrenches it (the hinge's twist counts its two held turns as well as its stop). A car's door (the sedan family's, the hatch's, the mini's) is gripped about level with its hips and none of this applies to it. Traced after: the foot took hold of the door on its first swing on the pickup, the dually, the semi and the van.
+- **The bus** (the brief's third item): the door nearest its driver (who sits on the left at the front) is the folding door's rear leaf, `door_b`, on the far side: 2.48 m tall, 0.44 m long, no latch (its motor holds it), hinged to fold in. The spider was set down on the driver's side and walked straight at its stand point beyond the bus, into the bus, and was poised where it was after `GO_MOST` (10 s), 2.5 to 7.9 m from the door; its swings never came near it. Now a door on a car's far side is walked to round the car's nearer end (`round_end`: 2.2 m clear of the car's plan, then round the corner; 30 s for the walk, `GO_MOST_FAR`; `PLAY_SPIDER_TEAR_ROUND=0` as before). The bus's door off in 3 of 3, mostly knocked off by its legs at the leaf, once by a pull.
+- **The pry** (the brief's second item; `PLAY_SPIDER_TEAR_TWO=3`, off): it stands along the car toward the door's free edge, the front foot on the hinge side grips the door at 0.8 of its half length toward the free edge, then the other front foot is set on the first thing of the car's met square to its side 0.45 m or more behind that edge (`brace_spot`, the door passed over) and, as the first pulls, is pushed 0.4 m into it (`PRY_PRESS`): the car itself the fulcrum, both real leg motors on real contacts. Measured (three starts, 45 s; doors off of 3, the default's in brackets, same build): the sedan 3 (3), the wagon 3 (3), the mini 2 (2), the van 1 (1), the pickup 0 (0), the dually 2 (2), the bus 3 (3), the semi 0 (0): 14 of 24 either way; the most through a hinge the pickup's 28.3 of 30.0 kN·m (27.8 without). In the traces the brace found nothing of the pickup's body at the grip's height behind the door once, and on the van its foot landed 0.31 to 0.81 m from its spot. No better, so off.
+- **The spider's weight, other ways** (the trucks alone, three starts each, 45 s, before the pull down was on): pulled 0.8 m down 5 of 12 doors off (the van 2, the pickup 1, the dually 2, the semi 0) against 3 of 12 pulled up 0.1 m as before; drawn 1.6 m toward its hip instead of 1.1, 4 of 12. The pull down kept for a door gripped low.
+- **Its hips' height for the aim**: its body's height now; aiming from where it stood when poised measured fewer truck doors off on five starts (11 of 30 against 13 on the mini, the van, the pickup, the dually, the semi and the bus; the mini 3 of 5 against 2, the pickup 0 against 2), so not used (`TEARK_STEADY=1` in a test).
+- **Measured: the families** (`spiderrip_families`, three starts, 45 s; door off of 3, bitten, roof off; the most a hinge carried; before is this build with `PLAY_SPIDER_TEAR_LOW=0 PLAY_SPIDER_TEAR_ROUND=0`, the code as staging 772b8a35 had it, and matches the first addition's table):
+
+| car | before: door off (s) | bitten | roof | after: door off (s) | bitten | roof | after: most through the hinge | door's hinge |
+|---|---|---|---|---|---|---|---|---|
+| sedan | 3 (3.7 to 4.8) | 3 | 2 | 3 (3.7 to 4.8) | 3 | 2 | 7.4 kN, 6.7 kN·m | 33.0 kN, 8.1 kN·m |
+| police | 3 (3.1 to 7.0) | 3 | 3 | 3 (3.1 to 7.0) | 3 | 3 | 13.3 kN, 12.6 kN·m | 52.8 kN, 12.9 kN·m |
+| wagon | 3 (2.0 to 17.6) | 3 | 3 | 3 (2.0 to 28.9) | 2 | 3 | 32.4 kN, 6.3 kN·m | 33.0 kN, 8.1 kN·m |
+| saloon | 3 (3.8 to 29.7) | 0 | 3 | 3 (3.8 to 11.2) | 1 | 3 | 15.0 kN, 8.1 kN·m | 33.0 kN, 8.4 kN·m |
+| hatch | 3 (0.1 to 20.1) | 2 | 2 | 3 (0.1 to 20.1) | 2 | 2 | (knocked off) | 28.5 kN, 7.5 kN·m |
+| mini | 3 (10.4 to 41.2) | 0 | 2 | 2 (10.4, 18.1) | 1 | 2 | 16.4 kN, 12.4 kN·m | 60.0 kN, 14.3 kN·m |
+| muscle | 2 (4.8, 35.7) | 1 | 2 | 2 (4.8, 35.7) | 1 | 3 | 30.5 kN, 5.3 kN·m | 36.0 kN, 9.7 kN·m |
+| van | 2 (24.1, 26.7) | 0 | 0 | 2 (40.3, 44.1) | 0 | 0 | 24.8 kN, 15.0 kN·m | 45.0 kN, 15.0 kN·m |
+| pickup | 1 (36.8) | 1 | 0 | 2 (32.8, 37.6) | 0 | 0 | 37.8 kN, 29.1 kN·m | 90.0 kN, 30.0 kN·m |
+| dually | 1 (33.4) | 0 | 0 | 2 (12.4, 33.2) | 0 | 1 | 21.8 kN, 22.8 kN·m | 75.0 kN, 25.0 kN·m |
+| bus | 0 | 0 | 0 | 3 (23.9 to 36.0) | 0 | 0 | 12.5 kN, 8.1 kN·m | 30.0 kN, 10.0 kN·m |
+| semi | 0 | 0 | 0 | 0 | 0 | 0 | 60.6 kN, 13.4 kN·m | 120.0 kN, 40.0 kN·m |
+
+  Doors off 24 of 36 before, 28 of 36 after. The sedan, the police car and the hatch ran as before to the tick; the wagon, the saloon and the muscle car took as many doors off, one start of each running otherwise; the mini lost one door in three (not traced; 3 of 5 in the five-start run with the aim from where it stood, 2 of 5 with its body's height). The semi's door came off in 1 of 5 in the five-start run (19.3 s), and its hinge carried no more than 24.7 of 40.0 kN·m in the default's runs: still the strongest door against one leg. The bites are still mostly through the roof.
+- **Film** (`train/runs/spiderrip/`, `PLAY_SPIDER_DEMO=door`, `PLAY_TEAR_CAR=dually PLAY_TEAR_FROM=2 PLAY_TEAR_ALONG=0.8`, a phone's screen, no page errors): `door-dually.mp4` and `door-dually-phone.mp4` (540 wide), `door-dually-sheet.png`, `door-dually-zoom-sheet.png`: the dually stopped with someone at its wheel, the spider 2 m out: the driver's door off 5.4 s after it went for it, knocked off by its legs in its scramble at the cab (which tipped the truck up on its far wheels for a moment), no pull begun; then it went for the roof. The pickup filmed from 6 m and from 2 m (`door-pickup`, `door-pickup2`): its door held both times in the town's world (given up after 2 pulls).
+- **Tests**: play's filters spiderrip, spiders2, spiders3, spiders4, bite, rage, pryout, crash, dually, comeback, sheet_bonnet and jeep together: 104 passed, 0 failed, 62 ignored. `a_spider_tears_the_door_off_a_sedan_and_bites_whoever_sits_by_it`: the door off 3.7 to 5.6 s in 5 of 5, bitten 5 of 5 (12.0, 22.1, 23.0, 24.5, 38.2 s); `the_bite_lands_through_a_broken_window_every_time` 2.50 to 3.83 s; `a_door_that_holds_sends_it_for_the_roof` the roof off at 35.2, 40.7 and 47.5 s, bitten 1 of 3. The full suite and `mp.js` not run (nothing of the players, the page or the network changed).
+
+## D-210 — The lab's tour: every car, creature and ability on a page of its own, turning, with a director's commentary made from the record (2026-11-28)
+
+The owner, 2026-11-28: "let's also add all of these new cars and features and abilities to the wiki, i want to be able to tour and see each individually (client side only is fine). let's also capture ballpark how much training each thing got, how many revisions, etc. i want it to be a like a very detailed behind the scenes directors commentary thing".
+
+- **What it is.** A tour in the lab (`/lab/`, its menu's Tour): a page for each car, creature and
+  ability, 90 of them (37 vehicles, 9 creatures, 44 abilities and features), and the props after
+  them, walked with next and previous. Each page that is a thing shows it turning in the game's own
+  drawing; beside it (under it on a phone) its commentary. A page is `demo/wiki/tour/<id>.tour`: a
+  head of `key: value` lines (its decisions, the record's words for it, its files, its tests, its
+  training logs, its kept brains, its films, its model, the vehicle files and bodies it stands for)
+  and its opening words written by hand under the topic pages' rules (D-73: every quote checked
+  word for word against its decision, no number outside a quote). Everything after them is made
+  from the repo by `crates/lab/src/bin/wiki/tour.rs` when the wiki is made: every decision the page
+  names in order with each addition to it and every quote of the owner's in each; what the record
+  says was tried and dropped, measured, and left open; and the ballpark numbers.
+- **Ballpark, and how each is counted** (said on every page): revisions are the decisions named and
+  the additions under them (an addition filed under a later heading, as D-201's second to eighth
+  are under D-204's, goes to the decision it names, and a quote of it checks against that decision);
+  commits are `git log` over the files named; training is every trainer's log of `train/ppo.py`
+  found under `train/runs` in any worktree of this repo (git's list of them) whose name matches the
+  page's patterns, its last line's samples and minutes; brains kept are the policy files in the
+  page's `policies/` folders; tests are the `#[test]`s (and scenario files) in the files named;
+  films are those the record names in a part of its decisions (the decision's own words or one addition) that names the thing by one of its words, or by a path its own film patterns match, so a film of another thing in a shared decision is not counted (the coordinator's fix: the spider's doors had counted the climb's films of D-187), and those found on disk under its own patterns. Counted, not measured: a shared file
+  counts whole on each page that names it, and a run whose log is gone does not count.
+- **The models, client side.** `target/release/play --tour demo/wiki` makes each thing a page's head
+  asks for (`model: vehicle sedan`, `beam jeep4`, `zombie city-zombie !thigh_l !thigh_r` for a
+  crawler, `spider`, `robot trooper`, `dog`, `bat`) and every free prop of the spawn list, one at a
+  time on a floor of its own far east of the town, lets it settle 0.75 s, and writes
+  `demo/wiki/tour-<id>.json`: its objects exactly as a welcome carries them, each posed as a full
+  snapshot sends it, and the meshes they use. The game page opened as `/?tour=<url>` (a file from
+  its own server only) draws that file with its own `addObj`, with no socket and no town, under an
+  orbit camera (drag, wheel or pinch, double-click to turn again); the wiki shows it in a frame.
+  Measured here: 62 made, none failed, 2.3 MB in all (the zombies' meshes the most, 0.33 MB each);
+  each drew in headless Chromium with no page error once the bat was placed by the bats' shared
+  parts. `tour-props.json` lists the props.
+- **Films** (`scripts/wiki-films.py`): the newest three of each page's films, found in any
+  worktree, copied to at most 360 lines, the first 30 s, no sound, as `demo/wiki/film-<id>-<n>.mp4`;
+  the server now sends `.mp4` as `video/mp4`. Measured here: 587 found for 69 pages, 169 copied,
+  27 MB in all; none in `data.json`, which names them. Deploy runs the models and the films before
+  the wiki, a failure leaving the last ones; none of it is committed.
+- **Checked** (`--check`, `the_repo_s_wiki_has_no_problems`): every vehicle file must be on a page
+  (`covers:`), every body and brain (`bodies:`), each creature's own code a creature page's file,
+  and every file, test, policy folder and decision a head names must exist. 422 pages, 0 problems.
+  `data.json` is 5.96 MB (the tour's pages 0.99 MB of it). Each data page of a vehicle file or a
+  body names its tour page.
+- **Written by**: the coordinator's wikitour branch; the 89 pages after the sedan's were written by
+  five helpers from this record, each quote checked by the generator. Their doubts are in the
+  hand-back, not on the pages: where the record does not say (spider4 and spider5 are logs and an
+  unmerged branch, nothing more), the page says the record does not say.
+- **Not yet**: a page per prop's own story (the props show their thing file's words); the bats' and
+  the gunship's look in the dark is as the game draws them, so small and black.

@@ -132,6 +132,7 @@ mod swing;
 mod tear;
 mod throw;
 mod tidy;
+mod tour;
 mod tow;
 mod track;
 mod transit;
@@ -11214,6 +11215,8 @@ fn connection(mut stream: TcpStream, lines: &net::Lines, page: &Path) {
         Some("html") => "text/html; charset=utf-8",
         Some("json") => "application/json",
         Some("jsonl") | Some("txt") => "text/plain; charset=utf-8",
+        // (the tour's small films, D-210)
+        Some("mp4") => "video/mp4",
         _ => "application/octet-stream",
     };
     // (a file is sent as it is read, never whole in memory: D-159, a replay is megabytes)
@@ -11391,6 +11394,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // (the driving gym's environment server for the trainer, D-201: its replies on fd 3)
             "--drive-env" => return gym::serve(),
             "--drive-bench" => return gym::bench(),
+            // (the lab's tour, D-210: each car, creature and prop made alone, written for the wiki)
+            "--tour" if i + 1 < args.len() => return tour::capture(Path::new(&args[i + 1])),
             other => return Err(format!("play: unknown argument {other:?}").into()),
         }
         i += 1;

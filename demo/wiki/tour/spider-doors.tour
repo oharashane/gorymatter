@@ -1,0 +1,16 @@
+title: Spiders tear the doors off
+kind: feature
+summary: A berserk spider grips a car's door with one front foot and pulls until the latch and hinge give by their own ratings, then reaches in through the doorway.
+order: 410
+model: spider
+decisions: D-187 D-208
+words: door off, doors off
+files: crates/play/src/tear.rs
+tests: crates/play/src/tests/spiderrip.rs
+films: train/runs/spiderrip/*.mp4
+
+By late November a [[tour/berserk-spider|berserk spider]] could break a window and reach in, or tear a car's roof off, but, as the record puts it, "Nothing went for a door" [D-208]. The owner wanted more: "it would be cool if the spider just rips apart the car driven by players: rips the door off, rips the roof off if needed, rips anything to get to the player" [D-208]. The tear was built with nothing scripted. A front foot swings onto the door and grips it with the gripping feet from [[tour/spider-climb|the climb]], which are the owner's own "voluntary attachment the spider can turn on and off at will per leg" [D-208], and the leg's motors pull until the latch and the hinge give by their own ratings. Then its head comes in through the doorway.
+
+The first measures were honest about what fell short. On the sedan the door came off every time, but it was knocked off by the legs on the walk up as often as it was torn by the pull, each bite came only once the roof was off as well, and the trucks' doors held. The owner answered all three questions at once with "yes to all three" [D-208]: a door knocked off on the way is fine, door first and roof after is the right order, and both front feet should be used so trucks' doors come off too.
+
+The addition then fixed the reach, measuring it from the spider's body rather than from the foot it holds still, and turned the spider to face the doorway before it reaches in. On the larger cars the sedan's driver was bitten in every start. Both front feet were built, and so was a quartering stand for two legs of one side, but neither did better than one foot, so both stay off behind a switch. The pry with the second foot was not tried, and trucks' doors still hold more often than not.

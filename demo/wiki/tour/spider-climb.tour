@@ -1,0 +1,18 @@
+title: The spider's climb
+kind: feature
+summary: How the spider got off the floor, up a wall and over a roof's edge, by sticky then gripping feet and a climb learned night after night.
+order: 405
+model: spider
+decisions: D-182 D-187
+words: spider climb, learned climb, sticky feet, gripping feet
+files: crates/play/src/wall.rs crates/play/src/poise.rs crates/lab/src/spider_climb.rs crates/lab/src/spider_wall.rs
+tests: crates/play/src/tests/climbship.rs
+runs: spiderclimb*
+policies: spider
+films: train/runs/climb*/climbtown*.mp4 train/runs/spiders2/wall.mp4 train/runs/spiders2/deck.mp4 train/runs/spiders3/climb.mp4
+
+Climbing was in the spider's design from the start, and the owner asked for it again in spiders v2: "sticky feet at will, climb onto things, walls, ceilings" [D-182]. Sticky feet came first, forces at each foot with the legs' motors doing the rest; they held it on a wall and under a ceiling. Getting from the floor onto a wall was not solved [D-182]. The owner left the road open: "i can imagine spider going from floor to wall would be tricky, i guess learning could work, or scripted programming" [D-187]. A scripted mount was tried first and got on in none of its tries, its front feet coming off the face as its body rose [D-187].
+
+So the climb was learned, night after night (the runs below). The first night's pick looked good by a loose measure, but on film the owner saw it plainly: "that video of the spider climbing looks like a failure to me! it started strong, fell and crumbled on the ground" [D-187]. The measure was made honest. When it still fell he asked "i don't understand how individually grippy feet don't solve this? how is falling even possible?" [D-187]. The traces showed the feet sliding first, so each stuck foot became a real joint that holds until it carries more than a set multiple of the spider's weight. He wanted that grip to be "just barely, because i want to be able to knock it off a wall or ceiling" [D-187].
+
+Then came the roof: "let's give a shot to spiders getting on the roof" [D-187]. It climbed to the edge and hung there, so a curriculum started its episodes at the top, and the owner worked out the moves himself: "it needs to be able to extend its rear legs pushing the back of the body away from the wall" [D-187], and then "seems like it can let go grip from the back legs and just pull from the front four to get the rest of the way up?" [D-187]. With both, round four's pick got fully onto half of the town's low roofs it was measured on, and on his "let's try the new spider climb out too" [D-187] it became the game's climb. Still open: a hunting spider does not yet set out on a climb by itself, since that switch stays off, and a fifth round was armed whose result is not yet in the record.

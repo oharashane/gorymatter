@@ -1,0 +1,19 @@
+title: The gunship
+kind: vehicle
+summary: The black robots' attack helicopter, flown by its robots through the helicopter's own controls, two chain guns in its chin for whoever is marked for termination, and one weak spot under its belly.
+order: 280
+model: vehicle gunship
+covers: gunship
+decisions: D-205
+words: gunship, attack helicopter, black attack helicopter
+files: vehicles/gunship.toml crates/play/src/gunship.rs
+tests: crates/play/src/tests/gunship.rs
+films: train/runs/gunship/*.mp4
+
+The gunship waited a long time for its turn. The owner asked for it while dreaming up the robots: "a black attack helicopter with dual chain guns" [D-205]. It was set aside as "a later stage" [D-205] while the robots learned to walk, drive and arrest, and only came off the queue when he told the coordinator to "proceed with the rest" [D-205]. It is the helicopter's physics in a black armoured airframe, with a robot pilot and a robot gunner aboard and a pad in the robots' base.
+
+The robots fly it the honest way. Its pilot's keys go into the same assist a player uses, worked out each tick from where it wants to be: climb, tilt, turn, a height kept over the roofs along its way after a tall tower clipped a blade in an early run. It goes up only after someone targeted for termination, circles at a stand-off where its gunner can see them, and fires the rifle's own flying rounds from two chain guns that the gunner turns and leads. Bringing it down is physics too: rounds in its engines stop them and set them alight, its tail rotor shot off leaves nothing to hold the nose against the rotor's torque, and a crash is whatever its blades and welds make of it.
+
+The owner watched its films and his verdict was three words: "attack helicopter great" [D-205]. Asked whether it was too deadly, he made it the robots' last resort instead: "super deadly, only used at the max" [D-205]. So it stays as deadly and rises only for termination, never for a long car chase. Asked whether some twenty rifle hits should be needed to bring it down, he gave it an Achilles heel: "only one rifle shot should bring it down, but it should be only the fuel part" [D-205]. An unarmoured fuel cell went under its belly, and one rifle round there now stops its engines and drops it burning into the street.
+
+The record keeps its departures plainly: its robots are drawn rather than bodies, and no round can meet its rotor. A player who gets into the pilot's seat can steal it and fly it like [[tour/heli|the helicopter]], and its robots are thrown out to give chase.

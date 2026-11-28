@@ -1,0 +1,18 @@
+title: The tuk tuk
+kind: vehicle
+summary: Half motorbike, half taxi, on three wheels: loud, bumpy, open to the night, and happy to go up on two wheels in a tight bend.
+order: 120
+model: vehicle tuktuk
+covers: tuktuk
+decisions: D-109 D-113
+words: tuk tuk, tuk tuks, tuktuk
+files: vehicles/tuktuk.toml crates/play/src/city/smallcars.rs crates/play/src/lot.rs crates/play/src/shop.rs crates/play/src/ignition.rs
+tests: crates/play/src/tests/smallcars.rs
+
+The tuk tuk arrived as an afterthought with an exclamation mark. The owner had just listed his sedan variations and a mini, and then added: "oh! and a tuk tuk: half motor cycle, half taxi, loud and bumpy" [D-109]. Every word of that became a design rule.
+
+Three wheels meant teaching the vehicle files something new: one wheel at the front in the middle, steered by handlebars, two at the back driven through one differential, and every four- and six-wheeled file checked to drive exactly as it had before. Loud meant a two-stroke single heard firing once a turn, square and lumpy with a rattle, its body shaking while it runs. Bumpy meant stiff short springs on small wheels, little damping and no anti-roll bar. Nothing holds it up in a turn but its three wheels, and the measures show it: round a tight circle an inside wheel came up where the sedan lifted none, and thrown to full lock at speed it went over.
+
+Half taxi meant a bench behind the driver for two, each rider in a seat of their own and each getting off on their own side. Half motorbike meant no doors: with the engine off you step off whichever side you look toward, the motorbike's rule, and the handlebars turn with the rider's hands on the grips. Being open has a cost. Its riders can be bitten and shot, and it is left out of things closed cars get, such as the reversing camera (D-150).
+
+The owner then put it first on the list of what the auto shop should make: "the garage needs to be able to create the tuktuk" [D-113]. What he was asked to judge by driving was its sound, its bounce over kerbs, how readily it goes up on two wheels, and riding on its bench with a friend. The record holds no verdict of his on those yet.
