@@ -94,6 +94,7 @@ mod rage;
 mod raised;
 mod range;
 mod ready;
+mod reattach;
 mod refuge;
 mod report;
 mod retro;
@@ -1443,6 +1444,8 @@ struct Game {
     slice_demo: slicedemo::SliceDemo,
     /// The planes the blades' strokes are cutting zombies on (the sword's plane).
     strokes: slice::Strokes,
+    /// Zombies putting limbs back on (D-206).
+    reattach: reattach::Reattach,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -2514,6 +2517,7 @@ impl Game {
             webs_demo: webdemo::WebsDemo::default(),
             slice_demo: slicedemo::SliceDemo::default(),
             strokes: slice::Strokes::default(),
+            reattach: reattach::Reattach::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             bite: bite::Bites {
@@ -3973,6 +3977,22 @@ impl Game {
         // (bite5: whoever's hands hold someone, grippy hands; its walk gives way to standing, and
         // leaning on the one it holds is no fall)
         let gripping: Vec<BodyId> = self.bite.hands.iter().map(|g| g.zombie).collect();
+        // (D-206: those whose arm is at a limb hold their pose on their own motors, `reattach`;
+        // a smart one crawls to the limb it saw, a dumb one up beside one it came across)
+        let at_limb: HashSet<u64> = self
+            .reattach
+            .jobs
+            .iter()
+            .filter(|j| j.phase != reattach::Phase::Seek)
+            .map(|j| j.serial)
+            .collect();
+        let to_limb: HashMap<u64, Vec3> = self
+            .reattach
+            .jobs
+            .iter()
+            .filter(|j| j.phase == reattach::Phase::Seek)
+            .map(|j| (j.serial, j.goal))
+            .collect();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3, bool)> = Vec::new();
         for (zi, z) in self.zombies.iter_mut().enumerate() {
@@ -4033,6 +4053,10 @@ impl Game {
             }
             // (stunned: its motors let go, its brain waits, D-78)
             if self.tick < z.stunned {
+                continue;
+            }
+            // (its arm at a limb: `reattach` drives it, D-206)
+            if at_limb.contains(&z.serial) {
                 continue;
             }
             // (whoever it sees or feels is in reach, D-179: before, the nearest within this)
@@ -4195,6 +4219,14 @@ impl Game {
                 }
                 if let Some(w) = away.filter(|_| leaving) {
                     br.wish = w;
+                }
+                // (to a limb it saw, or up beside one it came across, D-206)
+                if let Some(d) = to_limb
+                    .get(&z.serial)
+                    .map(|g| (*g - at).with_y(0.0))
+                    .filter(|d| d.length() > 0.05)
+                {
+                    br.wish = d.normalize();
                 }
             }
             // (a crawler too, D-86)
@@ -7228,6 +7260,7 @@ impl Game {
         // (for pictures, the webs, D-184)
         self.webs_demo();
         self.slice_demo();
+        self.reattach_demo();
         // (fire's pictures, D-188)
         self.fire_demo();
         // (prying your way out's pictures, D-196)
@@ -7387,6 +7420,8 @@ impl Game {
         self.sheet_objects();
         self.places();
         self.zombies();
+        // (and those putting a limb back on, D-206)
+        self.reattach_tick();
         self.spiders();
         // (the bats on the wing, what disturbs them, D-181)
         self.bats_tick();
@@ -9604,7 +9639,10 @@ impl Game {
             let mut b = brain::Brain::new(skills, kit.side, Gait::Idle, wish)
                 .with_rates(var.walk_rate * mw, var.run_rate * mr);
             b.down();
-            println!("play: a zombie lost an arm");
+            // (whole again, a limb put back on, it says so itself, D-206)
+            if arm_l || arm_r {
+                println!("play: a zombie lost an arm");
+            }
             Some(b)
         };
         Ok(brain)
@@ -12147,6 +12185,7 @@ mod tests {
     mod pryout;
     mod race;
     mod rearview;
+    mod reattach;
     mod riders;
     mod risers;
     mod rival;
