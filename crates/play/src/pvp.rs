@@ -237,6 +237,9 @@ impl Game {
             };
             let mode = self.players[k].mode;
             let id = self.players[k].id;
+            // (a thrown body a spider's foot holds, D-209's addition: its speed is the leg's swing, not
+            // a crash; what it meets after it is let go counts from then)
+            let held = matches!(mode, Mode::Thrown { body, .. } if self.spider_holds(body));
             // (thrown, their body's own speed alone: it meets what is in its way in the car now,
             // D-171, where until then it passed through the car and the car's stop counted for it)
             let thrown_car: Option<f32> = None;
@@ -264,7 +267,7 @@ impl Game {
                 h.car = None;
                 h.car_speeds.clear();
             }
-            let Some(v) = speed.filter(|v| v.is_finite()) else {
+            let Some(v) = speed.filter(|v| v.is_finite() && !held) else {
                 h.speeds.clear();
                 continue;
             };

@@ -8,6 +8,8 @@ const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16
 const [, , port, out, log] = process.argv;
 const SCENE = process.env.SCENE || 'crate';
 const SECS = Number(process.env.SECS || 30);
+// (the camera looks this far over the spider: LOOKUP, m, for a toss's flight)
+const LOOKUP = Number(process.env.LOOKUP || 0);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(out, { recursive: true });
 const num = (s) => s.split(',').map(Number);
@@ -67,7 +69,7 @@ const num = (s) => s.split(',').map(Number);
       if (c) target = [(p[0] + 2 * Number(c[1])) / 3, 0.8, (p[2] + 2 * Number(c[3])) / 3];
     }
     for (let k = 0; k < 3; k++) cam[k] += (target[k] - cam[k]) * 0.15;
-    await page.evaluate((c) => window.__play.cam(c), [cam[0] + off[0], Math.max(cam[1] + off[1], 0.6), cam[2] + off[2], cam[0], cam[1], cam[2]]);
+    await page.evaluate((c) => window.__play.cam(c), [cam[0] + off[0], Math.max(cam[1] + off[1], 0.6), cam[2] + off[2], cam[0], cam[1] + LOOKUP, cam[2]]);
     await page.screenshot({ path: path.join(out, `f${String(n).padStart(4, '0')}.png`) });
     fs.appendFileSync(path.join(out, 'times.txt'), `${n} ${((Date.now() - t0) / 1000).toFixed(3)}\n`);
     n++;

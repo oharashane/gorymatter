@@ -40,8 +40,9 @@
 //! - **Lasso** (`Kind::Lasso`): a zombie taken by a leg, swung round and let go at someone.
 //! - **Swipe** (`Kind::Swipe`): a loose door or car part taken, swung across the one it is after
 //!   and flung at them.
-//! - **Car** (`Kind::Smash`, `Kind::Hurl`): a car taken by both front feet and lifted (measured:
-//!   `tests::spidermoves`).
+//! - **Car** (`Kind::Smash`, `Kind::Hurl`): a car taken from above by both front feet over its
+//!   centre of mass, lifted, carried over the one it is after and brought down or thrown (measured:
+//!   `tests::spidermoves`; off, D-209's second addition).
 //! - **Bite** (`Kind::Bite`): its head at them, as before (`spider_bites`).
 //!
 //! Behind the den's `moves` (`PLAY_SPIDER_MOVES=0` off).
@@ -85,14 +86,56 @@ const MID_AT: Vec3 = Vec3::new(0.0, 0.0, 1.9);
 /// the move ends.
 const FRONT_IN: f32 = 55.0;
 /// The toss: its front pair's lift and knee damping at this share of the build's while they throw
-/// (`TOSS_DAMP`, 1 the build's), measured (`spidermoves_toss`).
+/// (`TOSS_DAMP`, 1 the build's), measured (`spidermoves_toss`: lower made it less even, not faster).
 const TOSS_DAMP: f32 = 1.0;
+/// The toss's swing (the owner, 2026-11-28: "make the legs stronger, or use two legs to toss"):
+/// from the wind-up (`THROW_LOW`) both front legs are aimed at once at a point `TOSS_UP` degrees
+/// over the level of their hips along the throw's line, far past their reach, so their lift and knee
+/// motors drive at their most torque toward their stops the whole swing instead of following a path
+/// their damping holds back (`TOSS_PATH` 0 the eased path to `THROW_HIGH`, let go at its end); the
+/// thing is let go the step its speed up stops growing (the swing's fastest), `TOSS_MOST` s at
+/// most. While they throw their torque is at most `TOSS_TORQUE` of the build's, and its body lunges
+/// up `TOSS_LUNGE` m on its other legs at `TOSS_LUNGE_SPEED` m/s, reared `TOSS_REAR` degrees.
+const TOSS_PATH: f32 = 1.0;
+const TOSS_UP: f32 = 80.0;
+const TOSS_MOST: f32 = 0.6;
+const TOSS_TORQUE: f32 = 1.0;
+const TOSS_LUNGE: f32 = 0.4;
+const TOSS_LUNGE_SPEED: f32 = 3.0;
+const TOSS_REAR: f32 = 15.0;
+/// The toss lets go once its speed up has fallen this far from its most (m/s), that most over
+/// `TOSS_LEAST` m/s.
+const TOSS_PAST: f32 = 0.3;
+const TOSS_LEAST: f32 = 2.0;
 /// The car from above: lifted with its body reared `CAR_REAR` m; clear of the ground at
 /// `CAR_CLEAR` m risen; smashed down `CAR_SMASH_TIME` s; thrown over `CAR_HURL_TIME` s.
 const CAR_REAR: f32 = 0.45;
 const CAR_READY: Vec3 = Vec3::new(0.35, 1.25, 1.6);
+/// The car's approach: it walks to stand `CAR_GO_AT` m from the car's middle square to its side
+/// (the side away from the one it is after, round the car's end if it must), raises its front feet
+/// up over the roof drawn in `CAR_DRAW` of the way toward their hips first (a foot raised straight
+/// from under the sill lifts the car's side and rolls it away), and only then moves in on its other
+/// legs until the car's middle is `CAR_AT` ahead, `CAR_READY_MOST` s at most.
+const CAR_GO_AT: f32 = 3.0;
+const CAR_DRAW: f32 = 0.7;
+const CAR_READY_MOST: f32 = 4.0;
+/// Its feet come down on the car's top straight over its centre of mass, `CAR_SPREAD` m either way
+/// along the car, so it hangs level from them.
+const CAR_SPREAD: f32 = 0.4;
+/// Lifted clear, carried over the one it is after: its body moved on its other legs until the car's
+/// middle is within `CARRY_NEAR` m of them across the ground, `CARRY_MOST` s at most.
+const CARRY_NEAR: f32 = 0.6;
+const CARRY_MOST: f32 = 8.0;
+/// A hold on a roof torn off its seam (or lost with the roof gone): the roof let go and the car
+/// taken again by its body through the opening, `REGRIPS` times at most.
+const REGRIPS: u32 = 2;
+/// While it lifts and carries the car its body is pitched nose up `CAR_PITCH` degrees on its other
+/// legs (its feet are no more than 1.2 m over its hips: pitched, those 2.3 m ahead of it rise with
+/// the turn); the car moves have `CAR_MOVE_MOST` s in all.
+const CAR_PITCH: f32 = 0.0;
+const CAR_MOVE_MOST: f32 = 30.0;
 const CAR_CLEAR: f32 = 0.5;
-const CAR_SMASH_TIME: f32 = 0.4;
+const CAR_SMASH_TIME: f32 = 0.8;
 const CAR_HURL_TIME: f32 = 0.35;
 const READY_TIME: f32 = 0.45;
 /// Its body moved by its legs at most this long to bring the prey into its feet's reach (s).
@@ -272,6 +315,10 @@ pub(crate) struct Done {
     pub(crate) pushed: bool,
     /// How fast it was going up as it left the foot (m/s).
     pub(crate) up: f32,
+    /// The car: times taken again after its roof tore away, and how near its middle came over the
+    /// one it was after across the ground (m) before it came down or was thrown.
+    pub(crate) regrips: u32,
+    pub(crate) over: f32,
 }
 
 impl Done {
@@ -289,6 +336,8 @@ impl Done {
             slams: 0,
             pushed: false,
             up: 0.0,
+            regrips: 0,
+            over: f32::INFINITY,
         }
     }
 }
@@ -725,6 +774,16 @@ impl Game {
         }
     }
 
+    /// Whether any spider's foot holds `body` now (a thrown player's body is not at rest while held).
+    pub(crate) fn spider_holds(&self, body: BodyId) -> bool {
+        self.spiders.iter().any(|s| {
+            s.moves
+                .act
+                .as_ref()
+                .is_some_and(|a| a.holds.iter().any(|h| h.body == body))
+        })
+    }
+
     /// Spider `i`'s holds this step, every step (`holds_tick`), whatever its brain does this tick.
     pub(crate) fn moves_hold(&mut self, i: usize) {
         let Some(mut act) = self.spiders[i].moves.act.take() else {
@@ -740,6 +799,9 @@ impl Game {
         act.holds = holds;
         if act.phase == Phase::Strike {
             self.strike_holds(i, &mut act);
+        }
+        if act.kind == Kind::Throw && act.phase == Phase::Work && act.step == 1 && !act.fresh {
+            self.toss_hold(i, &mut act);
         }
         self.spiders[i].moves.act = Some(act);
     }
@@ -1070,6 +1132,8 @@ impl Game {
                 Some(b) => (kind, Prey::Thing(b), Some(prey)),
                 None => (Kind::Rip, prey, mark),
             },
+            // (a car given outright, as the measure gives it: that car, at nobody)
+            Kind::Smash | Kind::Hurl if matches!(prey, Prey::Car(_)) => (kind, prey, None),
             Kind::Smash | Kind::Hurl => match self
                 .prey_at(prey)
                 .and_then(|(at, _)| self.car_near(at, USE_NEAR))
@@ -1173,7 +1237,12 @@ impl Game {
         let tick = self.tick;
         let elapsed = (tick - act.since) as f32 * DT;
         let all = (tick - act.began) as f32 * DT;
-        if all > MOVE_MOST {
+        let most = if matches!(act.prey, Prey::Car(_)) {
+            knob("CAR_MOVE_MOST", CAR_MOVE_MOST)
+        } else {
+            MOVE_MOST
+        };
+        if all > most {
             return None;
         }
         // (a player turned body: what it holds or goes for is their body now)
@@ -1187,6 +1256,10 @@ impl Game {
                 act.prey = Prey::Corpse(c.parts[h::PELVIS]);
                 for h in act.holds.drain(..).collect::<Vec<_>>() {
                     self.hold_let_go(&h);
+                }
+                if act.kind == Kind::Throw && act.step == 1 {
+                    self.toss_end(i, act);
+                    act.step = 0;
                 }
                 self.phase(act, Phase::Ready);
                 if self.spiders[i].poise.is_none() {
@@ -1205,13 +1278,21 @@ impl Game {
                 // reaches about 0.95 m out to its side 2 m ahead and no nearer its middle line (its
                 // hip's swing), so the prey is put there; the rip's two feet of one side, its first
                 // and second, both reach a place `PAIR_AT` off its front quarter)
-                let spot = self.stand_spot(act);
-                let to = (prey_at - pos).with_y(0.0);
-                let bearing = spot.x.atan2(spot.z);
-                let facing_want =
-                    (Quat::from_rotation_y(-bearing) * to.normalize_or_zero()).normalize_or_zero();
-                let yaw = facing_want.x.atan2(facing_want.z);
-                let stand = prey_at.with_y(pos.y) - Quat::from_rotation_y(yaw) * spot.with_y(0.0);
+                let (stand, facing_want) = match act.prey {
+                    Prey::Car(slot) => self.car_stand(slot, act.mark, pos)?,
+                    _ => {
+                        let spot = self.stand_spot(act);
+                        let to = (prey_at - pos).with_y(0.0);
+                        let bearing = spot.x.atan2(spot.z);
+                        let facing_want = (Quat::from_rotation_y(-bearing)
+                            * to.normalize_or_zero())
+                        .normalize_or_zero();
+                        let yaw = facing_want.x.atan2(facing_want.z);
+                        let stand =
+                            prey_at.with_y(pos.y) - Quat::from_rotation_y(yaw) * spot.with_y(0.0);
+                        (stand, facing_want)
+                    }
+                };
                 let off = (stand - pos).with_y(0.0);
                 if off.length() > STAND_NEAR && elapsed < GO_MOST {
                     let speed = if off.length() > 3.0 { 1.0 } else { GO_SPEED };
@@ -1244,22 +1325,34 @@ impl Game {
                         } else {
                             Vec3::new(READY_SECOND.x * s, READY_SECOND.y, READY_SECOND.z)
                         };
-                        self.poise_raise(i, leg, ready, READY_TIME, 0.3);
+                        let draw = if matches!(act.prey, Prey::Car(_)) {
+                            knob("CAR_DRAW", CAR_DRAW)
+                        } else {
+                            0.3
+                        };
+                        self.poise_raise(i, leg, ready, READY_TIME, draw);
                     }
                 }
+                let car = matches!(act.prey, Prey::Car(_));
                 // (its body moved by its legs until the prey is where its feet reach: D-208's way
                 // at a door)
                 let spot = self.stand_spot(act);
                 let mut err = 0.0;
+                let moving = !car || elapsed >= READY_TIME;
                 if let Some(p) = self.spiders[i].poise.as_mut() {
                     let local = p.rot.inverse() * (prey_at - p.at);
                     let gap = (local - spot).with_y(0.0);
                     err = gap.length();
-                    if err > 0.1 {
+                    if err > 0.1 && moving {
                         p.goal = (p.at + p.rot * gap.clamp_length_max(0.3), p.rot);
                     }
                 }
-                if elapsed >= READY_TIME && (err < knob("SPOT_OK", 0.2) || elapsed > READY_MOST) {
+                let most = if car {
+                    knob("CAR_READY_MOST", CAR_READY_MOST)
+                } else {
+                    READY_MOST
+                };
+                if elapsed >= READY_TIME && (err < knob("SPOT_OK", 0.2) || elapsed > most) {
                     act.from.clear();
                     self.phase(act, Phase::Strike);
                 }
@@ -1395,8 +1488,16 @@ impl Game {
                 // up": each foot on the roof's top, either side of its middle along the car)
                 Prey::Car(slot) => {
                     let s = Self::leg_side(leg);
-                    let top = self.car_top(slot).unwrap_or(pt + Vec3::Y * 0.7);
-                    top + rot * Vec3::X * s * 0.35
+                    match self.car_grip_points(slot, rot) {
+                        Some(g) => {
+                            if s > 0.0 {
+                                g[0]
+                            } else {
+                                g[1]
+                            }
+                        }
+                        None => pt + Vec3::Y * 0.7,
+                    }
                 }
                 // (a thing: its near side a little over its middle; one lying flat (a door, a
                 // panel), its middle, the foot coming down on it)
@@ -1604,7 +1705,11 @@ impl Game {
                     // (lifted)
                     0 => {
                         let to = match act.kind {
-                            Kind::Throw => side(THROW_LOW),
+                            Kind::Throw => side(Vec3::new(
+                                THROW_LOW.x,
+                                knob("TOSS_LOW_Y", THROW_LOW.y),
+                                knob("TOSS_LOW_Z", THROW_LOW.z),
+                            )),
                             Kind::Lasso => side(LASSO_UP),
                             _ => side(LIFT_TO),
                         };
@@ -1662,6 +1767,16 @@ impl Game {
                             act.step = 1;
                             act.since = self.tick;
                             act.fresh = true;
+                        }
+                        still
+                    }
+                    // (the toss: both front legs driven at their stops, let go at the swing's
+                    // fastest, `toss_hold`)
+                    1 if act.kind == Kind::Throw && knob("TOSS_PATH", TOSS_PATH) > 0.5 => {
+                        if tick_one {
+                            act.fresh = false;
+                            act.pulls.clear();
+                            self.toss_begin(i, act, first_side);
                         }
                         still
                     }
@@ -1724,6 +1839,117 @@ impl Game {
         }
     }
 
+    /// The toss begun (`TOSS_PATH`): both front feet aimed `TOSS_UP` degrees over their hips' level
+    /// along the throw's line, far past their reach (their motors at their most torque toward their
+    /// stops), their lift and knee motors let loose and strained for the swing (`TOSS_DAMP`,
+    /// `TOSS_TORQUE`), its body lunging up and rearing (`TOSS_LUNGE`, `TOSS_REAR`).
+    fn toss_begin(&mut self, i: usize, act: &mut Act, first_side: f32) {
+        let up = knob("TOSS_UP", TOSS_UP).to_radians();
+        let damp = knob("TOSS_DAMP", TOSS_DAMP);
+        let torque = knob("TOSS_TORQUE", TOSS_TORQUE);
+        let b = self.spiders[i].spider.build;
+        let mut pulls = Vec::new();
+        for &leg in &act.legs {
+            let s = Self::leg_side(leg);
+            let high = Vec3::new(THROW_HIGH.x * s * first_side, 0.0, THROW_HIGH.z);
+            let hip = b.hip(leg);
+            let flat = (high - hip).with_y(0.0).normalize_or(Vec3::Z);
+            pulls.push((leg, hip + (flat * up.cos() + Vec3::Y * up.sin()) * 10.0));
+            let sp = &self.spiders[i];
+            sp.spider.set_leg_motors(&mut self.world, leg, damp, torque);
+        }
+        let lunge = knob("TOSS_LUNGE", TOSS_LUNGE);
+        let rear = knob("TOSS_REAR", TOSS_REAR).to_radians();
+        if let Some(p) = self.spiders[i].poise.as_mut() {
+            for (leg, at) in pulls {
+                p.pull[leg] = Some(at);
+            }
+            if lunge > 0.0 || rear > 0.0 {
+                // (nose up: about its own right, +x)
+                let pitch = Quat::from_axis_angle(p.rot * Vec3::X, -rear);
+                p.goal = (p.at + Vec3::Y * lunge, pitch * p.rot);
+                p.speed = knob("TOSS_LUNGE_SPEED", TOSS_LUNGE_SPEED);
+                p.turn = p.speed;
+            }
+        }
+    }
+
+    /// The toss each step while it swings: let go the step the thing's speed up stops growing (the
+    /// swing's fastest, `TOSS_PAST`), or at `TOSS_MOST` s; its front legs' motors back as built.
+    fn toss_hold(&mut self, i: usize, act: &mut Act) {
+        let elapsed = (self.tick - act.since) as f32 * DT;
+        let vy = self.prey_velocity(act.prey).y;
+        let most = act.pulls.iter().copied().fold(f32::MIN, f32::max);
+        act.pulls.push_back(vy);
+        if cfg!(test) && std::env::var_os("MOVES_SAY").is_some() {
+            let q = self.spiders[i].spider.joints(&self.world);
+            println!(
+                "moves: toss {elapsed:.3} s, up {vy:.2} m/s, foot {:.2?}, lift/knee {:.0}/{:.0} and {:.0}/{:.0} degrees, holds {:?}",
+                self.foot_local(i, act.legs[0]),
+                q[act.legs[0] * 3 + 1].0.to_degrees(),
+                q[act.legs[0] * 3 + 2].0.to_degrees(),
+                q[act.legs[1 % act.legs.len()] * 3 + 1].0.to_degrees(),
+                q[act.legs[1 % act.legs.len()] * 3 + 2].0.to_degrees(),
+                act.holds
+                    .iter()
+                    .map(|h| (h.leg, h.force.round()))
+                    .collect::<Vec<_>>()
+            );
+        }
+        let past =
+            most > knob("TOSS_LEAST", TOSS_LEAST) && vy < most - knob("TOSS_PAST", TOSS_PAST);
+        if !(past || elapsed >= knob("TOSS_MOST", TOSS_MOST) || act.holds.is_empty()) {
+            return;
+        }
+        act.note.out = self.prey_speed(act.prey);
+        act.note.up = vy;
+        act.note.did = !act.holds.is_empty();
+        let mass = self.prey_at(act.prey).map_or(0.0, |p| p.1);
+        let rose = self.prey_at(act.prey).map_or(0.0, |p| p.0.y - act.from_y);
+        println!(
+            "play: a spider's toss let go of a {:.0} kg {} at {:.1} m/s ({:.1} up), {:.2} m up from where it took it, {:.2} s into the swing",
+            mass,
+            match act.prey {
+                Prey::Zombie(_) => "zombie",
+                Prey::Player(_) => "player",
+                Prey::Corpse(_) => "body",
+                _ => "thing",
+            },
+            act.note.out,
+            vy,
+            rose,
+            elapsed
+        );
+        for h in act.holds.drain(..).collect::<Vec<_>>() {
+            self.hold_let_go(&h);
+        }
+        self.toss_end(i, act);
+        act.step = 2;
+    }
+
+    /// The toss's swing over: its front legs' pulls let go and their motors as built, its body's
+    /// lunge and rear eased back.
+    fn toss_end(&mut self, i: usize, act: &Act) {
+        let legs = act.legs.clone();
+        let s = &mut self.spiders[i];
+        for &leg in &legs {
+            s.spider.set_leg_motors(&mut self.world, leg, 1.0, 1.0);
+        }
+        if let Some(p) = s.poise.as_mut() {
+            for &leg in &legs {
+                p.pull[leg] = None;
+            }
+            let lunge = knob("TOSS_LUNGE", TOSS_LUNGE);
+            let rear = knob("TOSS_REAR", TOSS_REAR).to_radians();
+            if lunge > 0.0 || rear > 0.0 {
+                let level = Quat::from_axis_angle(p.rot * Vec3::X, rear);
+                p.goal = (p.goal.0 - Vec3::Y * lunge, level * p.goal.1);
+                p.speed = 0.4;
+                p.turn = 0.6;
+            }
+        }
+    }
+
     /// The car from above (`Kind::Smash`, `Kind::Hurl`): both front feet gripping its roof (or
     /// whatever of its top they met), lifted with its body reared on its gripping feet; clear of the
     /// ground (risen `CAR_CLEAR`), brought down on the one it is after or thrown at them.
@@ -1737,8 +1963,44 @@ impl Game {
         mass: f32,
     ) -> Option<(Vec3, f32)> {
         let still = Some((Vec3::ZERO, 0.0));
+        let Prey::Car(slot) = act.prey else {
+            return None;
+        };
         let rose = prey_at.y - act.from_y;
         act.note.rose = act.note.rose.max(rose);
+        // (its roof torn off its seam under the lift, held dangling, or a hold lost with the roof
+        // gone: the roof let go, the car taken again by its body through the opening)
+        let roof_gone = pose(&self.world, self.vehs[slot].built.chassis)
+            .is_none_or(|(c, _)| self.car_roof(slot, c).is_none());
+        let torn = act.holds.iter().any(|h| self.car_loose_panel(slot, h.body));
+        if act.step < 2
+            && (torn || (lost && roof_gone))
+            && act.note.regrips < knob("REGRIPS", REGRIPS as f32) as u32
+        {
+            println!(
+                "play: a spider's hold on a {:.0} kg car's roof gave (its seam torn, the car risen {:.2} m, the holds {:.1} kN at most): it takes the car again by its body",
+                mass,
+                act.note.rose,
+                act.note.force / 1000.0
+            );
+            for h in act.holds.drain(..).collect::<Vec<_>>() {
+                self.hold_let_go(&h);
+            }
+            act.note.regrips += 1;
+            act.strikes = 0;
+            act.step = 0;
+            let pitch = knob("CAR_PITCH", CAR_PITCH).to_radians();
+            if let Some(p) = self.spiders[i].poise.as_mut() {
+                let level = Quat::from_axis_angle(p.goal.1 * Vec3::X, pitch);
+                p.goal = (
+                    p.goal.0 - Vec3::Y * knob("CAR_REAR", CAR_REAR),
+                    level * p.goal.1,
+                );
+                p.speed = 0.4;
+            }
+            self.phase(act, Phase::Ready);
+            return still;
+        }
         if lost && act.holds.is_empty() {
             println!(
                 "play: a spider's grip on a {:.0} kg car let go at {:.1} kN; it rose {:.2} m",
@@ -1749,7 +2011,15 @@ impl Game {
             return self.done_work(i, act);
         }
         let fresh = std::mem::take(&mut act.fresh);
+        let over = act
+            .mark
+            .and_then(|m| self.prey_at(m))
+            .map(|(m, _)| (m - prey_at).with_y(0.0));
+        if let Some(o) = over {
+            act.note.over = act.note.over.min(o.length());
+        }
         match act.step {
+            // (lifted: its feet raised, its body reared on its gripping feet)
             0 => {
                 if fresh {
                     for &leg in &act.legs.clone() {
@@ -1758,10 +2028,26 @@ impl Game {
                         local.y = local.y.min(1.25);
                         self.poise_raise(i, leg, local, knob("CAR_TIME", CAR_TIME), 0.0);
                     }
+                    let pitch = knob("CAR_PITCH", CAR_PITCH).to_radians();
                     if let Some(p) = self.spiders[i].poise.as_mut() {
-                        p.goal = (p.at + Vec3::Y * knob("CAR_REAR", CAR_REAR), p.rot);
+                        let up = Quat::from_axis_angle(p.rot * Vec3::X, -pitch);
+                        p.goal = (p.at + Vec3::Y * knob("CAR_REAR", CAR_REAR), up * p.rot);
                         p.speed = 0.3;
+                        p.turn = 0.3;
                     }
+                }
+                if cfg!(test) && std::env::var_os("MOVES_SAY").is_some() && self.tick % 12 == 0 {
+                    let tilt = pose(&self.world, self.vehs[slot].built.chassis)
+                        .map_or(0.0, |(_, r)| {
+                            (r * Vec3::Y).angle_between(Vec3::Y).to_degrees()
+                        });
+                    println!(
+                        "moves: car lift {elapsed:.2} s, risen {rose:.2} m, tilted {tilt:.0} degrees, holds {:?}",
+                        act.holds
+                            .iter()
+                            .map(|h| (h.leg, h.force.round()))
+                            .collect::<Vec<_>>()
+                    );
                 }
                 if elapsed > knob("CAR_TIME", CAR_TIME) + CAR_HOLD {
                     let clear = act.note.rose >= CAR_CLEAR;
@@ -1781,6 +2067,32 @@ impl Game {
                 }
                 still
             }
+            // (carried over the one it is after on its other legs)
+            1 => {
+                let near = over.is_none_or(|o| o.length() < knob("CARRY_NEAR", CARRY_NEAR));
+                if near || elapsed > knob("CARRY_MOST", CARRY_MOST) || act.kind == Kind::Hurl {
+                    act.step = 2;
+                    act.since = self.tick;
+                    act.fresh = true;
+                    return still;
+                }
+                if cfg!(test) && std::env::var_os("MOVES_SAY").is_some() && self.tick % 12 == 0 {
+                    let body = self.spiders[i].spider.torso_state(&self.world).0;
+                    let bottom = self.car_bottom(slot);
+                    println!(
+                        "moves: carry {elapsed:.2} s, over {:.2?}, car middle {:.2} up, bottom {bottom:.2}, body {:.2?} aim {:.2?}",
+                        over.map(|o| o.length()),
+                        prey_at.y,
+                        body,
+                        self.spiders[i].poise.as_ref().map(|p| p.at)
+                    );
+                }
+                if let (Some(o), Some(p)) = (over, self.spiders[i].poise.as_mut()) {
+                    p.goal = (p.at.with_y(p.goal.0.y) + o.clamp_length_max(0.3), p.goal.1);
+                    p.speed = 0.4;
+                }
+                still
+            }
             _ => {
                 let aim = self.mark_way(i, act).unwrap_or(Vec3::Z);
                 let dur = if act.kind == Kind::Smash {
@@ -1791,30 +2103,161 @@ impl Game {
                 if fresh {
                     for &leg in &act.legs.clone() {
                         let s = Self::leg_side(leg);
-                        let to = if act.kind == Kind::Smash {
-                            // (brought down on them, ahead of it)
-                            Vec3::new(aim.x * 1.0 + s * 0.35, -0.3, (aim.z * 2.3).max(1.6))
+                        let here = self.foot_local(i, leg);
+                        if act.kind == Kind::Smash {
+                            // (brought straight down on them as hard as its legs drive: aimed far
+                            // under the ground, its body levelled and dropped with it)
+                            let down = here.with_y(here.y - 4.0);
+                            if let Some(p) = self.spiders[i].poise.as_mut() {
+                                p.pull[leg] = Some(down);
+                            }
                         } else {
                             // (swung at them, up and out)
-                            Vec3::new(aim.x * 2.0 + s * 0.35, 1.2, (aim.z * 2.2).max(1.4))
-                        };
-                        self.poise_raise(i, leg, to, dur, 0.0);
+                            let to = Vec3::new(aim.x * 2.0 + s * 0.35, 1.2, (aim.z * 2.2).max(1.4));
+                            self.poise_raise(i, leg, to, dur, 0.0);
+                        }
+                    }
+                    let pitch = knob("CAR_PITCH", CAR_PITCH).to_radians();
+                    if act.kind == Kind::Smash
+                        && let Some(p) = self.spiders[i].poise.as_mut()
+                    {
+                        let level = Quat::from_axis_angle(p.goal.1 * Vec3::X, pitch);
+                        p.goal = (
+                            p.goal.0 - Vec3::Y * knob("CAR_REAR", CAR_REAR),
+                            level * p.goal.1,
+                        );
+                        p.speed = 2.0;
+                        p.turn = 2.0;
                     }
                 }
-                if elapsed >= dur {
+                // (the car's fall stopped (it met them or the ground): let go there)
+                let vy = self.prey_velocity(act.prey).y;
+                act.note.up = act.note.up.min(vy);
+                let stopped =
+                    act.kind == Kind::Smash && act.note.up < -2.0 && vy > act.note.up * 0.5;
+                if elapsed >= dur || stopped {
+                    if let Some(p) = self.spiders[i].poise.as_mut() {
+                        for &leg in &act.legs {
+                            p.pull[leg] = None;
+                        }
+                    }
                     act.note.out = self.prey_speed(act.prey);
                     act.note.did = true;
                     println!(
-                        "play: a spider's {} let go of a {:.0} kg car at {:.1} m/s",
+                        "play: a spider's {} let go of a {:.0} kg car at {:.1} m/s (down at {:.1} at most), its middle {:.2} m from the one it is after",
                         act.kind.word(),
                         mass,
-                        act.note.out
+                        act.note.out,
+                        -act.note.up,
+                        over.map_or(f32::NAN, |o| o.length())
                     );
                     return self.done_work(i, act);
                 }
                 still
             }
         }
+    }
+
+    /// Where spider `i` stands for car `slot` (`mark` the one it is after) and the way it faces: square
+    /// to the car's side away from them (the side it is on, with nobody), `CAR_GO_AT` from its
+    /// middle; on the car's other side, by way of a point off the car's nearer end.
+    fn car_stand(&self, slot: usize, mark: Option<Prey>, pos: Vec3) -> Option<(Vec3, Vec3)> {
+        let v = self.vehs.get(slot)?;
+        let (c, r) = pose(&self.world, v.built.chassis)?;
+        let side = (r * Vec3::X).with_y(0.0).normalize_or(Vec3::X);
+        let along = (r * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
+        let s = match mark.and_then(|m| self.prey_at(m)) {
+            Some((m, _)) if (m - c).dot(side) > 0.0 => -1.0,
+            Some(_) => 1.0,
+            None if (pos - c).dot(side) >= 0.0 => 1.0,
+            None => -1.0,
+        };
+        let facing = -side * s;
+        if (pos - c).dot(side * s) < 0.5 {
+            let e = if (pos - c).dot(along) >= 0.0 {
+                1.0
+            } else {
+                -1.0
+            };
+            let end = v.file.chassis.size[2] / 2.0 + 2.5;
+            let way = c + along * e * end + side * s * 1.5;
+            return Some((way.with_y(pos.y), facing));
+        }
+        Some((
+            (c + side * s * knob("CAR_GO_AT", CAR_GO_AT)).with_y(pos.y),
+            facing,
+        ))
+    }
+
+    /// The lowest point of car `slot`'s body's box (m, for the measure's lines).
+    fn car_bottom(&self, slot: usize) -> f32 {
+        let Some(v) = self.vehs.get(slot) else {
+            return f32::NAN;
+        };
+        let Some((c, r)) = pose(&self.world, v.built.chassis) else {
+            return f32::NAN;
+        };
+        let h = Vec3::from(v.file.chassis.size) / 2.0;
+        let mut low = f32::INFINITY;
+        for k in 0..8 {
+            let corner = Vec3::new(
+                if k & 1 == 0 { -h.x } else { h.x },
+                if k & 2 == 0 { -h.y } else { h.y },
+                if k & 4 == 0 { -h.z } else { h.z },
+            );
+            low = low.min((c + r * corner).y);
+        }
+        low
+    }
+
+    /// Whether `body` is one of car `slot`'s panels come off it (a roof torn from its seam).
+    fn car_loose_panel(&self, slot: usize, body: BodyId) -> bool {
+        self.vehs.get(slot).is_some_and(|v| {
+            v.built
+                .panels
+                .iter()
+                .any(|p| p.body == body && p.weld.is_none())
+        })
+    }
+
+    /// Car `slot`'s centre of mass (its body's and every panel's still on it).
+    fn car_com(&self, slot: usize) -> Option<Vec3> {
+        let v = self.vehs.get(slot)?;
+        let mut sum = Vec3::ZERO;
+        let mut m = 0.0;
+        for b in std::iter::once(v.built.chassis).chain(
+            v.built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_some())
+                .map(|p| p.body),
+        ) {
+            if let Ok(x) = self.world.body(b) {
+                let mb = x.mass().unwrap_or(0.0);
+                let c = x.center_of_mass();
+                sum += Vec3::new(c.x as f32, c.y as f32, c.z as f32) * mb;
+                m += mb;
+            }
+        }
+        (m > 0.0).then(|| sum / m)
+    }
+
+    /// Where spider `i`'s front feet take car `slot` from above (its frame turned `rot`): on its top
+    /// (`car_top`: its roof while it is on, else its body) straight over its centre of mass,
+    /// `CAR_SPREAD` m either way along the car; the first for the foot on its +x side.
+    fn car_grip_points(&self, slot: usize, rot: Quat) -> Option<[Vec3; 2]> {
+        let v = self.vehs.get(slot)?;
+        let (_, r) = pose(&self.world, v.built.chassis)?;
+        let top = self.car_top(slot)?;
+        let com = self.car_com(slot)?;
+        let up = r * Vec3::Y;
+        let over = com + up * (top - com).dot(up);
+        let mut along = r * Vec3::Z;
+        if along.dot(rot * Vec3::X) < 0.0 {
+            along = -along;
+        }
+        let k = knob("CAR_SPREAD", CAR_SPREAD);
+        Some([over + along * k, over - along * k])
     }
 
     /// What of car `slot` a foot from above takes hold of: its roof while it is on, else its body.
@@ -2422,7 +2865,7 @@ impl Game {
             s.spider.set_front_in(&mut self.world, 0.0);
             if s.dead.is_none() {
                 for leg in FRONT {
-                    s.spider.set_leg_damping(&mut self.world, leg, 1.0);
+                    s.spider.set_leg_motors(&mut self.world, leg, 1.0, 1.0);
                 }
             }
         }

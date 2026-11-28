@@ -443,6 +443,113 @@ fn spidermoves_car_lift() {
     }
 }
 
+/// The car brought down on someone or thrown at them (D-209 and its addition; the owner,
+/// 2026-11-28: "maybe it can grab/grip the car from the top to lift it all the way up", then "spider
+/// work is okay but let's keep working on both a bit more"): a player standing 2.6 m off an empty
+/// car's side, the spider 6 m off its other side, told the move at them (`begin_move`, the car the
+/// one by them); `starts` runs of each of `models`. Each run's lift, the re-grips, how near the car's
+/// middle came over them, how fast it left the feet, and whether they died of it. A measure.
+pub(crate) fn car_run(
+    model: &'static str,
+    kind: Kind,
+    start: usize,
+) -> (Option<Done>, Option<f32>) {
+    let mut g = floor();
+    stand_at(&mut g, 0, AT);
+    let slot = crate::tests::spiders3::car_at(&mut g, model, AT + Vec3::new(-2.6, 0.6, 0.0), 0.0);
+    for _ in 0..30 {
+        g.step();
+    }
+    let k = start as f32 - 1.0;
+    let i = spider_here(
+        &mut g,
+        AT + Vec3::new(-8.6, 0.0, k * 0.5),
+        std::f32::consts::FRAC_PI_2,
+    );
+    for _ in 0..30 {
+        g.step();
+    }
+    let id = g.players[0].id;
+    g.begin_move(i, kind, Prey::Player(id), None);
+    let mut dead = None;
+    let mut rows = Vec::new();
+    for t in 0..(40.0 / DT) as u64 {
+        g.step();
+        g.events.clear();
+        let now = t as f32 * DT;
+        if t % 30 == 0 {
+            rows.push(line(&g, i, now));
+        }
+        if dead.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
+            dead = Some(now);
+        }
+        if g.spiders[i].moves.act.is_none() && t > 60 {
+            break;
+        }
+    }
+    if std::env::var_os("MOVES_ROWS").is_some() {
+        for r in &rows {
+            println!("{r}");
+        }
+    }
+    let _ = slot;
+    let d = done(&g, i).into_iter().find(|d| d.kind == kind);
+    (d, dead)
+}
+
+#[test]
+#[ignore = "a measure: cargo test spidermoves_car_smash -- --ignored --nocapture"]
+fn spidermoves_car_smash() {
+    let kinds: Vec<Kind> = match std::env::var("MOVES_CAR_KIND").as_deref() {
+        Ok("hurl") => vec![Kind::Hurl],
+        Ok("both") => vec![Kind::Smash, Kind::Hurl],
+        _ => vec![Kind::Smash],
+    };
+    let models: Vec<&'static str> = match std::env::var("MOVES_CAR_MODEL").as_deref() {
+        Ok("mini") => vec!["mini"],
+        Ok("sedan") => vec!["sedan"],
+        _ => vec!["mini", "sedan"],
+    };
+    for &kind in &kinds {
+        for &model in &models {
+            let mut worked = 0;
+            for s in 0..3 {
+                if std::env::var("MOVES_CAR_START").is_ok_and(|v| v != s.to_string()) {
+                    continue;
+                }
+                let (d, dead) = car_run(model, kind, s);
+                // (brought down or thrown with its middle over them, within the carry's reach)
+                let ok = d.is_some_and(|d| d.did && d.over < 0.6);
+                if ok {
+                    worked += 1;
+                }
+                println!(
+                    "MOVES car {} {model} start {s}: {}, dead {dead:?}",
+                    kind.word(),
+                    match d {
+                        Some(d) => format!(
+                            "held {}, rose {:.2} m, holds {:.1} kN at most, re-gripped {}, over them within {:.2} m, let go at {:.1} m/s ({:.1} up), done {}",
+                            d.held,
+                            d.rose,
+                            d.force / 1000.0,
+                            d.regrips,
+                            d.over,
+                            d.out,
+                            d.up,
+                            d.did
+                        ),
+                        None => "no move".to_string(),
+                    }
+                );
+            }
+            println!(
+                "MOVES car {} {model}: over them in {worked} of 3",
+                kind.word()
+            );
+        }
+    }
+}
+
 /// Lasso (D-209: "pick up zombies by the leg like a lasso and throw them at other zombies or
 /// players"): a berserk spider with a zombie standing beside it takes the zombie by a leg, swings it
 /// and lets go toward the player. Measured: how fast it left the foot and how far it flew toward
@@ -663,21 +770,108 @@ fn spidermoves_cost() {
     }
 }
 
-/// The toss (D-209; the owner, 2026-11-28: "make the legs stronger, or use two legs to toss"): both
-/// front feet under a player, swung up together, three starts; how fast the body leaves its feet
-/// and whether the fall kills (D-175). `MOVEK_TOSS_DAMP` sets the front pair's lift and knee
-/// damping as a share of the build's while they throw. A measure.
+/// One toss run (D-209's addition): a berserk spider tossing player 0 (`player_move`'s scene),
+/// `secs` s or until they are dead and the move over. Each toss's let-go, the highest the thrown
+/// body rose over the floor after it, and how they died if they did: the time, and whether by the
+/// landing (thrown and meeting the ground at speed: the most downward speed in the second before,
+/// m/s) or by something else (a bite).
+pub(crate) struct Tossed {
+    pub(crate) tosses: Vec<Done>,
+    pub(crate) highest: f32,
+    pub(crate) dead: Option<f32>,
+    pub(crate) into: f32,
+    pub(crate) by_landing: bool,
+}
+
+pub(crate) fn toss_run(start: usize, secs: f32) -> Tossed {
+    let mut g = floor();
+    stand_at(&mut g, 0, AT);
+    let k = start as f32 - 1.0;
+    let i = spider_here(&mut g, AT + Vec3::new(k * 0.4, 0.0, -9.0), 0.0);
+    g.spiders[i].berserk_at = Some(g.tick);
+    g.spiders[i].moves.only = Some(Kind::Throw);
+    let mut out = Tossed {
+        tosses: Vec::new(),
+        highest: 0.0,
+        dead: None,
+        into: 0.0,
+        by_landing: false,
+    };
+    let mut fall: VecDeque<(f32, bool)> = VecDeque::new();
+    for t in 0..(secs / DT) as u64 {
+        g.step();
+        g.events.clear();
+        let now = t as f32 * DT;
+        let thrown = match g.players[0].mode {
+            Mode::Thrown { body, .. } => g.world.body(body).ok().map(|b| {
+                (
+                    Vec3::from(b.position()).y - AT.y,
+                    Vec3::from(b.linear_velocity()).y,
+                )
+            }),
+            _ => None,
+        };
+        if let Some((y, vy)) = thrown
+            && !g.spiders[i]
+                .moves
+                .act
+                .as_ref()
+                .is_some_and(|a| !a.holds.is_empty())
+        {
+            out.highest = out.highest.max(y);
+            if std::env::var_os("MOVES_TRACK").is_some() && t % 3 == 0 && y > 0.6 {
+                println!("track {now:.2} s: thrown body {y:.2} m up, going up {vy:.2} m/s");
+            }
+        }
+        fall.push_back((thrown.map_or(0.0, |x| x.1), thrown.is_some()));
+        if fall.len() > 60 {
+            fall.pop_front();
+        }
+        if out.dead.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
+            out.dead = Some(now);
+            out.into = -fall.iter().map(|f| f.0).fold(0.0, f32::min);
+            out.by_landing = fall.iter().rev().take(36).any(|f| f.1) && out.into > 8.0;
+        }
+        if out.dead.is_some() && g.spiders[i].moves.act.is_none() {
+            break;
+        }
+    }
+    out.tosses = done(&g, i)
+        .into_iter()
+        .filter(|d| d.kind == Kind::Throw && d.did)
+        .collect();
+    out
+}
+
+/// The toss (D-209 and its addition; the owner, 2026-11-28: "make the legs stronger, or use two
+/// legs to toss", then "spider work is okay but let's keep working on both a bit more"): both front
+/// feet under a player, swung up together, three starts; how fast the body leaves its feet, how high
+/// it rises, and whether the landing kills (D-175: 13.7 m/s into the ground at the world's gravity).
+/// `MOVEK_TOSS_*` set the swing's numbers. A measure.
 #[test]
-#[ignore = "a measure: MOVEK_TOSS_DAMP=1 cargo test spidermoves_toss -- --ignored --nocapture"]
+#[ignore = "a measure: cargo test spidermoves_toss -- --ignored --nocapture"]
 fn spidermoves_toss() {
+    let mut killed = 0;
     for s in 0..3 {
-        let (dead, d, _) = player_move(Kind::Throw, s, 20.0);
-        let t = d.iter().find(|d| d.kind == Kind::Throw && d.did);
+        let r = toss_run(s, 20.0);
+        if r.by_landing {
+            killed += 1;
+        }
         println!(
-            "MOVES toss start {s}: damping share {}, out {:?} m/s, up {:?} m/s, dead {dead:?}",
-            std::env::var("MOVEK_TOSS_DAMP").unwrap_or("1".into()),
-            t.map(|t| t.out),
-            t.map(|t| t.up)
+            "MOVES toss start {s}: up {:?} m/s, out {:?} m/s, highest {:.1} m, dead {:?} by the landing {} (into the ground at {:.1} m/s)",
+            r.tosses
+                .iter()
+                .map(|t| (t.up * 10.0).round() / 10.0)
+                .collect::<Vec<_>>(),
+            r.tosses
+                .iter()
+                .map(|t| (t.out * 10.0).round() / 10.0)
+                .collect::<Vec<_>>(),
+            r.highest,
+            r.dead,
+            r.by_landing,
+            r.into
         );
     }
+    println!("MOVES toss: killed by the landing in {killed} of 3");
 }

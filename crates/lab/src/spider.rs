@@ -644,6 +644,13 @@ impl Spider {
     /// Leg `leg`'s lift and knee motors' damping set to `share` of the build's (1 the build's):
     /// a muscle let loose for a throw (play's D-209), its strength and stiffness as they are.
     pub fn set_leg_damping(&self, world: &mut PhysicsWorld, leg: usize, share: f32) {
+        self.set_leg_motors(world, leg, share, 1.0);
+    }
+
+    /// Leg `leg`'s lift and knee motors: damping at `damp` of the build's and torque at most `torque`
+    /// of the build's (1 and 1 the build's), the spring's stiffness as built: a muscle let loose and
+    /// strained for a throw (play's D-209), set back to 1 and 1 when the throw lets go.
+    pub fn set_leg_motors(&self, world: &mut PhysicsWorld, leg: usize, damp: f32, torque: f32) {
         for kind in 1..3 {
             let k = leg * 3 + kind;
             if let Some(j) = self.joints.get(k)
@@ -654,9 +661,9 @@ impl Spider {
                     MotorSettings::default()
                         .spring(SpringSettings::StiffnessAndDamping {
                             stiffness: b.stiff[kind],
-                            damping: b.damp[kind] * share,
+                            damping: b.damp[kind] * damp,
                         })
-                        .torque_limits(-b.torques[kind], b.torques[kind]),
+                        .torque_limits(-b.torques[kind] * torque, b.torques[kind] * torque),
                 );
             }
         }

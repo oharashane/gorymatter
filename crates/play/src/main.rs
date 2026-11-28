@@ -10683,6 +10683,17 @@ impl Game {
         if self.players[k].transit.is_some() {
             return;
         }
+        // (held by a spider's foot, D-209's addition: not come to rest, and their while down counted
+        // again from when it lets go, so a toss's flight is not cut short by getting up in the air)
+        if self.spider_holds(body) {
+            self.players[k].mode = Mode::Thrown {
+                obj,
+                body,
+                still: 0.0,
+                t: 0.0,
+            };
+            return;
+        }
         let speed = Vec3::from(b.linear_velocity()).length();
         let at = Vec3::from(b.position());
         let still = if speed < STILL { still + DT } else { 0.0 };
