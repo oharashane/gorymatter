@@ -1109,12 +1109,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `dog::Tune` (`g.dogs.tune` before the spawn; play's `dog_probe` reads them from `DOG_*`): the
   defaults were found by that probe, and the comments beside them say what each other value did.
   Standing, its motors' springs are halved (`STAND_SOFT`): at the walk's stiffness its legs twitch
-  and it creeps. On its back it cannot right itself (`righting`'s note); its self-destruct ends
-  that. Its flame's blobs fly as rounds do (`blobs_tick`) and light things through
+  and it creeps. Down, it gets itself up (`Game::dog_rise`, D-207's third addition): its numbers are
+  `dog::Rise` (`g.dogs.rise`; play's `dog_rise_probe` reads them from `RISE_*`), with the robots'
+  assist on while it is down; a get-up getting somewhere restarts its self-destruct's clock, never
+  past `DOWN_MOST`. A test lays one on its side or back with `Game::spawn_dog_turned` (`tests/dog.rs`'s
+  `lying`, `rise_runs`). Its flame's blobs fly as rounds do (`blobs_tick`) and light things through
   `fire_touch`/`fire_splash`: call `fire_bodies` once before them in a tick. `g.dogs.rest` (on in
   the town) lets it sleep with nobody within 60 m: a test that watches it walk sets it false or
   stands a player by. With the dog kept (`Game::base_has_dog`), anyone
   inside the base's north yard (not the range's) provokes the robots and the dog (`base_tick`'s "entered the base"): a test
-  that stands a player in a yard with `g.dogs.on` set meets a chase. `PLAY_FIREDOG_DEMO` (`dogs_demo`) and `train/runs/firedog/scenes.sh` film
+  that stands a player in a yard with `g.dogs.on` set meets a chase. `PLAY_FIREDOG_DEMO` (`dogs_demo`; `knock` floors it three times) and `train/runs/firedog/scenes.sh` film
   it; play's `tests/dog.rs` measures (`dog_round_measured`, `dog_cost_measured`, ignored).
 - `cargo fmt` before committing.

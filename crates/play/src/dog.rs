@@ -23,13 +23,17 @@
 //!   a shove moves it. Told to go or turn, it holds the heading it should have by now.
 //! - **The assist** is the robots' (D-197, `lab::march::tilt_torque`): a capped torque on the
 //!   torso toward level, let go at a knock (`ASSIST_GATE`) so a real shove still floors it.
-//! - **Down** (`Life::Down`, `righting`): on a side it holds its legs out so their weight tips it
-//!   onto its belly, and stands along a path from a crouch; on its back it kicks itself from side
-//!   to side over its tank, and has not been seen to get off it (measured: its legs' weight
-//!   cannot tip it off its tank and a hip, and a push at the ground from there only rolls it
-//!   further over). So on its back it thrashes, and then the next rule ends it.
-//! - **Unable to move** `SELF_DESTRUCT` s (down and not up again, two legs or fewer, or told to
-//!   go and getting nowhere), it blows itself up as a round in its tank does.
+//! - **Down** (`Life::Down`, `Game::dog_rise`, D-207's third addition): it gets itself up. By its
+//!   roll it lies on its back, a side or its belly. On its back (it rests on its tank and a hip)
+//!   the legs on its low side are swung in against its belly and the high ones thrown over toward
+//!   the low side once a second, drawn back up slowly and thrown fast, so their weight and their
+//!   swing roll it off its tank onto that side; on a side its under legs are tucked and the upper
+//!   ones held straight out before it, so their weight tips it onto its belly; on its belly its
+//!   feet go under its hips and it stands from a crouch along a path. The robots' assist helps
+//!   while it is down (`Rise::assist`; without it the rock rarely got it off its back, measured).
+//!   A get-up getting somewhere restarts the self-destruct's clock, never past `DOWN_MOST` s.
+//! - **Unable to move** `SELF_DESTRUCT` s (down and getting nowhere, two legs or fewer, or told
+//!   to go and getting nowhere), it blows itself up as a round in its tank does.
 //! - **The flame thrower**: a tank on its back that never runs dry, a nozzle over its shoulders
 //!   pitched `NOZZLE_UP` up. Flaming, `FLOW` L/s leaves as burning blobs at `SPEED` m/s
 //!   (`Blob`): each flies as a round does (D-198: gravity, drag, a ray along each tick's way) and
@@ -137,6 +141,11 @@ const ASSIST_OFF: f32 = 2.0;
 const DOWN_UP: f32 = 0.5;
 const DOWN_TICKS: u32 = 20;
 const UP_AGAIN: f32 = 0.8;
+/// Down, its back come this much further up than ever since it fell is a get-up getting
+/// somewhere: the self-destruct's clock starts again from then, but never past `DOWN_MOST` s from
+/// the fall (D-207's third addition).
+const BETTER: f32 = 0.25;
+pub(crate) const DOWN_MOST: f32 = 60.0;
 
 /// What its tank holds when it blows (L; it never runs dry: the owner, "unlimited fuel"), what
 /// leaves the nozzle (L/s) and how fast (m/s), the nozzle's pitch up (rad) and where it is in the
@@ -352,6 +361,8 @@ pub(crate) struct Dog {
     pub(crate) brain: Brain,
     /// Unable to move since (for the self-destruct).
     pub(crate) helpless: Option<u64>,
+    /// Its get-up (D-207's third addition): what it is doing down and how far it has got.
+    pub(crate) rising: Rising,
     /// Its numbers, for the measures: blobs thrown, falls, get-ups.
     pub(crate) thrown: u32,
     pub(crate) falls: u32,
@@ -408,6 +419,95 @@ impl Default for Tune {
     }
 }
 
+/// Where a dog down is (D-207's third addition): by its roll about its length.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Lying {
+    #[default]
+    Belly,
+    Side,
+    Back,
+}
+
+/// A dog's get-up as it goes.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Rising {
+    /// Where it lies now, since when (tick).
+    pub(crate) lying: Lying,
+    pub(crate) since: u64,
+    /// The most upright it has been since it went down (its back's up, world y), and when it last
+    /// got further (tick): the self-destruct's clock restarts from then.
+    pub(crate) best: f32,
+    pub(crate) better_at: u64,
+    /// Held as built until this tick (a test's start from rest).
+    pub(crate) still_until: u64,
+    /// It has started (settled after its fall).
+    pub(crate) going: bool,
+    /// What the assist gave it while down: N·m·s in all, and its most (N·m).
+    pub(crate) assist_nms: f32,
+    pub(crate) assist_most: f32,
+}
+
+/// The get-up's numbers (D-207's third addition), as the constants unless a measure turns them
+/// (play's `dog_rise_probe` reads them from `RISE_*`). Swings are toward the side it lies on
+/// (positive) or away from it; pitch and knee absolute (as built is `REST`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rise {
+    /// Down and spinning faster than `settle` rad/s, it waits (`wait` s at most) before it starts.
+    pub(crate) wait: f32,
+    pub(crate) settle: f32,
+    /// The robots' assist (D-197, its cap as standing) while it is down.
+    pub(crate) assist: bool,
+    /// Rolled past `back` (rad) it is on its back; under `belly`, on its belly.
+    pub(crate) back: f32,
+    pub(crate) belly: f32,
+    /// A leg held straight: its pitch and knee.
+    pub(crate) straight: (f32, f32),
+    /// On a side: the upper legs' swing (held straight), the under legs' swing, pitch and knee.
+    pub(crate) side_up: f32,
+    pub(crate) side_under: f32,
+    pub(crate) side_under_leg: (f32, f32),
+    /// On its back: the low legs' swing, pitch and knee; the high legs' swing (held straight),
+    /// thrown there every `rock` s (0: held) after being drawn up to `rock_top` away from the low
+    /// side over `rock_rise` of the rock.
+    pub(crate) back_low: f32,
+    pub(crate) back_low_leg: (f32, f32),
+    pub(crate) back_high: f32,
+    pub(crate) rock: f32,
+    pub(crate) rock_top: f32,
+    pub(crate) rock_rise: f32,
+    /// On its belly: its feet this far under its middle (m) as it comes down onto them.
+    pub(crate) crouch: f32,
+}
+
+impl Default for Rise {
+    fn default() -> Rise {
+        Rise {
+            wait: 1.0,
+            settle: 1.0,
+            // (measured: without it 4 of 72 starts on its back rose in a sweep of the rock's
+            // numbers; with it 24 of 24 from either side and its back, and 24 of 24 capped at 10)
+            assist: true,
+            back: 2.0,
+            // (0.7: it lay propped on its four straight legs at a roll of 0.76 to 0.83, measured)
+            belly: 0.85,
+            straight: (0.15, -0.3),
+            side_up: 0.0,
+            side_under: -0.3,
+            side_under_leg: (1.25, -2.5),
+            // (0.4, straight: 0 of 3 with the assist; 1.2, into the ground: none, it pushed
+            // itself back over its tank)
+            back_low: -0.6,
+            back_low_leg: (0.15, -0.3),
+            back_high: 1.35,
+            // (held, no rock: 0 of 3 with the assist)
+            rock: 1.0,
+            rock_top: 1.0,
+            rock_rise: 0.6,
+            crouch: 0.22,
+        }
+    }
+}
+
 /// The world's fire dogs.
 #[derive(Default)]
 pub(crate) struct Dogs {
@@ -420,6 +520,8 @@ pub(crate) struct Dogs {
     pub(crate) blobs: Vec<Blob>,
     rng: u32,
     pub(crate) tune: Tune,
+    /// The get-up's numbers.
+    pub(crate) rise: Rise,
     /// The assist off, for a measure.
     pub(crate) no_assist: bool,
     /// What its blobs did: lit something, landed as burning fuel, went out in the air.
@@ -695,14 +797,31 @@ impl Game {
         feet: Vec3,
         yaw: f32,
     ) -> Result<usize, Box<dyn std::error::Error>> {
+        let feet = self.not_under_hills(feet);
+        self.spawn_dog_turned(
+            feet + Vec3::Y * (FOOT_R + STAND),
+            Quat::from_rotation_y(yaw),
+        )
+    }
+
+    /// A fire dog built in its standing pose with its torso's middle at `centre`, turned `turn`
+    /// (a test's or a scene's: on its side or its back, to fall from there). Its index.
+    pub(crate) fn spawn_dog_turned(
+        &mut self,
+        centre: Vec3,
+        turn: Quat,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
         let serial = self.dogs.made_ever;
         self.dogs.made_ever += 1;
         let tune = self.dogs.tune;
         let table = GroupFilterTableBuilder::new(1)?.build();
         let group = CollisionGroup::new(&table, GROUP + serial, 0)?;
-        let feet = self.not_under_hills(feet);
-        let turn = Quat::from_rotation_y(yaw);
-        let centre = feet + Vec3::Y * (FOOT_R + STAND);
+        let nose = (turn * Vec3::Z).with_y(0.0);
+        let yaw = if nose.length() > 0.1 {
+            nose.x.atan2(nose.z)
+        } else {
+            0.0
+        };
         let place = |local: Vec3| centre + turn * local;
         let world = &mut self.world;
         let mut body = |shape: &Shape,
@@ -852,6 +971,7 @@ impl Game {
             shot_by: None,
             brain: Brain::new(),
             helpless: None,
+            rising: Rising::default(),
             thrown: 0,
             falls: 0,
             rose: 0,
@@ -979,6 +1099,12 @@ impl Game {
                     dog.life = Life::Down(tick);
                     dog.falls += 1;
                     dog.stepping = false;
+                    dog.rising = Rising {
+                        since: tick,
+                        best: up.y,
+                        better_at: tick,
+                        ..Rising::default()
+                    };
                     println!(
                         "play: the fire dog {} t={:.1}: down at ({:.1}, {:.1})",
                         dog.serial,
@@ -1015,10 +1141,7 @@ impl Game {
                         (tick - since) as f32 * DT
                     );
                 } else {
-                    let angles = righting((tick - since) as f32 * DT, rot);
-                    for (l, leg) in dog.legs.iter().enumerate() {
-                        aim_leg(&mut self.world, leg, angles[l]);
-                    }
+                    self.dog_rise(d, since, rot, ang);
                     return;
                 }
             }
@@ -1194,6 +1317,116 @@ impl Game {
                 if self.someone_within(at, 45.0) {
                     self.event("dog_step", at, json!({"dog": serial}));
                 }
+            }
+        }
+    }
+
+    /// Dog `d` down since `since`, turned `rot`, spinning `ang`: its get-up for this tick (D-207's
+    /// third addition). By its roll about its length it lies on its back, a side or its belly:
+    /// on its back the legs on its low side are swung in against its belly and the high ones
+    /// thrown over toward the low side every `Rise::rock` s (drawn back up slowly, thrown fast), so
+    /// their weight and their swing roll it off its tank onto that side; on a side the legs under
+    /// it are tucked and the upper ones held straight out before it, so their weight tips it onto
+    /// its belly; on its belly its feet go under its hips and it stands. The robots' assist (D-197,
+    /// its cap as standing) helps while it is down. Settled after its fall first (`Rise::settle`).
+    fn dog_rise(&mut self, d: usize, since: u64, rot: Quat, ang: Vec3) {
+        let tick = self.tick;
+        let r = self.dogs.rise;
+        let tune = self.dogs.tune;
+        let no_assist = self.dogs.no_assist;
+        let dog = &mut self.dogs.list[d];
+        let up = rot * Vec3::Y;
+        let roll = (-(rot * Vec3::X).y).atan2(up.y);
+        // (the side it lies toward: 1 its left, -1 its right)
+        let s = if roll >= 0.0 { 1.0 } else { -1.0 };
+        let a = roll.abs();
+        if up.y > dog.rising.best + BETTER {
+            dog.rising.best = up.y;
+            dog.rising.better_at = tick;
+        }
+        let down_for = tick.saturating_sub(since) as f32 * DT;
+        let still = tick < dog.rising.still_until
+            || (!dog.rising.going && ang.length() > r.settle && down_for < r.wait);
+        if !still {
+            dog.rising.going = true;
+        }
+        // (each a little past where it is entered before it is left)
+        let was = dog.rising.lying;
+        let lying = if a > r.back + if was == Lying::Back { -0.15 } else { 0.0 } {
+            Lying::Back
+        } else if a > r.belly + if was == Lying::Belly { 0.3 } else { 0.0 } {
+            Lying::Side
+        } else {
+            Lying::Belly
+        };
+        if lying != dog.rising.lying {
+            dog.rising.lying = lying;
+            dog.rising.since = tick;
+        }
+        // (still: its legs held for where it lies, nothing thrown, no assist)
+        let t = if still {
+            0.0
+        } else {
+            tick.saturating_sub(dog.rising.since) as f32 * DT
+        };
+        let st = (r.straight.0 - REST_HIP, r.straight.1 - REST_KNEE);
+        for (l, leg) in dog.legs.iter().enumerate() {
+            let low = side(l) == s;
+            let q = match lying {
+                Lying::Side if low => [
+                    s * r.side_under,
+                    r.side_under_leg.0 - REST_HIP,
+                    r.side_under_leg.1 - REST_KNEE,
+                ],
+                Lying::Side => [s * r.side_up, st.0, st.1],
+                Lying::Back if low => [
+                    s * r.back_low,
+                    r.back_low_leg.0 - REST_HIP,
+                    r.back_low_leg.1 - REST_KNEE,
+                ],
+                Lying::Back => {
+                    // (drawn up slowly over `rock_rise` of each rock to `rock_top` away from the
+                    // low side, then thrown back over to `back_high` toward it)
+                    let mut sw = r.back_high;
+                    if r.rock > 0.0 {
+                        let ph = (t % r.rock) / r.rock;
+                        if ph < r.rock_rise {
+                            let e = ph / r.rock_rise;
+                            sw += (-r.rock_top - r.back_high) * e * e * (3.0 - 2.0 * e);
+                        }
+                    }
+                    [s * sw, st.0, st.1]
+                }
+                Lying::Belly => {
+                    let q = leg_angles(l, stand_at(l) - Vec3::Y * r.crouch);
+                    [q[0], q[1] - REST_HIP, q[2] - REST_KNEE]
+                }
+            };
+            aim_leg(&mut self.world, leg, q);
+        }
+        // (the robots' assist, capped as standing)
+        if r.assist && !no_assist && !still {
+            let level = Quat::from_rotation_y(dog.yaw);
+            let mut bias = Vec3::ZERO;
+            let tau = lab::march::tilt_torque(
+                rot,
+                level,
+                ang,
+                tune.cap,
+                0.0,
+                &mut bias,
+                0.0,
+                0.0,
+                tune.assist,
+                DT,
+            );
+            let torso = dog.torso;
+            dog.rising.assist_nms += tau.length() * DT;
+            dog.rising.assist_most = dog.rising.assist_most.max(tau.length());
+            if tau.length() > 1e-4
+                && let Ok(mut b) = self.world.body_mut(torso)
+            {
+                let _ = b.add_torque(tau.into());
             }
         }
     }
@@ -1748,7 +1981,7 @@ impl Game {
             if !cannot {
                 dog.helpless = None;
             } else {
-                let since = match dog.helpless {
+                let mut since = match dog.helpless {
                     Some(s) => s,
                     None => {
                         // (the clock from when it stopped getting anywhere)
@@ -1757,7 +1990,16 @@ impl Game {
                         s
                     }
                 };
-                if (tick - since) as f32 * DT >= SELF_DESTRUCT {
+                // (down on three legs or four, a get-up getting somewhere starts it again, but
+                // no more than `DOWN_MOST` s from the fall)
+                let mut too_long = false;
+                if let Life::Down(at) = dog.life
+                    && dog.legs_on() > 2
+                {
+                    since = since.max(dog.rising.better_at);
+                    too_long = tick.saturating_sub(at) as f32 * DT >= DOWN_MOST;
+                }
+                if tick.saturating_sub(since) as f32 * DT >= SELF_DESTRUCT || too_long {
                     self.dog_blows(d, None, "unable to move, it destroys itself");
                     return;
                 }
@@ -1771,7 +2013,9 @@ impl Game {
         }
         // ---- at rest on its round with nobody near, as the robots at their work (D-189)
         let near = self.someone_within(pos, REST_FAR);
-        if !near && self.dogs.list[d].brain.angry.is_empty() && self.dogs.rest {
+        // (knocked over as it rests, by a zombie walking over it, it wakes to get up)
+        let fallen = (rot * Vec3::Y).y < DOWN_UP;
+        if !near && !fallen && self.dogs.list[d].brain.angry.is_empty() && self.dogs.rest {
             let dog = &mut self.dogs.list[d];
             dog.input = Input::default();
             dog.brain.job = Job::Patrol;
@@ -2011,12 +2255,31 @@ impl Game {
     }
 
     // ------------------------------------------------------------ pictures
+    /// For a picture: a shove of 120 N·s across dog `d`'s torso from its right (`side` 1) or its
+    /// left (-1), as a glancing blow would give it; it floors it (as in
+    /// `a_shove_it_rides_out_and_a_hard_one_floors_it`).
+    fn dog_knock(&mut self, d: usize, side: f32) {
+        let Some((_, rot, _, _)) = self.dog_state(d) else {
+            return;
+        };
+        let across = (rot * Vec3::X).with_y(0.0).normalize_or_zero() * side * 120.0;
+        println!(
+            "play: the fire dog demo t={:.1}: knocked over",
+            self.tick as f32 * DT
+        );
+        self.dog_wake(d);
+        if let Ok(mut b) = self.world.body_mut(self.dogs.list[d].torso) {
+            let _ = b.add_impulse(across.into());
+        }
+    }
+
     /// For pictures (`PLAY_FIREDOG_DEMO=zombies|player|tank|legs|walk`, with `PLAY_FIREDOG=1`),
     /// all timed from when a second player (the camera's page) joined: `zombies`, four zombies set down 14 m along its
     /// round from it at `PLAY_FIREDOG_AT` s (8); `player`, the first player provokes it then (as a
     /// shot at it would); `tank`, the same, and a second and a half after its first flame a rifle
     /// round goes into its tank; `legs`, two of its legs come off then (so it cannot move, and
-    /// destroys itself); `walk`, nothing: it walks its round.
+    /// destroys itself); `knock`, it is knocked over then, and again from its other side 12 s and
+    /// 24 s on (`dog_knock`), and gets up each time; `walk`, nothing: it walks its round.
     pub(crate) fn dogs_demo(&mut self) {
         let Ok(scene) = std::env::var("PLAY_FIREDOG_DEMO") else {
             return;
@@ -2062,12 +2325,20 @@ impl Game {
                     println!("play: the fire dog demo: player {id} provokes it");
                     self.dog_provoked(id, pos, Some(d));
                 }
+                "knock" => self.dog_knock(d, 1.0),
                 "legs" => {
                     println!("play: the fire dog demo: two legs off");
                     self.dog_leg_off(d, 0, 1);
                     self.dog_leg_off(d, 3, 1);
                 }
                 _ => {}
+            }
+        }
+        // (`knock`: knocked over again from its other side 12 s and 24 s on)
+        for (k, after) in [(1usize, 12.0f32), (2, 24.0)] {
+            if scene == "knock" && !self.dogs.demo_done[k] && secs >= at + after {
+                self.dogs.demo_done[k] = true;
+                self.dog_knock(d, if k == 1 { -1.0 } else { 1.0 });
             }
         }
         if scene == "tank" && !self.dogs.demo_done[1] {
@@ -2122,44 +2393,3 @@ pub(crate) fn aim_leg(world: &mut PhysicsWorld, leg: &Leg, q: [f32; 3]) {
         }
     }
 }
-
-/// Down `t` s, turned `rot`: each leg's hinges (from the pose as built) for getting onto its
-/// belly, round and round every `RIGHTING` s. On its back (it rests there on its tank and a hip):
-/// its legs tucked and swung to the side that is down, then straightened hard, so the feet on
-/// that side kick the ground and roll it over its back onto its other side. On a side: its legs
-/// held straight out before it, the ones under it lifted a little off the ground, so their
-/// weight tips it onto its belly (measured in the module's note: pushing the ground from a side
-/// only rolls it onto its back).
-fn righting(t: f32, rot: Quat) -> [[f32; 3]; 4] {
-    let t = t % RIGHTING;
-    let up = rot * Vec3::Y;
-    // (the side that is down: 1 its left, -1 its right)
-    let down = if (rot * Vec3::X).y < 0.0 { 1.0 } else { -1.0 };
-    let tuck = (1.25 - REST_HIP, -2.5 - REST_KNEE);
-    let straight = (0.15 - REST_HIP, -0.3 - REST_KNEE);
-    let mut out = [[0.0, tuck.0, tuck.1]; 4];
-    let back = up.y < -0.3;
-    for (l, q) in out.iter_mut().enumerate() {
-        if back {
-            // (only the legs on the low side reach the ground; the others are thrown the way it
-            // is to roll, over its back)
-            let low = side(l) == down;
-            *q = if t < 0.7 {
-                [down * if low { 1.25 } else { -0.9 }, tuck.0, tuck.1]
-            } else if low {
-                [down * 1.25, straight.0, straight.1]
-            } else {
-                [-down * 0.9, tuck.0, tuck.1]
-            };
-        } else if t >= 0.4 {
-            let under = side(l) == down;
-            *q = [
-                if under { -down * 0.3 } else { 0.0 },
-                straight.0,
-                straight.1,
-            ];
-        }
-    }
-    out
-}
-const RIGHTING: f32 = 2.4;
