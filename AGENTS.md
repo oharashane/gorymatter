@@ -1100,7 +1100,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   balance assist only with `MARCH_ASSIST=1` (`lab::march::Assist`, the one `tilt_torque` play's
   `balance.rs` uses); a run tune judged without it is not the game's. A tune's scales go on a style
   once (`Style::tuned`): a walker made by `spawn_trooper` has its kind's tune on already.
-- The robots' fire dog (D-207, `crates/play/src/dog.rs`, the world's `firedog` setting, off): a quadruped
+- The robots' fire dog (D-207, `crates/play/src/dog.rs`, the world's `firedog` setting, on): a quadruped
   of fourteen bodies on twelve hinges with position motors, made at the end of the first step after
   the robots' traffic (`make_dogs`; `PLAY_FIREDOG=1` whatever the setting; a test's game only with
   `g.dogs.on` and `g.base.on`, or `g.spawn_dog(feet, yaw)` anywhere). Everything reaches its walk and
@@ -1114,7 +1114,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `fire_touch`/`fire_splash`: call `fire_bodies` once before them in a tick. `g.dogs.rest` (on in
   the town) lets it sleep with nobody within 60 m: a test that watches it walk sets it false or
   stands a player by. With the dog kept (`Game::base_has_dog`), anyone
-  inside the base's fence provokes the robots and the dog (`base_tick`'s "entered the base"): a test
+  inside the base's north yard (not the range's) provokes the robots and the dog (`base_tick`'s "entered the base"): a test
   that stands a player in a yard with `g.dogs.on` set meets a chase. `PLAY_FIREDOG_DEMO` (`dogs_demo`) and `train/runs/firedog/scenes.sh` film
   it; play's `tests/dog.rs` measures (`dog_round_measured`, `dog_cost_measured`, ignored).
 - `cargo fmt` before committing.

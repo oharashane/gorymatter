@@ -515,9 +515,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "On, the black robots keep an attack helicopter on a pad in their base: it lifts off only to hunt whoever is targeted for termination, fires its two chain guns at them from off and above, and flies home after five minutes or when there is nobody to hunt. Rounds bring it down: one rifle round in its fuel cell under its belly, or many in its engines, its tail rotor or its tail boom. Landed, E at its door takes it. Applies when the server starts again.",
         "D-205", Restart),
     // (D-207: the owner, 2026-11-27: "robot faction certainly", "let's do the robot dog first, see
-    // how that fire goes"; off until he has seen its films)
-    row(K::Firedog, "firedog", "Rules", "the robots' fire dog", "", Bool, (0.0, 0.0, 1.0, 1.0),
-        "On, a black four-legged robot with a flame thrower on its back walks a round outside the robots' base. It burns zombies and spiders it sees, and players only if they provoke it: a shot or a punch at it or at a robot near it, or getting inside the base's fence, which provokes the robots too. One rifle round in its fuel tank blows it up; unable to move for 25 seconds, it blows itself up. A fresh one comes three minutes after one is lost.",
+    // how that fire goes"; on since his word of 2026-11-28: "robot dog should be on for all but can
+    // go to sleep if no one is around")
+    row(K::Firedog, "firedog", "Rules", "the robots' fire dog", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "On, a black four-legged robot with a flame thrower on its back walks a round outside the robots' base, and sleeps where it stands while no player is within 60 m. It burns zombies and spiders it sees, and players when they provoke it (a shot or a punch at it or at a robot near it, or getting inside the base's north yard, which provokes the robots too) or when the robots are after them. One rifle round in its fuel tank blows it up; unable to move for 25 seconds, it blows itself up. A fresh one comes three minutes after one is lost.",
         "D-207", Restart),
 ];
 

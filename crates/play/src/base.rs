@@ -1565,10 +1565,14 @@ impl Game {
             }
             // inside the fence (D-207's addition; the owner: "yes attacking dog triggers robots, or
             // sneaking onto base"): with the fire dog kept, anyone on foot or at a wheel inside
-            // either yard, not in a cell nor in a robot's bubble, has provoked the robots (wanted,
+            // the north yard, not in a cell nor in a robot's bubble, has provoked the robots (wanted,
             // D-189's chase) and the dog; told again every `INTRUDER_AGAIN` s they stay
+            // (the base proper only, the north yard: the owner, 2026-11-28, "using shooting range
+            // should not be trespassing on robot base")
+            let yard = crate::city::base::YARD;
+            let in_yard = at.x >= yard[0] && at.x <= yard[2] && at.z >= yard[1] && at.z <= yard[3];
             let within = self.base_has_dog()
-                && b.inside(at)
+                && in_yard
                 && matches!(
                     self.players[k].mode,
                     Mode::Walk | Mode::Drive { .. } | Mode::Beam { .. } | Mode::Ride { .. }
