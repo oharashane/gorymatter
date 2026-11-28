@@ -121,6 +121,12 @@ const CURL_ABDOMEN: f32 = 0.38;
 const CURL_CHEST: f32 = 0.28;
 const CURL_IN: f32 = 0.6;
 
+/// The reach searched within the arm's joints' limits (`reach_within`; `PLAY_REATTACH_IK=0` for the
+/// free reach held to them afterwards, as first built).
+fn ik_on() -> bool {
+    std::env::var("PLAY_REATTACH_IK").map_or(true, |v| v.trim() != "0")
+}
+
 fn curl_on() -> bool {
     std::env::var("PLAY_REATTACH_CURL").map_or(true, |v| v.trim() != "0")
 }
@@ -439,6 +445,183 @@ pub(crate) fn reach_arm(
     let angle = ud.dot(fd).clamp(-1.0, 1.0).acos();
     want[fore] = (Quat::from_axis_angle(a, angle) * straight).normalize();
     let _ = hand;
+}
+
+/// How far a reach within the joints' limits may put a part under the floor before it costs (m):
+/// a forearm's thickness.
+const IK_FLOOR: f32 = 0.05;
+/// What a reach's turns away from the arm's pose now cost against its tip's miss (m² a rad²): of
+/// two reaches as near, the one nearer its pose.
+const IK_STAY: f32 = 0.004;
+
+/// The turns of an arm on its shoulder and its elbow as Jolt's joints read them (`p`: the
+/// shoulder's twist about the arm and its pyramid's two swings, in its joint's own frame, then the
+/// elbow's bend), and where they put its elbow, its hand and its tip.
+struct ArmFk {
+    chest: Quat,
+    shoulder: Vec3,
+    /// The shoulder joint's frame (twist axis X, plane axis Y) in the chest's bind frame.
+    frame: Quat,
+    bind_u: Quat,
+    bind_f: Quat,
+    hinge: Vec3,
+    elbow_in_upper: Vec3,
+    hand_in_fore: Vec3,
+    tip_in_fore: Vec3,
+    /// Twist, swing about the plane axis, swing about their cross; the elbow's bend.
+    bounds: [(f32, f32); 4],
+}
+
+impl ArmFk {
+    /// The upper arm's and the forearm's turns in the world for `p`: Jolt's swing then twist
+    /// (`SwingTwistConstraintPart`: q = swing * twist, the pyramid's swings 2 atan2(q.y, q.w) and
+    /// 2 atan2(q.z, q.w)).
+    fn turns(&self, p: [f32; 4]) -> (Quat, Quat) {
+        let (sy, cy) = (p[1] * 0.5).sin_cos();
+        let (sz, cz) = (p[2] * 0.5).sin_cos();
+        let swing = Quat::from_xyzw(0.0, sy * cz, cy * sz, cy * cz).normalize();
+        let q = swing * Quat::from_rotation_x(p[0]);
+        let rel = self.frame * q * self.frame.inverse();
+        let u = (self.chest * rel * self.bind_u).normalize();
+        let f = (u * Quat::from_axis_angle(self.hinge, p[3]) * self.bind_f).normalize();
+        (u, f)
+    }
+
+    /// `turns`' four numbers for a pair of world turns.
+    fn read(&self, u: Quat, f: Quat) -> [f32; 4] {
+        let rel = (self.chest.inverse() * u * self.bind_u.inverse()).normalize();
+        let mut q = (self.frame.inverse() * rel * self.frame).normalize();
+        if q.w < 0.0 {
+            q = -q;
+        }
+        let twist = Quat::from_xyzw(q.x, 0.0, 0.0, q.w).normalize();
+        let swing = (q * twist.inverse()).normalize();
+        let rf = (u.inverse() * f * self.bind_f.inverse()).normalize();
+        self.clamp([
+            2.0 * twist.x.atan2(twist.w),
+            2.0 * swing.y.atan2(swing.w),
+            2.0 * swing.z.atan2(swing.w),
+            rf.to_scaled_axis().dot(self.hinge),
+        ])
+    }
+
+    /// Its elbow, hand and tip for `p`.
+    fn points(&self, p: [f32; 4]) -> (Vec3, Vec3, Vec3) {
+        let (u, f) = self.turns(p);
+        let e = self.shoulder + u * self.elbow_in_upper;
+        (e, e + f * self.hand_in_fore, e + f * self.tip_in_fore)
+    }
+
+    fn clamp(&self, mut p: [f32; 4]) -> [f32; 4] {
+        for (k, b) in self.bounds.iter().enumerate() {
+            p[k] = p[k].clamp(b.0, b.1);
+        }
+        p
+    }
+}
+
+/// The shoulder's joint as `humanoid::joint_with` builds it: its frame in the world's bind pose (the
+/// arm's twist axis X, out of that side; the plane axis up) and its limits (twist, swing about the
+/// plane axis, swing about their cross).
+fn shoulder_joint(upper: usize) -> (Quat, [(f32, f32); 3]) {
+    let left = upper == h::UPPER_ARM_L;
+    let frame = if left {
+        Quat::IDENTITY
+    } else {
+        Quat::from_rotation_y(std::f32::consts::PI)
+    };
+    let swing = if left {
+        (-h::SHOULDER_FORWARD, h::SHOULDER_BACK)
+    } else {
+        (-h::SHOULDER_BACK, h::SHOULDER_FORWARD)
+    };
+    (
+        frame,
+        [
+            (-h::SHOULDER_TWIST, h::SHOULDER_TWIST),
+            swing,
+            (-h::SHOULDER_UP_DOWN, h::SHOULDER_UP_DOWN),
+        ],
+    )
+}
+
+/// An arm's wanted turns in the world (its upper arm's, its forearm's) that bring `tip` (fixed to
+/// its forearm: its hand, or what the hand holds firm) nearest `target`, searched within its
+/// shoulder's and its elbow's own limits (`within_limits`' reading of them) and with its elbow and
+/// hand kept above `floor`; and how far the tip would be from the target. A reach worked out
+/// freely and then held to the limits had asked a shoulder for a twist past its 0.79 rad, so the
+/// elbow bent in another plane and pressed the held arm into the ground (D-206's addition).
+#[allow(clippy::too_many_arguments)]
+fn reach_within(
+    s: &State,
+    spec: &h::Spec,
+    fore: usize,
+    shoulder: Vec3,
+    elbow: Vec3,
+    hand: Vec3,
+    tip: Vec3,
+    target: Vec3,
+    floor: f32,
+    starts: &[(Quat, Quat)],
+) -> Option<(Quat, Quat, f32)> {
+    let upper = fore - 1;
+    let p = parent(upper)?;
+    let Some(h::JointKind::Hinge { axis, min, max }) = h::joint_kind(fore) else {
+        return None;
+    };
+    let (frame, b) = shoulder_joint(upper);
+    let fk = ArmFk {
+        chest: s.rot[p],
+        shoulder,
+        frame: h::bind_rotation(p).inverse() * frame,
+        bind_u: h::bind_rotation(p).inverse() * h::bind_rotation(upper),
+        bind_f: h::bind_rotation(upper).inverse() * h::bind_rotation(fore),
+        hinge: (h::bind_rotation(upper).inverse() * axis).normalize(),
+        elbow_in_upper: slice::child_joint(spec, upper, fore) - slice::joint_local(spec, upper),
+        hand_in_fore: s.rot[fore].inverse() * (hand - elbow),
+        tip_in_fore: s.rot[fore].inverse() * (tip - elbow),
+        bounds: [b[0], b[1], b[2], (min, max)],
+    };
+    let read = |u: Quat, f: Quat| fk.read(u, f);
+    let now = read(s.rot[upper], s.rot[fore]);
+    let cost = |q: [f32; 4]| -> f32 {
+        let (e, hd, t) = fk.points(q);
+        let under = |y: f32| (floor + IK_FLOOR - y).max(0.0);
+        let stay: f32 = (0..4).map(|k| (q[k] - now[k]).powi(2)).sum();
+        (t - target).length_squared()
+            + 4.0 * (under(e.y).powi(2) + under(hd.y).powi(2))
+            + IK_STAY * stay
+    };
+    let mut best: Option<([f32; 4], f32)> = None;
+    let mut tries = vec![now];
+    tries.extend(starts.iter().map(|&(u, f)| read(u, f)));
+    for start in tries {
+        // (a pattern search: each turn tried a step either way, the step halved when none helps)
+        let (mut q, mut c, mut step) = (start, cost(start), 0.3f32);
+        while step > 0.004 {
+            let mut moved = false;
+            for k in 0..4 {
+                for sign in [1.0, -1.0] {
+                    let mut t = q;
+                    t[k] += sign * step;
+                    let t = fk.clamp(t);
+                    let ct = cost(t);
+                    if ct < c {
+                        (q, c, moved) = (t, ct, true);
+                    }
+                }
+            }
+            if !moved {
+                step *= 0.5;
+            }
+        }
+        if best.is_none_or(|b| c < b.1) {
+            best = Some((q, c));
+        }
+    }
+    let (q, _) = best?;
+    let (u, f) = fk.turns(q);
+    Some((u, f, fk.points(q).2.distance(target)))
 }
 
 impl Game {
@@ -950,14 +1133,35 @@ impl Game {
             let target = at + (at - mid).normalize_or_zero() * FACE;
             #[cfg(test)]
             if tick.is_multiple_of(15) && std::env::var_os("REATTACH_TRACE").is_some() {
+                // (what the piece's top part touches of the zombie: each part's clearance)
+                let (a0, a1, r) =
+                    bite::capsule_of(&self.pieces[pi].spec.parts[j.top].geometry, tp, tr);
+                let zb = &self.zombies[zi].body;
+                let mut near: Vec<(f32, &str)> = (0..h::PART_COUNT)
+                    .filter(|&i| !spec.parts[i].lost())
+                    .filter_map(|i| {
+                        let (p, q) = pose(&self.world, zb.parts[i])?;
+                        let (b0, b1, rb) = bite::capsule_of(&spec.parts[i].geometry, p, q);
+                        Some((bite::segments(a0, a1, b0, b1) - r - rb, h::PARTS[i].name))
+                    })
+                    .collect();
+                near.sort_by(|x, y| x.0.total_cmp(&y.0));
+                near.truncate(3);
+                let bend = (elbow - shoulder).angle_between(hand - elbow);
                 eprintln!(
-                    "RABRING {:.2} s: cut end {:.2} m from the stump {:.2} (end {:.2}), hand target {:.2} m from the shoulder, the hand {:.2} m from it",
+                    "RABRING {:.2} s: cut end {:.2} m from the stump {:.2} (end {:.2}), hand target {:.2} m from the shoulder, the hand {:.2} m from it; hold stretched {:.3}, elbow bent {:.2} rad, clear of {:?}, end to target {:.2}",
                     tick as f32 * DT,
                     gap,
                     at,
                     end,
                     (target - shoulder).length(),
-                    (target - hand).length()
+                    (target - hand).length(),
+                    held_at.distance(hand),
+                    bend,
+                    near.iter()
+                        .map(|n| format!("{} {:.3}", n.1, n.0))
+                        .collect::<Vec<_>>(),
+                    end.distance(target)
                 );
             }
             self.hold_piece(zi, pi, &j, hand, held_at);
@@ -1062,7 +1266,7 @@ impl Game {
         let out = (shoulder - s.pos[h::CHEST]).normalize_or_zero();
         let ahead = (s.pos[h::HEAD] - s.pos[h::CHEST]).normalize_or_zero();
         let tipped = tip.unwrap_or(hand);
-        let pole = [
+        let poles = [
             out + Vec3::Y * 0.5,
             Vec3::Y,
             out,
@@ -1071,43 +1275,81 @@ impl Game {
             -ahead,
             out - Vec3::Y * 0.5,
             -out,
-        ]
-        .into_iter()
-        .map(|pole| {
-            let mut w = want.clone();
-            reach_arm(&mut w, &s, j.hand, shoulder, elbow, tipped, target, pole);
-            let kept = within_limits(s.rot[h::CHEST], w[j.hand - 1], j.hand - 1);
-            (pole, kept.angle_between(w[j.hand - 1]))
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map_or(out, |p| p.0);
+        ];
+        let pole = poles
+            .into_iter()
+            .map(|pole| {
+                let mut w = want.clone();
+                reach_arm(&mut w, &s, j.hand, shoulder, elbow, tipped, target, pole);
+                let kept = within_limits(s.rot[h::CHEST], w[j.hand - 1], j.hand - 1);
+                (pole, kept.angle_between(w[j.hand - 1]))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(out, |p| p.0);
         // (the arm's turns in the world, then against its chest as the chest is: the pose kept is
         // what the chest is asked for, which lying on the ground it may not be in)
-        let mut world = want.clone();
-        world[j.hand - 1] = s.rot[j.hand - 1];
-        world[j.hand] = s.rot[j.hand];
-        reach_arm(
-            &mut world,
-            &s,
-            j.hand,
-            shoulder,
-            elbow,
-            tip.unwrap_or(hand),
-            target,
-            pole,
-        );
-        let (wu, wf) = (world[j.hand - 1], world[j.hand]);
+        let free = |pole: Vec3| {
+            let mut world = want.clone();
+            world[j.hand - 1] = s.rot[j.hand - 1];
+            world[j.hand] = s.rot[j.hand];
+            reach_arm(
+                &mut world, &s, j.hand, shoulder, elbow, tipped, target, pole,
+            );
+            (world[j.hand - 1], world[j.hand])
+        };
+        let (mut wu, mut wf) = free(pole);
+        let mut miss = f32::NAN;
+        // (searched within its joints' limits from where it is and from each of those reaches,
+        // its elbow and hand above the floor, `reach_within`)
+        if ik_on() {
+            let floor = self.floor_at(shoulder.x, shoulder.z, shoulder.y + 0.5);
+            let starts: Vec<(Quat, Quat)> = poles.iter().map(|&p| free(p)).collect();
+            if let Some((u, f, m)) = reach_within(
+                &s, &body.spec, j.hand, shoulder, elbow, hand, tipped, target, floor, &starts,
+            ) {
+                (wu, wf, miss) = (u, f, m);
+            }
+        }
         #[cfg(test)]
         if self.tick.is_multiple_of(30) && std::env::var_os("REATTACH_ARMTRACE").is_some() {
             let up_local = (s.rot[j.hand - 1].inverse() * (elbow - shoulder)).normalize_or_zero();
             let fo_local = (s.rot[j.hand].inverse() * (hand - elbow)).normalize_or_zero();
+            let kept = within_limits(s.rot[h::CHEST], wu, j.hand - 1);
+            let (frame, _) = shoulder_joint(j.hand - 1);
+            let bind_u = h::bind_rotation(h::CHEST).inverse() * h::bind_rotation(j.hand - 1);
+            // (the shoulder as Jolt reads it: twist, the pyramid's two swings)
+            let v_of = |u: Quat| {
+                let rel = (s.rot[h::CHEST].inverse() * u * bind_u.inverse()).normalize();
+                let mut q = (frame.inverse() * rel * frame).normalize();
+                if q.w < 0.0 {
+                    q = -q;
+                }
+                let tw = Quat::from_xyzw(q.x, 0.0, 0.0, q.w).normalize();
+                let sw = (q * tw.inverse()).normalize();
+                Vec3::new(
+                    2.0 * tw.x.atan2(tw.w),
+                    2.0 * sw.y.atan2(sw.w),
+                    2.0 * sw.z.atan2(sw.w),
+                )
+            };
             eprintln!(
-                "ARMTRACE upper now {:.2} wanted {:.2}; fore now {:.2} wanted {:.2}; target {:.2} from the shoulder",
+                "ARMV the shoulder (twist, swings) now {:.2} wanted {:.2}; the chest's turn now against its kept {:.2} rad",
+                v_of(s.rot[j.hand - 1]),
+                v_of(wu),
+                s.rot[h::CHEST].angle_between(want[h::CHEST])
+            );
+            eprintln!(
+                "ARMTRACE upper now {:.2} wanted {:.2}; fore now {:.2} wanted {:.2}; target {:.2} from the shoulder; wanted upper past the shoulder's limits {:.2} rad, now off the wanted {:.2} rad, fore off {:.2} rad, pole {:.2}, the reach's own miss {:.3} m",
                 (elbow - shoulder).normalize_or_zero(),
                 wu * up_local,
                 (hand - elbow).normalize_or_zero(),
                 wf * fo_local,
-                (target - shoulder)
+                (target - shoulder),
+                kept.angle_between(wu),
+                s.rot[j.hand - 1].angle_between(wu),
+                s.rot[j.hand].angle_between(wf),
+                pole,
+                miss
             );
         }
         want[j.hand - 1] = (want[h::CHEST] * (s.rot[h::CHEST].inverse() * wu)).normalize();
