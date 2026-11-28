@@ -12,7 +12,8 @@
 //! goes to those points, so a door struck pushes the cage in, and the cage, bent, carries the door
 //! in with it. The cage's points meet nothing themselves: the panels over them do.
 //!
-//! Only behind `PLAY_CAGE` for now (D-202's addition): no car of the town's has a cage without it.
+//! On for the sedan family (the files with `[cage] strength`) since the owner's "cabin frame start
+//! with sedan" (2026-11-26); `PLAY_CAGE=0` turns them off.
 
 use super::*;
 use gmat::beam::{Anchor, BeamBody, Builder, Stuff};
@@ -111,18 +112,36 @@ const CARRY_LEAST: f32 = 0.5;
 const QUIET_SPEED: f32 = 1.0;
 const QUIET_SHARE: f32 = 0.5;
 
-/// The cage's strength for a car, if it has one: its file's `[cage] strength`, only behind
-/// `PLAY_CAGE` for now (D-202 step two: the sedan family's files have it, measured each).
+/// The cage's strength for a car, if it has one: its file's `[cage] strength` (D-202 step two: the
+/// sedan family's files have it, measured each), unless `PLAY_CAGE=0`.
 pub(crate) fn strength_for(model: &str, file: &VehicleFile) -> Option<f32> {
-    std::env::var_os("PLAY_CAGE")?;
-    // (`PLAY_CAGE_ONLY`: only these kinds, comma separated, a measure)
-    if let Ok(only) = std::env::var("PLAY_CAGE_ONLY")
-        && !only.is_empty()
-        && !only.split(',').any(|m| m.trim() == model)
-    {
+    // (on by default since the owner's "cabin frame start with sedan", 2026-11-26: the sedan
+    // family's files have one; `PLAY_CAGE=0` turns them off, for comparisons)
+    if std::env::var("PLAY_CAGE").as_deref() == Ok("0") {
         return None;
     }
-    file.cage.map(|c| c.strength)
+    // (`PLAY_CAGE_ONLY`: only these kinds, comma separated, a measure; a kind named there is
+    // caged even if its file's cage is off)
+    let only = std::env::var("PLAY_CAGE_ONLY")
+        .ok()
+        .filter(|o| !o.is_empty());
+    let named = only
+        .as_ref()
+        .is_some_and(|o| o.split(',').any(|m| m.trim() == model));
+    if only.is_some() && !named {
+        return None;
+    }
+    // (off by its file, D-202's scope: only the sedan, the police car and the wagon by default)
+    if !named && file.cage.is_some_and(|c| !c.on) {
+        return None;
+    }
+    // (`PLAY_CAGE_STRENGTH_SCALE`: every cage's strength times this, a measure)
+    let scale = std::env::var("PLAY_CAGE_STRENGTH_SCALE")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|v| *v > 0.0)
+        .unwrap_or(1.0);
+    file.cage.map(|c| c.strength * scale)
 }
 
 /// The frame one cabin panel is welded to.
@@ -188,6 +207,11 @@ pub(crate) struct CageCar {
     pub built: Vec<Vec3>,
     /// The bodies held in its car's seats that meet its panels (`seat_into_cages`).
     seated: Vec<BodyId>,
+    /// Pulls from inside its car on its cabin's panels whose other end is this tick on the
+    /// panel's frame (`pull_inside`): panel, point, impulse (N·s).
+    inside: Vec<(BodyId, Vec3, Vec3)>,
+    /// Its points set at rest since its car fell asleep (`cages_prepare`).
+    asleep_quiet: bool,
 }
 
 /// The frame three points make: the first to the second its x, the third's side its plane.
@@ -583,11 +607,34 @@ impl Game {
         }
         let drive = gmat::beam::jeep4(Vec3::ZERO, 0.0).drive.clone();
         let mut body = b.build(["afl", "afr", "cfl", "cfr"], drive, Vec3::ZERO, 0.0);
+        // (`PLAY_CAGE_PILLAR_SCALE`: the pillars and rails, the beams of `stuff::PILLAR`'s and
+        // `stuff::RAIL`'s bend, times this as well, a measure)
+        // (and its file's `[cage] pillars` against its `strength`, D-202)
+        let own = self.vehs[slot]
+            .file
+            .cage
+            .and_then(|c| c.pillars.map(|p| p / c.strength))
+            .unwrap_or(1.0);
+        let pillars = own
+            * std::env::var("PLAY_CAGE_PILLAR_SCALE")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .filter(|v| *v > 0.0)
+                .unwrap_or(1.0);
         for bm in body.beams.iter_mut() {
-            bm.deform *= strength;
-            bm.breaks *= strength;
+            let k = if bm.deform >= stuff::PILLAR.deform.min(stuff::RAIL.deform) {
+                strength * pillars
+            } else {
+                strength
+            };
+            bm.deform *= k;
+            bm.breaks *= k;
         }
         body.still_air = true;
+        // (it meets another vehicle where the panels' skin would: rubbing as a panel does, its
+        // friction combined with what it meets as Jolt's, softcar2-on; `PLAY_CAGE_RUB=0` for its
+        // own alone, a measure)
+        body.rub_as_jolt = std::env::var("PLAY_CAGE_RUB").as_deref() != Ok("0");
         // (no damping of its own: its chassis carries its mass and Jolt damps that with the
         // chassis; damped here too, the sedan's top fell from 95.6 mph to 87.5)
         body.damping = 0.0;
@@ -730,6 +777,11 @@ impl Game {
             return false;
         }
         let mut carry = meshcar::Carry::new(&body, &self.world, chassis);
+        // (its points' own mass is the car's frame, which its chassis already weighs: taken off
+        // the chassis, so the caged car weighs what the plain one does; carried on top, their
+        // 32 kg sat the sedan and the police car 2.5 mm low, and a spider's leg brushing a parked
+        // police car's tail sent the learned walk another way, softcar2-on)
+        carry.bare_points(&body, NODE_MASS);
         carry.least = CARRY_LEAST;
         carry.share = CARRY_SHARE;
         carry.drag = self.vehs[slot].file.chassis.drag.unwrap_or(0.05);
@@ -751,6 +803,8 @@ impl Game {
             carry,
             built,
             seated: Vec::new(),
+            inside: Vec::new(),
+            asleep_quiet: false,
         });
         true
     }
@@ -847,6 +901,28 @@ impl Game {
                         let x = now.p + turn * off;
                         n.x = x;
                         n.v = now.v + now.w.cross(x - now.p) + turn * own;
+                    }
+                    // (and its cabin's panels' speeds as the step began set going with it: what
+                    // set the car going is no blow on them; read as one, a sedan set going sideways
+                    // at 25 mph, every body of it, as the axle tests do, was handed its panels'
+                    // going through the cage and met the wall at 28 mph, softcar2-on)
+                    let slot = c.slot;
+                    for f in c.frames.iter_mut() {
+                        for (j, &k) in f.group.iter().enumerate() {
+                            let Some((x, _)) =
+                                pose(&self.world, self.vehs[slot].built.panels[k].body)
+                            else {
+                                continue;
+                            };
+                            let (v0, w0) = f.began[j];
+                            let (v1, w1) = (
+                                v0 - (was.v + was.w.cross(x - was.p))
+                                    + now.v
+                                    + now.w.cross(x - now.p),
+                                w0 - was.w + now.w,
+                            );
+                            f.began[j] = (v1, w1);
+                        }
                     }
                 }
             }
@@ -980,6 +1056,7 @@ impl Game {
         for i in 0..self.cagecars.len() {
             let slot = self.cagecars[i].slot;
             let ch = self.cagecars[i].chassis;
+            let inside = std::mem::take(&mut self.cagecars[i].inside);
             let (Some((p0, r0)), Some((p1, r1))) = (self.cagecars[i].before, pose(&self.world, ch))
             else {
                 continue;
@@ -1027,9 +1104,20 @@ impl Game {
                             let _ = b.deactivate();
                         }
                     }
+                    // (and its points at rest with it, as Jolt sets a body it puts to sleep: left
+                    // with the speeds they had as it fell asleep, up to 6 cm/s of the last tremble,
+                    // a parked sedan woken and struck in the tail ended 1.4 m from where the same
+                    // crash left it kept awake; set at rest, 0.02 m, softcar2-on)
+                    if !self.cagecars[i].asleep_quiet {
+                        for n in self.cagecars[i].body.nodes.iter_mut() {
+                            n.v = Vec3::ZERO;
+                        }
+                        self.cagecars[i].asleep_quiet = true;
+                    }
                 }
                 continue;
             }
+            self.cagecars[i].asleep_quiet = false;
             let pts: Vec<Vec3> = self.cagecars[i].body.nodes.iter().map(|n| n.x).collect();
             let drag = self.vehs[slot].file.chassis.drag.unwrap_or(0.05);
             let mut pulls = Vec::new();
@@ -1084,6 +1172,18 @@ impl Game {
                             m * (v - v0) - m * Vec3::new(0.0, -9.81, 0.0) * DT + m * v * drag * DT;
                         imp += dp;
                         turn += (x - at).cross(dp) + spun(&self.world, q.body, w - w0);
+                    }
+                }
+                // (a pull from inside the car on one of its panels: its other end on this frame,
+                // `pull_inside`)
+                for &(body, point, j) in &inside {
+                    let ours =
+                        f.group.iter().enumerate().any(|(n, &k)| {
+                            !f.loose[n] && self.vehs[slot].built.panels[k].body == body
+                        });
+                    if ours {
+                        imp += j;
+                        turn += (point - at).cross(j);
                     }
                 }
                 if imp.is_finite() && turn.is_finite() {
@@ -1269,6 +1369,34 @@ impl Game {
     }
 
     /// Car `slot`'s cage, if it has one.
+    /// The other end of a pull from inside car `slot` (`imp` at `point`, N·s) on its panel `held`,
+    /// if that panel hangs on its cage: on the panel's frame, so the pair cancels inside the car
+    /// (D-202 step two, softcar2-on: put on the chassis, the roof's end of it came back through the
+    /// cage some 5% short each tick, and a car stuck with its roof pried crept forward 3.4 m,
+    /// `softcar_cage_steady_load`). False if it does not: then it belongs on the chassis.
+    pub(crate) fn pull_inside(
+        &mut self,
+        slot: usize,
+        held: BodyId,
+        point: Vec3,
+        imp: Vec3,
+    ) -> bool {
+        let Some(c) = self.cagecars.iter_mut().find(|c| c.slot == slot) else {
+            return false;
+        };
+        let panels = &self.vehs[slot].built.panels;
+        let hangs = c.frames.iter().any(|f| {
+            f.group
+                .iter()
+                .enumerate()
+                .any(|(n, &k)| !f.loose[n] && panels[k].body == held && panels[k].weld.is_some())
+        });
+        if hangs {
+            c.inside.push((held, point, imp));
+        }
+        hangs
+    }
+
     pub(crate) fn cage_of(&self, slot: usize) -> Option<&CageCar> {
         self.cagecars.iter().find(|c| c.slot == slot)
     }

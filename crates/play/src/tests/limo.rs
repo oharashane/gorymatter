@@ -771,6 +771,10 @@ fn limo_walk_back() {
 /// how far it turned, where its front half's middle ended against the cross street's middle (m,
 /// along the street it came up), and whether the weld held.
 fn round_the_corner(left: bool) -> (f32, f32, bool) {
+    round_the_corner_traced(left, false)
+}
+
+fn round_the_corner_traced(left: bool, trace: bool) -> (f32, f32, bool) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
     drop(rx);
@@ -797,6 +801,18 @@ fn round_the_corner(left: bool) -> (f32, f32, bool) {
         n.x.atan2(n.z)
     };
     let h0 = heading(&g);
+    if trace && let Ok(mut t) = g.flesh_contacts.trace.write() {
+        // (every contact of the limo's with another vehicle's part, by name)
+        let (b0, b1) = g.limo_slots().expect("the limo");
+        for (k, v) in g.vehs.iter().enumerate() {
+            let limo = k == b0 || k == b1;
+            let tag = if limo { String::new() } else { "~".into() };
+            t.insert(v.built.chassis, format!("{tag}{}{k}:chassis", v.model));
+            for p in &v.built.panels {
+                t.insert(p.body, format!("{tag}{}{k}:{}", v.model, p.id));
+            }
+        }
+    }
     let mut turning = false;
     let mut turned = 0.0f32;
     for _ in 0..(60.0 / DT) as usize {
@@ -810,6 +826,53 @@ fn round_the_corner(left: bool) -> (f32, f32, bool) {
             0.0
         };
         drive(&mut g, f, if turning { 8.0 } else { 15.0 }, s);
+        if trace {
+            // (every cage's touch on the limo's bodies this tick, and the limo's place)
+            let (b0, b1) = g.limo_slots().expect("the limo");
+            let limo: std::collections::HashSet<BodyId> = [b0, b1]
+                .iter()
+                .flat_map(|&v| {
+                    std::iter::once(g.vehs[v].built.chassis)
+                        .chain(g.vehs[v].built.panels.iter().map(|p| p.body))
+                })
+                .collect();
+            if g.tick % 30 == 0 && g.vehs.len() > 24 {
+                let (sp, sq) = pose(&g.world, g.vehs[24].built.chassis).unwrap();
+                let (lp, lq) = pose(&g.world, g.vehs[b0].built.chassis).unwrap();
+                println!(
+                    "LIMOPLACE t {:.2} the {} 24 at {sp:.2?} heading {:.1}°, the limo at {lp:.2?} heading {:.1}°",
+                    g.tick as f32 * DT,
+                    g.vehs[24].model,
+                    (sq * Vec3::Z).x.atan2((sq * Vec3::Z).z).to_degrees(),
+                    (lq * Vec3::Z).x.atan2((lq * Vec3::Z).z).to_degrees()
+                );
+            }
+            for c in g.cagecars.iter() {
+                let (cp, cr) = pose(&g.world, c.chassis).unwrap();
+                if c.slot == 24 && g.tick % 30 == 0 {
+                    let (lp, _) = pose(&g.world, g.vehs[b0].built.chassis).unwrap();
+                    println!(
+                        "LIMOTOUCH t {:.2} sedan 24 asleep {} touches {} the limo {:.1} m off",
+                        g.tick as f32 * DT,
+                        g.world.body(c.chassis).is_ok_and(|b| b.is_sleeping()),
+                        c.body.touched().count(),
+                        (lp - cp).length()
+                    );
+                }
+                for (a, b, hit, at, imp) in c.body.touched() {
+                    if limo.contains(&hit) && imp.length() > 0.5 {
+                        println!(
+                            "LIMOTOUCH t {:.2} the {} (slot {}) points {a}-{b} at {:.2?} in its frame, {:.0} N",
+                            g.tick as f32 * DT,
+                            g.vehs[c.slot].model,
+                            c.slot,
+                            cr.inverse() * (at - cp),
+                            imp.length() / DT
+                        );
+                    }
+                }
+            }
+        }
         let mut d = heading(&g) - h0;
         while d > std::f32::consts::PI {
             d -= std::f32::consts::TAU;
@@ -1135,6 +1198,56 @@ fn limo_back_probe() {
                     touch.join("; ")
                 );
             }
+        }
+    }
+}
+
+/// Softcar2-on's probe: the right turn of `the_limo_gets_out_of_its_place_and_round_the_corner`,
+/// each cage's touches on the limo printed (`PLAY_CAGE=0` plain).
+#[test]
+#[ignore = "a measure: cargo test -p play --release limo_corner_touches -- --ignored --nocapture"]
+fn limo_corner_touches() {
+    let (t, z, w) = round_the_corner_traced(false, true);
+    println!("LIMOTOUCH right: turned {t:.0}°, {z:.1} m, welded {w}");
+}
+
+/// Softcar2-on's probe: what of the town stands within 15 m of the limo's home, by list.
+#[test]
+#[ignore = "a measure: cargo test -p play --release limo_neighbours -- --ignored --nocapture"]
+fn limo_neighbours() {
+    let g = Game::new(1987, &repo_root()).expect("a game");
+    let Some(h) = g.city.homes.iter().find(|h| h.kind == city::HomeKind::Limo) else {
+        return;
+    };
+    let at = Vec3::from(h.at);
+    println!("LIMONEAR the limo's home at {at:.2?}");
+    for (i, o) in g.city.homes.iter().enumerate() {
+        let p = Vec3::from(o.at);
+        if (p - at).with_y(0.0).length() < 15.0 {
+            println!(
+                "LIMONEAR home {i} {} ({}) at {p:.2?} heading {}",
+                o.model, o.name, o.heading
+            );
+        }
+    }
+    for k in &g.city.cars {
+        if (k.at.x - at.x).abs() < 8.0 && k.at.z > at.z - 40.0 && k.at.z < at.z + 60.0 {
+            println!("LIMONEAR car at {:.2?} yaw {}", k.at, k.yaw);
+        }
+    }
+    if let Some((f, r)) = g.limo_slots() {
+        for s in [f, r] {
+            let v = &g.vehs[s];
+            let (lo, hi) = std::iter::once(v.built.chassis)
+                .chain(v.built.panels.iter().map(|p| p.body))
+                .filter_map(|b| g.world.body(b).ok().map(|b| Vec3::from(b.position()).z))
+                .fold((f32::MAX, f32::MIN), |(a, b), z| (a.min(z), b.max(z)));
+            println!("LIMONEAR limo half {s}: its bodies' places from z {lo:.2} to {hi:.2}");
+        }
+    }
+    for p in &g.city.parked {
+        if (p.at - at).with_y(0.0).length() < 15.0 {
+            println!("LIMONEAR parked at {:.2?} heading {}", p.at, p.heading);
         }
     }
 }

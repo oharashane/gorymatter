@@ -80,6 +80,47 @@ fn the_robots_drive_about_town() {
                 .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
             fastest[i] = fastest[i].max(v);
         }
+        // (`POLICE_TRACE=K`: unit K's place, speed and what of a vehicle's is within 4 m of it,
+        // each second)
+        if let Some(k) = std::env::var("POLICE_TRACE")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&k| k < slots.len())
+            && g.tick % 60 == 0
+        {
+            let s = slots[k];
+            let at = chassis_at(&g, s);
+            let v = g
+                .world
+                .body(g.vehs[s].built.chassis)
+                .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+            let near: Vec<String> = g
+                .vehs
+                .iter()
+                .enumerate()
+                .filter(|(j, o)| {
+                    *j != s
+                        && g.world
+                            .body(o.built.chassis)
+                            .is_ok_and(|b| Vec3::from(b.position()).distance(at) < 6.0)
+                })
+                .map(|(j, o)| {
+                    format!(
+                        "{} {j}{} {:.1} m",
+                        o.model,
+                        if g.cage_of(j).is_some() { " caged" } else { "" },
+                        chassis_at(&g, j).distance(at)
+                    )
+                })
+                .collect();
+            println!(
+                "POLICETRACE {:.0} s unit {k} at ({:.1}, {:.1}) {v:.1} m/s driven {:.0} m; near {near:?}",
+                g.tick as f32 * DT,
+                at.x,
+                at.z,
+                g.police.units[k].driven
+            );
+        }
     }
     let snap = g.robots_sent();
     let black = (0..snap[0] as usize).filter(|_| true).count();
