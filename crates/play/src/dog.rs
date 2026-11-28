@@ -44,7 +44,9 @@
 //!   (`perimeter`), by the zombies' walk grid (`smart::plan`). A zombie or a spider it sees within
 //!   `SEE` it goes after and burns from `FLAME_FROM` in bursts. A player it leaves alone unless
 //!   they provoked it (a round or a fist on it, or a provocation of the robots within `ALERT` of
-//!   it: forgotten `COOL` s after it last saw them) or are targeted for termination (D-189).
+//!   it, or being inside the base's fence: forgotten `COOL` s after it last saw them). Being
+//!   targeted for termination is nothing to it by itself (the owner: "not already out to kill
+//!   you").
 //!   Nothing further than `LEASH` off its round. With no player within `REST_FAR` it rests, as
 //!   the base's robots do. A fresh one comes `FRESH` s after one is lost.
 //! - **Driven by an `Input`** (ahead, sideways, a turn, the flame): the brain writes one each
@@ -1384,6 +1386,35 @@ impl Game {
         }
     }
 
+    /// Player `id` is inside the base's fence (D-207's addition; the owner: "or sneaking onto
+    /// base"): every living dog of the base is after them, wherever it is on its round.
+    pub(crate) fn dog_intruder(&mut self, id: u32) {
+        let tick = self.tick;
+        for d in 0..self.dogs.list.len() {
+            let dog = &mut self.dogs.list[d];
+            if dog.dead() || dog.brain.round.is_empty() {
+                continue;
+            }
+            match dog.brain.angry.iter_mut().find(|a| a.0 == id) {
+                Some(a) => a.1 = tick,
+                None => {
+                    dog.brain.angry.push((id, tick));
+                    println!(
+                        "play: the fire dog {} t={:.1}: player {id} is inside the base",
+                        dog.serial,
+                        tick as f32 * DT
+                    );
+                }
+            }
+            self.dog_wake(d);
+        }
+    }
+
+    /// Whether the base keeps a dog (the `firedog` setting on, and the base made).
+    pub(crate) fn base_has_dog(&self) -> bool {
+        self.dogs.keeps
+    }
+
     /// Dog `d` struck by player `by`'s fist or blade at `at`: provoked.
     pub(crate) fn dog_hit_by(&mut self, d: usize, by: u32, at: Vec3) {
         self.dogs.list[d].shot_by = Some((by, self.tick));
@@ -1592,21 +1623,18 @@ impl Game {
     }
 
     /// What dog `d` (its torso at `pos`, its nozzle at `mouth`) goes after now, and where to aim
-    /// at it: a player targeted for termination or who provoked it (the robots know where
-    /// players are, D-177's second addition; a provocation is forgotten `COOL` s after it last
-    /// saw them), else the nearest zombie or spider it sees within `SEE`; nothing further than
-    /// `LEASH` off its round.
+    /// at it: a player who provoked it (the robots know where players are, D-177's second
+    /// addition; a provocation is forgotten `COOL` s after it last saw them), else the nearest
+    /// zombie or spider it sees within `SEE`; nothing further than `LEASH` off its round.
     fn dog_prey(&mut self, d: usize, pos: Vec3, mouth: Vec3) -> Option<(Prey, Vec3)> {
         let tick = self.tick;
         // ---- players
         let angry: Vec<(u32, u64)> = self.dogs.list[d].brain.angry.clone();
         let mut kept = Vec::new();
         let mut best: Option<(f32, Prey, Vec3)> = None;
-        let ids: Vec<u32> = angry
-            .iter()
-            .map(|a| a.0)
-            .chain(self.base.doomed.iter().copied())
-            .collect();
+        // (only those who provoked it: the owner, "not already out to kill you", so termination
+        // alone is nothing to it)
+        let ids: Vec<u32> = angry.iter().map(|a| a.0).collect();
         for id in ids {
             let Some(k) = self.players.iter().position(|p| p.id == id) else {
                 continue;
@@ -1622,7 +1650,6 @@ impl Game {
                 continue;
             };
             let chest = at + Vec3::Y * 1.0;
-            let doomed = self.base.doomed.contains(&id);
             if let Some(&(_, last)) = angry.iter().find(|a| a.0 == id) {
                 let seen = chest.distance(mouth) <= ALERT && self.dog_sees(d, mouth, chest);
                 let last = if seen { tick } else { last };
@@ -1630,7 +1657,7 @@ impl Game {
                     if !kept.iter().any(|a: &(u32, u64)| a.0 == id) {
                         kept.push((id, last));
                     }
-                } else if !doomed {
+                } else {
                     println!(
                         "play: the fire dog {} t={:.1}: player {id} forgotten",
                         self.dogs.list[d].serial,
@@ -1668,6 +1695,13 @@ impl Game {
             let far = p.distance(pos);
             if far <= SEE {
                 near.push((far, Prey::Spider(s.serial), p));
+            }
+        }
+        // (the one it is after already counts 3 m nearer: it does not turn from one to another
+        // and back as they shuffle)
+        if let Job::Hunt(now) = self.dogs.list[d].brain.job {
+            for n in near.iter_mut().filter(|n| n.1 == now) {
+                n.0 -= 3.0;
             }
         }
         near.sort_by(|a, b| a.0.total_cmp(&b.0));

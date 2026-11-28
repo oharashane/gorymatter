@@ -42,6 +42,8 @@ use oxijolt::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Someone who stays inside the fence provokes the robots again this often (s, D-207's addition).
+const INTRUDER_AGAIN: f32 = 5.0;
 /// How often a robot of the base thinks (ticks).
 const THINK: u64 = 6;
 /// With no player within this (m) a robot at its work rests. (120 m first: the yard's patrol stayed
@@ -626,6 +628,8 @@ pub(crate) struct BaseState {
     pub(crate) jailed: BTreeMap<u32, usize>,
     /// Those inside the tower now, and what each drove last tick (for "taken").
     pub(crate) in_tower: BTreeSet<u32>,
+    /// Those inside the fence, and when the robots were last told (D-207's addition).
+    pub(crate) in_yard: BTreeMap<u32, u64>,
     pub(crate) driving: BTreeMap<u32, usize>,
     /// Running from the robot that holds them: since when (by id).
     pub(crate) running: BTreeMap<u32, u64>,
@@ -1558,6 +1562,32 @@ impl Game {
                 self.provoke(id, "entered the command tower", at);
             } else if !inside {
                 self.base.in_tower.remove(&id);
+            }
+            // inside the fence (D-207's addition; the owner: "yes attacking dog triggers robots, or
+            // sneaking onto base"): with the fire dog kept, anyone on foot or at a wheel inside
+            // either yard, not in a cell nor in a robot's bubble, has provoked the robots (wanted,
+            // D-189's chase) and the dog; told again every `INTRUDER_AGAIN` s they stay
+            let within = self.base_has_dog()
+                && b.inside(at)
+                && matches!(
+                    self.players[k].mode,
+                    Mode::Walk | Mode::Drive { .. } | Mode::Beam { .. } | Mode::Ride { .. }
+                )
+                && !self.base.jailed.contains_key(&id)
+                && b.cell_at(at).is_none();
+            if within {
+                let due = self
+                    .base
+                    .in_yard
+                    .get(&id)
+                    .is_none_or(|&t| (tick - t) as f32 * DT >= INTRUDER_AGAIN);
+                if due {
+                    self.base.in_yard.insert(id, tick);
+                    self.provoke(id, "entered the base", at);
+                    self.dog_intruder(id);
+                }
+            } else {
+                self.base.in_yard.remove(&id);
             }
             // a police car or a base motorbike taken
             let driving = match self.players[k].mode {

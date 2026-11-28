@@ -386,6 +386,124 @@ fn it_burns_a_zombie_and_only_a_player_who_provokes_it() {
     assert!(burning(&g, Key::Player(id)), "it did not flame its shooter");
 }
 
+/// Targeted for termination and nothing else, a player walking past it is left alone (D-207's
+/// addition; the owner: "not already out to kill you").
+#[test]
+fn a_player_at_termination_walking_past_is_left_alone() {
+    let mut g = floor(1);
+    let id = g.players[0].id;
+    let d = g.spawn_dog(AT, 0.0).expect("a dog");
+    g.base.doomed.insert(id);
+    let mut hunted = false;
+    // (past its nose from its left to its right, 4 m before it, a metre every second)
+    for n in 0..16 {
+        stand_at(&mut g, 0, AT + Vec3::new(-8.0 + n as f32, 0.05, 4.0));
+        for _ in 0..50 {
+            g.step();
+            hunted |= matches!(g.dogs.list[d].brain.job, Job::Hunt(Prey::Player(_)));
+        }
+    }
+    println!(
+        "dog: a player targeted for termination walked past 4 m before it for 16 s: gone after {}, burning {}, blobs thrown {}",
+        hunted,
+        burning(&g, Key::Player(id)),
+        g.dogs.list[d].thrown
+    );
+    assert!(!hunted, "it went after someone who never provoked it");
+    assert!(!burning(&g, Key::Player(id)));
+    assert_eq!(g.dogs.list[d].thrown, 0, "it flamed");
+}
+
+/// The town with its base and its dog, one player joined at `start`, the horde away, a step
+/// taken; the dog does not rest.
+fn town_with_dog() -> Game {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    g.base.on = true;
+    g.dogs.on = true;
+    let (tx, rx) = mpsc::channel();
+    drop(rx);
+    g.join(tx);
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    g.dogs.rest = false;
+    g
+}
+
+/// A player inside the base's fence has provoked the robots (wanted) and the dog, which comes
+/// in by the gate and flames them (the robots' minds taken out, so none catches them first).
+#[test]
+fn an_intruder_in_the_base_is_flamed() {
+    let mut g = town_with_dog();
+    let id = g.players[0].id;
+    for t in g.troopers.list.iter_mut() {
+        t.brain = None;
+    }
+    // outside the fence first: nothing
+    stand_at(&mut g, 0, Vec3::new(100.0, 0.05, 126.0));
+    secs(&mut g, 3.0);
+    assert!(g.base.wanted.is_empty(), "wanted outside the fence");
+    assert!(g.dogs.list[0].brain.angry.is_empty());
+    stand_at(&mut g, 0, Vec3::new(118.0, 0.05, 150.0));
+    secs(&mut g, 0.5);
+    assert!(g.base.wanted.contains_key(&id), "inside, not wanted");
+    assert!(g.base.log.iter().any(|l| l.2.contains("entered the base")));
+    let mut t = 0.0;
+    while t < 120.0 && !burning(&g, Key::Player(id)) {
+        g.step();
+        t += DT;
+    }
+    let p = at(&g, 0);
+    println!(
+        "dog: an intruder 12 m inside the fence: wanted at once, alight {t:.1} s after (the dog at ({:.1}, {:.1}), job {:?}, falls {})",
+        p.x, p.z, g.dogs.list[0].brain.job, g.dogs.list[0].falls
+    );
+    assert!(burning(&g, Key::Player(id)), "the intruder was not flamed");
+}
+
+/// A round into the dog is an attack on a robot: its shooter is wanted and the robots near go
+/// after them (D-189's chase); wrecking it is termination.
+#[test]
+fn attacking_the_dog_raises_the_robots() {
+    let mut g = town_with_dog();
+    let id = g.players[0].id;
+    stand_at(&mut g, 0, Vec3::new(104.0, 0.05, 126.0));
+    secs(&mut g, 1.0);
+    assert!(g.base.wanted.is_empty());
+    let torso = g.dogs.list[0].torso;
+    let p = g.body_at(torso);
+    g.round_hits(&[(torso, p, Vec3::X)], id, guns::Kind::Pistol);
+    g.step();
+    let chasing = g
+        .troopers
+        .list
+        .iter()
+        .filter(|t| {
+            t.brain
+                .as_deref()
+                .is_some_and(|b| b.task == (crate::base::Task::Chase { who: id }))
+        })
+        .count();
+    println!(
+        "dog: a pistol round in it: its shooter wanted {}, robots after them {}, the dog's job {:?}",
+        g.base.wanted.contains_key(&id),
+        chasing,
+        g.dogs.list[0].brain.job
+    );
+    assert!(g.base.wanted.contains_key(&id), "its shooter is not wanted");
+    assert!(chasing > 0, "no robot went after its shooter");
+    assert!(!g.base.doomed.contains(&id));
+    // its tank shot through: a robot killed
+    let tank = g.dogs.list[0].tank;
+    let p = g.body_at(tank);
+    stand_at(&mut g, 0, Vec3::new(60.0, 0.05, 100.0));
+    g.round_hits(&[(tank, p, Vec3::X)], id, guns::Kind::Rifle);
+    assert!(g.dogs.list[0].blown);
+    assert!(
+        g.base.doomed.contains(&id),
+        "wrecking it is not termination"
+    );
+}
+
 /// A pistol round in its tank does nothing; a rifle round blows it up: the blast's kick on crates
 /// at 2, 4, 6 and 9 m, a player 3 m off dead and one 12 m off alive, its fuel burning about.
 #[test]

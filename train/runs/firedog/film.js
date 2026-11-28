@@ -30,7 +30,8 @@ const WATCH_ID = process.env.WATCH_ID ? Number(process.env.WATCH_ID) : null;
 const SWITCH = process.env.SWITCH ? Number(process.env.SWITCH) : null;
 // VEH_OFF2="dx,dy,dz": from SWITCH on, the followed vehicle seen from there in its frame instead (in front of it and below: its guns firing at you)
 const VEH_OFF2 = num(process.env.VEH_OFF2);
-let going = null;
+let going = null, was = null, held = false;
+const HOLD = process.env.HOLD ? Number(process.env.HOLD) : 0;
 const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { const [t, w] = a.split(':'); return { t: Number(t), w, done: false }; });
 (async () => {
   fs.mkdirSync(out, { recursive: true });
@@ -82,11 +83,20 @@ const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { co
       if (done) going = null;
     }
     if (NOSHOT) { await sleep(40); continue; }
-    if (FOLLOW_OBJ != null) {
-      await page.evaluate(([id, off]) => {
+    if (FOLLOW_OBJ != null && !held) {
+      // (HOLD=V: once the object goes faster than V m/s, thrown by a blast, the camera stays where it was)
+      const o = await page.evaluate(([id, off]) => {
         const P = window.__play, o = P.objAt(id);
         if (o) P.cam([o[0] + off[0], o[1] + off[1], o[2] + off[2], o[0], o[1] + 0.15, o[2]]);
+        return o;
       }, [FOLLOW_OBJ, OBJ_OFF2 && SWITCH != null && s >= SWITCH ? OBJ_OFF2 : OBJ_OFF]);
+      if (o && was && HOLD && s > was.s + 0.01 && Math.hypot(o[0] - was.o[0], o[1] - was.o[1], o[2] - was.o[2]) / (s - was.s) > HOLD) {
+        held = true;
+        const off = OBJ_OFF, w = was.o;
+        await page.evaluate((c) => window.__play.cam(c), [w[0] + off[0] * 1.6, w[1] + off[1] * 1.6, w[2] + off[2] * 1.6, w[0], w[1] + 0.15, w[2]]);
+        console.log(`at ${s.toFixed(2)} s: the camera holds`);
+      }
+      if (o) was = { o, s };
     }
     const watching = WATCH_VEH != null && (SWITCH == null || s >= SWITCH);
     if (FOLLOW_OBJ == null) await page.evaluate(([cam, cam2, follow, k, fid, fveh, voff, vat, wveh, wfrom, wid]) => {
