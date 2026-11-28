@@ -2667,9 +2667,15 @@ pub(crate) mod tests {
         let (mut g, c) = crash_in("sedan", 60.0, Into::Side(HEAVY));
         assert!(c.dead);
         let died = g.spiders[0].dead.unwrap();
-        g.set_gear(g.vehs.iter().position(|v| v.model == "sedan").unwrap(), 0);
+        let car = g.vehs.iter().position(|v| v.model == "sedan").unwrap();
+        g.set_gear(car, 0);
         // (the engine off, then out by the door, D-96)
         g.out_by_door(0);
+        // (and the sedan taken out of the world: what is judged is the dead spider lying on the
+        // ground, not draped on a car. The 1.10 sedan with its cage left one of its legs across the
+        // bonnet propping its body 0.58 m up, against 0.54 plain and a standing one's 0.66 to 0.67,
+        // softcar2-on, D-202)
+        g.despawn_vehicle(car);
         let start = Vec3::from(g.city.spawn);
         let first = g.spider_spot(start, &[], &[]).expect("open ground");
         if let Some(cid) = g.players[0].character {
@@ -2705,6 +2711,50 @@ pub(crate) mod tests {
         }
         let (h10, _, v10) = lying(&g);
         let corpse = how(&g).0;
+        // (`DEAD_TRACE=1`: where the corpse lies against the sedan, and what is under it)
+        if std::env::var_os("DEAD_TRACE").is_some() {
+            let car = g.vehs.iter().position(|v| v.model == "sedan").unwrap_or(0);
+            let (cp, cr) =
+                pose(&g.world, g.vehs[car].built.chassis).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
+            let s = &g.spiders[0].spider;
+            let mine: Vec<BodyId> = s
+                .segments
+                .iter()
+                .copied()
+                .chain([s.torso, s.abdomen])
+                .collect();
+            let ray = oxijolt::RayCast::new(v3(corpse), oxijolt::Vec3::new(0.0, -5.0, 0.0));
+            let hit = g
+                .world
+                .cast_ray(&ray, &QueryFilter::new().exclude_bodies(&mine))
+                .ok()
+                .flatten();
+            let what = hit.map(|h| {
+                let name = g.vehs[car]
+                    .built
+                    .panels
+                    .iter()
+                    .find(|p| p.body == h.body)
+                    .map(|p| p.id.clone())
+                    .or_else(|| (g.vehs[car].built.chassis == h.body).then(|| "chassis".into()))
+                    .unwrap_or(format!("{:?}", h.body));
+                (name, h.distance)
+            });
+            println!(
+                "DEADTRACE the corpse at {:.2?} in the car's frame, the car's chassis at y {:.3}; under it {what:?}; caged {}",
+                cr.inverse() * (corpse - cp),
+                cp.y,
+                g.cage_of(car).is_some()
+            );
+            for (k, b) in mine.iter().enumerate() {
+                if let Some((x, _)) = pose(&g.world, *b) {
+                    println!(
+                        "DEADTRACE part {k} at {:.2?} in the car's frame",
+                        cr.inverse() * (x - cp)
+                    );
+                }
+            }
+        }
         let again = died + (AGAIN_AFTER / DT).round() as u64;
         while g.tick < again - 1 {
             g.step();
