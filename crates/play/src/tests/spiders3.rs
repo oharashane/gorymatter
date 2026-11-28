@@ -126,13 +126,67 @@ pub(crate) fn bite_run_k(
             face.x.atan2(face.z) + k * 0.1,
         ),
     };
+    // (`S3_ROOF_TRACE=K`: start K's roof's and windscreen's every new contact from here, printed)
+    if std::env::var("S3_ROOF_TRACE")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        == Some(start)
+        && let Ok(mut tr) = g.flesh_contacts.trace.write()
+    {
+        let v = &g.vehs[slot];
+        tr.insert(v.built.chassis, "~chassis".into());
+        for p in &v.built.panels {
+            let named = matches!(p.id.as_str(), "roof" | "windscreen");
+            tr.insert(p.body, format!("{}{}", if named { "" } else { "~" }, p.id));
+        }
+        println!("S3ROOF start {start}: tick {} the spider set down", g.tick);
+    }
     g.spawn_spider(feet.with_y(AT.y), yaw).expect("a spider");
     let i = g.spiders.len() - 1;
+    if std::env::var("S3_ROOF_TRACE")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        == Some(start)
+        && let Ok(mut tr) = g.flesh_contacts.trace.write()
+    {
+        if let Some(b) = g.seat_of_player(0).and_then(|(car, n)| g.seat_body(car, n)) {
+            tr.insert(b, "~seat body".into());
+        }
+        let sp = &g.spiders[i].spider;
+        tr.insert(sp.torso, "~spider torso".into());
+        tr.insert(sp.abdomen, "~spider abdomen".into());
+        for (k, b) in sp.segments.iter().enumerate() {
+            tr.insert(*b, format!("~spider leg {} seg {}", k / 3, k % 3));
+        }
+        let (sp_at, _, _, _) = g.spiders[i].spider.torso_state(&g.world);
+        let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        println!(
+            "S3ROOF start {start}: the spider's middle {:.2?} in the car's frame",
+            r.inverse() * (sp_at - c)
+        );
+    }
     for _ in 0..20 {
         g.players[0].input.hb = true;
         g.step();
     }
     berserk_at(&mut g, i, slot);
+    // (`S3_CONTACTS=K`: start K's every new contact with the driver's seat body, the car's parts
+    // by name, printed with the tick)
+    if std::env::var("S3_CONTACTS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        == Some(start)
+        && let Ok(mut tr) = g.flesh_contacts.trace.write()
+    {
+        if let Some(b) = g.seat_of_player(0).and_then(|(car, n)| g.seat_body(car, n)) {
+            tr.insert(b, "seat".into());
+        }
+        let v = &g.vehs[slot];
+        tr.insert(v.built.chassis, "~chassis".into());
+        for p in &v.built.panels {
+            tr.insert(p.body, format!("~{}", p.id));
+        }
+    }
     let mut out = Vec::new();
     let mut bitten = None;
     // (`S3_TRACE=K`: start K's reach traced every `S3_EVERY` ticks, 6 unless given)
@@ -170,6 +224,14 @@ pub(crate) fn bite_run_k(
                 most = (tilt, (t + 1) as f32 * DT, most.2);
             }
             most.2 = most.2.max(cp.y - rest_y);
+        }
+        if std::env::var("S3_CONTACTS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            == Some(start)
+            && t % 6 == 5
+        {
+            println!("S3TICK start {start} {:.2} s", (t + 1) as f32 * DT);
         }
         if trace.is_some_and(|e| t % e == e - 1) {
             eprintln!(

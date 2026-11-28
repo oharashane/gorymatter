@@ -465,4 +465,6 @@ strength = 0.625
 # (its pillars and rails at three quarters of its strength before the halving, so the driver's
 # door's hinge reaches its rating before the A post it hangs on bends: a spider pulling the door
 # 29 kN bent the post at half and the hinge never felt more than 17 of its 33 kN, D-202)
-pillars = 0.9375
+# (0.75, not three quarters of its own 1.25: at 0.85 and over its struck door swung open in the
+# 30 mph door hit, the post holding and the push going to the latch; 0.7 to 0.8 kept it shut, D-202)
+pillars = 0.75
