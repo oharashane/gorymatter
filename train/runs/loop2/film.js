@@ -20,7 +20,7 @@ const MODEL = process.env.MODEL || 'roadster';
 const START = Number(process.env.START || 0.5), END = Number(process.env.END || 12);
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errs = [];
   page.on('pageerror', (e) => { errs.push(e.message); console.log('page error:', e.message); });

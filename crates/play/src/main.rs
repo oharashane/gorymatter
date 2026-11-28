@@ -37,6 +37,7 @@ mod daily;
 mod dark;
 mod darkmagic;
 mod dealer;
+mod dog;
 mod doors;
 mod dump;
 mod ebike;
@@ -54,6 +55,7 @@ mod gore;
 mod grapple;
 mod grow;
 mod guns;
+mod gunship;
 mod gym;
 mod hands;
 mod hear;
@@ -93,6 +95,7 @@ mod rage;
 mod raised;
 mod range;
 mod ready;
+mod reattach;
 mod refuge;
 mod report;
 mod retro;
@@ -1442,6 +1445,8 @@ struct Game {
     slice_demo: slicedemo::SliceDemo,
     /// The planes the blades' strokes are cutting zombies on (the sword's plane).
     strokes: slice::Strokes,
+    /// Zombies putting limbs back on (D-206).
+    reattach: reattach::Reattach,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -1726,6 +1731,10 @@ struct Game {
     /// The robots' traffic: police cars and motorbikes about their business, and what they answer
     /// (D-191).
     police: police::Police,
+    /// The robots' attack helicopter (D-205).
+    gunship: gunship::Gunships,
+    /// The robots' fire dogs (D-207).
+    dogs: dog::Dogs,
     /// The robots' electric bubbles round whoever they caught (D-194).
     bubbles: bubble::Bubbles,
     /// The bats (D-181).
@@ -2511,6 +2520,7 @@ impl Game {
             webs_demo: webdemo::WebsDemo::default(),
             slice_demo: slicedemo::SliceDemo::default(),
             strokes: slice::Strokes::default(),
+            reattach: reattach::Reattach::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             bite: bite::Bites {
@@ -2674,6 +2684,8 @@ impl Game {
                 on: !cfg!(test),
                 ..police::Police::default()
             },
+            gunship: gunship::Gunships::default(),
+            dogs: dog::Dogs::default(),
             bubbles: bubble::Bubbles::default(),
             bats: bats::Bats {
                 on: !cfg!(test),
@@ -3997,6 +4009,22 @@ impl Game {
         // (bite5: whoever's hands hold someone, grippy hands; its walk gives way to standing, and
         // leaning on the one it holds is no fall)
         let gripping: Vec<BodyId> = self.bite.hands.iter().map(|g| g.zombie).collect();
+        // (D-206: those whose arm is at a limb hold their pose on their own motors, `reattach`;
+        // a smart one crawls to the limb it saw, a dumb one up beside one it came across)
+        let at_limb: HashSet<u64> = self
+            .reattach
+            .jobs
+            .iter()
+            .filter(|j| j.phase != reattach::Phase::Seek)
+            .map(|j| j.serial)
+            .collect();
+        let to_limb: HashMap<u64, Vec3> = self
+            .reattach
+            .jobs
+            .iter()
+            .filter(|j| j.phase == reattach::Phase::Seek)
+            .map(|j| (j.serial, j.goal))
+            .collect();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3, bool)> = Vec::new();
         for (zi, z) in self.zombies.iter_mut().enumerate() {
@@ -4057,6 +4085,10 @@ impl Game {
             }
             // (stunned: its motors let go, its brain waits, D-78)
             if self.tick < z.stunned {
+                continue;
+            }
+            // (its arm at a limb: `reattach` drives it, D-206)
+            if at_limb.contains(&z.serial) {
                 continue;
             }
             // (whoever it sees or feels is in reach, D-179: before, the nearest within this)
@@ -4219,6 +4251,14 @@ impl Game {
                 }
                 if let Some(w) = away.filter(|_| leaving) {
                     br.wish = w;
+                }
+                // (to a limb it saw, or up beside one it came across, D-206)
+                if let Some(d) = to_limb
+                    .get(&z.serial)
+                    .map(|g| (*g - at).with_y(0.0))
+                    .filter(|d| d.length() > 0.05)
+                {
+                    br.wish = d.normalize();
                 }
             }
             // (a crawler too, D-86)
@@ -5769,6 +5809,8 @@ impl Game {
                 p.id.contains("windscreen")
                     || retro::canopy(model, &p.id)
                     || cab::canopy(model, &p.id)
+                    // (the attack helicopter's armoured canopy, D-205)
+                    || (model == gunship::MODEL && p.id.starts_with("canopy"))
             })
             .map(|p| p.body)
             .collect();
@@ -5883,7 +5925,7 @@ impl Game {
             });
             // (the helicopter's wheels are Jolt's alone, never drawn: its skids are, D-134; a
             // tracked machine's road wheels are inside its tracks' guards, D-142)
-            let skid = (model == heli::MODEL || file.tracked().is_some()) && t.body.is_none();
+            let skid = (heli::is_heli(model) || file.tracked().is_some()) && t.body.is_none();
             let mut colour = if (unibody && t.body == Some(built.chassis))
                 || ebike_hidden
                 // (the motorbike's frame and lamp, inside its drawn fairing, D-151)
@@ -5895,6 +5937,11 @@ impl Game {
                         .iter()
                         .any(|p| p.body == b && cabshell::hides(model, &p.id))
                 })
+                // (the attack helicopter's tail rotor's box: its turning blades are drawn, D-205)
+                || (model == gunship::MODEL
+                    && t.body.is_some_and(|b| {
+                        built.panels.iter().any(|p| p.body == b && p.id == "tail_rotor")
+                    }))
                 || bar
                 || frame
                 || skid
@@ -6082,8 +6129,8 @@ impl Game {
             last_vel: Vec3::ZERO,
             steer: 0.0,
             // (the helicopter's hidden wheels in neutral, D-134)
-            gear: if model == heli::MODEL { 0 } else { 1 },
-            want: if model == heli::MODEL { 0 } else { 1 },
+            gear: if heli::is_heli(model) { 0 } else { 1 },
+            want: if heli::is_heli(model) { 0 } else { 1 },
             missed: None,
             bang_cool: 0,
             wheels0,
@@ -7174,6 +7221,16 @@ impl Game {
             if let Err(e) = self.make_police() {
                 eprintln!("play: the robots' traffic: {e}");
             }
+            // (and the robots' attack helicopter on its pad in the base after them, the last
+            // bodies of all, behind the world's `gunship` setting, D-205)
+            if let Err(e) = self.make_gunship() {
+                eprintln!("play: the attack helicopter: {e}");
+            }
+            // (and the robots' fire dog on its round outside the base after it, the last bodies
+            // of all, behind the world's `firedog` setting, D-207)
+            if let Err(e) = self.make_dogs() {
+                eprintln!("play: the fire dog: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -7242,6 +7299,10 @@ impl Game {
         self.trooper_demo();
         // (for pictures, the robots' base at work, D-189)
         self.base_demo();
+        // (for pictures, the robots' attack helicopter hunting and brought down, D-205)
+        self.gunship_demo();
+        // (for pictures, the robots' fire dog, D-207)
+        self.dogs_demo();
         // (for pictures, a friend's rescue from a robot's bubble, D-194)
         self.bubble_demo();
         // (for pictures, D-172's hands and doors)
@@ -7255,6 +7316,7 @@ impl Game {
         // (for pictures, the webs, D-184)
         self.webs_demo();
         self.slice_demo();
+        self.reattach_demo();
         // (fire's pictures, D-188)
         self.fire_demo();
         // (prying your way out's pictures, D-196)
@@ -7357,6 +7419,8 @@ impl Game {
         self.rival_tick();
         // (the robots' police cars and bikes, what they answer, D-191)
         self.police_tick();
+        // (the robots' attack helicopter: its job, its pilot's keys, its guns, D-205)
+        self.gunship_tick();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();
@@ -7412,6 +7476,8 @@ impl Game {
         self.sheet_objects();
         self.places();
         self.zombies();
+        // (and those putting a limb back on, D-206)
+        self.reattach_tick();
         self.spiders();
         // (the bats on the wing, what disturbs them, D-181)
         self.bats_tick();
@@ -7487,6 +7553,8 @@ impl Game {
         // (the robots' base: who is wanted, every base robot's mind, D-189)
         self.base_tick();
         self.troopers_tick();
+        // (the robots' fire dogs: their minds, their trot, their flame, D-207)
+        self.dogs_tick();
         // (the robots' bubbles pushed by their fields toward where their robots want them, D-194)
         self.bubble_tick();
         // (the rounds in flight, D-198: those fired this tick on their first segment)
@@ -7681,6 +7749,7 @@ impl Game {
         self.pose_puppets();
         // (the police robots at their controls, D-191's addition)
         self.police_pose();
+        self.gunship_pose();
         self.pose_arms();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
@@ -9628,7 +9697,10 @@ impl Game {
             let mut b = brain::Brain::new(skills, kit.side, Gait::Idle, wish)
                 .with_rates(var.walk_rate * mw, var.run_rate * mr);
             b.down();
-            println!("play: a zombie lost an arm");
+            // (whole again, a limb put back on, it says so itself, D-206)
+            if arm_l || arm_r {
+                println!("play: a zombie lost an arm");
+            }
             Some(b)
         };
         Ok(brain)
@@ -9742,7 +9814,7 @@ impl Game {
         if !self.sleep.quiet {
             self.rouse(slot);
         }
-        if self.vehs[slot].model == heli::MODEL {
+        if heli::is_heli(self.vehs[slot].model) {
             return self.fly_heli(k, slot, input);
         }
         // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
@@ -12127,6 +12199,7 @@ mod tests {
     mod daily;
     mod darkmagic;
     mod dealer;
+    mod dog;
     mod driving;
     mod dually;
     mod dump;
@@ -12140,6 +12213,7 @@ mod tests {
     mod fire;
     mod fishtail;
     mod grip;
+    mod gunship;
     mod hands;
     mod harden;
     mod heli;
@@ -12170,6 +12244,7 @@ mod tests {
     mod pryout;
     mod race;
     mod rearview;
+    mod reattach;
     mod riders;
     mod risers;
     mod rival;

@@ -24,7 +24,7 @@ let going = null;
 const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { const [t, w] = a.split(':'); return { t: Number(t), w, done: false }; });
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.addInitScript((n) => { try { localStorage.setItem('gm-name', n); } catch (e) { /* none kept */ } document.cookie = `gm-name=${n}; path=/; max-age=86400; SameSite=Lax`; }, process.env.NAME || 'policecam');
   const errs = [];

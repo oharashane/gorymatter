@@ -30,7 +30,7 @@ async function open(browser, name) {
 (async () => {
   // (the watcher in a browser of its own: a page in the background of the same one is throttled,
   // and its player's input goes stale)
-  const launch = () => chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const launch = () => chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const browser = await launch();
   const page = await open(browser, scene === 'fit' ? 'fixer' : 'wheels');
   const browser2 = scene === 'fit' ? await launch() : null;

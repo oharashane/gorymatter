@@ -61,7 +61,7 @@ r.render(scene, cam);
 window.done = true;
 </script></body></html>`;
 (async () => {
-  const b = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const b = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.setContent(page);

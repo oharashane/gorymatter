@@ -9,14 +9,17 @@
 //! and `burnt`, `catch`, `cells_vent`, `motor_sparks` and `tank_tore` (fire's own, D-188's third
 //! addition) the same way on 2026-11-17, and `engine_fire`, `engine_hot:0` and `engine_hot:1` (an
 //! engine overheating, D-188's fourth addition) the same way later that day, and the police's seven,
-//! `police_*`, on 2026-11-17 (D-191), and the robots' bubble's (D-194: `robot_bubble`, `bubble_squeeze`,
+//! `police_*`, on 2026-11-17 (D-191), the robots' attack helicopter's `chaingun` and its rotor's loop
+//! `rotor:gunship` the same way on 2026-11-26 (D-205), and the robots' bubble's (D-194: `robot_bubble`, `bubble_squeeze`,
 //! `bubble_pop`, the `bubble` hum's loop), `door_torn` and `bar_torn` the same way on 2026-11-18 (the police's grab,
 //! struggle and freeing gone with the bubble), and `saddle_creak`, `seat_squeak`, `shuffle` and
 //! `squeeze_fail` (getting in and out along a path, D-193) the same way that day, and prying out of a wreck's, `pry:*`, `pry_strain` and `crawl`, the same
 //! way that day (D-196), a cut through along the sword's plane, `cut:*:through`, and a flown round's
 //! end by what it met (`impact:*`) and its ricochet's whine (`glance`), the same way on 2026-11-19
 //! (D-199, D-198), and a wheel knocked off's, `axle_bent`, `wheel_off`, `hub_scrape:*`, `wheel_fit:*`
-//! and a loose wheel's bounce `hit:tyre:*`, the same way that day (D-200), the rest left as made.
+//! and a loose wheel's bounce `hit:tyre:*`, the same way that day (D-200), and `reattach` (a limb put
+//! back on, D-206) and the robots' fire dog's six, `dog_*` (D-207), the same way on 2026-11-27, the
+//! rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -43,6 +46,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("car_back", 0.0420, 4.0, 1.2),
     ("catch", 0.0224, 4.0, 1.2),
     ("cells_vent", 0.1632, 4.0, 1.2),
+    ("chaingun", 0.5645, 4.0, 1.2),
     ("chomp", 0.3054, 4.0, 1.2),
     ("connect-mode", 0.0422, 4.0, 1.2),
     ("connect-start", 0.0450, 4.0, 1.2),
@@ -58,6 +62,12 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("cut:head:through", 0.4219, 4.0, 1.2),
     ("cut:limb", 0.2098, 4.0, 1.2),
     ("cut:limb:through", 0.2365, 4.0, 1.2),
+    ("dog_alert", 0.0540, 4.0, 1.2),
+    ("dog_dead", 0.0477, 4.0, 1.2),
+    ("dog_flame", 0.0793, 4.0, 1.2),
+    ("dog_hit", 0.0527, 4.0, 1.2),
+    ("dog_leg", 0.1361, 4.0, 1.2),
+    ("dog_step", 0.0138, 4.0, 1.2),
     ("door_open", 0.0819, 4.0, 1.2),
     ("door_shut", 0.1927, 4.0, 1.2),
     ("door_torn", 0.1181, 4.0, 1.2),
@@ -157,6 +167,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("punch:solid", 0.1741, 4.0, 1.2),
     ("puncture:burst", 0.2742, 4.0, 1.2),
     ("puncture:hiss", 0.1032, 4.0, 1.2),
+    ("reattach", 0.1070, 4.0, 1.2),
     ("reborn", 0.1180, 4.0, 1.2),
     ("reload", 0.1842, 4.0, 1.2),
     ("ricochet", 0.0993, 4.0, 1.2),
@@ -171,6 +182,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("robot_honk", 0.0830, 4.0, 1.2),
     ("robot_pulled", 0.0384, 4.0, 1.2),
     ("robot_zap", 0.3093, 4.0, 1.2),
+    ("rotor:gunship", 0.1351, 4.0, 1.1),
     ("saddle_creak", 0.0160, 4.0, 1.2),
     ("search", 0.0998, 4.0, 1.2),
     ("seat_squeak", 0.0251, 4.0, 1.2),

@@ -9,7 +9,7 @@
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
 const [, , port, out] = process.argv;
 (async () => {
-  const b = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const b = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
   await p.addInitScript(() => { try { localStorage.setItem('gm-name', 'film'); } catch (e) {} });
   const errs = [];

@@ -583,6 +583,21 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   than a blade's root carries. A test that turns its assist off sets the world's `heli_assist`
   (`settings.set_for_test`), never `HELI_ASSIST` (an environment variable is the process's, and the
   tests run side by side).
+- The robots' attack helicopter (D-205, `vehicles/gunship.toml`, `crates/play/src/gunship.rs`) is a second
+  `kind = "heli"` file: `heli::is_heli` is every check that was the helicopter's model (its flight, its
+  rotor's sweep, its dressing, a wreck without its rotor), and a robot flies it through the same assist
+  (`fly_heli` takes `gunship_keys_now` with nobody aboard). Behind the world's `gunship` setting (on since the
+  owner's "attack helicopter great"; `PLAY_GUNSHIP=1` whatever the setting; a test only with
+  `g.gunship.on` and `g.base.on`), made at the end of the
+  first step after the robots' traffic, the last bodies of all, on `city::base::HELIPAD` (paint, no
+  part). Its sight and its guns' clear shot are rays against everything a round meets
+  (`gunship_sees`), never `clear_line`'s statics: a corner's edge let the line through while its rounds
+  struck the corner. The world's edge is a 120 m unseen fence (`track::EDGE_FENCE`): nothing flies out
+  of the town. A measure sets `g.gunship.test_goal` to fly it somewhere, `no_clear` to fly it into
+  what is there. It goes up only for termination (no chase trigger since the owner's 2026-11-27
+  answer). `gunship_struck` maps a struck panel's id to a weak place: `fuel_tank` (one rifle round,
+  `FUEL_TAKES`, then `fire_fuel_shot`), `engine`/`mast`, `tail_rotor`, the boom's panels; anything else
+  is armour counting `ARMOUR` toward the engines. A new panel on its file is armour unless it is named there.
 - Lap times (D-135, `crates/play/src/laps.rs`): a lap is west over the race track's start line, past
   the checkpoint at each corner's middle in turn (`city::Track::checkpoints`, lines across the whole
   ring from the sound wall to the closing wall), and over it again, timed in ticks; the helicopter laps
@@ -1085,4 +1100,19 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   balance assist only with `MARCH_ASSIST=1` (`lab::march::Assist`, the one `tilt_torque` play's
   `balance.rs` uses); a run tune judged without it is not the game's. A tune's scales go on a style
   once (`Style::tuned`): a walker made by `spawn_trooper` has its kind's tune on already.
+- The robots' fire dog (D-207, `crates/play/src/dog.rs`, the world's `firedog` setting, off): a quadruped
+  of fourteen bodies on twelve hinges with position motors, made at the end of the first step after
+  the robots' traffic (`make_dogs`; `PLAY_FIREDOG=1` whatever the setting; a test's game only with
+  `g.dogs.on` and `g.base.on`, or `g.spawn_dog(feet, yaw)` anywhere). Everything reaches its walk and
+  its nozzle through `dog::Input` (ahead, left, a turn, the flame): the brain writes it each think,
+  and `Brain::held` leaves it to a test, a scene or one day a player's keys. Its walk's numbers are
+  `dog::Tune` (`g.dogs.tune` before the spawn; play's `dog_probe` reads them from `DOG_*`): the
+  defaults were found by that probe, and the comments beside them say what each other value did.
+  Standing, its motors' springs are halved (`STAND_SOFT`): at the walk's stiffness its legs twitch
+  and it creeps. On its back it cannot right itself (`righting`'s note); its self-destruct ends
+  that. Its flame's blobs fly as rounds do (`blobs_tick`) and light things through
+  `fire_touch`/`fire_splash`: call `fire_bodies` once before them in a tick. `g.dogs.rest` (on in
+  the town) lets it sleep with nobody within 60 m: a test that watches it walk sets it false or
+  stands a player by. `PLAY_FIREDOG_DEMO` (`dogs_demo`) and `train/runs/firedog/scenes.sh` film
+  it; play's `tests/dog.rs` measures (`dog_round_measured`, `dog_cost_measured`, ignored).
 - `cargo fmt` before committing.

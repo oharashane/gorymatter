@@ -46,7 +46,7 @@ async function shoot(model, label) {
 }
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   rider = await open(browser, 'Rider');
   id = await rider.evaluate(() => window.__play.you());
   // (the mouse looks, not steers: M, so the look below is the rider's own, not the wheel's)

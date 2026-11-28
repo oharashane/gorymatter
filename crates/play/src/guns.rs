@@ -893,6 +893,10 @@ impl Game {
             let first = !seen.contains(&body);
             if first {
                 seen.push(body);
+                // (the robots' attack helicopter: what its weak places take, D-205)
+                self.gunship_struck(body, at, spec.counts, by);
+                // (the robots' fire dog: its tank, a leg, its body, D-207)
+                self.dog_struck(body, at, spec.counts, by);
                 // a barrel takes the shot; enough of them and it bursts (D-30)
                 if let Some(i) = self.barrels.iter().position(|b| b.body == body) {
                     self.barrels[i].shots += spec.counts;
@@ -902,9 +906,11 @@ impl Game {
                         continue;
                     }
                 }
-                // a car's nose (its engine and what is in front of it, or its chassis) too
+                // a car's nose (its engine and what is in front of it, or its chassis) too (not the
+                // robots' armoured attack helicopter's: its own, `gunship_struck`, D-205)
                 if let Some(slot) = self.vehs.iter().position(|v| {
                     v.file.kind != "bike"
+                        && v.model != crate::gunship::MODEL
                         && (v.built.chassis == body
                             || v.built.panels.iter().any(|p| {
                                 p.body == body

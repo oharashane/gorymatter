@@ -1,6 +1,6 @@
 const { chromium } = require('/home/shane/Desktop/cs16-web/web/node_modules/playwright');
 (async () => {
-  const b = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const b = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const p = await b.newPage();
   // (a name, as every page needs one to join now, D-157's second addition)
   await p.addInitScript(() => { try { localStorage.setItem('gm-name', 'pagecheck'); } catch (e) { /* none kept */ } document.cookie = 'gm-name=pagecheck; path=/; max-age=86400; SameSite=Lax'; });

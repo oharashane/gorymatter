@@ -17,7 +17,7 @@ const entries = models.split(','), want = entries.map((e) => e.split(':')[0]);
 const specOf = Object.fromEntries(entries.map((e) => [e.split(':')[0], e.split(':').slice(1)]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
   await page.addInitScript(() => { try { localStorage.setItem('gm-name', 'film'); } catch (_) { /* none */ } });
   const errs = [];

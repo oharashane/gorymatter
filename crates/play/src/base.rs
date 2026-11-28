@@ -1304,6 +1304,8 @@ impl Game {
     /// and every robot within `ALERT` of it or of them goes after them. In a cell already, or
     /// targeted for termination, nothing more.
     pub(crate) fn provoke(&mut self, id: u32, why: &str, at: Vec3) {
+        // (a fire dog near it is provoked too, D-207)
+        self.dog_provoked(id, at, None);
         if !self.base.made || self.base.jailed.contains_key(&id) {
             return;
         }

@@ -84,6 +84,14 @@ const CANOPY_X: f32 = 64.3;
 /// The table before the first cell's bars (x0, z0, x1, z1) and its top's height.
 const TABLE: [f32; 4] = [62.25, 142.6, 62.95, 143.8];
 const TABLE_TOP: f32 = 0.8;
+/// The attack helicopter's pad (D-205): its middle (x, z) in the north yard's open east part, north
+/// of the command tower and clear of the patrol's round (z 147 to 165), the factory's south wall
+/// (z 195) and the east wall (x 166.9) by more than its rotor's 5.5 m; half its side, and the
+/// helicopter's heading on it (degrees, 0 along +z: its nose south to the gate, its tail to the
+/// factory). Paint, drawn by the game when it makes the helicopter, never a body or a part.
+pub const HELIPAD: [f32; 2] = [155.0, 178.0];
+pub const HELIPAD_HALF: f32 = 8.0;
+pub const HELIPAD_HEADING: f32 = 180.0;
 /// The motorbikes' pad west of the gate inside (x0, z0, x1, z1) and how many stand on it.
 const BIKE_PAD: [f32; 4] = [99.5, 138.6, 113.5, 142.6];
 pub const BIKES: usize = 5;
@@ -136,6 +144,9 @@ pub struct Base {
     pub rounds: Vec<Vec<Vec3>>,
     /// Where a new robot comes out into the yard: before the factory's south door.
     pub factory_door: Vec3,
+    /// The attack helicopter's pad (D-205): its middle on the ground, half its side, the
+    /// helicopter's heading on it (degrees, 0 along +z).
+    pub pad: (Vec3, f32, f32),
 }
 
 impl Base {
@@ -336,6 +347,11 @@ impl Gen {
                 ),
             ],
             factory_door: Vec3::new(116.0, 0.0, grow::FACTORY[1] - 2.5),
+            pad: (
+                Vec3::new(HELIPAD[0], 0.0, HELIPAD[1]),
+                HELIPAD_HALF,
+                HELIPAD_HEADING,
+            ),
             rounds: vec![
                 // round the north yard's open middle, clear of the cells, the tower and the dock
                 vec![

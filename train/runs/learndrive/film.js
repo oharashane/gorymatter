@@ -17,7 +17,7 @@ const BACK = Number(process.env.CAM_BACK || 13), UP = Number(process.env.CAM_UP 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(out, { recursive: true });
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.addInitScript(() => { try { localStorage.setItem('gm-name', 'drivefilm'); } catch (e) { /* none */ } document.cookie = 'gm-name=drivefilm; path=/; max-age=86400; SameSite=Lax'; });
   const errs = [];
