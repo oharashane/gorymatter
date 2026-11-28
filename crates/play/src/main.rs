@@ -77,6 +77,8 @@ mod map;
 mod meshcar;
 mod monster;
 mod mounted;
+mod moves;
+mod movesdemo;
 mod net;
 mod overheat;
 mod paint;
@@ -1441,6 +1443,8 @@ struct Game {
     ears_demo: eyes::EarsDemo,
     /// For pictures, the spiders v2 (D-182).
     spider_demo: spiderdemo::SpiderDemo,
+    /// D-209's pictures (`PLAY_MOVES_DEMO`).
+    moves_demo: movesdemo::MovesDemo,
     /// The spiders' webs (D-184), and their pictures.
     webs: webs::Webs,
     webs_demo: webdemo::WebsDemo,
@@ -2518,6 +2522,7 @@ impl Game {
             fall_demo: falls::FallDemo::default(),
             ears_demo: eyes::EarsDemo::default(),
             spider_demo: spiderdemo::SpiderDemo::default(),
+            moves_demo: movesdemo::MovesDemo::default(),
             webs: webs::Webs::default(),
             webs_demo: webdemo::WebsDemo::default(),
             slice_demo: slicedemo::SliceDemo::default(),
@@ -7315,6 +7320,7 @@ impl Game {
         self.bats_demo();
         // (for pictures, the spiders v2, D-182)
         self.spider_demo();
+        self.moves_demo();
         // (for pictures, the webs, D-184)
         self.webs_demo();
         self.slice_demo();
@@ -8153,6 +8159,13 @@ impl Game {
                 self.zombies
                     .iter()
                     .flat_map(|z| z.body.parts.iter().copied()),
+            )
+            // (nor a spider's own legs: not thrown things; a move swings a foot past the thrown
+            // speed while it holds a zombie, D-209)
+            .chain(
+                self.spiders
+                    .iter()
+                    .flat_map(|s| lab::spider_climb::mine(&s.spider)),
             )
             .collect();
         // (and those fast the tick before: the hit has already slowed the thing that made it)
@@ -10670,6 +10683,17 @@ impl Game {
         if self.players[k].transit.is_some() {
             return;
         }
+        // (held by a spider's foot, D-209's addition: not come to rest, and their while down counted
+        // again from when it lets go, so a toss's flight is not cut short by getting up in the air)
+        if self.spider_holds(body) {
+            self.players[k].mode = Mode::Thrown {
+                obj,
+                body,
+                still: 0.0,
+                t: 0.0,
+            };
+            return;
+        }
         let speed = Vec3::from(b.linear_velocity()).length();
         let at = Vec3::from(b.position());
         let still = if speed < STILL { still + DT } else { 0.0 };
@@ -12268,6 +12292,7 @@ mod tests {
     mod softcar;
     mod spawnzs;
     mod spells;
+    mod spidermoves;
     mod spiderrip;
     mod spiders2;
     mod spiders3;

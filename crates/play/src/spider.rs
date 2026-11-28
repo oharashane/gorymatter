@@ -373,6 +373,8 @@ pub(crate) struct Hunter {
     /// player wherever they are, and dead it is taken away rather than standing again; none for
     /// the town's own.
     pub(crate) berserk_at: Option<u64>,
+    /// Its physical moves (D-209, `moves`): the one under way and what each came to.
+    pub(crate) moves: crate::moves::Moves,
 }
 
 /// After a poise its walk takes its legs back from the poise's angles over this long (s, D-187):
@@ -781,6 +783,7 @@ impl Game {
             foot_probe: Shape::new_sphere(build.tibia.1 + STICK_GAP)?,
             serial,
             berserk_at: None,
+            moves: Default::default(),
         });
         self.spiders_made += 1;
         Ok(())
@@ -1057,6 +1060,7 @@ impl Game {
             if self.den.tune.climb_up
                 && self.spiders[i].told.is_none()
                 && self.spiders[i].rage.car.is_none()
+                && self.spiders[i].moves.act.is_none()
             {
                 let p = after[i].map(|k| prey[k]);
                 self.learn_brain(i, pos, ground, p);
@@ -1065,6 +1069,8 @@ impl Game {
                 self.learn_tick(i, ground);
                 continue;
             }
+            // (what its feet hold in a move, every step, D-209)
+            self.moves_hold(i);
             if self.spiders[i].wait > 0 {
                 self.spiders[i].wait -= 1;
                 self.walk_spider(i);
@@ -1103,6 +1109,24 @@ impl Game {
             } else {
                 None
             };
+            // (its moves, D-209: debris in its way cleared, a zombie in its way torn apart, berserk a
+            // move chosen at whoever it is after; a car's rage first, which ends any move)
+            if self.spiders[i].rage.car.is_some()
+                && let Some(act) = self.spiders[i].moves.act.take()
+            {
+                self.move_end(i, act);
+            }
+            let moved = if rage.is_none()
+                && self.spiders[i].rage.car.is_none()
+                && self.spiders[i].told.is_none()
+                && self.spiders[i].berserk_at.is_none_or(|t| tick >= t)
+            {
+                let k = after[i].map(|j| prey[j].k);
+                self.moves_way(i, pos, k, berserk)
+            } else {
+                None
+            };
+            let rage = rage.or(moved);
             // (its webs, after nobody: spinning one, or called by one shaking, D-184)
             let web = if self.spiders[i].told.is_none()
                 && rage.is_none()
@@ -1312,6 +1336,28 @@ impl Game {
             s.unpoise = (k > 0.0).then_some((from, k));
         }
         q
+    }
+
+    /// What spider `i`'s foot `leg` touches now (each body, and where the foot is), its own bodies
+    /// passed over: its probe (its tibia's radius and `STICK_GAP`) at the foot (D-209's holds).
+    pub(crate) fn foot_touches(&self, i: usize, leg: usize) -> Vec<(BodyId, Vec3)> {
+        let s = &self.spiders[i];
+        let foot = s.spider.feet(&self.world)[leg];
+        if !foot.is_finite() || !s.spider.has_joint(leg * 3 + 2) {
+            return Vec::new();
+        }
+        let mine = lab::spider_climb::mine(&s.spider);
+        let q = oxijolt::CollideShape::new(
+            &s.foot_probe,
+            RVec3::new(foot.x, foot.y, foot.z),
+            Quat::IDENTITY.into(),
+        )
+        .max_separation_distance(0.0);
+        self.world
+            .collide_shape(&q, &QueryFilter::new().exclude_bodies(&mine))
+            .map_or(Vec::new(), |hits| {
+                hits.iter().map(|h| (h.body, foot)).collect()
+            })
     }
 
     /// Spider `i`'s planted feet stuck to what they stand on while it chooses to stick (D-182):
@@ -1734,6 +1780,8 @@ impl Game {
             .iter()
             .enumerate()
             .filter(|(_, s)| s.dead.is_none())
+            // (in a move other than the bite its jaws bite nobody by touch, D-209)
+            .filter(|(i, _)| !self.moving_not_biting(*i))
             .filter_map(|(i, s)| pose(&self.world, s.spider.torso).map(|(p, q)| (i, p, q)))
             .collect();
         let half = sp::CEPH_HALF;
