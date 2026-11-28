@@ -3853,3 +3853,57 @@ fn softcar_cage_shoved() {
         g.cage_of(slot).is_some()
     );
 }
+
+/// A measure (softcar2-on, the muscle car's dials seen through its windscreen, caged): each car's
+/// cabin panels where they stand against the chassis after 3 s at rest, against where its file has
+/// them (cm and degrees), caged as the game has it or plain (`PLAY_CAGE=0`); `SOFTCAR_SAG_CARS`
+/// (the sedan family).
+#[test]
+#[ignore = "a measure: cargo test -p play --release softcar_cage_sag -- --ignored --nocapture"]
+fn softcar_cage_sag() {
+    let cars = std::env::var("SOFTCAR_SAG_CARS")
+        .unwrap_or("sedan,police,saloon,wagon,hatch,mini,muscle,cab".into());
+    for model in cars.split(',') {
+        let model: &'static str = Box::leak(model.trim().to_string().into_boxed_str());
+        let mut g = game();
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        let group = g.vehs.len() as u32 + 1;
+        let slot = g
+            .spawn_vehicle(
+                model,
+                file,
+                group,
+                AT + Vec3::new(0.0, 0.0, -20.0),
+                0.0,
+                false,
+                None,
+            )
+            .unwrap();
+        for _ in 0..180 {
+            g.step();
+        }
+        let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let v = &g.vehs[slot];
+        for p in &v.built.panels {
+            let Some(spec) = v.file.panels.iter().find(|s| s.id == p.id) else {
+                continue;
+            };
+            let Some((x, q)) = pose(&g.world, p.body) else {
+                continue;
+            };
+            let local = cr.inverse() * (x - cp);
+            let turn = (cr.inverse() * q)
+                .angle_between(Quat::IDENTITY)
+                .to_degrees();
+            let off = (local - Vec3::from(spec.at)) * 100.0;
+            if off.length() > 0.5 || turn > 0.3 {
+                println!(
+                    "CAGESAG {model} caged {} | {} off its file's place by {off:.1?} cm, turned {turn:.2}°",
+                    g.cage_of(slot).is_some(),
+                    p.id
+                );
+            }
+        }
+    }
+}

@@ -350,6 +350,7 @@ impl Gen {
         let moving: Vec<usize> = (0..self.c.cars.len())
             .filter(|&i| lane(&self.c.cars[i]))
             .collect();
+        let mut gone = Vec::new();
         for i in moving {
             let z0 = undo.point(self.c.cars[i].at).z;
             let free = |z: f32, g: &Gen| {
@@ -366,17 +367,24 @@ impl Gen {
                     // (nor on the stretch limo's place or in its way out, softcar2-on)
                     && !g.in_limo_way(p, yaw)
             };
-            // (nearest first, along the whole stretch: one standing in the limo's way out finds
-            // its place past it, softcar2-on; 20 m either way was as far as any looked before)
-            let reach = ((zb - za) / 0.5).ceil() as usize;
-            let z = (0..reach)
+            let z = (0..40)
                 .flat_map(|k| [k as f32 * 0.5, -(k as f32) * 0.5])
                 .map(|d| z0 + d)
                 .find(|&z| free(z, self));
             if let Some(z) = z {
                 self.c.cars[i].at = town.point(Vec3::new(kerb, 0.0, z));
                 self.c.cars[i].yaw = yaw;
+            } else {
+                // (one with no kerb free within 20 m is left out, as the generator leaves out a car
+                // whose place is taken: since the stretch limo's way out is kept clear, the one that
+                // stood in it found none; put on the kerb further off, 26.5 m back, it stood just
+                // behind the limo's tail, and the robots' roadcop driving to that kerb wedged
+                // between them and never got out, softcar2-on)
+                gone.push(i);
             }
+        }
+        for i in gone.into_iter().rev() {
+            self.c.cars.remove(i);
         }
     }
 }
