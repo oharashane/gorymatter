@@ -662,3 +662,22 @@ fn spidermoves_cost() {
         }
     }
 }
+
+/// The toss (D-209; the owner, 2026-11-28: "make the legs stronger, or use two legs to toss"): both
+/// front feet under a player, swung up together, three starts; how fast the body leaves its feet
+/// and whether the fall kills (D-175). `MOVEK_TOSS_DAMP` sets the front pair's lift and knee
+/// damping as a share of the build's while they throw. A measure.
+#[test]
+#[ignore = "a measure: MOVEK_TOSS_DAMP=1 cargo test spidermoves_toss -- --ignored --nocapture"]
+fn spidermoves_toss() {
+    for s in 0..3 {
+        let (dead, d, _) = player_move(Kind::Throw, s, 20.0);
+        let t = d.iter().find(|d| d.kind == Kind::Throw && d.did);
+        println!(
+            "MOVES toss start {s}: damping share {}, out {:?} m/s, up {:?} m/s, dead {dead:?}",
+            std::env::var("MOVEK_TOSS_DAMP").unwrap_or("1".into()),
+            t.map(|t| t.out),
+            t.map(|t| t.up)
+        );
+    }
+}

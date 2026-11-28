@@ -3,7 +3,8 @@
 //! second (`moves demo: T s: spider at (x, y, z)`) for the film's camera. Scenes: `crate` (a crate in
 //! the way of a spider hunting someone), `block` (a block too heavy to lift), `zombie` (a zombie in
 //! its way), and berserk at someone standing: `rip`, `throw`, `slam`, `lasso` (a zombie beside it),
-//! `swipe` (a car's door lying by it), `menu` (the menu's own choices, combos and all).
+//! `swipe` (a car's door lying by it), `car` (an empty mini by them: the car from above), `menu`
+//! (the menu's own choices, combos and all).
 
 use super::*;
 use crate::moves::Kind;
@@ -137,6 +138,7 @@ impl Game {
             "slam" => Some(Kind::Slam),
             "lasso" => Some(Kind::Lasso),
             "swipe" => Some(Kind::Swipe),
+            "car" => Some(Kind::Smash),
             _ => None,
         };
         if berserk {
@@ -189,6 +191,25 @@ impl Game {
             }
             "lasso" => {
                 let _ = self.demo_zombie(AT + Vec3::new(2.5, 0.0, -7.0), 0.0);
+            }
+            "car" => {
+                if let Some(old) = self.vehs.iter().position(|v| v.model == "mini")
+                    && let Ok(mut file) =
+                        vehicle::load(&repo_root().join(vehicle::model_path("mini")))
+                {
+                    let group = self.vehs[old].group;
+                    crate::tune(&mut file);
+                    self.despawn_vehicle(old);
+                    let _ = self.spawn_vehicle(
+                        "mini",
+                        file,
+                        group,
+                        AT + Vec3::new(3.5, 0.6, -3.0),
+                        0.0,
+                        false,
+                        None,
+                    );
+                }
             }
             "swipe" | "menu" => {
                 if scene == "menu" {

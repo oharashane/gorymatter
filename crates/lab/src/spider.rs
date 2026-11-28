@@ -456,6 +456,10 @@ pub struct Spider {
     /// none while it is whole; and each joint's angle (the action's units) as it came off.
     pub cut: [Option<usize>; LEGS],
     cut_pose: [f32; JOINTS],
+    /// How far its front pair's hips may swing in past their travel toward its middle line now
+    /// (degrees; 0, the build's travel, unless a move has asked: play's D-209, so both front feet
+    /// meet on one body; the walk and the climb never ask).
+    pub front_in: f32,
 }
 
 fn v3(v: Vec3) -> RVec3 {
@@ -590,6 +594,7 @@ impl Spider {
             joints,
             cut: [None; LEGS],
             cut_pose: [0.0; JOINTS],
+            front_in: 0.0,
         })
     }
 
@@ -607,11 +612,61 @@ impl Spider {
         }
     }
 
+    /// Joint `k`'s travel now (degrees): the build's (`Build::fold`), the front pair's hip swing
+    /// widened in toward its middle line by `front_in`.
+    pub fn travel(&self, k: usize) -> (f32, f32) {
+        let (lo, hi) = self.build.fold[k % 3];
+        match (k % 3, k / 3) {
+            (0, 0) => (lo.min(-self.front_in), hi),
+            (0, 4) => (lo, hi.max(self.front_in)),
+            _ => (lo, hi),
+        }
+    }
+
+    /// The front pair's hip swing let in `deg` degrees past its travel toward its middle line (0
+    /// the build's travel again): Jolt's hinge limits and the targets' clamp both.
+    pub fn set_front_in(&mut self, world: &mut PhysicsWorld, deg: f32) {
+        if (deg - self.front_in).abs() < 1e-3 {
+            return;
+        }
+        self.front_in = deg.max(0.0);
+        for leg in [0, 4] {
+            let k = leg * 3;
+            let (lo, hi) = self.travel(k);
+            if let Some(j) = self.joints.get(k)
+                && let Ok(mut c) = world.constraint_mut(j.id)
+            {
+                let _ = c.set_limits(lo.to_radians(), hi.to_radians());
+            }
+        }
+    }
+
+    /// Leg `leg`'s lift and knee motors' damping set to `share` of the build's (1 the build's):
+    /// a muscle let loose for a throw (play's D-209), its strength and stiffness as they are.
+    pub fn set_leg_damping(&self, world: &mut PhysicsWorld, leg: usize, share: f32) {
+        for kind in 1..3 {
+            let k = leg * 3 + kind;
+            if let Some(j) = self.joints.get(k)
+                && let Ok(mut c) = world.constraint_mut(j.id)
+            {
+                let b = &self.build;
+                let _ = c.set_motor_settings(
+                    MotorSettings::default()
+                        .spring(SpringSettings::StiffnessAndDamping {
+                            stiffness: b.stiff[kind],
+                            damping: b.damp[kind] * share,
+                        })
+                        .torque_limits(-b.torques[kind], b.torques[kind]),
+                );
+            }
+        }
+    }
+
     /// Every joint's target in radians from rest (a squeeze or a climb past the action's units,
-    /// D-182), held to the hinges' travel (`Build::fold`).
+    /// D-182), held to the hinges' travel (`travel`).
     pub fn set_angles(&self, world: &mut PhysicsWorld, q: &[f32]) {
         for (k, (j, a)) in self.joints.iter().zip(q).enumerate() {
-            let (lo, hi) = self.build.fold[k % 3];
+            let (lo, hi) = self.travel(k);
             let a = if a.is_finite() {
                 a.clamp(lo.to_radians(), hi.to_radians())
             } else {
