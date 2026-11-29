@@ -566,6 +566,9 @@ pub struct Poise {
     /// Its down for re-planting (where a foot is brought onto what is under it): the world's when
     /// none, its own on a wall (the mount).
     pub down: Option<Vec3>,
+    /// The legs swinging now because the re-planting sent them (`Restep::land` holds only those
+    /// where they land).
+    pub restepping: [bool; sp::LEGS],
 }
 
 /// The trim's gain (a share of the lag a second) and its most (m, rad).
@@ -589,7 +592,19 @@ pub struct Restep {
     /// `LEVEL_TOL` m of that height: going over a wall's top, a back foot is not stepped down past
     /// the edge onto the floor below (D-187's fourth addition).
     pub level: Option<(Vec3, f32)>,
+    /// A re-planted foot that lands more than `LAND_OFF` m from its spot (its leg could not reach
+    /// it) is held where it landed, on what is under it there, not at the spot it missed: else it
+    /// counted as lost at once and was swung at the same spot again and again, and no other foot
+    /// was re-planted (bitein, D-208's fifth addition).
+    pub land: bool,
+    /// Where a spot under the goal has something that moves over it (a car), the foot is set up to
+    /// this far further back in its own frame, clear of it, before it is drawn in under the body
+    /// (m; 0: drawn in only, as `stance_under` does).
+    pub back: f32,
 }
+
+/// How far from its spot a re-planted foot may land and still be held at the spot (m, `Restep::land`).
+const LAND_OFF: f32 = 0.12;
 
 /// How far from a re-planting's `level` a spot may be (m).
 const LEVEL_TOL: f32 = 0.3;
@@ -719,6 +734,7 @@ pub fn poise_begin(world: &PhysicsWorld, spider: &Spider, climb: &Climb) -> Pois
         trim: Vec3::ZERO,
         trim_turn: Vec3::ZERO,
         down: None,
+        restepping: [false; sp::LEGS],
     }
 }
 
@@ -736,6 +752,7 @@ pub fn poise_step(
     dur: f32,
 ) {
     let f = spider.feet(world)[leg];
+    p.restepping[leg] = false;
     p.feet[leg] = Foot::Swing {
         from: f,
         on,
@@ -770,6 +787,39 @@ pub fn stance_under(
             Some(_) => k -= 0.1,
             None => return None,
         }
+    }
+    None
+}
+
+/// As `stance_under`, but where something that moves (a car) is over the spot the foot is first
+/// set further back in the spider's own frame, 0.2 m at a time up to `back` m, and only then drawn
+/// in: a body standing tall at a car's side cannot put a foot in under itself, so a foot drawn in
+/// there landed short every time (bitein, D-208's fifth addition).
+pub fn stance_clear(
+    world: &PhysicsWorld,
+    spider: &Spider,
+    leg: usize,
+    at: Vec3,
+    rot: Quat,
+    out: f32,
+    back: f32,
+) -> Option<(Option<BodyId>, Vec3)> {
+    let b = &spider.build;
+    let hip = b.hip(leg);
+    let rest = b.rest_foot(leg);
+    let mut k = out;
+    while k >= 0.45 {
+        let mut shift = 0.0;
+        while shift <= back + 1e-3 {
+            let local = hip + (rest - hip).with_y(0.0) * k + Vec3::Y * rest.y - Vec3::Z * shift;
+            let p = at + rot * local;
+            match hold_under(world, spider, p + Vec3::Y * 1.0, 3.0) {
+                Some((None, w)) => return Some((None, w)),
+                Some(_) => shift += 0.2,
+                None => return None,
+            }
+        }
+        k -= 0.1;
     }
     None
 }
@@ -843,6 +893,9 @@ pub fn poise_tick(world: &PhysicsWorld, spider: &Spider, p: &mut Poise) -> [f32;
             }
             let spot = match p.down {
                 Some(down) => stance_along(world, spider, leg, p.goal.0, p.goal.1, r.out, down),
+                None if r.back > 0.0 => {
+                    stance_clear(world, spider, leg, p.goal.0, p.goal.1, r.out, r.back)
+                }
                 None => stance_under(world, spider, leg, p.goal.0, p.goal.1, r.out),
             };
             let Some(spot) = spot else {
@@ -876,6 +929,7 @@ pub fn poise_tick(world: &PhysicsWorld, spider: &Spider, p: &mut Poise) -> [f32;
                 t: 0.0,
                 dur: STEP_TIME,
             };
+            p.restepping[leg] = true;
         }
     }
     // (the trim: the body's lag behind its aim, summed)
@@ -889,6 +943,7 @@ pub fn poise_tick(world: &PhysicsWorld, spider: &Spider, p: &mut Poise) -> [f32;
     let build: Build = spider.build;
     let inv = aim_rot.inverse();
     let mut q = p.q;
+    let land = p.restep.is_some_and(|r| r.land);
     for leg in 0..sp::LEGS {
         let world_at = match p.feet[leg] {
             Foot::Up {
@@ -932,7 +987,18 @@ pub fn poise_tick(world: &PhysicsWorld, spider: &Spider, p: &mut Poise) -> [f32;
                 let end = point_of(world, on, to);
                 let at = from.lerp(end, s) + Vec3::Y * lift * (std::f32::consts::PI * s).sin();
                 p.feet[leg] = if t >= dur {
-                    Foot::Held { on, at: to }
+                    // (landed short of its spot: held where it is, on what is under it)
+                    let f = spider.feet(world)[leg];
+                    let mine = std::mem::take(&mut p.restepping[leg]);
+                    if land && mine && (f - end).length() > LAND_OFF {
+                        let (on, at) = match hold_under(world, spider, f + Vec3::Y * 0.1, 0.3) {
+                            Some((o, a)) => (o, a),
+                            None => (None, f),
+                        };
+                        Foot::Held { on, at }
+                    } else {
+                        Foot::Held { on, at: to }
+                    }
                 } else {
                     Foot::Swing {
                         from,
@@ -987,6 +1053,7 @@ pub fn poise_raise(
     let from = foot_local(world, spider, Some(p), leg);
     // (drawn in level first, out from under whatever overhangs it, then raised)
     let via = from + (spider.build.hip(leg) - from).with_y(0.0) * draw.clamp(0.0, 1.0);
+    p.restepping[leg] = false;
     p.feet[leg] = Foot::Up {
         from,
         via,
@@ -1220,6 +1287,8 @@ pub fn mount_tick(
                     keep: [false; sp::LEGS],
                     lost: None,
                     level: None,
+                    land: false,
+                    back: 0.0,
                 });
                 p.down = Some(-(mid * Vec3::Y));
             }
@@ -1235,6 +1304,8 @@ pub fn mount_tick(
                     keep: [false; sp::LEGS],
                     lost: None,
                     level: None,
+                    land: false,
+                    back: 0.0,
                 });
                 p.down = Some(-m.n);
             }
@@ -1671,6 +1742,8 @@ pub fn crest_begin(
         keep: [false; sp::LEGS],
         lost: None,
         level: None,
+        land: false,
+        back: 0.0,
     });
     p.down = Some(-n);
     (c, p)
@@ -1846,6 +1919,8 @@ pub fn crest_tick(
                     keep: [false; sp::LEGS],
                     lost: None,
                     level: Some((c.top, c.edge.dot(c.top))),
+                    land: false,
+                    back: 0.0,
                 });
                 p.down = Some(-c.top);
             }

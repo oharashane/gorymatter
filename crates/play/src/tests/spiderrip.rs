@@ -363,11 +363,16 @@ fn spiderrip_families() {
         .filter_map(|s| s.trim().parse().ok())
         .collect();
     let per = starts.len();
+    // (`TEAR_OUT`, how far out from the driver's side it is set down: 2.0 m by default)
+    let out: f32 = std::env::var("TEAR_OUT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2.0);
     let mut jobs: Vec<Job> = Vec::new();
     for &m in &cases {
         for &k in &starts {
             jobs.push(Box::new(move || {
-                tear_run(m, k, 2.0, secs, true, false, true)
+                tear_run(m, k, out, secs, true, false, true)
             }));
         }
     }

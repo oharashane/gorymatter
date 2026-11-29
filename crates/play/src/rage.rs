@@ -42,6 +42,12 @@ const ON_IT: f32 = 3.0;
 pub(crate) const STRIKE_NEAR: f32 = 1.6;
 const AT_WINDOW: f32 = 1.3;
 const STAND_NEAR: f32 = 1.0;
+/// Going round to where it stands at an opening (bitein): nearer the car's hull than `ROUND_NEAR` m
+/// it steps straight out first; further along the car than `ROUND_ALONG` m from there it walks
+/// `ROUND_OUT` m further out than that.
+const ROUND_NEAR: f32 = 1.0;
+const ROUND_ALONG: f32 = 0.8;
+const ROUND_OUT: f32 = 1.2;
 /// Reaching in, its jaws not `CAUGHT_GAIN` m nearer them in `CAUGHT_FOR` s, it is caught and lines
 /// up again (D-187); as D-182 had it (the den's `poised` off), it walked its head in at
 /// `REACH_SPEED` of its top speed and backed out `CAUGHT_BACK` s when caught.
@@ -92,6 +98,9 @@ const RAISE_DRAW: f32 = 0.5;
 const RESTEP_FAR: f32 = 0.5;
 const RESTEP_OUT: f32 = 0.75;
 const RESTEP_LOST: f32 = 0.25;
+/// A foot whose spot under the goal has the car over it is set up to this far back, clear of it,
+/// before it is drawn in under the body (m, bitein).
+pub(crate) const RESTEP_BACK: f32 = 1.0;
 /// Charging at where it last sensed a car it no longer senses, within this of there (m) it gives up
 /// (spawnzs2).
 const LOST_AT: f32 = 3.0;
@@ -296,6 +305,19 @@ impl Game {
         }
     }
 
+    /// Where its middle stands lined up to reach in through `pane`'s opening at `target` (its jaws
+    /// `STANDOFF` m short of it), and where it is with its jaws `DEEP` m past it.
+    fn reach_line(pane: &crate::windows::Pane, target: Vec3) -> (Vec3, Vec3) {
+        let inward = Self::reach_heading(pane, target);
+        let rot =
+            Quat::from_rotation_y(inward.x.atan2(inward.z)) * Quat::from_rotation_x(-REACH_PITCH);
+        let jaws = crate::poise::jaws();
+        (
+            target - rot * jaws - inward * STANDOFF,
+            target - rot * jaws + inward * DEEP,
+        )
+    }
+
     /// Spider `i` reaching in through `pane`'s opening at `target` poised (D-187): lined up square to
     /// it outside, its jaws `STANDOFF` m short of the target, then in until they are `DEEP` past it;
     /// its jaws not `CAUGHT_GAIN` m nearer in `CAUGHT_FOR` s, it is caught and lines up again.
@@ -316,6 +338,8 @@ impl Game {
                     keep,
                     lost: Some(RESTEP_LOST),
                     level: None,
+                    land: crate::tear::knob("RESTEP_LAND", 1.0) > 0.5,
+                    back: crate::tear::knob("RESTEP_BACK", RESTEP_BACK),
                 });
             }
             let b = self.spiders[i].spider.build;
@@ -335,8 +359,7 @@ impl Game {
         let rot =
             Quat::from_rotation_y(inward.x.atan2(inward.z)) * Quat::from_rotation_x(-REACH_PITCH);
         let jaws = crate::poise::jaws();
-        let stand = target - rot * jaws - inward * STANDOFF;
-        let deep = target - rot * jaws + inward * DEEP;
+        let (stand, deep) = Self::reach_line(pane, target);
         let (pos, now, _, _) = self.spiders[i].spider.torso_state(&self.world);
         let jaws_now = pos + now * jaws;
         let (phase, since) = self.spiders[i].rage.reach_in.unwrap_or((0, tick));
@@ -384,9 +407,69 @@ impl Game {
                     )
                 })
                 .collect();
+            // (what of its body touches the car: its two boxes and each leg's segments, leg.part)
+            let touch = {
+                let bodies = s.rage.car.map(|c| self.car_bodies(c)).unwrap_or_default();
+                let name = |b: BodyId| {
+                    self.vehs
+                        .iter()
+                        .find_map(|v| {
+                            if v.built.chassis == b {
+                                Some("chassis".to_string())
+                            } else {
+                                v.built
+                                    .panels
+                                    .iter()
+                                    .find(|p| p.body == b)
+                                    .map(|p| p.id.clone())
+                            }
+                        })
+                        .unwrap_or_else(|| "seat".into())
+                };
+                let mut out = Vec::new();
+                let mut probe = |n: String, sh: &Shape, at: Vec3, rot: Quat, gap: f32| {
+                    let q = oxijolt::CollideShape::new(sh, v3(at), rot.into())
+                        .max_separation_distance(gap);
+                    for h in self
+                        .world
+                        .collide_shape(&q, &QueryFilter::new())
+                        .unwrap_or_default()
+                    {
+                        if bodies.contains(&h.body) {
+                            out.push(format!("{n}>{}", name(h.body)));
+                        }
+                    }
+                };
+                for (n, b, half) in [
+                    ("ceph", s.spider.torso, lab::spider::CEPH_HALF),
+                    ("abd", s.spider.abdomen, lab::spider::ABD_HALF),
+                ] {
+                    if let (Ok(sh), Some((bp, bq))) =
+                        (Shape::new_box(half.into()), pose(&self.world, b))
+                    {
+                        probe(n.into(), &sh, bp, bq, 0.02);
+                    }
+                }
+                if let Ok(ball) = Shape::new_sphere(0.09) {
+                    for (k, &seg) in s.spider.segments.iter().enumerate() {
+                        if let Some((bp, _)) = pose(&self.world, seg) {
+                            probe(
+                                format!("{}.{}", k / 3, k % 3),
+                                &ball,
+                                bp,
+                                Quat::IDENTITY,
+                                0.05,
+                            );
+                        }
+                    }
+                }
+                out.sort();
+                out.dedup();
+                out.join(" ")
+            };
             if let Some(p) = s.poise.as_ref() {
                 println!(
-                    "reach: phase {phase} body {:.2} goal off {:.2} (aim at {:.2}, its height {:.2} against {:.2}), jaws {:.2} from target, trim {:.2}, feet {}",
+                    "reach: touch [{touch}] phase {phase} body {:.2} goal off {:.2} (aim at {:.2}, its height {:.2} against {:.2}), jaws {:.2} from target, trim {:.2}, feet {}",
                     pos.y,
                     (p.goal.0 - pos).length(),
                     (p.at - pos).length(),
@@ -413,7 +496,14 @@ impl Game {
                 }
             }
             _ => {
-                p.goal = (deep, rot);
+                // (going in, its body is moved to bring its jaws themselves to the point and `DEEP`
+                // past it, from where they are now: lagging its turn, a body sent where it would be
+                // square held its jaws 0.2 m to one side of the point for 20 s, bitein)
+                p.goal = if crate::tear::knob("JAWS_LEAD", 1.0) > 0.5 {
+                    (pos + (target + inward * DEEP - jaws_now), rot)
+                } else {
+                    (deep, rot)
+                };
                 p.speed = REACH_IN_SPEED;
                 let d = jaws_now.distance(target);
                 let r = &mut self.spiders[i].rage;
@@ -668,14 +758,44 @@ impl Game {
             (true, Some(head), Some(pane)) => {
                 let out = pane.n.with_y(0.0).normalize_or_zero();
                 let stand = (pane.c + out * AT_WINDOW).with_y(pos.y);
-                let off = (stand - pos).with_y(0.0).length();
+                let mut off = (stand - pos).with_y(0.0).length();
+                // (poised and reaching in, it stays while its middle is near the line its reach
+                // moves it along, from where it lines up to where its jaws are in: measured from
+                // the point out from a long opening's middle, a reach at someone by one end of it
+                // took its middle past `STAND_NEAR` and it left its poise to go round, bitein)
+                if self.spiders[i].poise.is_some()
+                    && self.spiders[i].rage.reach_in.is_some()
+                    && !pane.whole
+                    && crate::tear::knob("LINE", 1.0) > 0.5
+                    && let Some(at) = self.seat_target(slot, &pane)
+                {
+                    let (a, b) = Self::reach_line(&pane, at);
+                    let (a, b, q) = (a.with_y(0.0), b.with_y(0.0), pos.with_y(0.0));
+                    let ab = b - a;
+                    let t = ((q - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                    off = off.min((a + ab * t - q).length());
+                }
                 self.spiders[i].rage.window = Some((pane.c, off));
                 if off > STAND_NEAR {
                     self.spiders[i].rage.way = "round";
                     // (round to it, outside the car: aimed further out while on its far side)
                     self.spiders[i].climb.sticky = false;
                     let behind = (pos - c).dot(out) < 0.0;
-                    let go = if behind { stand + out * 2.5 } else { stand };
+                    // (on the near side: along the car it keeps out of its legs' reach of the car's
+                    // side, and from in close it steps out first; walked straight at where it stands
+                    // along the car's side, its legs shoved the car ahead of it 10 m and more, or it
+                    // stood wedged against the side for 20 s, bitein)
+                    let clear = crate::tear::knob("ROUND_CLEAR", 1.0) > 0.5;
+                    let along = (stand - pos).with_y(0.0) - out * (stand - pos).dot(out);
+                    let go = if behind {
+                        stand + out * 2.5
+                    } else if clear && self.off_car(slot, pos) < ROUND_NEAR {
+                        pos + out * 1.0
+                    } else if clear && along.length() > ROUND_ALONG {
+                        stand + out * ROUND_OUT
+                    } else {
+                        stand
+                    };
                     speed = 0.6;
                     (go - pos).with_y(0.0).normalize_or_zero()
                 } else {

@@ -641,6 +641,10 @@ impl Game {
                         keep,
                         lost: Some(0.25),
                         level: None,
+                        // (as at an opening, `TEARK_TEAR_LAND=1` in a test: bitten 35 of 45 in
+                        // bitein's measure against 37 without, doors off 35 against 38)
+                        land: knob("TEAR_LAND", 0.0) > 0.5,
+                        back: knob("TEAR_LAND", 0.0) * crate::rage::RESTEP_BACK,
                     });
                 }
                 if cfg!(test) && std::env::var_os("TEAR_SAY").is_some() {
@@ -1005,6 +1009,8 @@ impl Game {
                             keep: tear.legs,
                             lost: Some(0.25),
                             level: None,
+                            land: false,
+                            back: 0.0,
                         });
                     }
                 }

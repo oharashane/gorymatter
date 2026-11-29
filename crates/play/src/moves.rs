@@ -1454,6 +1454,8 @@ impl Game {
                 keep,
                 lost: Some(0.25),
                 level: None,
+                land: false,
+                back: 0.0,
             });
         }
     }
