@@ -23,6 +23,18 @@ pub(crate) const HIT_RADIUS: f32 = 0.2;
 /// lost 32 to 38 in a quarter second, at 50 km/h 42 to 49; braking hard from 100, 8 to 12;
 /// over a 15 cm kerb at 50, 2 to 19.
 pub(crate) const CRASH_KILLS: f32 = 40.0 / 3.6;
+/// Something heavy coming down on someone on foot crushes them (D-209's third addition,
+/// `Game::crushes`): a body (a vehicle counts whole) of `CRUSH_MASS` kg or more, meeting them over
+/// `CRUSH_OVER` m up (their shoulders and head) coming down at least `CRUSH_STEEP` as fast as it goes
+/// across (a car driven or shoved into them is the run-down rule's), bringing them more than
+/// `CRUSH_IMPULSE` N·s downward: the impulse that stops its contact against them, its downward speed
+/// times the pair's reduced mass. 80 N·s is their own 80 kg at 1 m/s: a mini's roof tipped onto them
+/// at 1.1 m/s, a 300 kg crate landing at 1.27 m/s. A virtual character holds nothing up (a body passes
+/// through it as it is pushed aside), so only a body coming down counts, not one resting.
+pub(crate) const CRUSH_MASS: f32 = 300.0;
+pub(crate) const CRUSH_OVER: f32 = 1.1;
+pub(crate) const CRUSH_STEEP: f32 = 0.4;
+pub(crate) const CRUSH_IMPULSE: f32 = 80.0;
 /// A crash that kills its driver kills them this many ticks after (0.5 s), as it ends.
 pub(crate) const DIE_AFTER: u64 = 30;
 
@@ -110,6 +122,26 @@ impl Game {
     /// that takes a zombie apart (the `GibSpeed` setting); slower, over 3 m/s, it throws them.
     pub(crate) fn run_over_kills(&self) -> f32 {
         self.settings.get(settings::K::GibSpeed) / 3.6
+    }
+
+    /// Whether a contact with body `b` (normal `n` toward them, its point going `v` against what
+    /// carries them, at `at`) crushes someone on foot standing at `feet` (`CRUSH_IMPULSE`): the
+    /// impulse it brings them downward (N·s).
+    pub(crate) fn crushes(&self, b: BodyId, n: Vec3, v: Vec3, at: Vec3, feet: Vec3) -> Option<f32> {
+        let down = -v.y;
+        if at.y < feet.y + CRUSH_OVER
+            || down <= 0.0
+            || down < CRUSH_STEEP * v.with_y(0.0).length()
+            || v.dot(n) <= 0.0
+        {
+            return None;
+        }
+        let m = self.struck_mass(b);
+        if m < CRUSH_MASS {
+            return None;
+        }
+        let j = down * m * PLAYER_MASS / (m + PLAYER_MASS);
+        (j > crate::moves::knob("CRUSH_IMPULSE", CRUSH_IMPULSE)).then_some(j)
     }
 
     /// Whether `b` is a Jolt vehicle's: its chassis or a panel still on it.

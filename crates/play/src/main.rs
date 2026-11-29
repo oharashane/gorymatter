@@ -8010,6 +8010,7 @@ impl Game {
         // your own `PLAYER_MASS` (a jeep sends you flying; a zombie's flailing arm barely
         // moves you). A vehicle closing faster than `run_over_kills` kills you (D-77).
         let mut run_down = None;
+        let mut crushed = None;
         let aboard = self.players[k].aboard;
         for contact in contacts {
             if contact.motion_type != MotionType::Dynamic {
@@ -8023,6 +8024,13 @@ impl Game {
             // (against what carries you: the bus's seats ride with you, D-111)
             let v = Vec3::from(contact.linear_velocity) - carry;
             let n = Vec3::from(contact.contact_normal);
+            // (something heavy coming down on you crushes you, D-209's third addition)
+            if crushed.is_none()
+                && let Some(b) = contact.body
+                && let Some(j) = self.crushes(b, n, v, Vec3::from(contact.position), now)
+            {
+                crushed = Some((j, self.struck_mass(b), -v.y));
+            }
             if v.dot(n) <= 3.0 {
                 continue;
             }
@@ -8042,6 +8050,22 @@ impl Game {
         self.stopped_by(k, reference, taken);
         if let Some(n) = self.ran_into(k, vel - carry, kept - carry) {
             self.instagib(k, vel, n);
+            return;
+        }
+        if let Some((j, m, down)) = crushed {
+            let id = self.players[k].id;
+            println!(
+                "play: player {id} crushed under {m:.0} kg (it came down on them at {down:.1} m/s, {j:.0} N·s)"
+            );
+            let floor = self.floor_under(now);
+            self.event(
+                "crush",
+                now + Vec3::Y * 1.2,
+                json!({"id": id, "floor": floor}),
+            );
+            if let Err(e) = self.kill(k, Cause::Car) {
+                eprintln!("play: crushed: {e}");
+            }
             return;
         }
         if let Some(closing) = run_down {

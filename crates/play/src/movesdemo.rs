@@ -3,7 +3,8 @@
 //! second (`moves demo: T s: spider at (x, y, z)`) for the film's camera. Scenes: `crate` (a crate in
 //! the way of a spider hunting someone), `block` (a block too heavy to lift), `zombie` (a zombie in
 //! its way), and berserk at someone standing: `rip`, `throw`, `slam`, `lasso` (a zombie beside it),
-//! `swipe` (a car's door lying by it), `car` (an empty mini by them: the car from above), `menu`
+//! `swipe` (a car's door lying by it), `car` (an empty mini by them: the car from above), `flip`
+//! (an empty mini, or `PLAY_MOVES_CAR=sedan`, its side 2 m from them: the car flipped), `menu`
 //! (the menu's own choices, combos and all).
 
 use super::*;
@@ -72,6 +73,16 @@ impl Game {
             }
             self.players[k].vel = Vec3::ZERO;
         }
+        // (the flip begun once they stand by the car, as play's `a_spider_flips_a_car_onto_its_side`
+        // begins it: the berserk menu's own approach seldom reached its stand, D-209's third addition)
+        if scene == "flip"
+            && std::env::var("PLAY_MOVES_ROUND").is_err()
+            && self.tick - self.moves_demo.from == (0.8 / DT) as u64
+            && let Some(id) = self.moves_demo.victim
+            && !self.spiders.is_empty()
+        {
+            self.begin_move(0, Kind::Flip, crate::moves::Prey::Player(id), None);
+        }
         if self.tick % 30 == 0 && !self.spiders.is_empty() {
             let p = self.spiders[0].spider.torso_state(&self.world).0;
             let act = self.spiders[0]
@@ -125,10 +136,14 @@ impl Game {
         self.moves_demo.victim_z = if scene == "zombie" { 3.0 } else { 0.0 };
         let berserk = !matches!(scene, "crate" | "block" | "zombie");
         let from = if berserk { -9.0 } else { -16.0 };
-        if self
-            .spawn_spider(AT + Vec3::new(0.0, 0.0, from), 0.0)
-            .is_err()
-        {
+        // (the flip's spider set down 6 m off the car's other side, the move begun at once;
+        // `PLAY_MOVES_ROUND=1` beyond them as the others are, to come by the menu and go round the car)
+        let (start, yaw) = if scene == "flip" && std::env::var("PLAY_MOVES_ROUND").is_err() {
+            (AT + Vec3::new(-8.6, 0.0, 0.0), std::f32::consts::FRAC_PI_2)
+        } else {
+            (AT + Vec3::new(0.0, 0.0, from), 0.0)
+        };
+        if self.spawn_spider(start, yaw).is_err() {
             return;
         }
         let i = self.spiders.len() - 1;
@@ -139,6 +154,7 @@ impl Game {
             "lasso" => Some(Kind::Lasso),
             "swipe" => Some(Kind::Swipe),
             "car" => Some(Kind::Smash),
+            "flip" => Some(Kind::Flip),
             _ => None,
         };
         if berserk {
@@ -211,6 +227,28 @@ impl Game {
                     );
                 }
             }
+            // (an empty car, a mini or `PLAY_MOVES_CAR`, its side 2 m from them: the car flipped)
+            "flip" => {
+                let model = std::env::var("PLAY_MOVES_CAR").unwrap_or_else(|_| "mini".into());
+                let model: &'static str = if model == "sedan" { "sedan" } else { "mini" };
+                if let Some(old) = self.vehs.iter().position(|v| v.model == model)
+                    && let Ok(mut file) =
+                        vehicle::load(&repo_root().join(vehicle::model_path(model)))
+                {
+                    let group = self.vehs[old].group;
+                    crate::tune(&mut file);
+                    self.despawn_vehicle(old);
+                    let _ = self.spawn_vehicle(
+                        model,
+                        file,
+                        group,
+                        AT + Vec3::new(-2.0, 0.6, 0.0),
+                        0.0,
+                        false,
+                        None,
+                    );
+                }
+            }
             "swipe" | "menu" => {
                 if scene == "menu" {
                     let _ = self.demo_zombie(AT + Vec3::new(2.5, 0.0, -7.0), 0.0);
@@ -221,9 +259,7 @@ impl Game {
         }
         println!(
             "moves demo: {scene}: spider at ({:.2}, {:.2}, {:.2}), victim {id}",
-            AT.x,
-            0.7,
-            AT.z + from
+            start.x, 0.7, start.z
         );
     }
 

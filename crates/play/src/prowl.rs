@@ -158,6 +158,10 @@ pub(crate) struct Tune {
     /// (`PLAY_SPIDER_CAR_MOVES`).
     pub(crate) moves: bool,
     pub(crate) car_moves: bool,
+    /// The car flipped onto someone standing beside it (D-209's third addition, `moves::Kind::Flip`):
+    /// off, `PLAY_SPIDER_CAR_FLIP=1` on (it tips the car, but through the menu it seldom reaches its
+    /// stand square to the car, and only the flip's own crush rule kills).
+    pub(crate) car_flip: bool,
     /// After someone up out of its reach on foot (on a ledge, a roof, a car), it climbs the face
     /// between them the learned way (D-187's second addition, `wall::Learn`); off: it hunts as
     /// before, from the ground.
@@ -184,6 +188,7 @@ impl Default for Tune {
             tear: std::env::var("PLAY_SPIDER_TEAR").map_or(true, |v| v.trim() != "0"),
             moves: std::env::var("PLAY_SPIDER_MOVES").map_or(true, |v| v.trim() != "0"),
             car_moves: std::env::var("PLAY_SPIDER_CAR_MOVES").is_ok_and(|v| v.trim() == "1"),
+            car_flip: std::env::var("PLAY_SPIDER_CAR_FLIP").is_ok_and(|v| v.trim() == "1"),
             // (off: the first night's pick crumpled at the wall's foot in the town, D-187's second
             // addition; on since D-187's ninth addition, the owner's "let's try the new spider climb out too"; `PLAY_SPIDER_CLIMB_UP=0` off)
             climb_up: std::env::var("PLAY_SPIDER_CLIMB_UP").map_or(true, |v| v.trim() != "0"),

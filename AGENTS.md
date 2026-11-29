@@ -322,6 +322,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   car, by climbing at the roof's middle with its feet stuck and a poised pull) and the wall mount
   (`wall.rs`, not used by the brain) are its moves; the den's `poised` off is D-182's reach. A leg of the town's spider reaches 1.8 to 2.4 m out at its hip's height and no
   more than 1.2 m over it (`foot_angles` clamps): it cannot set a foot close in and high.
+- Something of 300 kg or more coming down on a player's shoulders or head with more than 80 N·s
+  downward kills them (`pvp::CRUSH_IMPULSE`, `Game::crushes`, D-209's third addition). A player is a
+  virtual character that bodies pass through, so a body resting on one is not felt, only one coming
+  down. The spider's car flip (`moves::Kind::Flip`, the den's `car_flip`, off) is what it was made for.
 - Roofs are panels welded to the chassis alone (not to the pillars), one weld each; a panel with
   `seam = "<metal>"` (gmat's `SEAMS`, D-187) has its `breaks` and `twist` worked out from the metal and
   its size (`seam_rating`), never given; `PanelBody::load` is what a weld carries now.

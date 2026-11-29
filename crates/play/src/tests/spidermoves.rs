@@ -454,16 +454,44 @@ pub(crate) fn car_run(
     kind: Kind,
     start: usize,
 ) -> (Option<Done>, Option<f32>) {
+    let r = car_watch(model, kind, start, 2.6);
+    (r.done, r.dead)
+}
+
+/// What a car move came to for the one it was at (`car_watch`).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct CarRun {
+    pub(crate) done: Option<Done>,
+    /// When they died (s); when the car first met them from above (its contact's normal
+    /// pointing down on them, s) and how fast it closed on them at most (m/s, any contact).
+    pub(crate) dead: Option<f32>,
+    pub(crate) above: Option<f32>,
+    pub(crate) closing: f32,
+    /// Whether they died crushed under the car (`Game::crushes`).
+    pub(crate) crushed: bool,
+    /// The car's roll toward them at the end (degrees), how far its middle ended from where they
+    /// stood (m) and how far it went toward them (m), and how near any of it came to them (m, the
+    /// gap between its parts' boxes and their middle at chest height).
+    pub(crate) roll_end: f32,
+    pub(crate) gap_end: f32,
+    pub(crate) toward: f32,
+    pub(crate) nearest: f32,
+    /// How high the car's middle rose at most over where it stood (m: hoisted whole, not tipped).
+    pub(crate) peak: f32,
+}
+
+/// `car_run` with the one it is at `gap` m off the car's middle, watched 4 s past the move's end.
+pub(crate) fn car_watch(model: &'static str, kind: Kind, start: usize, gap: f32) -> CarRun {
     let mut g = floor();
     stand_at(&mut g, 0, AT);
-    let slot = crate::tests::spiders3::car_at(&mut g, model, AT + Vec3::new(-2.6, 0.6, 0.0), 0.0);
+    let slot = crate::tests::spiders3::car_at(&mut g, model, AT + Vec3::new(-gap, 0.6, 0.0), 0.0);
     for _ in 0..30 {
         g.step();
     }
     let k = start as f32 - 1.0;
     let i = spider_here(
         &mut g,
-        AT + Vec3::new(-8.6, 0.0, k * 0.5),
+        AT + Vec3::new(-gap - 6.0, 0.0, k * 0.5),
         std::f32::consts::FRAC_PI_2,
     );
     for _ in 0..30 {
@@ -471,19 +499,79 @@ pub(crate) fn car_run(
     }
     let id = g.players[0].id;
     g.begin_move(i, kind, Prey::Player(id), None);
-    let mut dead = None;
+    let mut run = CarRun {
+        nearest: f32::INFINITY,
+        ..Default::default()
+    };
+    let start = pose(&g.world, g.vehs[slot].built.chassis).map_or(Vec3::ZERO, |p| p.0);
     let mut rows = Vec::new();
+    let mut ended: Option<u64> = None;
     for t in 0..(40.0 / DT) as u64 {
         g.step();
-        g.events.clear();
         let now = t as f32 * DT;
+        if g.events
+            .iter()
+            .any(|e| e["k"] == "crush" && e["id"] == json!(id))
+        {
+            run.crushed = true;
+        }
+        g.events.clear();
         if t % 30 == 0 {
             rows.push(line(&g, i, now));
         }
-        if dead.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
-            dead = Some(now);
+        if let Some(c) = g.players[0].character
+            && let Ok(ch) = g.world.character(c)
+        {
+            for ct in ch.active_contacts() {
+                if !ct.body.is_some_and(|b| g.vehicle_of(b) == Some(slot)) {
+                    continue;
+                }
+                let n = Vec3::from(ct.contact_normal);
+                let v = Vec3::from(ct.linear_velocity);
+                run.closing = run.closing.max(v.dot(n));
+                if std::env::var_os("MOVES_CONTACTS").is_some() && v.length() > 1.0 {
+                    let feet = Vec3::from(ch.position());
+                    println!(
+                        "contact {now:.2} s: at {:.2?} over their feet, normal {n:.2?}, the car's point going {v:.2?}",
+                        Vec3::from(ct.position) - feet
+                    );
+                }
+                if n.y < -0.3 && run.above.is_none() {
+                    run.above = Some(now);
+                }
+            }
         }
-        if g.spiders[i].moves.act.is_none() && t > 60 {
+        if let Some(c) = g.players[0].character
+            && let Ok(ch) = g.world.character(c)
+        {
+            let chest = Vec3::from(ch.position()) + Vec3::Y * 1.3;
+            let v = &g.vehs[slot];
+            for b in std::iter::once(v.built.chassis).chain(
+                v.built
+                    .panels
+                    .iter()
+                    .filter(|p| p.weld.is_some())
+                    .map(|p| p.body),
+            ) {
+                if let Ok(body) = g.world.body(b)
+                    && let Some((lo, hi)) = body.world_bounds()
+                {
+                    let (lo, hi) = (Vec3::from(lo), Vec3::from(hi));
+                    let d = (chest.clamp(lo, hi) - chest).length();
+                    run.nearest = run.nearest.min(d);
+                }
+            }
+        }
+        if let Some((c, _)) = pose(&g.world, g.vehs[slot].built.chassis) {
+            run.peak = run.peak.max(c.y - start.y);
+        }
+        if run.dead.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
+            run.dead = Some(now);
+        }
+        if g.spiders[i].moves.act.is_none() && t > 60 && ended.is_none() {
+            ended = Some(t);
+        }
+        if ended.is_some_and(|e| t > e + (4.0 / DT) as u64) {
             break;
         }
     }
@@ -492,9 +580,174 @@ pub(crate) fn car_run(
             println!("{r}");
         }
     }
-    let _ = slot;
-    let d = done(&g, i).into_iter().find(|d| d.kind == kind);
-    (d, dead)
+    if let Some((c, r)) = pose(&g.world, g.vehs[slot].built.chassis) {
+        let up = r * Vec3::Y;
+        run.roll_end = up.x.atan2(up.y).to_degrees();
+        run.gap_end = (c - AT).with_y(0.0).length();
+        run.toward = c.x - start.x;
+    }
+    run.done = done(&g, i).into_iter().find(|d| d.kind == kind);
+    run
+}
+
+/// The car flipped toward someone standing beside it (D-209's third addition; the owner: "pick up a
+/// nearby car and smash on top of them", "keep trying"): a player 2.0 m off an empty car's middle (its
+/// far side about 1.3 m from them), the spider 6 m off its other side, told the flip at them; a mini
+/// and a sedan, three starts each. The car on its side toward them (rolled 60 to 120 degrees) 4 s
+/// after the move in 2 of 3 or more of each; whether it crushed them is printed, not asked (D-209's
+/// third addition: the flip stays off).
+#[test]
+fn a_spider_flips_a_car_onto_its_side() {
+    for model in ["mini", "sedan"] {
+        let (mut tipped, mut crushed) = (0, 0);
+        for s in 0..3 {
+            let r = car_watch(model, Kind::Flip, s, 2.0);
+            println!(
+                "MOVES flip {model} start {s}: crushed {}, dead {:?}, rolled {:.0} degrees when let go, the car ended rolled {:.0}, {:?}",
+                r.crushed,
+                r.dead,
+                r.done.map_or(0.0, |d| d.roll),
+                r.roll_end,
+                r.done.map(|d| (d.held, d.did, d.force))
+            );
+            if (60.0..=120.0).contains(&r.roll_end) {
+                tipped += 1;
+            }
+            if r.crushed {
+                crushed += 1;
+            }
+        }
+        println!("MOVES flip {model}: on its side in {tipped} of 3, crushed them in {crushed}");
+        assert!(tipped >= 2, "a {model} on its side in {tipped} of 3");
+    }
+}
+
+/// The car flipped through the berserk menu (D-209's third addition): an empty car 2.0 m off a
+/// player standing, a berserk spider set down 9 m off (beyond the car's end, `start` 0.4 m apart)
+/// with the flip its only move, so it comes within its 4 m first and goes round the car to its other
+/// side. Whether it flipped the car and crushed them within 40 s. A measure.
+#[test]
+#[ignore = "a measure: cargo test spidermoves_car_flip_menu -- --ignored --nocapture"]
+fn spidermoves_car_flip_menu() {
+    for model in ["mini", "sedan"] {
+        let mut crushed = 0;
+        for start in 0..3 {
+            if std::env::var("MOVES_CAR_START").is_ok_and(|v| v != start.to_string())
+                || std::env::var("MOVES_CAR_MODEL").is_ok_and(|v| v != model)
+            {
+                continue;
+            }
+            let mut g = floor();
+            stand_at(&mut g, 0, AT);
+            let slot =
+                crate::tests::spiders3::car_at(&mut g, model, AT + Vec3::new(-2.0, 0.6, 0.0), 0.0);
+            for _ in 0..30 {
+                g.step();
+            }
+            let k = start as f32 - 1.0;
+            let i = spider_here(&mut g, AT + Vec3::new(k * 0.4, 0.0, -9.0), 0.0);
+            g.spiders[i].berserk_at = Some(g.tick);
+            g.spiders[i].moves.only = Some(Kind::Flip);
+            let id = g.players[0].id;
+            let mut hit = false;
+            let mut dead = None;
+            for t in 0..(40.0 / DT) as u64 {
+                g.step();
+                if g.events
+                    .iter()
+                    .any(|e| e["k"] == "crush" && e["id"] == json!(id))
+                {
+                    hit = true;
+                }
+                g.events.clear();
+                if std::env::var_os("MOVES_ROWS").is_some() && t % 30 == 0 {
+                    let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+                    let f = r * Vec3::Z;
+                    println!(
+                        "{} | car at ({:.2}, {:.2}) heading {:.0}",
+                        line(&g, i, t as f32 * DT),
+                        c.x - AT.x,
+                        c.z - AT.z,
+                        f.x.atan2(f.z).to_degrees()
+                    );
+                }
+                if dead.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
+                    dead = Some(t as f32 * DT);
+                    break;
+                }
+            }
+            let _ = slot;
+            if hit {
+                crushed += 1;
+            }
+            println!(
+                "MOVES flip menu {model} start {start}: crushed {hit}, dead {dead:?}, moves {:?}",
+                done(&g, i)
+                    .iter()
+                    .map(|d| (d.kind.word(), d.held, d.did, (d.roll).round()))
+                    .collect::<Vec<_>>()
+            );
+        }
+        println!("MOVES flip menu {model}: crushed in {crushed} of 3");
+    }
+}
+
+/// The car flipped onto them, measured (D-209's third addition; the owner, 2026-11-28/29: "pick up a nearby car
+/// and smash on top of them", "keep trying"): a player standing `MOVES_CAR_GAP` m (2.6 unless set) off
+/// an empty car's middle, the spider 6 m off its other side, told the flip at them; a mini and a
+/// sedan, three starts each. Whether its holds took the sill, how far it rolled the car, whether the
+/// car came down on them and whether they died of it. A measure.
+#[test]
+#[ignore = "a measure: cargo test spidermoves_car_flip -- --ignored --nocapture"]
+fn spidermoves_car_flip() {
+    let gap: f32 = std::env::var("MOVES_CAR_GAP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2.6);
+    let models: Vec<&'static str> = match std::env::var("MOVES_CAR_MODEL").as_deref() {
+        Ok("mini") => vec!["mini"],
+        Ok("sedan") => vec!["sedan"],
+        _ => vec!["mini", "sedan"],
+    };
+    for &model in &models {
+        let (mut over, mut killed) = (0, 0);
+        for s in 0..3 {
+            if std::env::var("MOVES_CAR_START").is_ok_and(|v| v != s.to_string()) {
+                continue;
+            }
+            let r = car_watch(model, Kind::Flip, s, gap);
+            if r.above.is_some() {
+                over += 1;
+            }
+            if r.crushed {
+                killed += 1;
+            }
+            println!(
+                "MOVES car flip {model} gap {gap} start {s}: {}, the car on them from above at {:?} s, closing {:.1} m/s at most, dead {:?} (crushed {}), the car ended rolled {:.0} degrees, its middle {:.2} m from them, went {:.2} m toward them, came within {:.2} m of their chest, its middle rose {:.2} m at most",
+                match r.done {
+                    Some(d) => format!(
+                        "held {}, rolled {:.0} degrees when let go, holds {:.1} kN at most, done {}, {:.1} s",
+                        d.held,
+                        d.roll,
+                        d.force / 1000.0,
+                        d.did,
+                        d.secs
+                    ),
+                    None => "no move".to_string(),
+                },
+                r.above,
+                r.closing,
+                r.dead,
+                r.crushed,
+                r.roll_end,
+                r.gap_end,
+                r.toward,
+                r.nearest,
+                r.peak
+            );
+        }
+        println!("MOVES car flip {model} gap {gap}: on them {over} of 3, crushed {killed} of 3");
+    }
 }
 
 #[test]
@@ -874,4 +1127,43 @@ fn spidermoves_toss() {
         );
     }
     println!("MOVES toss: killed by the landing in {killed} of 3");
+}
+
+/// The crush rule (D-209's third addition, `Game::crushes`), measured: a box of each mass let fall
+/// from each height over the head of a player standing on the far floor. Whether they died crushed,
+/// and how fast it came down on them. A measure.
+#[test]
+#[ignore = "a measure: cargo test crush_measured -- --ignored --nocapture"]
+fn crush_measured() {
+    for mass in [100.0, 300.0, 1000.0] {
+        for over in [0.05, 0.3, 1.0, 3.0] {
+            let mut g = floor();
+            stand_at(&mut g, 0, AT);
+            let id = g.players[0].id;
+            let half = Vec3::new(0.5, 0.25, 0.5);
+            let b = crate_at(&mut g, AT + Vec3::Y * (1.8 + over), half, mass);
+            let mut crushed = false;
+            let mut fastest: f32 = 0.0;
+            for _ in 0..(3.0 / DT) as u64 {
+                if let Ok(body) = g.world.body(b) {
+                    fastest = fastest.max(-Vec3::from(body.linear_velocity()).y);
+                }
+                g.step();
+                if g.events
+                    .iter()
+                    .any(|e| e["k"] == "crush" && e["id"] == json!(id))
+                {
+                    crushed = true;
+                }
+                g.events.clear();
+                if crushed {
+                    break;
+                }
+            }
+            println!(
+                "MOVES crush {mass:.0} kg from {over:.2} m over their head: crushed {crushed}, falling at {fastest:.1} m/s at most, dead {}",
+                matches!(g.players[0].mode, Mode::Dead { .. })
+            );
+        }
+    }
 }
