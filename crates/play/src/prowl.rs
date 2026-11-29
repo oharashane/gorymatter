@@ -166,6 +166,14 @@ pub(crate) struct Tune {
     /// between them the learned way (D-187's second addition, `wall::Learn`); off: it hunts as
     /// before, from the ground.
     pub(crate) climb_up: bool,
+    /// Relentless (D-208's sixth addition; the owner, 2026-11-29: "yes, if player is still alive, it
+    /// should be relentless"): a spider berserk at a car keeps whoever sat in it as its quarry through
+    /// everything (thrown, out, running, into another car), by sight and sound, until they are dead
+    /// or lost; `PLAY_SPIDER_RELENTLESS=0` off: the car alone, as before.
+    pub(crate) relentless: bool,
+    /// Once the door is off, whoever sits by the doorway gripped by a front foot and dragged out
+    /// through it (D-208's sixth addition, `drag`); `PLAY_SPIDER_DRAG=0` off: the bite as before.
+    pub(crate) drag: bool,
 }
 
 impl Default for Tune {
@@ -192,6 +200,8 @@ impl Default for Tune {
             // (off: the first night's pick crumpled at the wall's foot in the town, D-187's second
             // addition; on since D-187's ninth addition, the owner's "let's try the new spider climb out too"; `PLAY_SPIDER_CLIMB_UP=0` off)
             climb_up: std::env::var("PLAY_SPIDER_CLIMB_UP").map_or(true, |v| v.trim() != "0"),
+            relentless: std::env::var("PLAY_SPIDER_RELENTLESS").map_or(true, |v| v.trim() != "0"),
+            drag: std::env::var("PLAY_SPIDER_DRAG").map_or(true, |v| v.trim() != "0"),
         }
     }
 }
@@ -266,6 +276,10 @@ pub(crate) struct Wits {
     /// Searching round where it heard or last saw someone, found nobody there: the place and until
     /// when (`SEARCH_FOR`).
     pub(crate) search: Option<(Vec3, u64)>,
+    /// Whether `heard` is where it last sensed someone rather than a sound: a spider with a quarry
+    /// goes there before any sound it hears (D-208's sixth addition: an engine left running at the
+    /// car drew it back from where it last saw a driver run to).
+    pub(crate) seen: bool,
     /// For the tests: times it saw or felt someone it had not, lost them, heard something.
     pub(crate) saw: u32,
     pub(crate) lost: u32,
@@ -283,6 +297,15 @@ impl Wits {
             lair,
             ..Default::default()
         }
+    }
+
+    /// Where it last sensed someone, standing at `pos` now, at `tick`: it goes there (D-208's sixth
+    /// addition: the quarry just out of the car it was at).
+    pub(crate) fn remember(&mut self, at: Vec3, pos: Vec3, tick: u64) {
+        self.heard = Some((at, tick));
+        self.heard_way = (pos, tick);
+        self.search = None;
+        self.seen = true;
     }
 }
 
@@ -438,6 +461,10 @@ pub(crate) struct Prey {
     pub(crate) vel: Vec3,
     /// Which player.
     pub(crate) k: usize,
+    /// Down: thrown (from a seat, off a bike, knocked down), their body lying or tumbling where
+    /// `at` is. Only a spider that has them for its quarry senses them so (D-208's sixth addition:
+    /// relentless); the rest find them again when they stand.
+    pub(crate) down: bool,
 }
 
 /// The way from `a` to `b` along the ground (a unit vector; zero if they are one place).
@@ -464,7 +491,13 @@ impl Game {
         self.den.motion.resize(n, None);
         let mut out = Vec::new();
         for k in 0..n {
-            let Some(at) = self.player_spot(k) else {
+            // (thrown, their body: hunted only by a spider whose quarry they are, D-208's sixth
+            // addition)
+            let down = match self.players[k].mode {
+                crate::Mode::Thrown { body, .. } => pose(&self.world, body).map(|p| p.0),
+                _ => None,
+            };
+            let Some(at) = self.player_spot(k).or(down) else {
                 self.den.motion[k] = None;
                 continue;
             };
@@ -476,7 +509,12 @@ impl Game {
                 _ => Vec3::ZERO,
             };
             self.den.motion[k] = Some((at, vel));
-            out.push(Prey { at, vel, k });
+            out.push(Prey {
+                at,
+                vel,
+                k,
+                down: down.is_some(),
+            });
         }
         out
     }
@@ -936,6 +974,20 @@ impl Game {
             let eye = pos + rot * Vec3::new(0.0, 0.12, lab::spider::CEPH_HALF.z);
             let was = s.wits.sensed;
             let flat = |p: &Prey| (p.at - pos).with_y(0.0).length();
+            // (with a quarry it has them alone in mind, and senses them down as well: D-208's sixth
+            // addition; else nobody down)
+            let quarry = s
+                .rage
+                .quarry
+                .and_then(|id| self.players.iter().position(|p| p.id == id));
+            let out: Vec<&Prey> = out
+                .iter()
+                .copied()
+                .filter(|p| match quarry {
+                    Some(q) => p.k == q,
+                    None => !p.down,
+                })
+                .collect();
             // touch: anyone within its legs' reach
             let felt = out
                 .iter()
@@ -994,12 +1046,14 @@ impl Game {
                 if let Some(p) = prey.iter().find(|p| p.k == k) {
                     w.heard = Some((p.at, tick));
                     w.heard_way = (pos, tick);
+                    w.seen = true;
                     w.lost += 1;
                 }
             }
             w.sensed = now;
             if now.is_some() {
                 w.heard = None;
+                w.seen = false;
                 w.search = None;
                 continue;
             }
@@ -1017,6 +1071,7 @@ impl Game {
                     w.search = Some((at, tick + (SEARCH_FOR / DT) as u64));
                 }
                 w.heard = None;
+                w.seen = false;
                 w.been = Some((at, tick));
             }
             if w.search.is_some_and(|(_, until)| tick >= until) {
@@ -1048,8 +1103,15 @@ impl Game {
                     }
                     n.at
                 });
-            if let Some(at) = heard {
+            // (a spider with a quarry goes first to where it last sensed them, D-208's sixth
+            // addition)
+            let keeps = quarry.is_some() && {
+                let w = &self.spiders[i].wits;
+                w.seen && w.heard.is_some()
+            };
+            if let Some(at) = heard.filter(|_| !keeps) {
                 let w = &mut self.spiders[i].wits;
+                w.seen = false;
                 if w.heard.is_none() {
                     w.heard_way = (pos, tick);
                 }
@@ -1109,6 +1171,11 @@ impl Game {
                 let mut skip = self.own_bodies(k);
                 if let Some(crate::seats::Car::Jolt(slot)) = self.aboard(k) {
                     skip.extend(self.car_bodies(slot));
+                }
+                // (down: their body itself, a little over its middle, D-208's sixth addition)
+                if let crate::Mode::Thrown { body, .. } = p.mode {
+                    skip.push(body);
+                    return (at + Vec3::Y * 0.2, skip);
                 }
                 (at + Vec3::Y * 0.5, skip)
             }

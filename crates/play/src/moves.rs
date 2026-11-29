@@ -88,7 +88,7 @@ const MID_AT: Vec3 = Vec3::new(0.0, 0.0, 1.9);
 /// on its middle line 1.7 m ahead of its hip needs the hip's swing at 52 degrees in, the travel is
 /// 25 (`lab::spider::SQUEEZE_FOLD`). The walk and the climb never ask for it; it is set back when
 /// the move ends.
-const FRONT_IN: f32 = 55.0;
+pub(crate) const FRONT_IN: f32 = 55.0;
 /// The toss: its front pair's lift and knee damping at this share of the build's while they throw
 /// (`TOSS_DAMP`, 1 the build's), measured (`spidermoves_toss`: lower made it less even, not faster).
 const TOSS_DAMP: f32 = 1.0;
@@ -111,6 +111,7 @@ const TOSS_REAR: f32 = 15.0;
 /// `TOSS_LEAST` m/s.
 const TOSS_PAST: f32 = 0.3;
 const TOSS_LEAST: f32 = 2.0;
+const TOSS_ONE_LEAST: f32 = 0.25;
 /// The car from above: lifted with its body reared `CAR_REAR` m; clear of the ground at
 /// `CAR_CLEAR` m risen; smashed down `CAR_SMASH_TIME` s; thrown over `CAR_HURL_TIME` s.
 const CAR_REAR: f32 = 0.45;
@@ -209,7 +210,7 @@ const GAP: f32 = 4.0;
 const MOVE_MOST: f32 = 20.0;
 /// What the menu weighs each move at (bite, rip, throw, slam, lasso, swipe, car smash, car throw,
 /// car flip).
-const WEIGHTS: [f32; 9] = [3.0, 3.0, 2.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0];
+pub(crate) const WEIGHTS: [f32; 9] = [3.0, 3.0, 2.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0];
 /// The car flipped onto them (`Kind::Flip`, D-209's third addition): it stands square to the car's
 /// side away from the one it is after, its middle `FLIP_GAP` m from that side, its front feet low and
 /// drawn in (`FLIP_READY`), and strikes them into the near sill `FLIP_SPREAD` of the car's floor's
@@ -378,7 +379,7 @@ pub(crate) struct Done {
 }
 
 impl Done {
-    fn new(kind: Kind) -> Done {
+    pub(crate) fn new(kind: Kind) -> Done {
         Done {
             kind,
             secs: 0.0,
@@ -460,7 +461,7 @@ impl Game {
     }
 
     /// A number from 0 to 1 for spider `i` this tick (the same every run).
-    fn move_roll(&self, i: usize, salt: u32) -> f32 {
+    pub(crate) fn move_roll(&self, i: usize, salt: u32) -> f32 {
         let mut s = (self.tick as u32)
             .wrapping_mul(0x9e37_79b9)
             .wrapping_add(self.spiders[i].serial.wrapping_mul(0x85eb_ca6b))
@@ -573,7 +574,12 @@ impl Game {
     }
 
     /// Spider `i`'s foot `leg` touching one of `bodies` now: which, and where the foot is.
-    fn foot_on(&self, i: usize, leg: usize, bodies: &[BodyId]) -> Option<(BodyId, Vec3)> {
+    pub(crate) fn foot_on(
+        &self,
+        i: usize,
+        leg: usize,
+        bodies: &[BodyId],
+    ) -> Option<(BodyId, Vec3)> {
         self.foot_touches(i, leg)
             .into_iter()
             .find(|(b, _)| bodies.contains(b))
@@ -625,7 +631,7 @@ impl Game {
 
     /// Spider `i`'s foot `leg` takes hold of `body` where the foot is: a ball joint on a rigid body,
     /// impulses on a ragdoll's part (`part`).
-    fn take_hold(
+    pub(crate) fn take_hold(
         &mut self,
         i: usize,
         leg: usize,
@@ -675,7 +681,7 @@ impl Game {
     }
 
     /// A hold let go.
-    fn hold_let_go(&mut self, h: &Hold) {
+    pub(crate) fn hold_let_go(&mut self, h: &Hold) {
         if let Link::Joint(j) = h.link {
             let _ = self.world.remove_constraint(j);
         }
@@ -685,7 +691,7 @@ impl Game {
     /// together (the speed at which they part taken out and a fifth of the gap, at most `GRIP` times
     /// the spider's weight for a step); a joint's force read. A hold whose thing is gone, or that
     /// carried more than it holds, lets go. Whether every hold is still on.
-    fn holds_tick(&mut self, i: usize, holds: &mut Vec<Hold>) -> bool {
+    pub(crate) fn holds_tick(&mut self, i: usize, holds: &mut Vec<Hold>) -> bool {
         let s = &self.spiders[i];
         let most = crate::spider::grip_now() * s.spider.build.mass() * 9.81;
         let feet = s.spider.feet_motion(&self.world);
@@ -868,6 +874,11 @@ impl Game {
                 .act
                 .as_ref()
                 .is_some_and(|a| a.holds.iter().any(|h| h.body == body))
+                // (or drags out of a car, D-208's sixth addition)
+                || s.rage
+                    .drag
+                    .as_ref()
+                    .is_some_and(|d| d.hold.is_some_and(|h| h.body == body))
         })
     }
 
@@ -937,9 +948,14 @@ impl Game {
         }
         // (the one it is after, on foot, near: berserk, the menu)
         if berserk && let Some(k) = after {
-            let walking = self.players[k].mode == Mode::Walk;
+            // (on foot, or down where its quarry lies: D-208's sixth addition)
+            let walking = self.players[k].mode == Mode::Walk
+                || (matches!(self.players[k].mode, Mode::Thrown { .. })
+                    && self.spiders[i].rage.quarry == Some(self.players[k].id));
             if walking
-                && let Some(at) = self.player_spot(k)
+                && let Some(at) = self
+                    .player_spot(k)
+                    .or_else(|| self.prey_at(Prey::Player(self.players[k].id)).map(|p| p.0))
                 && (at - pos).with_y(0.0).length() < ENGAGE
             {
                 let id = self.players[k].id;
@@ -1328,7 +1344,7 @@ impl Game {
     }
 
     /// The side (+1 the +x legs') a leg is on.
-    fn leg_side(leg: usize) -> f32 {
+    pub(crate) fn leg_side(leg: usize) -> f32 {
         if leg < 4 { 1.0 } else { -1.0 }
     }
 
@@ -1766,6 +1782,19 @@ impl Game {
                 }
             }
             Mode::Thrown { body, .. } => {
+                // (the rip's stab through someone down kills them as through someone standing, and
+                // its feet take hold of the body they leave, D-208's sixth addition)
+                if act.kind == Kind::Rip && self.foot_on(i, leg, &[body]).is_some() {
+                    println!("play: a spider's leg stabbed player {id} where they lay");
+                    self.kill_aboard(k, Cause::Creature);
+                    if matches!(self.players[k].mode, Mode::Dead { .. }) {
+                        self.spiders[i].bitten += 1;
+                        if let Some(c) = self.corpses.last() {
+                            act.prey = Prey::Corpse(c.parts[h::PELVIS]);
+                        }
+                    }
+                    return;
+                }
                 if let Some((b, _)) = self.foot_on(i, leg, &[body])
                     && let Some(hd) = self.take_hold(i, leg, b, None)
                 {
@@ -1863,7 +1892,11 @@ impl Game {
                     return None;
                 };
                 let k = self.move_player(id)?;
-                if !matches!(self.players[k].mode, Mode::Walk) || elapsed > 6.0 {
+                // (or down, its quarry: its jaws on their body, `spider_bites`, D-208's sixth
+                // addition)
+                let down = matches!(self.players[k].mode, Mode::Thrown { .. })
+                    && self.spiders[i].rage.quarry == Some(id);
+                if !(matches!(self.players[k].mode, Mode::Walk) || down) || elapsed > 6.0 {
                     act.note.did = matches!(self.players[k].mode, Mode::Dead { .. });
                     return None;
                 }
@@ -2070,8 +2103,13 @@ impl Game {
                     .collect::<Vec<_>>()
             );
         }
-        let past =
-            most > knob("TOSS_LEAST", TOSS_LEAST) && vy < most - knob("TOSS_PAST", TOSS_PAST);
+        // (held by one foot, as a body dragged out of a car is (D-208's sixth addition), its speed
+        // up jerks: not let go before `TOSS_ONE_LEAST` s of the swing; let go at the first dip it
+        // left at 6 to 12 m/s 0.15 to 0.23 s in, half the tosses, and nobody died of those falls)
+        let one = act.holds.len() == 1 && elapsed < knob("TOSS_ONE_LEAST", TOSS_ONE_LEAST);
+        let past = !one
+            && most > knob("TOSS_LEAST", TOSS_LEAST)
+            && vy < most - knob("TOSS_PAST", TOSS_PAST);
         if !(past || elapsed >= knob("TOSS_MOST", TOSS_MOST) || act.holds.is_empty()) {
             return;
         }

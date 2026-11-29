@@ -22,6 +22,11 @@ pub(crate) struct Run {
     pub(crate) moved: f32,
     pub(crate) ms: f32,
     pub(crate) rows: Vec<String>,
+    /// What each drag came to (D-208's sixth addition), and how far past the car's hull across the
+    /// ground the driver died (m, 0 over its plan), and the kill's move if a move killed them.
+    pub(crate) dragged: Vec<crate::drag::Dragged>,
+    pub(crate) died_past: Option<f32>,
+    pub(crate) quarries: Vec<(u32, &'static str)>,
 }
 
 /// `model` stopped on the far floor, its hand brake on (`brake`), someone at its wheel (`peopled`),
@@ -119,6 +124,15 @@ pub(crate) fn tear_run(
         }
         if a.bitten.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
             a.bitten = Some(now);
+            // (dead in the car: their body in its seat or thrown about in it, D-171; else lying)
+            a.died_past = if g.crash.seated.iter().any(|s| s.slot == slot) {
+                Some(0.0)
+            } else {
+                g.corpses
+                    .last()
+                    .and_then(|c| pose(&g.world, c.parts[h::PELVIS]))
+                    .map(|(at, _)| g.past_hull(slot, at))
+            };
         }
         if t % every == every - 1 || (a.bitten.is_some() && peopled) {
             let s = &g.spiders[0];
@@ -129,8 +143,36 @@ pub(crate) fn tear_run(
                 (p.latch_load().map(|l| l.0), (l.0, l.1))
             });
             a.rows.push(format!(
-                "{now:.0} s: {} tear {:?}, rip {:?}, middle {:.2} m up {:.2} m off the hull, {} feet stuck, poised {}, latch {:?} N, hinge {:.1} kN {:.1} kN·m, door {} roof {}; {}; car: {}",
+                "{now:.0} s: {} move {:?} drag {:?} quarry {:?} player {} (vel {:.2?} f {} transit {}) at {:?} (spider {:?}) sensed {:?} heard {:?} search {}; tear {:?}, rip {:?}, middle {:.2} m up {:.2} m off the hull, {} feet stuck, poised {}, latch {:?} N, hinge {:.1} kN {:.1} kN·m, door {} roof {}; {}; car: {}",
                 s.rage.way,
+                s.moves.act.as_ref().map(|m| (m.kind.word(), m.phase, m.holds.len())),
+                s.rage.drag.as_ref().map(|d| (d.phase, d.tries)),
+                s.rage.quarry,
+                match g.players[0].mode {
+                    Mode::Walk => "walking",
+                    Mode::Thrown { .. } => "thrown",
+                    Mode::Drive { .. } => "driving",
+                    Mode::Dead { .. } => "dead",
+                    _ => "other",
+                },
+                g.players[0].vel,
+                g.players[0].input.f,
+                g.players[0].transit.is_some(),
+                {
+                    let (cc, cq) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+                    let at = match g.players[0].mode {
+                        Mode::Thrown { body, .. } => pose(&g.world, body).map(|p| p.0),
+                        _ => g.player_spot(0),
+                    };
+                    at.map(|a| cq.inverse() * (a - cc))
+                },
+                {
+                    let (cc, cq) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+                    cq.inverse() * (s.spider.torso_state(&g.world).0 - cc)
+                },
+                s.wits.sensed,
+                s.wits.heard.map(|h| h.0),
+                s.wits.search.is_some(),
                 s.rage.tear.map(|t| (t.phase, t.tries)),
                 s.rage.rip.map(|r| (r.phase, r.tries)),
                 p.y - AT.y,
@@ -175,6 +217,11 @@ pub(crate) fn tear_run(
         }
     }
     a.ms = began.elapsed().as_secs_f32() * 1000.0 / steps.max(1) as f32;
+    a.dragged = g.spiders[0].rage.dragged.clone();
+    if let Some(d) = &g.spiders[0].rage.drag {
+        a.dragged.push(d.note.clone());
+    }
+    a.quarries = g.spiders[0].rage.quarries.clone();
     a.torn = g.spiders[0].rage.torn.clone();
     if let Some(t) = g.spiders[0].rage.tear {
         a.torn.push(t.note);
@@ -191,6 +238,28 @@ pub(crate) fn tear_run(
     a.off = (v.built.panels.len() - on, v.built.panels.len());
     a.moved = pose(&g.world, v.built.chassis).map_or(0.0, |p| (p.0 - c).with_y(0.0).length());
     a
+}
+
+/// A drag said in a line (D-208's sixth addition).
+pub(crate) fn dragged(d: &crate::drag::Dragged) -> String {
+    format!(
+        "drag: gripped {:?} loose {:?} out {:?} (s), seat weld {:.1} kN, grip {:.1} kN, {} strikes {} tries {} grips lost, {:.2} m past the hull, then {:?}{}",
+        d.gripped,
+        d.loose,
+        d.out,
+        d.weld / 1000.0,
+        d.grip / 1000.0,
+        d.strikes,
+        d.tries,
+        d.lost,
+        d.furthest,
+        d.then.map(|k| k.word()),
+        if d.why.is_empty() {
+            String::new()
+        } else {
+            format!(", given up: {}", d.why)
+        }
+    )
 }
 
 fn kn(t: &crate::tear::Torn) -> String {
@@ -249,6 +318,49 @@ fn a_spider_tears_the_door_off_a_sedan_and_bites_whoever_sits_by_it() {
     assert!(
         bitten >= BITTEN_BAR,
         "bitten in {bitten} of 5 within {BITE_BAR} s"
+    );
+}
+
+/// The door off, the driver of the caged sedan is gripped through the doorway by a front foot,
+/// dragged out through it and killed outside, in most of five starts (D-208's sixth addition; the
+/// measure across the sedan, the police car and the wagon is `spiderrip_families` with
+/// `TEAR_CASES=sedan,police,wagon TEAR_STARTS=0,1,2,3,4 TEAR_SECS=40`).
+#[test]
+fn a_driver_is_dragged_out_through_the_doorway_and_killed_outside() {
+    const SECS: f32 = 40.0;
+    const OUT_BAR: usize = 4;
+    const KILLED_BAR: usize = 4;
+    // (killed outside: their body lies this far past the car's hull across the ground, m)
+    const OUTSIDE: f32 = 0.5;
+    let jobs: Vec<Job> = (0..5)
+        .map(|k| Box::new(move || tear_run("sedan", k, 2.0, SECS, true, false, true)) as Job)
+        .collect();
+    let runs = crate::tests::prowl::three_at_a_time(jobs);
+    for (k, a) in runs.iter().enumerate() {
+        println!(
+            "DRAG sedan start {k}: door off {:?}, dead {:?} ({:?} m past the hull); {}",
+            a.door_off,
+            a.bitten,
+            a.died_past,
+            a.dragged.iter().map(dragged).collect::<Vec<_>>().join("; ")
+        );
+    }
+    let out = runs
+        .iter()
+        .filter(|a| a.dragged.iter().any(|d| d.out.is_some()))
+        .count();
+    let killed = runs
+        .iter()
+        .filter(|a| a.dragged.iter().any(|d| d.out.is_some()))
+        .filter(|a| a.died_past.is_some_and(|p| p > OUTSIDE))
+        .count();
+    for (k, a) in runs.iter().enumerate() {
+        assert_eq!(a.ratings_changed, 0, "start {k}: a rating changed");
+    }
+    assert!(out >= OUT_BAR, "dragged out in {out} of 5");
+    assert!(
+        killed >= KILLED_BAR,
+        "dragged out and killed outside in {killed} of 5 within {SECS} s"
     );
 }
 
@@ -328,15 +440,17 @@ fn spiderrip_trace() {
         println!("{r}");
     }
     println!(
-        "TEAR {model}: {} unlatched {:?} off {:?}, bitten {:?}, roof off {:?}, moved {:.2} m, {:.2} ms a step; {}",
+        "TEAR {model}: {} unlatched {:?} off {:?}, bitten {:?} ({:?} m past the hull), roof off {:?}, moved {:.2} m, {:.2} ms a step; {}; {}",
         a.door,
         a.unlatched,
         a.door_off,
         a.bitten,
+        a.died_past,
         a.roof_off,
         a.moved,
         a.ms,
-        a.torn.iter().map(kn).collect::<Vec<_>>().join("; ")
+        a.torn.iter().map(kn).collect::<Vec<_>>().join("; "),
+        a.dragged.iter().map(dragged).collect::<Vec<_>>().join("; ")
     );
 }
 
@@ -379,19 +493,21 @@ fn spiderrip_families() {
     let runs = crate::tests::prowl::three_at_a_time(jobs);
     for (n, a) in runs.iter().enumerate() {
         println!(
-            "TEAR {} start {}: {} unlatched {:?} off {:?}, bitten {:?}, roof off {:?}, panels off {} of {}, moved {:.2} m, {:.2} ms a step; {}",
+            "TEAR {} start {}: {} unlatched {:?} off {:?}, bitten {:?} ({:?} m past the hull), roof off {:?}, panels off {} of {}, moved {:.2} m, {:.2} ms a step; {}; {}",
             cases[n / per],
             starts[n % per],
             a.door,
             a.unlatched,
             a.door_off,
             a.bitten,
+            a.died_past,
             a.roof_off,
             a.off.0,
             a.off.1,
             a.moved,
             a.ms,
-            a.torn.iter().map(kn).collect::<Vec<_>>().join("; ")
+            a.torn.iter().map(kn).collect::<Vec<_>>().join("; "),
+            a.dragged.iter().map(dragged).collect::<Vec<_>>().join("; ")
         );
     }
 }
