@@ -1293,6 +1293,10 @@ struct Player {
     entry: Option<doors::Entry>,
     /// Getting in or out along a path (D-193, `transit`).
     transit: Option<transit::Transit>,
+    /// What your hands or the wand last held (its grab, its line) and the tick they still did
+    /// (D-209's third addition: a thing you levered that falls on you after you let go is your own
+    /// doing, `Game::crush_exempt`).
+    last_held: Option<(BodyId, u64)>,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -6887,6 +6891,7 @@ impl Game {
             bare: hands::Bare::default(),
             entry: None,
             transit: None,
+            last_held: None,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -8012,6 +8017,12 @@ impl Game {
         // moves you). A vehicle closing faster than `run_over_kills` kills you (D-77).
         let mut run_down = None;
         let mut crushed = None;
+        if let Some(b) = self.players[k]
+            .held
+            .or(self.players[k].line.and_then(|l| l.on).map(|o| o.body))
+        {
+            self.players[k].last_held = Some((b, self.tick));
+        }
         let aboard = self.players[k].aboard;
         for contact in contacts {
             if contact.motion_type != MotionType::Dynamic {
@@ -8029,8 +8040,9 @@ impl Game {
             if crushed.is_none()
                 && let Some(b) = contact.body
                 && let Some(j) = self.crushes(b, n, v, Vec3::from(contact.position), now)
+                && !self.crush_exempt(k, b)
             {
-                crushed = Some((j, self.struck_mass(b), -v.y));
+                crushed = Some((j, self.struck_mass(b), -v.y, self.crush_said(b)));
             }
             if v.dot(n) <= 3.0 {
                 continue;
@@ -8053,10 +8065,10 @@ impl Game {
             self.instagib(k, vel, n);
             return;
         }
-        if let Some((j, m, down)) = crushed {
+        if let Some((j, m, down, what)) = crushed {
             let id = self.players[k].id;
             println!(
-                "play: player {id} crushed under {m:.0} kg (it came down on them at {down:.1} m/s, {j:.0} N·s)"
+                "play: player {id} crushed under {m:.0} kg, {what} (it came down on them at {down:.1} m/s, {j:.0} N·s)"
             );
             let floor = self.floor_under(now);
             self.event(

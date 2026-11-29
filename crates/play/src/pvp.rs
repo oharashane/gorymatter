@@ -35,6 +35,8 @@ pub(crate) const CRUSH_MASS: f32 = 300.0;
 pub(crate) const CRUSH_OVER: f32 = 1.1;
 pub(crate) const CRUSH_STEEP: f32 = 0.4;
 pub(crate) const CRUSH_IMPULSE: f32 = 80.0;
+/// What their own hands let go of counts as theirs this long after (s, `Game::crush_exempt`).
+pub(crate) const CRUSH_LET_GO: f32 = 3.0;
 /// A crash that kills its driver kills them this many ticks after (0.5 s), as it ends.
 pub(crate) const DIE_AFTER: u64 = 30;
 
@@ -136,12 +138,100 @@ impl Game {
         {
             return None;
         }
-        let m = self.struck_mass(b);
+        let m = self.crush_mass(b);
         if m < CRUSH_MASS {
             return None;
         }
         let j = down * m * PLAYER_MASS / (m + PLAYER_MASS);
         (j > crate::moves::knob("CRUSH_IMPULSE", CRUSH_IMPULSE)).then_some(j)
+    }
+
+    /// Whether body `b` cannot crush player `k` (`crushes`): what they ride, are getting into or
+    /// out of, hold in their hands or on the wand's line or let go of from either in the last
+    /// `CRUSH_LET_GO` s, and a vehicle any of those is part of. Their own doing is not a heavy thing falling on them: the gate found a
+    /// truck righted with the wand's beam (3,100 kg at 2.5 m/s) and a cab they were getting into
+    /// (1,410 kg at 1.2 m/s) counted as crushes.
+    pub(crate) fn crush_exempt(&self, k: usize, b: BodyId) -> bool {
+        let p = &self.players[k];
+        let recent = p
+            .released
+            .filter(|&(_, t)| self.tick <= t + (CRUSH_LET_GO / DT) as u64)
+            .map(|r| r.0);
+        let line = p
+            .last_held
+            .filter(|&(_, t)| self.tick <= t + (CRUSH_LET_GO / DT) as u64)
+            .map(|l| l.0);
+        let bodies = [p.held, recent, line];
+        if bodies.contains(&Some(b)) {
+            return true;
+        }
+        let Some(slot) = self.vehicle_of(b) else {
+            return false;
+        };
+        let entering = p.entry.as_ref().and_then(|e| match e.car {
+            crate::seats::Car::Jolt(s) => Some(s),
+            crate::seats::Car::Beam(_) => None,
+        });
+        let transit = p.transit.as_ref().map(|t| t.slot);
+        [p.aboard, entering, transit].contains(&Some(slot))
+            || bodies
+                .iter()
+                .flatten()
+                .any(|&h| self.vehicle_of(h) == Some(slot))
+    }
+
+    /// What body `b` is, for the log: a vehicle's model and its part, or a thing.
+    pub(crate) fn crush_said(&self, b: BodyId) -> String {
+        for v in &self.vehs {
+            if v.built.chassis == b {
+                return format!("a {}'s body", v.model);
+            }
+            if let Some(p) = v.built.panels.iter().find(|p| p.body == b) {
+                return format!("a {}'s {}", v.model, p.id);
+            }
+        }
+        "a thing".into()
+    }
+
+    /// What body `b` weighs for a crush: a vehicle whole (`struck_mass`), but a panel on it that
+    /// moves on its own (a door on its hinge, a lid, a sliding or sprung part, or what rides on one,
+    /// as a door's glass) only itself: a cab's butterfly door and its glass closing over someone
+    /// getting in is not the car coming down on them.
+    fn crush_mass(&self, b: BodyId) -> f32 {
+        for v in &self.vehs {
+            if let Some(p) = v
+                .built
+                .panels
+                .iter()
+                .find(|p| p.body == b && p.weld.is_some())
+            {
+                // (or on one that does: a door's glass rides on the door)
+                let free = |id: &str| {
+                    v.file.panels.iter().find(|s| s.id == id).is_some_and(|s| {
+                        s.hinge.is_some()
+                            || s.pin.is_some()
+                            || s.slide.is_some()
+                            || s.sprung.is_some()
+                    })
+                };
+                let on = v
+                    .file
+                    .panels
+                    .iter()
+                    .find(|s| s.id == p.id)
+                    .and_then(|s| s.on.clone());
+                let moves = free(&p.id) || on.is_some_and(|o| free(&o));
+                if moves {
+                    return self
+                        .world
+                        .body(b)
+                        .ok()
+                        .and_then(|x| x.mass())
+                        .unwrap_or(0.0);
+                }
+            }
+        }
+        self.struck_mass(b)
     }
 
     /// Whether `b` is a Jolt vehicle's: its chassis or a panel still on it.
