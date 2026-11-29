@@ -1133,6 +1133,7 @@ fn a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car() {
     let hi_z = g.vehs[slot].bounds.1.z;
     let (mut slowest_flesh, mut gap, mut slowest_car, mut past) =
         (f32::MAX, f32::MAX, f32::MAX, 0.0f32);
+    let (mut clearance, mut by_end) = (f32::MAX, None::<(f32, f32)>);
     for _ in 0..(90.0 / DT) as usize {
         g.step();
         let (pos, v) = cab_at_slot(&g, slot);
@@ -1146,6 +1147,18 @@ fn a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car() {
             gap = gap.min(224.0 - front);
             if front > 200.0 {
                 slowest_car = slowest_car.min(v);
+            }
+        }
+        // (the clearance between the cab's footprint and the sedan's, their bounds as they stand,
+        // while it is about the sedan; and how far out of its lane and how turned it is as its
+        // tail goes by the sedan's middle, D-201's addition)
+        if (pos.z - car0.z).abs() < 8.0 {
+            clearance = clearance.min(footprint_gap(&g, slot, car));
+            let tail = pos.z + g.vehs[slot].bounds.0.z;
+            if by_end.is_none() && tail > car0.z {
+                let (_, q) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+                let fq = q * Vec3::Z;
+                by_end = Some((pos.x - 38.0, fq.x.atan2(fq.z).to_degrees()));
             }
         }
         // (`CAB_TRACE=1`: the sedan's going off its place and the cab's place, while it moves)
@@ -1176,9 +1189,15 @@ fn a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car() {
         }
     }
     let moved = (cab_at_slot(&g, car).0 - car0).with_y(0.0).length();
+    let (out, turned) = by_end.unwrap_or((f32::NAN, f32::NAN));
+    let (end_at, _) = cab_at_slot(&g, slot);
     println!(
         "CAB THROUGH: {:.1} m/s at the least from 15 m short of the zombie to past the player; {slowest_car:.2} m/s at the least in its lane short of the sedan, {gap:.2} m from it at the nearest; the sedan moved {moved:.2} m; on to z {past:.0}, arrived {}",
         slowest_flesh, g.cabs.cabs[0].driver.arrived
+    );
+    println!(
+        "CAB PASS: {clearance:.2} m between the cab's footprint and the sedan's at the nearest; its tail by the sedan's middle {out:.2} m out of its lane, turned {turned:.1} deg; stopped at ({:.2}, {:.2}), its stop ({:.2}, {:.2})",
+        end_at.x, end_at.z, p.at[0], p.at[2]
     );
     assert!(
         slowest_flesh > 3.0,
@@ -1191,6 +1210,51 @@ fn a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car() {
     );
     assert!(gap > 2.0, "it came within {gap:.2} m of the sedan");
     assert!(moved < 0.2, "the sedan was moved {moved:.2} m");
+}
+
+/// The gap (m) between vehicles `a`'s and `b`'s footprints on the ground (each its bounds about its
+/// chassis as it stands); 0 where they overlap.
+fn footprint_gap(g: &Game, a: usize, b: usize) -> f32 {
+    let corners = |slot: usize| -> [Vec3; 4] {
+        let (p, q) = pose(&g.world, g.vehs[slot].built.chassis).expect("standing");
+        let (lo, hi) = g.vehs[slot].bounds;
+        [(lo.x, lo.z), (hi.x, lo.z), (hi.x, hi.z), (lo.x, hi.z)]
+            .map(|(x, z)| (p + q * Vec3::new(x, 0.0, z)).with_y(0.0))
+    };
+    let (ca, cb) = (corners(a), corners(b));
+    // (separated on some edge's normal, the boxes do not overlap)
+    let apart = [ca, cb].iter().any(|c| {
+        (0..4).any(|i| {
+            let e = c[(i + 1) % 4] - c[i];
+            let n = Vec3::new(-e.z, 0.0, e.x);
+            let (amin, amax) = ca
+                .iter()
+                .map(|p| p.dot(n))
+                .fold((f32::MAX, f32::MIN), |m, d| (m.0.min(d), m.1.max(d)));
+            let (bmin, bmax) = cb
+                .iter()
+                .map(|p| p.dot(n))
+                .fold((f32::MAX, f32::MIN), |m, d| (m.0.min(d), m.1.max(d)));
+            amax < bmin || bmax < amin
+        })
+    });
+    if !apart {
+        return 0.0;
+    }
+    let to_edge = |p: Vec3, a0: Vec3, a1: Vec3| {
+        let ab = a1 - a0;
+        let t = ((p - a0).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+        (a0 + ab * t).distance(p)
+    };
+    let mut best = f32::MAX;
+    for (x, y) in [(ca, cb), (cb, ca)] {
+        for p in x {
+            for i in 0..4 {
+                best = best.min(to_edge(p, y[i], y[(i + 1) % 4]));
+            }
+        }
+    }
+    best
 }
 
 /// Vehicle `slot`'s chassis's place and speed (m/s).

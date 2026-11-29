@@ -111,6 +111,16 @@ const ROUND_COST: f32 = 120.0;
 /// Backing out of a blocked street, it stops this far short of the junction behind it (m).
 const BACK_CLEAR: f32 = 9.0;
 const PASS_MOST: f32 = 40.0;
+/// The whole-town driver passing holds its passing line until its tail is this far past the end
+/// of what it passes (m), then turns back toward its line (D-201's addition, cabpass): drawn back
+/// early by a kerb stop just beyond, a cab crossed out at 13 to 19 degrees and brushed the end of
+/// a sedan parked across its lane.
+const HOLD_CLEAR: f32 = 1.0;
+/// Its way past is judged on the path it will drive (`Game::pass_swept`): its footprint this much
+/// wider each side and longer each end (m) must meet nothing standing, out to its passing line,
+/// along it, and this far on once the hold ends (m) as it turns back toward its line.
+const PASS_MARGIN: f32 = 0.3;
+const PASS_TURN_IN: f32 = 8.0;
 /// A long rig passing (`Driver::wide`) is back in its lane once a corner is this near (m).
 const CORNER_NEAR: f32 = 25.0;
 /// The whole-town driver minds what is in its look only within this of its own width either side
@@ -172,6 +182,12 @@ fn plan_part(part: &str) -> bool {
         Ok(v) => v.split(',').any(|p| p.trim() == part),
         Err(_) => part == "round",
     }
+}
+
+/// Whether the whole-town driver holds its passing line and judges its way past on the path it will
+/// drive (D-201's addition, cabpass); `PLAY_PASS_HOLD=0` passes as before, a measure.
+fn pass_held() -> bool {
+    std::env::var("PLAY_PASS_HOLD").map_or(true, |v| v != "0")
 }
 
 /// The roads a driver knows: junctions and the straight carriageways between them.
@@ -779,6 +795,35 @@ pub(crate) struct Ahead {
     pub(crate) body: Option<BodyId>,
 }
 
+/// The whole-town driver's passing line, held while it passes (D-201's addition, cabpass): a point
+/// on it and the way along it, the side of it away from what it passes (+1 right, −1 left), and
+/// how far along that way what it passes ends (m, a dot with `u` from the origin).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Hold {
+    at: Vec3,
+    u: Vec3,
+    away: f32,
+    end: f32,
+}
+
+impl Hold {
+    /// `p` (an aim) moved out onto the passing line if it lies nearer what it passes than the line.
+    fn clamp(&self, p: Vec3) -> Vec3 {
+        let side = right_of(self.u);
+        let lat = (p - self.at).with_y(0.0).dot(side);
+        if lat * self.away < 0.0 {
+            p - side * lat
+        } else {
+            p
+        }
+    }
+
+    /// How far (m) `q` lies off the passing line, across it.
+    fn off(&self, q: Vec3) -> f32 {
+        (q - self.at).with_y(0.0).dot(right_of(self.u)).abs()
+    }
+}
+
 /// The inputs for one tick, as a player's keys give them: `f` the gas (+) or the brake (−), `s`
 /// the wheel (+ right), the hand brake; a gear to put it in, and the key turned to start it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -817,6 +862,9 @@ pub(crate) struct Driver {
     pass_to: f32,
     pass_limit: f32,
     passing: Option<Vec3>,
+    /// The whole-town driver's passing line, held until its tail is past what it passes (D-201's
+    /// addition, cabpass).
+    hold: Option<Hold>,
     /// A working truck pulling straight on before its turn (D-202's addition): from where, along
     /// what, how far (m).
     pull_on: Option<(Vec3, Vec3, f32)>,
@@ -912,6 +960,7 @@ impl Driver {
             pass_to: 0.0,
             pass_limit: 0.0,
             passing: None,
+            hold: None,
             pull_on: None,
             pull_past: Vec::new(),
             swept_block: false,
@@ -1001,6 +1050,7 @@ impl Driver {
             self.arrived = false;
             self.stuck = 0.0;
             self.offset = 0.0;
+            self.hold = None;
             self.pull_on = None;
             self.pull_past.clear();
         }
@@ -1597,39 +1647,70 @@ impl Game {
                 if u1.dot(u2) < 0.866 {
                     d.offset = 0.0;
                     d.passing = None;
+                    d.hold = None;
                     break;
                 }
                 k += 1;
                 s += seg_len(k);
             }
         }
-        if d.offset != 0.0 && done_dist > d.pass_to {
+        // (the whole-town driver holds its passing line till its tail is past the end of what it
+        // passes, D-201's addition: a kerb stop just beyond drew its line back toward its kerb, and
+        // its aim with it, before it was by)
+        let tail = |u: Vec3| {
+            [lo.x, hi.x]
+                .iter()
+                .map(|&x| (pos + rot * Vec3::new(x, 0.0, lo.z)).with_y(0.0).dot(u))
+                .fold(f32::MAX, f32::min)
+        };
+        let held = d.offset != 0.0 && d.hold.is_some_and(|h| tail(h.u) < h.end + HOLD_CLEAR);
+        if !held {
+            d.hold = None;
+        }
+        if d.offset != 0.0 && done_dist > d.pass_to && !held {
             // (the whole-town driver back into its lane only once it is clear a little way on: a
             // row of cars parked in it is passed as one)
             let lane_from = pos + f * hi.z - right_of(u_aim) * d.offset;
-            let blocked_on = d.whole
-                && self
-                    .look_ahead_on(
-                        slot,
-                        lane_from,
-                        u_aim,
-                        LANE_CLEAR,
-                        half_w + 0.3,
-                        &d.ignore,
-                        true,
-                        None,
-                        roads.hilly,
-                        hi.y,
-                    )
-                    .is_some_and(|b| !b.moving);
-            if blocked_on && done_dist < d.pass_limit {
+            let blocked_on = if d.whole {
+                self.look_ahead_on(
+                    slot,
+                    lane_from,
+                    u_aim,
+                    LANE_CLEAR,
+                    half_w + 0.3,
+                    &d.ignore,
+                    true,
+                    None,
+                    roads.hilly,
+                    hi.y,
+                )
+                .filter(|b| !b.moving)
+            } else {
+                None
+            };
+            if let Some(b) = blocked_on
+                && done_dist < d.pass_limit
+            {
                 d.pass_to = done_dist + 2.0;
+                // (its passing line held past the end of the next one too)
+                d.hold = pass_held().then(|| Hold {
+                    at: lane_from + right_of(u_aim) * d.offset,
+                    u: u_aim,
+                    away: d.offset.signum(),
+                    end: self.far_end(b, u_aim),
+                });
             } else {
                 d.offset = 0.0;
                 d.passing = None;
+                d.hold = None;
             }
         }
         aim += right_of(u_aim) * d.offset;
+        if d.offset != 0.0
+            && let Some(h) = d.hold
+        {
+            aim = h.clamp(aim);
+        }
         let way = if reverse { -f } else { f };
         let to = (aim - r_axle).with_y(0.0).normalize_or_zero();
         let sin_a = way.cross(to).y;
@@ -1759,6 +1840,12 @@ impl Game {
                     let on = p0 + ab * t + right_of(u) * d.offset;
                     near = near.min(on.distance(q));
                 }
+                // (and its passing line, while it holds it)
+                if d.offset != 0.0
+                    && let Some(h) = d.hold
+                {
+                    near = near.min(h.off(q));
+                }
                 if near > half_w + OFF_LINE {
                     d.ahead = None;
                 }
@@ -1816,7 +1903,17 @@ impl Game {
             };
             if d.blocked >= wait
                 && !d.swept_block
-                && let Some(off) = self.way_past(slot, d, roads, a, half_w, pass_f, pass_at, hi.y)
+                && let Some((off, hold)) = self.way_past(
+                    slot,
+                    d,
+                    roads,
+                    a,
+                    half_w,
+                    pass_f,
+                    pass_at,
+                    hi.y,
+                    (seg, r_axle, f, speed),
+                )
             {
                 #[cfg(test)]
                 if std::env::var("CAB_TRACE").is_ok_and(|v| v == "1") {
@@ -1831,6 +1928,7 @@ impl Game {
                     );
                 }
                 d.offset = off;
+                d.hold = hold;
                 d.pass_to = done_dist + a.dist + (hi.z - lo.z) + 6.0;
                 d.pass_limit = d.pass_to + PASS_MOST;
                 d.passing = Some(a.at);
@@ -1865,6 +1963,7 @@ impl Game {
             d.blocked = 0.0;
             d.offset = 0.0;
             d.passing = None;
+            d.hold = None;
             // (a planning driver turns round where it stands and goes another way, D-201's
             // phase 3, rather than backing to the junction behind)
             // (only where it has room among the kerbs and the cars: else it backs out as before)
@@ -2421,6 +2520,10 @@ impl Game {
         Ok(())
     }
 
+    /// The way past `a` (its offset right of the line, m) and, for the whole-town driver, the
+    /// passing line it holds; `stands` is where it stands (its line's stretch, its rear axle, its
+    /// heading, its speed), for the path it will drive.
+    #[allow(clippy::too_many_arguments)]
     fn way_past(
         &self,
         slot: usize,
@@ -2431,7 +2534,8 @@ impl Game {
         f: Vec3,
         pos: Vec3,
         roof_up: f32,
-    ) -> Option<f32> {
+        stands: (usize, Vec3, Vec3, f32),
+    ) -> Option<(f32, Option<Hold>)> {
         let side = right_of(f);
         let half_road = roads.half.iter().copied().fold(0.0, f32::max);
         // (the whole-town driver: its own road's width, the other lane's middle too, and a longer
@@ -2490,7 +2594,153 @@ impl Game {
                 );
             }
             if seen.is_none_or(|b| b.dist > len - 1.0) {
-                return Some(off);
+                if !d.whole || !pass_held() {
+                    return Some((off, None));
+                }
+                // (the whole-town driver: judged too on the path it will drive, out to the passing
+                // line, along it held till its tail is past `a`'s end, and turning back toward its
+                // line, its footprint swept and its tail swinging as it turns, D-201's addition)
+                let hold = Hold {
+                    at: pos + side * off,
+                    u: f,
+                    away: if off > across { 1.0 } else { -1.0 },
+                    end: self.far_end(a, f),
+                };
+                let swept = self.pass_swept(slot, d, stands, off, hold);
+                #[cfg(test)]
+                if std::env::var("CAB_TRACE").is_ok_and(|v| v == "1") {
+                    println!("CABSWEEP off {off:.2} end {:.2} met {swept:?}", hold.end);
+                }
+                if swept.is_none() {
+                    return Some((off, Some(hold)));
+                }
+            }
+        }
+        None
+    }
+
+    /// How far along `u` (a dot with it, m) what `a` met ends: the far side of a vehicle's
+    /// footprint, of another body's bounds, else where it was met.
+    fn far_end(&self, a: Ahead, u: Vec3) -> f32 {
+        let u = u.with_y(0.0).normalize_or_zero();
+        let mut end = a.at.with_y(0.0).dot(u);
+        let Some(b) = a.body else {
+            return end;
+        };
+        if let Some(o) = self
+            .vehs
+            .iter()
+            .find(|o| o.built.chassis == b || o.built.panels.iter().any(|p| p.body == b))
+            && let Some((p, r)) = pose(&self.world, o.built.chassis)
+        {
+            let (lo, hi) = o.bounds;
+            for (x, z) in [(lo.x, lo.z), (hi.x, lo.z), (lo.x, hi.z), (hi.x, hi.z)] {
+                end = end.max((p + r * Vec3::new(x, 0.0, z)).with_y(0.0).dot(u));
+            }
+        } else if let Some((mn, mx)) = self.world.body_bounds(b) {
+            let (mn, mx) = (Vec3::from(mn), Vec3::from(mx));
+            for (x, z) in [(mn.x, mn.z), (mx.x, mn.z), (mn.x, mx.z), (mx.x, mx.z)] {
+                end = end.max(Vec3::new(x, 0.0, z).dot(u));
+            }
+        }
+        end
+    }
+
+    /// The path vehicle `slot` will drive passing on `off` m right of `d`'s line, holding `hold`
+    /// (D-201's addition, cabpass): its pursuit as `auto_drive` steers it (the rear axle aimed
+    /// `reach` m on along the line plus the offset, held out on the passing line till its tail
+    /// is `HOLD_CLEAR` m past what it passes, no tighter than its lock, `reach` growing with its
+    /// speed as it pulls away at `EASE`), from where it stands (`from`: its line's stretch, its rear
+    /// axle, its heading, its speed) in steps of `SWEEP_STEP`, until `PASS_TURN_IN` m past the
+    /// hold's end or its line's end. Its footprint at each, `PASS_MARGIN` m larger all round, from
+    /// 0.45 m over the ground, against every other vehicle and heavy body standing still: the first
+    /// it meets and where.
+    fn pass_swept(
+        &self,
+        slot: usize,
+        d: &Driver,
+        from: (usize, Vec3, Vec3, f32),
+        off: f32,
+        hold: Hold,
+    ) -> Option<(BodyId, Vec3)> {
+        let (seg, r_axle, f, speed) = from;
+        let v = &self.vehs[slot];
+        let w = &v.file.wheels;
+        let base = w.wheelbase.max(0.5);
+        let rear_axle = -base / 2.0 + w.offset;
+        let most = w.steer.to_radians().max(0.05).tan() / base;
+        let (lo, hi) = v.bounds;
+        let half_w = lo.x.abs().max(hi.x.abs()) + PASS_MARGIN;
+        let half_l = (hi.z - lo.z) / 2.0 + PASS_MARGIN;
+        let mid = (hi.z + lo.z) / 2.0 - rear_axle;
+        let ground = self.floor_at(r_axle.x, r_axle.z, r_axle.y + 1.0);
+        let tall = (hi.y + 0.3).clamp(1.2, 2.15) / 2.0;
+        let mine: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(v.built.panels.iter().map(|p| p.body))
+            .chain(d.ignore.iter().copied())
+            .collect();
+        let layers = [oxijolt::ObjectLayer::MOVING];
+        let filter = QueryFilter::new()
+            .object_layers(&layers)
+            .exclude_bodies(&mine);
+        let Ok(shape) = Shape::new_box(oxijolt::Vec3::new(half_w, tall, half_l)) else {
+            return None;
+        };
+        let theirs = |b: BodyId| {
+            self.vehs.iter().enumerate().any(|(k, o)| {
+                k != slot && (o.built.chassis == b || o.built.panels.iter().any(|p| p.body == b))
+            })
+        };
+        let (mut p, mut h) = (r_axle.with_y(0.0), f.with_y(0.0).normalize_or_zero());
+        let (mut gone, mut released) = (0.0f32, None::<f32>);
+        let most_len = d.left.min(80.0);
+        while gone < most_len {
+            // (its tail, from its rear axle: held till it is past what it passes)
+            let side = right_of(h);
+            let tail = [-1.0f32, 1.0]
+                .iter()
+                .map(|&k| {
+                    (p + h * (lo.z - rear_axle) + side * k * (half_w - PASS_MARGIN)).dot(hold.u)
+                })
+                .fold(f32::MAX, f32::min);
+            let held = tail < hold.end + HOLD_CLEAR;
+            if !held && released.is_none() {
+                released = Some(gone);
+            }
+            if released.is_some_and(|r| gone > r + PASS_TURN_IN) {
+                break;
+            }
+            let v_now = (speed.max(0.0).powi(2) + 2.0 * EASE * gone)
+                .sqrt()
+                .min(d.cruise);
+            let reach = (5.0 + 0.7 * v_now).clamp(6.0, 16.0);
+            let a0 = line_ahead(&d.path, seg, p, reach);
+            let a1 = line_ahead(&d.path, seg, p, reach + 0.5);
+            let u = (a1 - a0).with_y(0.0).normalize_or_zero();
+            let mut aim = a0 + right_of(u) * off;
+            if held {
+                aim = hold.clamp(aim);
+            }
+            let to = (aim - p).with_y(0.0).normalize_or_zero();
+            let alpha = h.cross(to).y.atan2(h.dot(to));
+            let kappa = (2.0 * alpha.sin() / reach).clamp(-most, most);
+            h = Quat::from_rotation_y(kappa * SWEEP_STEP) * h;
+            p += h * SWEEP_STEP;
+            gone += SWEEP_STEP;
+            let c = p + h * mid;
+            let q = oxijolt::CollideShape::new(
+                &shape,
+                v3(c.with_y(ground + 0.45 + tall)),
+                Quat::from_rotation_arc(Vec3::Z, h).into(),
+            );
+            for hit in self.world.collide_shape(&q, &filter).unwrap_or_default() {
+                let Ok(b) = self.world.body(hit.body) else {
+                    continue;
+                };
+                let still = Vec3::from(b.linear_velocity()).length() < 0.5;
+                if still && (theirs(hit.body) || b.mass().is_some_and(|m| m > HEAVY)) {
+                    return Some((hit.body, Vec3::from(hit.point_on_body)));
+                }
             }
         }
         None

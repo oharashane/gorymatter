@@ -787,7 +787,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   deliveries (it replaced D-149's `Driver::rise` and D-152's 3 m for vehicles, which kept the
   helicopter on the dealership's roof from stopping the showroom's delivery). `Goal::Stop { at, way }` drives to a kerb
   stop (a way of zero: either way along the street, the kerb on the right as it comes, `kerb_in` m in).
-  It passes what stays in the other lane when that is clear (`way_past`'s extra offsets), stays out
+  It passes what stays in the other lane when that is clear (`way_past`'s extra offsets), judged
+  too on the path it will drive (`pass_swept`: its pursuit out to the passing line, along it and
+  turning back, its footprint swept against what stands), holds that line (`Hold`) until its tail is
+  `HOLD_CLEAR` past the end of what it passes (D-201's ninth addition; `PLAY_PASS_HOLD=0` as before,
+  a measure; `CAB_TRACE=1` prints `CABPASS`, `CABTRY`, `CABSWEEP` in tests), stays out
   until its own lane is clear (`LANE_CLEAR`), and, blocked `REROUTE` s, backs out to the junction
   behind (`after_back`) and leaves that street alone a while (`avoid`); `CAB_TRACE=1` prints a cab's
   driver every half second. No driver looks for players on foot or for creatures since D-148's
