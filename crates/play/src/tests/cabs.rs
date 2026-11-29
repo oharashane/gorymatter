@@ -1148,6 +1148,29 @@ fn a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car() {
                 slowest_car = slowest_car.min(v);
             }
         }
+        // (`CAB_TRACE=1`: the sedan's going off its place and the cab's place, while it moves)
+        if std::env::var("CAB_TRACE").is_ok_and(|v| v == "1") {
+            let (cp, cv) = cab_at_slot(&g, car);
+            let off = (cp - car0).with_y(0.0).length();
+            if cv > 0.02 || g.tick % 30 == 0 {
+                let (_, cq) = pose(&g.world, g.vehs[car].built.chassis).unwrap();
+                let (_, q) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+                println!(
+                    "CABTRACE tick {} cab at ({:.2}, {:.2}) heading {:.1}° {v:.2} m/s | sedan off {off:.3} m, {cv:.3} m/s, at ({:.3}, {:.3}, {:.3}) yaw {:.2}° asleep {}",
+                    g.tick,
+                    pos.x,
+                    pos.z,
+                    (q * Vec3::Z).x.atan2((q * Vec3::Z).z).to_degrees(),
+                    cp.x,
+                    cp.y,
+                    cp.z,
+                    (cq * Vec3::Z).x.atan2((cq * Vec3::Z).z).to_degrees(),
+                    g.world
+                        .body(g.vehs[car].built.chassis)
+                        .is_ok_and(|b| b.is_sleeping())
+                );
+            }
+        }
         if g.cabs.cabs[0].driver.arrived {
             break;
         }

@@ -1818,6 +1818,18 @@ impl Game {
                 && !d.swept_block
                 && let Some(off) = self.way_past(slot, d, roads, a, half_w, pass_f, pass_at, hi.y)
             {
+                #[cfg(test)]
+                if std::env::var("CAB_TRACE").is_ok_and(|v| v == "1") {
+                    println!(
+                        "CABPASS {} off {off:.2} keep {:.2} dist {:.2} at {:.2?} pos {:.2?} half_w {half_w:.2} long {:.2}",
+                        self.vehs[slot].model,
+                        d.keep,
+                        a.dist,
+                        a.at,
+                        pos,
+                        hi.z - lo.z
+                    );
+                }
                 d.offset = off;
                 d.pass_to = done_dist + a.dist + (hi.z - lo.z) + 6.0;
                 d.pass_limit = d.pass_to + PASS_MOST;
@@ -2458,21 +2470,26 @@ impl Game {
             let from = pos + side * off;
             let len = a.dist + far;
             let hills = d.whole && roads.hilly;
-            if self
-                .look_ahead_on(
-                    slot,
-                    from,
-                    f,
-                    len,
-                    half_w + 0.3,
-                    &d.ignore,
-                    true,
-                    None,
-                    hills,
-                    roof_up,
-                )
-                .is_none_or(|b| b.dist > len - 1.0)
-            {
+            let seen = self.look_ahead_on(
+                slot,
+                from,
+                f,
+                len,
+                half_w + 0.3,
+                &d.ignore,
+                true,
+                None,
+                hills,
+                roof_up,
+            );
+            #[cfg(test)]
+            if std::env::var("CAB_TRACE").is_ok_and(|v| v == "1") {
+                println!(
+                    "CABTRY off {off:.2} from {from:.2?} f {f:.2?} len {len:.2} seen {:?}",
+                    seen.map(|b| (b.dist, b.at))
+                );
+            }
+            if seen.is_none_or(|b| b.dist > len - 1.0) {
                 return Some(off);
             }
         }
