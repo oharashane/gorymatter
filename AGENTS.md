@@ -325,7 +325,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - Something of 300 kg or more coming down on a player's shoulders or head with more than 80 N·s
   downward kills them (`pvp::CRUSH_IMPULSE`, `Game::crushes`, D-209's third addition). A player is a
   virtual character that bodies pass through, so a body resting on one is not felt, only one coming
-  down. The spider's car flip (`moves::Kind::Flip`, the den's `car_flip`, off) is what it was made for.
+  down. The spider's car flip (`moves::Kind::Flip`, the den's `car_flip`, on since 2026-11-29, `PLAY_SPIDER_CAR_FLIP=0` off) is what it was made for.
 - Roofs are panels welded to the chassis alone (not to the pillars), one weld each; a panel with
   `seam = "<metal>"` (gmat's `SEAMS`, D-187) has its `breaks` and `twist` worked out from the metal and
   its size (`seam_rating`), never given; `PanelBody::load` is what a weld carries now.

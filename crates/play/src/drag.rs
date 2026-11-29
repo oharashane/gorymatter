@@ -21,9 +21,13 @@
 //!   doorway and its body backs away on its other feet, its motors pulling as hard as they are. The
 //!   seat's weld judges what holds them in (`SEAT_BREAKS`, `SEAT_TWIST`, as a crash's throw), the
 //!   car's panels what their body meets on the way out (D-171's `loosen`). Nothing is moved by fiat.
-//!   Out of the car (`CLEAR_FAR` m past its hull) the kill: the toss (D-209's second addition) with
-//!   the hold it has, its other front foot swung with it; the menu's four (bite, rip, toss, slam by
-//!   their weights) measured fewer dead (`THEN`). Alive after it, the chase goes on and the menu with
+//!   Out of the car (`CLEAR_FAR` m past its hull) the kill, a roll (`THEN_WEIGHTS`; the owner,
+//!   2026-11-29: "once dragged out the spider should probably just smash the player into the ground
+//!   or bite them, but if we're randomizing then tossing them can be an option too"): the slam with
+//!   the hold it has, its body first backed out on its other legs until they are clear of the car
+//!   and each stroke brought down where it lands furthest from it (`moves::Act::clear_of`); the bite,
+//!   its jaws on them lying there; less often the toss (D-209's second addition) with the hold it
+//!   has, its other front foot swung with it. Alive after it, the chase goes on and the menu with
 //!   it (`moves::choose_move`). A strike that never takes
 //!   hold, a grip torn loose or a body that will not come is tried `TRIES` times; then the drag is
 //!   given up for that car, why is said, and the bite goes in as before (`rage`).
@@ -95,8 +99,11 @@ const PULL_MOST: f32 = 6.0;
 /// Tries (a strike's three, a pull, a grip lost) and all of a drag (s).
 const TRIES: u32 = 3;
 const DRAG_MOST: f32 = 40.0;
-/// The kill once they are out: the toss with the hold it has (1; 0 the menu's four).
-const THEN: f32 = 1.0;
+/// The kill once they are out: 0 a roll by `THEN_WEIGHTS` (a test's `DRAGK_THEN` 1 the toss, 2 the
+/// slam, 3 the rip, 4 the bite).
+const THEN: f32 = 0.0;
+/// The roll's weights (the owner, 2026-11-29: the slam or the bite, the toss "can be an option too").
+const THEN_WEIGHTS: [(Kind, f32); 3] = [(Kind::Slam, 3.0), (Kind::Bite, 3.0), (Kind::Throw, 1.0)];
 /// Their body `CLEAR_FAR` m past the car's hull is out, or `CLEAR` m past it once the pull has gone
 /// on `CLEAR_AFTER` s: then the kill has room away from the car.
 const CLEAR: f32 = 0.6;
@@ -363,43 +370,31 @@ impl Game {
         self.spiders[i].rage.drag = Some(d);
     }
 
-    /// Spider `i` has dragged its quarry out of the car: the kill outside, a move from the menu's four
-    /// (slam with the hold it has; toss, rip or bite once it lets go), as D-209's menu weighs them.
+    /// Spider `i` has dragged its quarry out of the car: the kill outside, rolled by `THEN_WEIGHTS`
+    /// (the slam or the toss with the hold it has, the bite once it lets go).
     fn drag_out(&mut self, i: usize, mut d: Drag) {
         let all = (self.tick - d.began) as f32 * DT;
         d.note.out = Some(all);
-        // (the bite only at someone on their feet: its jaws stand over a body lying down, and the
-        // bite's walk at one dragged out bit in 3 of 5 only once they stood)
-        let standing = self
-            .players
-            .iter()
-            .find(|p| p.id == d.id)
-            .is_some_and(|p| p.mode == Mode::Walk);
-        let kinds = [Kind::Bite, Kind::Rip, Kind::Throw, Kind::Slam];
-        let weights: Vec<f32> = [0usize, 1, 2, 3]
-            .iter()
-            .map(|&n| {
-                if n == 0 && !standing {
-                    0.0
-                } else {
-                    crate::moves::knob(&format!("W_{n}"), crate::moves::WEIGHTS[n])
-                }
-            })
-            .collect();
-        // (the toss with the hold it has, `THEN` 1; `DRAGK_THEN` in a test: 0 the menu's four by
-        // their weights, 2 the slam, 3 the rip, 4 the bite, for a measure: dragged out of the three
-        // caged cars, 9 of 13 tossed died within 40 s, 7 of 13 by the menu)
+        // (the owner, 2026-11-29: "once dragged out the spider should probably just smash the
+        // player into the ground or bite them, but if we're randomizing then tossing them can be an
+        // option too": the slam and the bite by `THEN_WEIGHTS`, the toss less likely; the bite
+        // reaches someone lying down, its jaws on their body, `spider_bites`. `DRAGK_THEN` in a
+        // test: 1 the toss, 2 the slam, 3 the rip, 4 the bite, for a measure)
         let then = knob("THEN", THEN) as usize;
         let only = (1..=4)
             .contains(&then)
             .then(|| [Kind::Throw, Kind::Slam, Kind::Rip, Kind::Bite][then - 1]);
         let kind = only.or(self.spiders[i].moves.only).unwrap_or_else(|| {
+            let weights: Vec<f32> = THEN_WEIGHTS
+                .iter()
+                .map(|&(k, w)| knob(&format!("THEN_{}", k.word().to_uppercase()), w))
+                .collect();
             let sum: f32 = weights.iter().sum();
             let mut r = self.move_roll(i, 11) * sum;
             let mut pick = Kind::Slam;
             for (n, w) in weights.iter().enumerate() {
                 if r < *w {
-                    pick = kinds[n];
+                    pick = THEN_WEIGHTS[n].0;
                     break;
                 }
                 r -= w;
@@ -446,10 +441,28 @@ impl Game {
             for &l in &legs {
                 keep[l] = true;
             }
+            // (a slam: the way out of the car, level, so its body backs clear first and every
+            // stroke comes down away from it; slammed where it stood, the body went back in at the
+            // car: of 13 dragged out, 7 slammed back into the cabin and died there)
+            let clear_of = (kind == Kind::Slam)
+                .then(|| {
+                    let (c, r, _, half) = self.car_box(d.car)?;
+                    let at = self.body_at(self.drag_body(d.id)?);
+                    let l = r.inverse() * (at - c);
+                    let out = (r * (l - l.clamp(-half, half))).with_y(0.0);
+                    let out = out.try_normalize().or_else(|| {
+                        // (over its plan still: out the nearer side)
+                        let side = if l.x >= 0.0 { Vec3::X } else { Vec3::NEG_X };
+                        Some((r * side).with_y(0.0).normalize_or_zero())
+                    })?;
+                    Some((d.car, out))
+                })
+                .flatten();
             if let Some(p) = self.spiders[i].poise.as_mut() {
                 p.pull[d.leg] = None;
                 p.speed = 0.4;
                 p.goal = (p.at, p.rot);
+
                 p.restep = Some(crate::poise::Restep {
                     far: 0.5,
                     out: 0.85,
@@ -493,6 +506,8 @@ impl Game {
                 combo: 0,
                 car_way: Vec3::ZERO,
                 pivot: Vec3::ZERO,
+                clear_of,
+                cleared: false,
             });
         } else {
             self.hold_let_go(&h);

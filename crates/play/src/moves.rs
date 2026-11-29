@@ -46,7 +46,8 @@
 //! - **Car flip** (`Kind::Flip`, D-209's third addition): an empty car someone stands beside, gripped
 //!   from below at its near sill between its wheels and rolled over its far wheels onto its side
 //!   toward them; coming down on someone's head or shoulders it crushes them (`Game::crushes`, the
-//!   world's rule for anything heavy). Off (`PLAY_SPIDER_CAR_FLIP=1`): through the menu it seldom reaches its stand.
+//!   world's rule for anything heavy). On in the menu since the owner's "keep and enable the flip
+//!   even if it doesn't work all the time" (2026-11-29); `PLAY_SPIDER_CAR_FLIP=0` off.
 //! - **Bite** (`Kind::Bite`): its head at them, as before (`spider_bites`).
 //!
 //! Behind the den's `moves` (`PLAY_SPIDER_MOVES=0` off).
@@ -190,6 +191,23 @@ const SLAM_DOWN: Vec3 = Vec3::new(1.0, -1.0, 2.2);
 const SLAM_RISE: f32 = 0.6;
 const SLAM_FALL: f32 = 0.18;
 const SLAMS: u32 = 8;
+/// A slam after a drag (`Act::clear_of`): before the first stroke its body backs out along the way
+/// out of the car on its other legs until the body it holds is `SLAM_CLEAR` m past the car's hull
+/// (`SLAM_CLEAR_HELD` m past it held, `SLAM_CLEAR_MOST` s at most, `SLAM_BACK_SPEED` m/s); each down stroke's foot is aimed at the
+/// one of `SLAM_DOWNS` (its own frame, the holding side's x) that lands furthest from the hull.
+const SLAM_CLEAR: f32 = 2.5;
+const SLAM_CLEAR_MOST: f32 = 4.0;
+const SLAM_CLEAR_HELD: f32 = 2.0;
+const SLAM_BACK_SPEED: f32 = 0.6;
+/// (and turned on its legs until its facing is square to the way out, along the car, no more than
+/// `SLAM_TURN_MOST` rad: its strokes come down ahead of it, so they land along the car, not at it)
+const SLAM_TURN_MOST: f32 = 1.2;
+const SLAM_DOWNS: [Vec3; 4] = [
+    SLAM_DOWN,
+    Vec3::new(1.5, -1.0, 1.7),
+    Vec3::new(0.5, -1.0, 2.3),
+    Vec3::new(1.3, -1.0, 1.2),
+];
 /// The lasso: lifted to `LASSO_UP`, wound back and thrown along the way to its mark over
 /// `LASSO_TIME` s.
 const LASSO_UP: Vec3 = Vec3::new(0.9, 1.4, 1.5);
@@ -432,6 +450,12 @@ pub(crate) struct Act {
     /// rolls over (the far wheels' feet, in the car's frame).
     pub(crate) car_way: Vec3,
     pub(crate) pivot: Vec3,
+    /// A slam after a drag (D-208's sixth addition, its owner's word 2026-11-29): the car they were
+    /// dragged out of and the way out of it (level), so its body backs clear and every stroke comes
+    /// down away from the car (`slam_clear`).
+    pub(crate) clear_of: Option<(usize, Vec3)>,
+    /// (and whether it has backed clear yet)
+    pub(crate) cleared: bool,
 }
 
 /// What a spider keeps of its moves: the one under way, what each came to, when it may choose
@@ -1313,6 +1337,8 @@ impl Game {
             combo,
             car_way: Vec3::ZERO,
             pivot: Vec3::ZERO,
+            clear_of: None,
+            cleared: false,
         });
     }
 
@@ -3224,6 +3250,64 @@ impl Game {
         if act.note.did {
             return self.done_work(i, act);
         }
+        // (after a drag: first backed clear of the car on its other legs, its holding foot kept
+        // where it is, turned along the car)
+        if let Some((car, out)) = act.clear_of
+            && !act.cleared
+        {
+            if std::mem::take(&mut act.fresh) {
+                let here = self.foot_local(i, first);
+                self.poise_raise(i, first, here, 0.1, 0.0);
+                let mut keep = [false; lab::spider::LEGS];
+                keep[first] = true;
+                if let Some(p) = self.spiders[i].poise.as_mut() {
+                    let facing = (p.rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+                    // (square to the way out, the nearer of its two ways)
+                    let along = Vec3::new(-out.z, 0.0, out.x);
+                    let along = if facing.dot(along) >= 0.0 {
+                        along
+                    } else {
+                        -along
+                    };
+                    let turn = (facing.x * along.z - facing.z * along.x)
+                        .atan2(facing.dot(along))
+                        .clamp(-SLAM_TURN_MOST, SLAM_TURN_MOST);
+                    p.speed = knob("SLAM_BACK_SPEED", SLAM_BACK_SPEED);
+                    p.goal = (
+                        p.at + out * knob("SLAM_CLEAR", SLAM_CLEAR),
+                        Quat::from_rotation_y(-turn * knob("SLAM_TURN", 1.0)) * p.rot,
+                    );
+                    p.restep = Some(crate::poise::Restep {
+                        far: 0.5,
+                        out: 0.85,
+                        keep,
+                        lost: Some(0.25),
+                        level: None,
+                        land: true,
+                        back: 0.0,
+                    });
+                }
+            }
+            let past = self.past_hull(car, prey_at);
+            if cfg!(test) && std::env::var_os("MOVES_SAY").is_some() {
+                let me = self.spiders[i].spider.torso_state(&self.world).0;
+                println!(
+                    "moves: slam clearing {elapsed:.2} s, the body {past:.2} m past the hull, its torso {:.2}",
+                    self.past_hull(car, me)
+                );
+            }
+            if past >= knob("SLAM_CLEAR_HELD", SLAM_CLEAR_HELD)
+                || elapsed >= knob("SLAM_CLEAR_MOST", SLAM_CLEAR_MOST)
+            {
+                act.cleared = true;
+                act.since = self.tick;
+                act.fresh = true;
+                if let Some(p) = self.spiders[i].poise.as_mut() {
+                    p.goal = (p.at, p.rot);
+                }
+            }
+            return still;
+        }
         let up = act.step % 2 == 0;
         let dur = if up {
             SLAM_RISE
@@ -3231,10 +3315,45 @@ impl Game {
             knob("SLAM_FALL", SLAM_FALL)
         };
         if std::mem::take(&mut act.fresh) {
-            let to = if up { side(SLAM_UP) } else { side(SLAM_DOWN) };
+            let to = if up {
+                side(SLAM_UP)
+            } else if let Some((car, _)) = act.clear_of
+                && let Some(p) = self.spiders[i].poise.as_ref()
+            {
+                // (after a drag: down where it lands furthest from the car's hull)
+                let (at, rot) = (p.at, p.rot);
+                SLAM_DOWNS
+                    .iter()
+                    .map(|&v| side(v))
+                    .max_by(|a, b| {
+                        self.past_hull(car, at + rot * *a)
+                            .total_cmp(&self.past_hull(car, at + rot * *b))
+                    })
+                    .unwrap_or(side(SLAM_DOWN))
+            } else {
+                side(SLAM_DOWN)
+            };
             self.poise_raise(i, first, to, dur, 0.0);
         }
         act.note.rose = act.note.rose.max(prey_at.y - act.from_y);
+        if cfg!(test) && std::env::var_os("MOVES_SAY").is_some() && act.clear_of.is_some() {
+            let (car, _) = act.clear_of.unwrap();
+            let me = self.spiders[i].spider.torso_state(&self.world).0;
+            let (pa, pg) = self.spiders[i]
+                .poise
+                .as_ref()
+                .map_or((Vec3::ZERO, Vec3::ZERO), |p| (p.at, p.goal.0));
+            println!(
+                "moves: slam step {} {elapsed:.2} s, the body {:.2} m past the hull, {:.2} up; its torso {:.2} past, poise at {:.2} goal {:.2} off, foot {:.2?}",
+                act.step,
+                self.past_hull(car, prey_at),
+                prey_at.y - act.from_y,
+                self.past_hull(car, me),
+                self.past_hull(car, pa),
+                (pg - pa).length(),
+                self.foot_local(i, first)
+            );
+        }
         if elapsed >= dur + if up { 0.0 } else { 0.15 } {
             // (a slam counted as each down stroke begins)
             if up {
