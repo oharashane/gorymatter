@@ -39,6 +39,7 @@ mod darkmagic;
 mod dealer;
 mod dog;
 mod doors;
+mod drag;
 mod dump;
 mod ebike;
 mod electric;
@@ -12275,6 +12276,7 @@ mod tests {
     mod race;
     mod rearview;
     mod reattach;
+    mod relentless;
     mod riders;
     mod risers;
     mod rival;

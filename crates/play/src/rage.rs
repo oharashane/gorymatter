@@ -155,6 +155,18 @@ pub(crate) struct Rage {
     /// Where it last saw or felt the car it goes for (spawnzs2: it charges there while it does not
     /// sense it, and gives up there).
     pub(crate) last: Option<Vec3>,
+    /// Whoever sat in the car it went berserk at (their id): its quarry through everything that
+    /// happens after, thrown, out, running, in another car, until they are dead or lost (D-208's
+    /// sixth addition; the owner, 2026-11-29: "yes, if player is still alive, it should be
+    /// relentless").
+    pub(crate) quarry: Option<u32>,
+    /// Dragging them out through a doorway (D-208's sixth addition, `drag`): the drag under way, the
+    /// cars it gave up dragging from (today's bite there), and what each drag came to.
+    pub(crate) drag: Option<crate::drag::Drag>,
+    pub(crate) drag_done: Vec<usize>,
+    pub(crate) dragged: Vec<crate::drag::Dragged>,
+    /// Each quarry it let go and why ("dead", "lost", "gone"), for a measure.
+    pub(crate) quarries: Vec<(u32, &'static str)>,
 }
 
 /// Spider `i` berserk at car `slot` from now, as a car driven past would set it off (for a scene or
@@ -204,8 +216,8 @@ impl Game {
     /// player outside the hospital's refuge sits in, with someone in it, however far and however
     /// fast it goes (D-182's berserk wants a car moving near it).
     fn berserk_car(&self, i: usize, pos: Vec3) -> Option<usize> {
-        // (the car of whoever it senses, spawnzs2)
-        if !self.spiders[i].berserk(self.tick) {
+        // (the car of whoever it senses, spawnzs2; relentless, its quarry's, D-208's sixth addition)
+        if !self.spiders[i].berserk(self.tick) && self.spiders[i].rage.quarry.is_none() {
             return None;
         }
         // (whoever it sees or feels, spawnzs2: before, the nearest player wherever they were)
@@ -562,8 +574,15 @@ impl Game {
             return None;
         }
         // what sets it off (again): a car with someone in it moving near
+        // (relentless, only the car its quarry is in, D-208's sixth addition)
+        let quarry_k = self.quarry_k(i);
         let near = (0..self.vehs.len())
             .filter(|&slot| self.peopled(slot))
+            .filter(|&slot| {
+                self.spiders[i].rage.quarry.is_none()
+                    || quarry_k
+                        .is_some_and(|k| self.aboard(k) == Some(crate::seats::Car::Jolt(slot)))
+            })
             .filter_map(|slot| {
                 let (c, _, v, _) = self.car_box(slot)?;
                 let d = (c - pos).with_y(0.0).length();
@@ -590,8 +609,49 @@ impl Game {
             _ => {}
         }
         let slot = self.spiders[i].rage.car?;
-        // (spawned and berserk, a car left empty is let go at once: it goes for whoever is nearest)
-        let left = slot < self.vehs.len() && self.spiders[i].berserk(tick) && !self.peopled(slot);
+        // (whoever sits in it its quarry from now, the driver first: relentless, D-208's sixth
+        // addition)
+        if self.den.tune.relentless
+            && self.spiders[i].rage.quarry.is_none()
+            && slot < self.vehs.len()
+            && let Some(k) = (0..self.players.len())
+                .filter(|&k| self.aboard(k) == Some(crate::seats::Car::Jolt(slot)))
+                .min_by_key(|&k| !matches!(self.players[k].mode, Mode::Drive { .. }))
+        {
+            self.spiders[i].rage.quarry = Some(self.players[k].id);
+            println!(
+                "play: a spider has player {} in the {} for its quarry",
+                self.players[k].id, self.vehs[slot].model
+            );
+        }
+        // (its quarry in the car, seated or thrown about in its cabin, D-208's sixth addition)
+        let held_in = if slot < self.vehs.len() {
+            self.quarry_in(i, slot)
+        } else {
+            None
+        };
+        // (held in its drag, they are its to finish dragging out: `drag_hold` lets the car go)
+        let dragging = self.spiders[i]
+            .rage
+            .drag
+            .as_ref()
+            .is_some_and(|d| d.car == slot && d.hold.is_some());
+        let quarry_out = self.spiders[i].rage.quarry.is_some() && held_in.is_none() && !dragging;
+        let held_in = held_in.or_else(|| {
+            if !dragging {
+                return None;
+            }
+            let k = self.quarry_k(i)?;
+            Some(crate::drag::QuarryIn {
+                k,
+                body: self.drag_body(self.players[k].id),
+                seated: false,
+            })
+        });
+        // (spawned and berserk, a car left empty is let go at once: it goes for whoever is nearest;
+        // relentless, a car its quarry is out of: it goes after them, D-208's sixth addition)
+        let left = slot < self.vehs.len()
+            && ((self.spiders[i].berserk(tick) && !self.peopled(slot)) || quarry_out);
         let r = &mut self.spiders[i].rage;
         if tick >= r.until || slot >= self.vehs.len() || left {
             r.car = None;
@@ -607,11 +667,29 @@ impl Game {
             r.door_held = None;
             r.at_car = None;
             r.last = None;
+            // (its quarry out of the car it was at: where they are now is where it last had them,
+            // D-208's sixth addition)
+            if quarry_out
+                && let Some(k) = self.quarry_k(i)
+                && self.spiders[i].wits.sensed != Some(k)
+                && let Some(at) = self.quarry_place(k)
+            {
+                self.spiders[i].wits.remember(at, pos, tick);
+            }
+            let r = &mut self.spiders[i].rage;
+            if let Some(d) = r.drag.take() {
+                self.drag_end(i, d, "the car let go");
+            }
+            self.spiders[i].rage.drag_done.clear();
             self.spiders[i].climb.sticky = false;
-            if self.spiders[i].poise.is_some() {
+            // (a move begun as the drag ended keeps its poise, D-208's sixth addition)
+            if self.spiders[i].poise.is_some() && self.spiders[i].moves.act.is_none() {
                 self.poise_end(i);
             }
-            self.tell_eyes(i, false);
+            // (relentless, its eyes stay hot: it is after them still)
+            if self.spiders[i].rage.quarry.is_none() {
+                self.tell_eyes(i, false);
+            }
             return None;
         }
         // (its eyes hot, told now and again while it lasts, D-187)
@@ -634,7 +712,8 @@ impl Game {
         let last = self.spiders[i].rage.last.unwrap_or(c);
         // (at the car with someone still in it, it keeps at it: the chase's while runs from when
         // it last had them in reach or saw them drive near)
-        if self.peopled(slot) && self.off_car(slot, pos) < ON_IT {
+        let occupied = self.peopled(slot) || held_in.is_some();
+        if occupied && self.off_car(slot, pos) < ON_IT {
             self.spiders[i].rage.until = tick + (FOR / DT) as u64;
         }
         let gap = (c - pos).with_y(0.0).length();
@@ -654,6 +733,13 @@ impl Game {
                 self.body_points(k)
                     .into_iter()
                     .max_by(|a, b| a.y.total_cmp(&b.y))
+            })
+            // (its quarry thrown about in the cabin: their body, D-208's sixth addition)
+            .or_else(|| {
+                held_in
+                    .filter(|q| !q.seated)
+                    .and_then(|q| q.body)
+                    .and_then(|b| pose(&self.world, b).map(|p| p.0))
             });
         // (of the windows near them, the one it is nearest the outside of, weighed by how near
         // them it is: walked at straight, round the car to the far one it shoved the car along)
@@ -715,7 +801,7 @@ impl Game {
         let tearing = self.spiders[i].rage.tear.is_some();
         if (tearing || (!waited && on_it))
             && self.spiders[i].rage.rip.is_none()
-            && let Some(head) = inside.or_else(|| (tearing && self.peopled(slot)).then_some(c))
+            && let Some(head) = inside.or_else(|| (tearing && occupied).then_some(c))
             && let Some((dir, speed)) = self.tear_way(i, slot, pos, head)
         {
             let r = &mut self.spiders[i].rage;
@@ -723,6 +809,22 @@ impl Game {
             r.reach = None;
             r.backing = false;
             r.way = "tear";
+            return Some((dir, speed));
+        }
+        // (the door off: its quarry by the doorway gripped by a front foot and dragged out through
+        // it, D-208's sixth addition; under way, it is seen through; given up, the bite as before)
+        if self.den.tune.drag
+            && self.spiders[i].rage.rip.is_none()
+            && let Some(q) = held_in
+            && !self.spiders[i].rage.drag_done.contains(&slot)
+            && let Some((dir, speed)) = self.drag_way(i, slot, pos, q)
+        {
+            let r = &mut self.spiders[i].rage;
+            r.strike = None;
+            r.reach = None;
+            r.backing = false;
+            r.reach_in = None;
+            r.way = "drag";
             return Some((dir, speed));
         }
         // (a door that held, or one just off: the wait as the tear left it)
@@ -734,7 +836,7 @@ impl Game {
             || (on_it && self.on_top(slot, pos));
         // (whoever sits inside, or the car's middle while someone is still in it: a tick without
         // their points does not end the pull)
-        let them = inside.or_else(|| self.peopled(slot).then_some(c));
+        let them = inside.or_else(|| occupied.then_some(c));
         if waited
             && let Some(head) = them
             && let Some((dir, speed)) = self.rip_way(i, slot, pos, head)

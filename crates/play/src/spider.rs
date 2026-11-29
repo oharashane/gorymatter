@@ -1069,8 +1069,10 @@ impl Game {
                 self.learn_tick(i, ground);
                 continue;
             }
-            // (what its feet hold in a move, every step, D-209)
+            // (what its feet hold in a move, every step, D-209; and in a drag, D-208's sixth
+            // addition)
             self.moves_hold(i);
+            self.drag_hold(i);
             if self.spiders[i].wait > 0 {
                 self.spiders[i].wait -= 1;
                 self.walk_spider(i);
@@ -1079,8 +1081,12 @@ impl Game {
             // told: the way to the nearest player in range (not in the hospital's refuge,
             // D-86), or to stand
             let refuge = self.refuge();
-            // (spawned and berserk, D-177's addition: its eyes hot from its moment on)
-            let berserk = self.spiders[i].berserk(self.tick);
+            // (its quarry dead or lost: let go, D-208's sixth addition)
+            self.quarry_tick(i, after[i].map(|j| prey[j].k));
+            // (spawned and berserk, D-177's addition: its eyes hot from its moment on; or relentless
+            // after its quarry, D-208's sixth addition)
+            let berserk =
+                self.spiders[i].berserk(self.tick) || self.spiders[i].rage.quarry.is_some();
             if berserk {
                 self.berserk_eyes(i);
             }
@@ -1807,7 +1813,18 @@ impl Game {
                         .collect()
                 }
                 None if self.open_seat(k) || closed.is_some() => self.body_points(k),
-                None => continue,
+                None => {
+                    // (down, their body touched by the jaws of a spider whose quarry they are,
+                    // D-208's sixth addition)
+                    if let Mode::Thrown { body, .. } = p.mode
+                        && let Some(&(i, _, _)) = jaws.iter().find(|&&(i, _, _)| {
+                            self.spiders[i].rage.quarry == Some(p.id) && self.head_touches(i, body)
+                        })
+                    {
+                        bitten.push((k, i));
+                    }
+                    continue;
+                }
             };
             if closed.is_some() {
                 // (its head and fangs, come in through a broken window or an open door, touching the
