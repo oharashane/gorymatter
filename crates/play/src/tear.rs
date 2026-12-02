@@ -23,6 +23,13 @@
 //!   hinge tears. Before the pull the other front foot is swung onto the door too if it reaches
 //!   (the owner, 2026-11-28, "yes" to both front feet); `HAUL_AFTER` s into the pull its body is
 //!   walked back out from the car with those legs left to straighten (the haul). Its grip broken or `PULL_MOST` s gone, it grips again.
+//! - **Two feet on a door that holds** (D-208's eighth addition, `tear_add`): `ADD_AFTER` s into a
+//!   one-foot pull with the door still on, the first foot held where it grips, its body closes in
+//!   until the door is on its middle line ahead, the other front foot's hip is let in (D-209's
+//!   addition) and that foot swung onto the door's nearer face; then both pull. One grip holds 49 kN
+//!   and the caged police car's hinge is judged by its force alone, 52.8 kN; a truck's by its twist.
+//!   On the way to its stand it steps out from the car first and turns by one side when the way is
+//!   behind it.
 //! - **High doors** (D-208's third addition): a truck's door stands higher than its hips, and a leg
 //!   cannot set a foot close in and high, so the grip goes low on it (`GRIP_OVER`, `GRIP_EDGE`), it
 //!   stands further out (`REACH_HIGH`) and taller (`RISE_MOST`), and pulls down as well as out
@@ -66,6 +73,16 @@ const FACING: f32 = 0.92;
 const TURN_SPEED: f32 = 0.12;
 const STAND_NEAR: f32 = 0.7;
 const GO_MOST: f32 = 10.0;
+/// Walking to its stand on the door's side: nearer the hull than `CLEAR_NEAR` m it steps straight
+/// out first; more than `CLEAR_ALONG` m along the car from its stand it walks `CLEAR_OUT` m further
+/// out than it (D-208's eighth addition, as `rage`'s walk round to an opening).
+const CLEAR_NEAR: f32 = 1.2;
+const CLEAR_ALONG: f32 = 0.8;
+const CLEAR_OUT: f32 = 1.2;
+/// Its way more than this far behind it (the cosine of the angle off its facing), the way it is
+/// told is `BEHIND_TURN` rad off its facing on the way's side, so it turns by one side.
+const BEHIND_DOT: f32 = -0.3;
+const BEHIND_TURN: f32 = 1.75;
 /// Its walk to a door on the car's far side may take this long (s), round the car's nearer end
 /// (`round_end`), out `END_CLEAR` m from its plan.
 const GO_MOST_FAR: f32 = 30.0;
@@ -129,6 +146,22 @@ const HAUL: f32 = 1.6;
 const HAUL_SPEED: f32 = 0.5;
 const TRIES: u32 = 3;
 const TEAR_MOST: f32 = 45.0;
+/// A door that still holds `ADD_AFTER` s into a one-foot pull, the first foot gripping it: the
+/// other front foot is swung onto it as well, its hip let in past its travel toward the middle line
+/// (`moves::FRONT_IN`, D-209's addition: the front legs can meet), onto the face of the door that
+/// faces that hip, `ADD_ALONG` of its half length from its middle toward its free edge, at the first
+/// grip's height; `ADD_SWINGS` swings at most; once it grips, the pull runs `ADD_PULL` s more,
+/// both legs drawn the first leg's way (D-208's eighth addition: one grip lets go past `GRIP` times
+/// its weight, 49 kN, and the caged police car's hinge is judged by its force alone, 52.8 kN).
+const ADD_AFTER: f32 = 1.5;
+const ADD_ALONG: f32 = 0.5;
+const ADD_SWINGS: u32 = 2;
+const ADD_PULL: f32 = 6.0;
+/// While that foot is swung, the first held where it grips, its body closes in on its legs until
+/// the spot is `ADD_REACH` m out from that foot's hip, `ADD_CLOSE` m at most.
+const ADD_REACH: f32 = 1.7;
+const ADD_CLOSE: f32 = 1.4;
+const ADD_AHEAD: f32 = 1.9;
 /// The door off, it holds it `LET_AFTER` s, then lets go and sets its foot down over `LET_TIME` s.
 const LET_AFTER: f32 = 0.5;
 const LET_TIME: f32 = 0.7;
@@ -189,6 +222,14 @@ fn takes_door() -> bool {
     *T.get_or_init(|| std::env::var("PLAY_SPIDER_TEAR_TAKE").map_or(true, |v| v.trim() != "0"))
 }
 
+/// The other front foot added to a door that held one leg's pull (D-208's eighth addition):
+/// `PLAY_SPIDER_TEAR_ADD=0` for one foot's pull as before.
+fn adds_second() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var("PLAY_SPIDER_TEAR_ADD").map_or(true, |v| v.trim() != "0"))
+        && knob("ADD", 1.0) > 0.5
+}
+
 /// `PLAY_SPIDER_TEAR_TWO=1`: both front feet and the haul.
 fn two_feet() -> bool {
     two_mode() == 1
@@ -245,6 +286,12 @@ pub(crate) struct Tear {
     /// Whether the door was gripped low as a high door when this pull began: its aim in is then
     /// `PULL_IN_HIGH` (D-208's fourth addition).
     pub(crate) high_pull: bool,
+    /// The other front foot added to a door that held one leg's pull (D-208's eighth addition):
+    /// when it was raised, which leg, whether it has been swung, how many swings, and since when
+    /// it holds the door (s into the pull).
+    pub(crate) added: Option<(u64, usize, bool)>,
+    pub(crate) added_swings: u32,
+    pub(crate) added_at: Option<f32>,
 }
 
 /// What a tear came to, for a measure: the door's ratings (its latch N, its hinge N and N·m), the
@@ -259,6 +306,9 @@ pub(crate) struct Torn {
     pub(crate) off: Option<f32>,
     pub(crate) secs: f32,
     pub(crate) tries: u32,
+    /// How many feet pulled on it when it came off (D-208's eighth addition: 2 once the other
+    /// front foot took hold too).
+    pub(crate) feet: u32,
 }
 
 /// A door as it hangs now: its body, its middle, its outward way, the way from its hinge to its
@@ -455,6 +505,9 @@ impl Game {
                     rise_from: pos.y,
                     brace: None,
                     high_pull: false,
+                    added: None,
+                    added_swings: 0,
+                    added_at: None,
                     far: self.door(slot, panel).is_some_and(|d| {
                         (pos - d.c).dot(d.n.with_y(0.0).normalize_or_zero()) < 0.0
                     }),
@@ -481,6 +534,11 @@ impl Game {
         if !on && tear.phase != Phase::Let {
             tear.note.off = Some(all);
             tear.note.tries = tear.tries;
+            tear.note.feet = if tear.phase == Phase::Pull {
+                tear.legs.iter().filter(|g| **g).count() as u32
+            } else {
+                0
+            };
             println!(
                 "play: a spider tore a door off a {}: its latch carried {:.1} of {:.1} kN, its hinge {:.1} of {:.1} kN and {:.1} of {:.1} kN·m at most, {:.1} s after it went for it, {} pulls",
                 self.vehs[slot].model,
@@ -610,16 +668,44 @@ impl Game {
                 if off.length() > knob("STAND_NEAR", STAND_NEAR) && elapsed < go_most {
                     // (round the car, not through it: aimed further out while on its far side)
                     let behind = (pos - d.c).dot(closed_n) < 0.0;
+                    // (on the near side and in close, it steps straight out first; along the car
+                    // it keeps out of its legs' reach of the side, as at an opening (D-208's fifth
+                    // addition): set down 0.9 m from a pickup's bed it stood facing the bed for
+                    // the whole 10 s, its legs on the truck, D-208's eighth addition)
+                    let clear = knob("STAND_CLEAR", 1.0) > 0.5;
+                    let along = (stand - pos).with_y(0.0) - closed_n * (stand - pos).dot(closed_n);
                     let go = if behind && round_ends() {
                         // (a long car: round its nearer end first, D-208's third addition)
                         self.round_end(slot, pos, d.c, closed_n, stand)
                     } else if behind {
                         stand + closed_n * 2.5
+                    } else if clear && self.off_car(slot, pos) < knob("CLEAR_NEAR", CLEAR_NEAR) {
+                        pos + closed_n * 1.0
+                    } else if clear && along.length() > knob("CLEAR_ALONG", CLEAR_ALONG) {
+                        stand + closed_n * CLEAR_OUT
                     } else {
                         stand
                     };
+                    // (its way behind it: turned toward it by one side, the way told it a
+                    // quarter turn and more off its facing that side; told the way itself, nearly
+                    // straight behind, its walk's turn changed side tick by tick and it stood
+                    // facing the car 10 s, D-208's eighth addition)
+                    let way = (go - pos).with_y(0.0).normalize_or_zero();
+                    let facing = (self.spiders[i].spider.torso_state(&self.world).1 * Vec3::Z)
+                        .with_y(0.0)
+                        .normalize_or_zero();
+                    let way = if clear && facing.dot(way) < BEHIND_DOT {
+                        let side = if facing.cross(way).y >= 0.0 {
+                            1.0
+                        } else {
+                            -1.0
+                        };
+                        Quat::from_rotation_y(side * BEHIND_TURN) * facing
+                    } else {
+                        way
+                    };
                     self.spiders[i].rage.tear = Some(tear);
-                    return Some(((go - pos).with_y(0.0).normalize_or_zero(), 0.6));
+                    return Some((way, 0.6));
                 }
                 // (turned to face the car by its walk: a poise does not turn it far)
                 let facing = self.spiders[i].spider.torso_state(&self.world).1 * Vec3::Z;
@@ -965,6 +1051,18 @@ impl Game {
                 } else {
                     (f32::INFINITY, knob("PULL_MOST", PULL_MOST))
                 };
+                let pull_most = if tear.added.is_some() {
+                    pull_most.max(tear.added_at.unwrap_or(elapsed) + knob("ADD_PULL", ADD_PULL))
+                } else {
+                    pull_most
+                };
+                // (the door held one leg's pull: the other front foot onto it too)
+                self.tear_add(i, &mut tear, &d, grip, elapsed, inward);
+                // (every leg on the door drawn the first leg's way, from where each took hold)
+                let lead = (0..lab::spider::LEGS)
+                    .find(|&l| tear.legs[l] && Some(l) != tear.added.map(|a| a.1));
+                let lead_way =
+                    lead.map(|l| (b.hip(l) - tear.from[l]).with_y(0.0).normalize_or_zero());
                 let mut holding = false;
                 for leg in 0..lab::spider::LEGS {
                     if !tear.legs[leg] {
@@ -976,9 +1074,24 @@ impl Game {
                     }
                     tear.note.grip = tear.note.grip.max(s.climb.need[leg] * weight);
                     let from = tear.from[leg];
-                    let toward = (b.hip(leg) - from).with_y(0.0).normalize_or_zero();
+                    let second = Some(leg) == tear.added.map(|a| a.1);
+                    let toward = match lead_way {
+                        Some(w) if second => w,
+                        _ => (b.hip(leg) - from).with_y(0.0).normalize_or_zero(),
+                    };
+                    let closing = tear.added.is_some() && tear.added_at.is_none();
+                    let k = if tear.added_at.is_some() {
+                        let e = (elapsed - tear.added_at.unwrap_or(elapsed)) / PULL_RAMP;
+                        let e = e.clamp(0.0, 1.0);
+                        e * e * (3.0 - 2.0 * e)
+                    } else {
+                        k
+                    };
                     if let Some(p) = self.spiders[i].poise.as_mut() {
-                        p.pull[leg] = if elapsed < haul_after {
+                        p.pull[leg] = if closing {
+                            // (held on the door while its body closes in for the other foot)
+                            None
+                        } else if elapsed < haul_after {
                             Some(from + (toward * inw + Vec3::Y * up) * k)
                         } else {
                             // (the haul: the leg left to follow its hold, so it straightens)
@@ -1157,9 +1270,198 @@ impl Game {
         Some(self.hold_on(h.body, hit - closed_n * GRIP_IN))
     }
 
+    /// Spider `i`'s door held one leg's pull `ADD_AFTER` s with that foot gripping it: its other
+    /// front foot raised, its hip let in toward the middle line (D-209's addition), swung onto the
+    /// face of the door that faces that hip and taking hold of it; from then it pulls too (D-208's
+    /// eighth addition). `grip` is the first grip's point (its height is kept).
+    #[allow(clippy::too_many_arguments)]
+    fn tear_add(
+        &mut self,
+        i: usize,
+        tear: &mut Tear,
+        d: &Door,
+        grip: Vec3,
+        elapsed: f32,
+        inward: Vec3,
+    ) {
+        if !adds_second() || two_mode() != 0 {
+            return;
+        }
+        let tick = self.tick;
+        let say = cfg!(test) && std::env::var_os("TEAR_SAY").is_some();
+        match tear.added {
+            None => {
+                let on: Vec<usize> = (0..lab::spider::LEGS).filter(|&l| tear.legs[l]).collect();
+                let [first] = on[..] else {
+                    return;
+                };
+                if !tear.pair.contains(&first)
+                    || tear.added_swings >= ADD_SWINGS
+                    || elapsed < knob("ADD_AFTER", ADD_AFTER)
+                {
+                    return;
+                }
+                let s = &self.spiders[i];
+                if !(s.climb.feet[first].is_some_and(|f| f.2 == d.body)
+                    && s.climb.grips[first].is_some())
+                {
+                    return;
+                }
+                let other = if first == tear.pair[0] {
+                    tear.pair[1]
+                } else {
+                    tear.pair[0]
+                };
+                self.spiders[i]
+                    .spider
+                    .set_front_in(&mut self.world, knob("FRONT_IN", crate::moves::FRONT_IN));
+                let ready = self.foot_local(i, other) + Vec3::new(0.0, READY_UP, -READY_BACK);
+                self.poise_raise(i, other, ready, READY_TIME, 0.3);
+                tear.added = Some((tick, other, false));
+                if say {
+                    println!(
+                        "tear: the door held leg {first}'s pull {elapsed:.1} s: leg {other} raised for it"
+                    );
+                }
+            }
+            Some((t, l, stepped)) => {
+                if tear.legs[l] {
+                    return;
+                }
+                let (spot, foot, hip) = {
+                    let s = &self.spiders[i];
+                    let b = s.spider.build;
+                    let (at, now, _, _) = s.spider.torso_state(&self.world);
+                    let hip = at + now * b.hip(l);
+                    let side = if (hip - d.c).dot(d.n) >= 0.0 {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    let up = (grip - d.c).dot(d.up);
+                    (
+                        d.c + d.n * side * (d.half_thin - GRIP_IN)
+                            + d.free * d.half_free * knob("ADD_ALONG", ADD_ALONG)
+                            + d.up * up,
+                        s.spider.feet(&self.world)[l],
+                        hip,
+                    )
+                };
+                // (its body closed in on its legs until that spot is `ADD_REACH` m out from the
+                // hip, `ADD_CLOSE` m at most from where it pulled; the first foot held on the door)
+                if let Some(p) = self.spiders[i].poise.as_mut() {
+                    let goal = if knob("ADD_MID", 1.0) > 0.5 {
+                        // (the spot on its middle line `ADD_AHEAD` m ahead, where both front
+                        // feet reach with their hips let in, as for the rip, D-209's addition)
+                        spot - p.rot * Vec3::new(0.0, 0.0, knob("ADD_AHEAD", ADD_AHEAD))
+                    } else {
+                        let off = (spot - hip).with_y(0.0);
+                        let want = (off.length() - knob("ADD_REACH", ADD_REACH)).max(0.0);
+                        p.at + off.normalize_or_zero() * want
+                    };
+                    let base = tear.back - inward * knob("BACK", BACK);
+                    let goal = base
+                        + (goal - base)
+                            .with_y(0.0)
+                            .clamp_length_max(knob("ADD_CLOSE", ADD_CLOSE));
+                    p.goal = (goal.with_y(p.goal.0.y), p.goal.1);
+                    p.speed = 0.4;
+                }
+                if !stepped && tick >= t + (READY_TIME / DT) as u64 {
+                    let (hold, to) = self.hold_on(d.body, spot);
+                    self.poise_step(i, l, hold, to, SWING_LIFT, SWING_TIME);
+                    tear.added = Some((t, l, true));
+                }
+                let rel = foot - d.c;
+                let at_door = (rel.dot(d.n).abs() - d.half_thin) < AT_DOOR
+                    && rel.dot(d.free).abs() < d.half_free
+                    && rel.dot(d.up).abs() < d.half_up;
+                // (landed short: its aim carried on past by its miss, as the first foot's is)
+                if stepped
+                    && !at_door
+                    && knob("ADD_FEEL", 1.0) > 0.5
+                    && let Some(p) = self.spiders[i].poise.as_mut()
+                    && let lab::spider_climb::Foot::Held {
+                        on: Some(body),
+                        at: held,
+                    } = p.feet[l]
+                    && body == d.body
+                    && let Some((dp, dq)) = pose(&self.world, d.body)
+                {
+                    let miss = dq.inverse() * (spot - foot);
+                    let aim = dq.inverse() * (spot - dp);
+                    let next = held + miss * FEEL * DT;
+                    let next = aim + (next - aim).clamp_length_max(FEEL_MOST);
+                    p.feet[l] = lab::spider_climb::Foot::Held {
+                        on: Some(body),
+                        at: next,
+                    };
+                }
+                let c = &mut self.spiders[i].climb;
+                let mut choose = c.choose.unwrap_or([None; lab::spider::LEGS]);
+                choose[l] = if at_door { None } else { Some(false) };
+                c.choose = Some(choose);
+                c.take[l] = Some(d.body);
+                let holds = c.feet[l].is_some_and(|f| f.2 == d.body) && c.grips[l].is_some();
+                if holds {
+                    tear.legs[l] = true;
+                    for k in 0..lab::spider::LEGS {
+                        if tear.legs[k] {
+                            tear.from[k] = self.foot_local(i, k);
+                        }
+                    }
+                    tear.added_at = Some(elapsed);
+                    // (and its body backs away again as both pull)
+                    if let Some(p) = self.spiders[i].poise.as_mut() {
+                        p.goal = (tear.back - inward * knob("BACK", BACK), p.goal.1);
+                        p.speed = 0.3;
+                    }
+                    if say {
+                        println!(
+                            "tear: leg {l} took hold of the door too, {elapsed:.1} s into the pull"
+                        );
+                    }
+                } else if tick > t + ((READY_TIME + SWING_TIME + GRIP_WAIT) / DT) as u64 {
+                    tear.added_swings += 1;
+                    if say {
+                        println!(
+                            "tear: leg {l}'s swing onto the door ended {:.2} m out from its face, {:.2} along, {:.2} up, {:.2} from its spot",
+                            rel.dot(d.n).abs() - d.half_thin,
+                            rel.dot(d.free),
+                            rel.dot(d.up),
+                            foot.distance(spot)
+                        );
+                    }
+                    if tear.added_swings < ADD_SWINGS {
+                        let ready = self.foot_local(i, l) + Vec3::new(0.0, READY_UP, -READY_BACK);
+                        self.poise_raise(i, l, ready, READY_TIME, 0.3);
+                        tear.added = Some((tick, l, false));
+                    } else {
+                        tear.added = None;
+                        if let Some(p) = self.spiders[i].poise.as_mut() {
+                            p.goal = (tear.back - inward * knob("BACK", BACK), p.goal.1);
+                            p.speed = 0.3;
+                        }
+                        for k in 0..lab::spider::LEGS {
+                            if tear.legs[k] {
+                                tear.from[k] = self.foot_local(i, k);
+                            }
+                        }
+                        if let Some(mut ch) = self.spiders[i].climb.choose {
+                            ch[l] = None;
+                            self.spiders[i].climb.choose = Some(ch);
+                        }
+                        self.spiders[i].climb.take[l] = None;
+                    }
+                }
+            }
+        }
+    }
+
     /// Spider `i`'s pull not done: off the door and gripping again from where it stands to, or after
     /// `TRIES` pulls the door given up. Whether it goes on.
     fn tear_again(&mut self, i: usize, tear: &mut Tear) -> bool {
+        self.spiders[i].spider.set_front_in(&mut self.world, 0.0);
         self.spiders[i].climb.choose = None;
         self.spiders[i].climb.take = [None; lab::spider::LEGS];
         if self.spiders[i].poise.is_some() {
@@ -1171,6 +1473,9 @@ impl Game {
         }
         tear.phase = Phase::Stand;
         tear.second_done = false;
+        tear.added = None;
+        tear.added_swings = 0;
+        tear.added_at = None;
         tear.since = self.tick;
         true
     }
@@ -1178,6 +1483,7 @@ impl Game {
     /// Spider `i`'s tear over (noted, for a measure): off its poise; `done`, the door is not gone
     /// for again (off, or it held: then the roof at once, `rage`).
     fn tear_end(&mut self, i: usize, mut tear: Tear, done: bool) {
+        self.spiders[i].spider.set_front_in(&mut self.world, 0.0);
         self.spiders[i].climb.choose = None;
         self.spiders[i].climb.take = [None; lab::spider::LEGS];
         if self.spiders[i].poise.is_some() {
