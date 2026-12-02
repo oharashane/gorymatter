@@ -58,6 +58,7 @@ mod grow;
 mod guns;
 mod gunship;
 mod gym;
+mod hack;
 mod hands;
 mod hear;
 mod heli;
@@ -775,6 +776,14 @@ enum Cmd {
         mode: Option<String>,
         picks: Vec<u64>,
     },
+    /// An order to hacked robots from a page's command mode (D-212).
+    Hack {
+        id: u32,
+        units: Vec<String>,
+        what: String,
+        dir: Option<[f32; 3]>,
+        queue: bool,
+    },
 }
 
 /// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
@@ -817,6 +826,26 @@ struct DarkWords {
     mode: Option<String>,
     #[serde(default)]
     picks: Vec<u64>,
+}
+
+/// An order to hacked robots as a page sends it (`{"hack": {"do": "go", "units": ["r3"], "dir": [x,
+/// y, z], "queue": false}}`, D-212): what to do, its own units by key (none: its latest), the
+/// click's way from the eye, and whether it is queued after what they do.
+#[derive(Deserialize)]
+struct HackSaid {
+    hack: HackWords,
+}
+
+#[derive(Deserialize)]
+struct HackWords {
+    #[serde(rename = "do")]
+    what: String,
+    #[serde(default)]
+    units: Vec<String>,
+    #[serde(default)]
+    dir: Option<[f32; 3]>,
+    #[serde(default)]
+    queue: bool,
 }
 
 /// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads"), and
@@ -1633,6 +1662,8 @@ struct Game {
     spells: spells::Spells,
     /// Dark magic's casts, the caster, the kinds' numbers (D-203).
     dark: darkmagic::Dark,
+    /// The robot hack's holds, its hacked units, the network's purge (D-212).
+    hacks: hack::Hacks,
     machine: Option<wands::Machine>,
     /// The arms left as the walk has them (D-104's measures, the arms against none).
     no_arms: bool,
@@ -2615,6 +2646,7 @@ impl Game {
             loose: Vec::new(),
             spells: spells::Spells::made(root),
             dark: darkmagic::Dark::made(root),
+            hacks: hack::Hacks::default(),
             machine: None,
             no_arms: false,
             pulses: Vec::new(),
@@ -7322,6 +7354,8 @@ impl Game {
         self.gunship_demo();
         // (for pictures, the robots' fire dog, D-207)
         self.dogs_demo();
+        // (for pictures, a robot to hack and a zombie to send it at, D-212)
+        self.hack_demo();
         // (for pictures, a friend's rescue from a robot's bubble, D-194)
         self.bubble_demo();
         // (for pictures, D-172's hands and doors)
@@ -7570,6 +7604,8 @@ impl Game {
         // (a body loose in a car's cabin stands on its floor, D-171)
         self.cabin_floors();
         // (the black robots walk, D-183)
+        // (the robot hack: holds, hacked units, the network after them, D-212)
+        self.hack_tick();
         // (the robots' base: who is wanted, every base robot's mind, D-189)
         self.base_tick();
         self.troopers_tick();
@@ -11433,6 +11469,22 @@ fn session(
                     picks,
                 });
             }
+        } else if let Ok(said) = serde_json::from_str::<HackSaid>(&t) {
+            // orders to hacked robots (D-212): their own bucket
+            if s.allow(net::Kind::Hack) {
+                let mut units = said.hack.units;
+                units.truncate(16);
+                units.iter_mut().for_each(|u| u.truncate(12));
+                let mut what = said.hack.what;
+                what.truncate(12);
+                s.send(Cmd::Hack {
+                    id,
+                    units,
+                    what,
+                    dir: said.hack.dir,
+                    queue: said.hack.queue,
+                });
+            }
         } else if let Ok(pick) = serde_json::from_str::<cab::Pick>(&t) {
             // (a rider's pick on a cab's screen: the bucket for the rest, D-159)
             if s.allow(net::Kind::Other) {
@@ -11844,6 +11896,13 @@ impl Game {
                     mode,
                     picks,
                 }) => self.dark_cast_words(id, client, &words, mode.as_deref(), &picks),
+                Ok(Cmd::Hack {
+                    id,
+                    units,
+                    what,
+                    dir,
+                    queue,
+                }) => self.hack_order(id, &units, &what, dir, queue),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(self.lab_cmd(ask.req));
                 }
@@ -12302,6 +12361,7 @@ mod tests {
     mod getup;
     mod grip;
     mod gunship;
+    mod hack;
     mod hands;
     mod harden;
     mod heli;

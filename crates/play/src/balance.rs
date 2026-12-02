@@ -513,6 +513,8 @@ impl Game {
                         Task::Fetch { .. } => "fetch",
                         Task::Load { .. } => "load",
                         Task::Back => "back",
+                        Task::Hacked => "hacked",
+                        Task::Purge { .. } => "purge",
                     },
                 ),
                 None => (false, false, "none"),

@@ -1,0 +1,17 @@
+title: The robot hack
+kind: feature
+summary: A spell on the wand's sixth key that makes a robot yours: held on it a few seconds, it takes orders, a point to go to, something to attack, a place to guard, you to follow, and shows you what it sees; the other robots find it and take it back.
+order: 537
+decisions: D-212
+words: hack, hacked, robot hack, command mode, minimap, robot camera
+files: crates/play/src/hack.rs crates/play/src/base.rs crates/play/src/dog.rs crates/play/src/police.rs crates/play/src/gunship.rs
+tests: crates/play/src/tests/hack.rs
+films: train/runs/hack/*.mp4
+
+The owner set the zombie herd and the robot hack apart: the herd is chaotic and many, the robot hack "precise and few" [D-212]. Neither is steered by hand: "RTS-style orders, no direct steering: units keep their own physics and brains and take goals" [D-212], and in real time only, because the game is played together.
+
+The hack is one of the spells on the wand ([[tour/spells]]). Held on a robot, a police robot on foot, the fire dog ([[tour/fire-dog]]), a police car or the attack helicopter, the aim kept on it and nothing in the way, a ring round the crosshair fills, and when it is full the unit is yours. He asked for "all of them" [D-212], and for many at once in a way: "one each at a time, but will continue following orders when switching to other ones" [D-212]. Nobody owns a hacked robot for good either: "yes because they have no masters, will take commands from anyone" [D-212].
+
+Holding F frees a cursor. A click on the ground sends your unit there, a click on someone or something sends it to attack, shift queues the next, the right button has it follow you, G has it guard a place and X sends the dog to blow itself up where the cursor is. Each order is carried out by the unit's own brain, on its own legs or wheels or rotor ([[tour/robots]], [[tour/police-robots]]).
+
+He wanted to see through it: "a robot camera view and minimap/hud would be cool" [D-212]. A small picture at the top left shows what the unit sees from its head, and the minimap above it is always on screen for everyone; while you hold a unit it shows what the robots know of the town, where every player is among them. The robots do not let it go on: in a while they know, come for it, strike it and take it back.

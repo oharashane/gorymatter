@@ -245,6 +245,10 @@ pub(crate) enum Task {
     Load { who: u32 },
     /// Back to its post or its round.
     Back,
+    /// Hacked (D-212): it does what its hacker orders (`Brain::hack`), nothing of its own.
+    Hacked,
+    /// After a hacked unit of the network (D-212): to strike it and take it back.
+    Purge { unit: crate::hack::Unit },
 }
 
 /// What a blow is aimed at.
@@ -254,6 +258,8 @@ pub(crate) enum Aim {
     Player(u32),
     /// Not a blow: the arm reached out straight at someone to take hold of them.
     Reach,
+    /// A robot or the fire dog (D-212: a hacked one, or one a hacked robot is sent at).
+    Unit(crate::hack::Unit),
 }
 
 /// A blow under way: when it began, where it is aimed (the world), at what, and what it has done.
@@ -304,6 +310,8 @@ pub(crate) struct Brain {
     fell_zap: Option<(u64, Vec3)>,
     /// Its walk's name, for the one made in its place.
     pub(crate) walk: &'static str,
+    /// Hacked by a player (D-212): who, since when, its orders, the network's purge.
+    pub(crate) hack: Option<crate::hack::Hacked>,
 }
 
 /// A robot's right shoulder: its upper arm's end toward its chest.
@@ -537,6 +545,7 @@ impl Brain {
             zaps: 0,
             zap_busy: 0,
             fell_zap: None,
+            hack: None,
         }
     }
 
@@ -2183,6 +2192,8 @@ impl Game {
         fresh.pace = pace;
         fresh.mood = self.troopers.list[t].mood;
         let mut old = std::mem::replace(&mut self.troopers.list[t], fresh);
+        // (the same robot: its serial kept, D-212)
+        self.troopers.list[t].serial = old.serial;
         if let Some(mut b) = old.brain.take() {
             b.zapped = Some(tick);
             b.no_place = false;
@@ -2343,6 +2354,18 @@ impl Game {
         if tick % THINK != 0 {
             return;
         }
+        // hacked, or after a hacked one (D-212): its orders, nothing of its own
+        match self.troopers.list[t].brain.as_deref().map(|b| b.task) {
+            Some(Task::Hacked) => {
+                self.hacked_mind(t);
+                return;
+            }
+            Some(Task::Purge { unit }) => {
+                self.purge_mind(t, unit);
+                return;
+            }
+            _ => {}
+        }
         // a zombie in its way, or in the base, is struck
         let task = self.troopers.list[t]
             .brain
@@ -2462,6 +2485,7 @@ impl Game {
                 }
             }
             Task::Escort { who, cell, at } => self.escort(t, who, cell, at, base),
+            Task::Hacked | Task::Purge { .. } => {}
             Task::Fetch { who, slot, at } => {
                 if let Some(Duty::Police { unit }) =
                     self.troopers.list[t].brain.as_deref().map(|b| b.duty)
@@ -2566,7 +2590,7 @@ impl Game {
 
     /// Robot `t` walks toward `to`, stopping `short` m before it; with someone in its bubble that
     /// falls behind, it waits for it, or goes back to it (D-194).
-    fn walk_to(&mut self, t: usize, to: Vec3, short: f32) {
+    pub(crate) fn walk_to(&mut self, t: usize, to: Vec3, short: f32) {
         let (to, short) = match self.bubble_holds_back(t) {
             Some(p) => (p, bubble::ALONGSIDE),
             None => (to, short),
@@ -2597,7 +2621,14 @@ impl Game {
     /// Robot `t` closes on `at` (across the ground); within `ARM_FROM` of it, it holds its arm
     /// wound up, and with `target` within its reach of its right shoulder it swings. What comes
     /// toward it, it stands and waits for.
-    fn close_and_strike(&mut self, t: usize, at: Vec3, target: Vec3, tv: Vec3, aim: Aim) {
+    pub(crate) fn close_and_strike(
+        &mut self,
+        t: usize,
+        at: Vec3,
+        target: Vec3,
+        tv: Vec3,
+        aim: Aim,
+    ) {
         let tick = self.tick;
         let (pelvis, facing, state) = {
             let tr = &self.troopers.list[t];
@@ -2720,6 +2751,7 @@ impl Game {
                 .player_index(id)
                 .and_then(|k| self.base_player_at(k))
                 .map(|f| f + Vec3::Y * (HEIGHT - 0.15)),
+            Aim::Unit(u) => self.unit_aim(u).map(|a| a.1),
             _ => self
                 .nearest_zombie(st.target, 1.0)
                 .map(|(z, _)| self.zombie_head(z)),
@@ -2796,7 +2828,7 @@ impl Game {
     }
 
     /// The nearest zombie alive within `within` of `at`: its index and its pelvis.
-    fn nearest_zombie(&self, at: Vec3, within: f32) -> Option<(usize, Vec3)> {
+    pub(crate) fn nearest_zombie(&self, at: Vec3, within: f32) -> Option<(usize, Vec3)> {
         let mut best: Option<(f32, usize, Vec3)> = None;
         for z in 0..self.zombies.len() {
             if !self.zombie_alive(z) {
@@ -3305,6 +3337,17 @@ impl Game {
                 }
                 continue;
             }
+            // a robot or a dog met (D-212): a hacked one, or one a hacked robot is sent at
+            if let Aim::Unit(u) = st.aim {
+                if self.unit_blow(t, u, was, fist, speed) {
+                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                        && let Some(s) = b.strike.as_mut()
+                    {
+                        s.landed = true;
+                    }
+                }
+                continue;
+            }
             // a player's body met by the fist's sweep, fast enough: whoever it is aimed at, and
             // whoever stands in the way of a blow at a zombie (the owner, 2026-11-17: players
             // "neutral, not targeted, but not really care if they accidentally kill then either")
@@ -3316,7 +3359,7 @@ impl Game {
                     .filter(|p| p.mode == Mode::Walk)
                     .map(|p| p.id)
                     .collect(),
-                Aim::Reach => Vec::new(),
+                Aim::Reach | Aim::Unit(_) => Vec::new(),
             };
             for id in in_reach {
                 if speed >= BLOW_KILLS
@@ -3366,7 +3409,7 @@ impl Game {
             let Some(b) = self.troopers.list[t].brain.as_deref() else {
                 continue;
             };
-            let mood = if matches!(b.task, Task::Terminate { .. }) {
+            let mood = if matches!(b.task, Task::Terminate { .. } | Task::Purge { .. }) {
                 Mood::Berserk
             } else {
                 Mood::Calm
@@ -3378,6 +3421,11 @@ impl Game {
                     let me = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
                     (self.players[k].vel.with_y(0.0).length() < RUN_SLOW)
                         .then(|| (p - me).with_y(0.0).length())
+                }),
+                // (after a hacked unit, D-212: as after someone standing still, by its speed)
+                Task::Purge { unit } => self.unit_aim(unit).and_then(|(p, _, v)| {
+                    let me = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+                    (v.with_y(0.0).length() < RUN_SLOW).then(|| (p - me).with_y(0.0).length())
                 }),
                 _ => None,
             };

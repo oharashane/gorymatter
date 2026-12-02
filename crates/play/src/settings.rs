@@ -179,8 +179,12 @@ pub(crate) enum K {
     Gunship,
     // (D-207: the robots' fire dog)
     Firedog,
+    // (D-212: the robot hack)
+    HackHold,
+    HackDetect,
+    HackPurge,
 }
-pub(crate) const COUNT: usize = 92;
+pub(crate) const COUNT: usize = 95;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -520,6 +524,16 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::Firedog, "firedog", "Rules", "the robots' fire dog", "", Bool, (1.0, 0.0, 1.0, 1.0),
         "On, a black four-legged robot with a flame thrower on its back walks a round outside the robots' base, and sleeps where it stands while no player is within 60 m. It burns zombies and spiders it sees, and players when they provoke it (a shot or a punch at it or at a robot near it, or getting inside the base's north yard, which provokes the robots too) or when the robots are after them. One rifle round in its fuel tank blows it up; unable to move for 25 seconds, it blows itself up. A fresh one comes three minutes after one is lost.",
         "D-207", Restart),
+    // (D-212: the owner, 2026-12-02, "the robot hack is precise and few"; the hold "a few seconds")
+    row(K::HackHold, "hack_hold", "Spells", "the hack spell takes", "s", Num, (hack::HOLD, 0.5, 15.0, 0.5),
+        "How long the hack spell (6) must be held on a robot, a police robot on foot or the fire dog, the aim kept on it and nothing in the way, before it is yours; losing the aim or the line starts it again. Applies at once.",
+        "D-212", Now),
+    row(K::HackDetect, "hack_detect", "Spells", "the robots find a hacked one after", "s", Num, (hack::DETECT, 1.0, 120.0, 1.0),
+        "How long a hacked robot works for its hacker before the other robots know (at once if it strikes one of them): then every robot within 40 m goes after it, strikes it and tries to take it back. Applies at once.",
+        "D-212", Now),
+    row(K::HackPurge, "hack_purge", "Spells", "found, a hacked robot is purged after", "s", Num, (hack::PURGE, 5.0, 600.0, 5.0),
+        "Once the robots know of a hacked one, its hack is cleared from the network in this long, and quicker for each robot of theirs within 2.5 m of it: then it is theirs again. Applies at once.",
+        "D-212", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

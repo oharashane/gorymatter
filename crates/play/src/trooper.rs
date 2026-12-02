@@ -164,6 +164,8 @@ pub(crate) fn eye_points(spec: &h::Spec) -> Vec<Vec3> {
 }
 
 pub(crate) struct Trooper {
+    /// Its number, never reused, kept through a zap (D-212: what a hack and an order name it by).
+    pub(crate) serial: u32,
     pub(crate) body: h::Body,
     /// Its eyes' mood.
     pub(crate) mood: Mood,
@@ -212,6 +214,8 @@ pub(crate) struct Trooper {
 #[derive(Default)]
 pub(crate) struct Troopers {
     pub(crate) list: Vec<Trooper>,
+    /// How many robots were ever made: the next one's serial (D-212).
+    pub(crate) made: u32,
     /// Each type's body, as loaded.
     specs: Vec<(Kind, Arc<h::Spec>)>,
     /// Its parts' meshes in the table every welcome carries.
@@ -381,7 +385,10 @@ impl Game {
             w.set_tune(march::Tune::for_style(style.name));
             w
         };
+        let serial = self.troopers.made;
+        self.troopers.made += 1;
         self.troopers.list.push(Trooper {
+            serial,
             body,
             mood,
             walker,
@@ -435,6 +442,11 @@ impl Game {
     }
 
     /// Which robot and which of its parts body `b` is.
+    /// The robot whose serial is `serial` (D-212), if it is still in the list.
+    pub(crate) fn trooper_by_serial(&self, serial: u32) -> Option<usize> {
+        self.troopers.list.iter().position(|t| t.serial == serial)
+    }
+
     pub(crate) fn trooper_of(&self, b: BodyId) -> Option<(usize, usize)> {
         self.troopers.list.iter().enumerate().find_map(|(t, tr)| {
             tr.body

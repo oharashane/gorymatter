@@ -1135,4 +1135,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   inside the base's north yard (not the range's) provokes the robots and the dog (`base_tick`'s "entered the base"): a test
   that stands a player in a yard with `g.dogs.on` set meets a chase. `PLAY_FIREDOG_DEMO` (`dogs_demo`; `knock` floors it three times) and `train/runs/firedog/scenes.sh` film
   it; play's `tests/dog.rs` measures (`dog_round_measured`, `dog_cost_measured`, ignored).
+- The robot hack (D-212, `crates/play/src/hack.rs`): a unit is named by `hack::Unit` (a robot by
+  `Trooper::serial`, kept through a zap; the dog by its serial; a police car by its unit's number; the
+  gunship as `Gunship(0)`), never by a list index. Its hack lives in its own brain (`base::Brain::hack`,
+  `dog::Brain::hack`, `police::Unit::hack`, `Gunships::hack`), mirrored in `Game::hacks.held`; a hacked
+  robot's task is `Task::Hacked` and the network's robots after it `Task::Purge`, so code that hands a
+  robot a task by matching `Duty | Back | Clear` leaves both alone (police's `trooper_task` skips a
+  hacked one). Tests take a unit with `Game::hack_take` and give orders with `hack_order` (a way from
+  the eye) or push onto `hacked_mut(u).orders`; `hacks.off` is the world without it. The page's minimap
+  is always on; a spell's layer is a function pushed onto `minimapLayers`. `PLAY_HACK_DEMO` and
+  `train/runs/hack/scenes.sh` film it.
 - `cargo fmt` before committing.

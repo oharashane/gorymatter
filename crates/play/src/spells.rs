@@ -43,11 +43,12 @@ use super::*;
 use std::collections::VecDeque;
 
 /// The spells on key 6 in the list's order, and whether each is ready (the rest show "later").
-pub(crate) const SPELLS: [(&str, bool); 4] = [
+pub(crate) const SPELLS: [(&str, bool); 5] = [
     ("spawn", true),
     ("despawn", true),
     ("dark magic", true),
     ("fire", true),
+    ("hack", true),
 ];
 /// The spells' numbers as the page sends them (`Input::spell`, 1 the first of `SPELLS`).
 pub(crate) const SPAWN: u8 = 1;
@@ -399,6 +400,11 @@ impl Game {
         p.blade = None;
         let click = input.clicks != p.clicks;
         p.clicks = input.clicks;
+        // (the hack, D-212: held on a robot, each tick)
+        if input.spell == hack::HACK {
+            self.hack_hold(k, eye, look, input.grab);
+            return;
+        }
         if !click {
             return;
         }

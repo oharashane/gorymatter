@@ -18,7 +18,8 @@
 //! end by what it met (`impact:*`) and its ricochet's whine (`glance`), the same way on 2026-11-19
 //! (D-199, D-198), and a wheel knocked off's, `axle_bent`, `wheel_off`, `hub_scrape:*`, `wheel_fit:*`
 //! and a loose wheel's bounce `hit:tyre:*`, the same way that day (D-200), and `reattach` (a limb put
-//! back on, D-206) and the robots' fire dog's six, `dog_*` (D-207), the same way on 2026-11-27, the
+//! back on, D-206) and the robots' fire dog's six, `dog_*` (D-207), the same way on 2026-11-27, and the
+//! robot hack's three, `hack_in`, `hack_done` and `hack_purge` (D-212), the same way on 2026-12-02, the
 //! rest left as made.
 
 /// (key, loudness, ref m, rolloff)
@@ -105,6 +106,9 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("grind", 0.5794, 4.0, 1.2),
     ("groan", 0.0376, 4.0, 1.2),
     ("gun_steal", 0.0441, 4.0, 1.2),
+    ("hack_done", 0.0550, 4.0, 1.2),
+    ("hack_in", 0.0230, 4.0, 1.2),
+    ("hack_purge", 0.0330, 4.0, 1.2),
     ("hand_grab", 0.0171, 4.0, 1.2),
     ("hand_tore", 0.0191, 4.0, 1.2),
     ("healed", 0.1020, 4.0, 1.2),

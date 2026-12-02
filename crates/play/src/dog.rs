@@ -281,6 +281,8 @@ pub(crate) struct Brain {
     got: (Vec3, u64),
     /// Asleep on its round with nobody near.
     pub(crate) resting: bool,
+    /// Hacked by a player (D-212): its orders drive it, nothing of its own.
+    pub(crate) hack: Option<crate::hack::Hacked>,
 }
 
 impl Brain {
@@ -301,6 +303,7 @@ impl Brain {
             back_until: 0,
             got: (Vec3::ZERO, 0),
             resting: false,
+            hack: None,
         }
     }
 }
@@ -328,7 +331,8 @@ pub(crate) struct Dog {
     pub(crate) tank: BodyId,
     tank_weld: Option<ConstraintId<FixedConstraint>>,
     pub(crate) legs: [Leg; 4],
-    objs: Vec<usize>,
+    /// Its drawn parts: the torso's first, then the tank's, then the legs'.
+    pub(crate) objs: Vec<usize>,
     pub(crate) life: Life,
     pub(crate) input: Input,
     /// What it is told, eased: ahead and left (m/s), the turn (rad/s).
@@ -1822,7 +1826,7 @@ impl Game {
     }
 
     /// Dog `d` woken: its bodies active, its rest over.
-    fn dog_wake(&mut self, d: usize) {
+    pub(crate) fn dog_wake(&mut self, d: usize) {
         let dog = &mut self.dogs.list[d];
         if !dog.brain.resting {
             return;
@@ -2005,6 +2009,17 @@ impl Game {
                 }
             }
         }
+        // hacked (D-212): its hacker's orders, through its `Input` as the brain's would be
+        if self.dogs.list[d].brain.hack.is_some() {
+            self.dog_wake(d);
+            let input = if self.dogs.list[d].up() {
+                self.hacked_dog(d, pos, rot)
+            } else {
+                Input::default()
+            };
+            self.dogs.list[d].input = input;
+            return;
+        }
         if !self.dogs.list[d].up() || self.dogs.list[d].brain.held {
             if !self.dogs.list[d].brain.held {
                 self.dogs.list[d].input = Input::default();
@@ -2072,42 +2087,52 @@ impl Game {
                     input = self.dog_go(d, pos, rot, to, 0.0, PATROL);
                 }
             }
-            Some((_, aim)) => {
-                let flat = (aim - pos).with_y(0.0);
-                let far = flat.length();
-                let clear = far <= FLAME_FROM + 1.0 && self.dog_sees(d, mouth, aim);
-                if far <= FLAME_FROM && clear && (aim.y - pos.y).abs() < 2.5 {
-                    // face it, hold its range, flame in bursts
-                    let err = turn_to(self.dogs.list[d].yaw, flat.x.atan2(flat.z));
-                    input.turn = (err * 3.0).clamp(-TURN_MOST, TURN_MOST);
-                    input.ahead = if far > CLOSE_TO {
-                        0.8
-                    } else if far < TOO_NEAR {
-                        -BACK_MOST
-                    } else {
-                        0.0
-                    };
-                    let b = &mut self.dogs.list[d].brain;
-                    b.was = (pos, tick);
-                    b.got = (pos, tick);
-                    if err.abs() < AIM {
-                        if tick >= b.pause_until {
-                            b.burst_until = tick + (BURST / DT) as u64;
-                            b.pause_until = b.burst_until + (PAUSE / DT) as u64;
-                        }
-                        input.flame = tick < b.burst_until;
-                    }
-                } else {
-                    input = self.dog_go(d, pos, rot, aim.with_y(pos.y - STAND), 0.0, TROT);
-                }
-            }
+            Some((_, aim)) => input = self.dog_flame_at(d, pos, aim),
         }
         self.dogs.list[d].input = input;
     }
 
+    /// The `Input` that takes dog `d` (at `pos`) at `aim`: within its flame's range with a clear
+    /// line, it faces it, holds its range and flames in bursts; else it trots toward it (D-207; a
+    /// hacked dog's attack order the same, D-212).
+    pub(crate) fn dog_flame_at(&mut self, d: usize, pos: Vec3, aim: Vec3) -> Input {
+        let tick = self.tick;
+        let mut input = Input::default();
+        let rot = self.dog_state(d).map_or(Quat::IDENTITY, |s| s.1);
+        let (mouth, _) = self.dog_nozzle(d).unwrap_or((pos, Vec3::Z));
+        let flat = (aim - pos).with_y(0.0);
+        let far = flat.length();
+        let clear = far <= FLAME_FROM + 1.0 && self.dog_sees(d, mouth, aim);
+        if far <= FLAME_FROM && clear && (aim.y - pos.y).abs() < 2.5 {
+            // face it, hold its range, flame in bursts
+            let err = turn_to(self.dogs.list[d].yaw, flat.x.atan2(flat.z));
+            input.turn = (err * 3.0).clamp(-TURN_MOST, TURN_MOST);
+            input.ahead = if far > CLOSE_TO {
+                0.8
+            } else if far < TOO_NEAR {
+                -BACK_MOST
+            } else {
+                0.0
+            };
+            let b = &mut self.dogs.list[d].brain;
+            b.was = (pos, tick);
+            b.got = (pos, tick);
+            if err.abs() < AIM {
+                if tick >= b.pause_until {
+                    b.burst_until = tick + (BURST / DT) as u64;
+                    b.pause_until = b.burst_until + (PAUSE / DT) as u64;
+                }
+                input.flame = tick < b.burst_until;
+            }
+        } else {
+            input = self.dog_go(d, pos, rot, aim.with_y(pos.y - STAND), 0.0, TROT);
+        }
+        input
+    }
+
     /// Whether dog `d` has a clear line from `from` to `to` (nothing but itself within 0.7 m of
     /// the end).
-    fn dog_sees(&self, d: usize, from: Vec3, to: Vec3) -> bool {
+    pub(crate) fn dog_sees(&self, d: usize, from: Vec3, to: Vec3) -> bool {
         let own = self.dogs.list[d].all_bodies();
         let way = to - from;
         let len = way.length();
@@ -2127,7 +2152,15 @@ impl Game {
     /// The `Input` that takes dog `d` (at `pos`, turned `rot`) toward `to` at `pace`, stopping
     /// `short` m before it: along a way planned on the zombies' walk grid, straight while none is
     /// made; backing off a moment when it has not moved.
-    fn dog_go(&mut self, d: usize, pos: Vec3, rot: Quat, to: Vec3, short: f32, pace: f32) -> Input {
+    pub(crate) fn dog_go(
+        &mut self,
+        d: usize,
+        pos: Vec3,
+        rot: Quat,
+        to: Vec3,
+        short: f32,
+        pace: f32,
+    ) -> Input {
         let tick = self.tick;
         let mut input = Input::default();
         let flat = (to - pos).with_y(0.0);

@@ -147,6 +147,17 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
 .darkbox .darkmode button.on { color: #fff; background: #4b2fb0; border-color: #a58bff; }
 .darkbox .darkmode span { margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .darkbox input { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; color: #fff; background: #11101c; border: 1px solid #3a2f66; padding: 6px 8px; outline: none; }
+.hackcur { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 30; }
+.hackcur::before, .hackcur::after { content: ''; position: absolute; background: #38f2ff; box-shadow: 0 0 4px #000; }
+.hackcur::before { left: 10px; top: 0; width: 2px; height: 22px; }
+.hackcur::after { top: 10px; left: 0; height: 2px; width: 22px; }
+.hackbox { position: fixed; border: 1px solid #38f2ff; background: rgba(56, 242, 255, 0.08); pointer-events: none; z-index: 29; }
+.hackhint { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9%); transform: translateX(-50%); color: #c6f8ff; font-size: 16px; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; z-index: 30; white-space: nowrap; }
+.hackring { position: fixed; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; pointer-events: none; z-index: 30; }
+.hackring[hidden], .hackcam[hidden] { display: none; }
+.minimap { position: fixed; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 12px); width: 180px; height: 180px; pointer-events: none; }
+.hackcam { position: fixed; color: #c6f8ff; font-size: 12px; letter-spacing: 0.04em; text-shadow: 0 0 3px #000, 0 0 5px #000; pointer-events: none; white-space: nowrap; overflow: hidden; }
+.hackcam.found { color: #ff8a7a; }
 .help-car { width: min(1180px, calc(100vw - 80px)); margin: 6px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .help-car .help { width: auto; margin: 0; }
 /* the help (D-103): four columns of keys and what they do */
@@ -187,6 +198,9 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
 <div class="speed dev" id="speed" hidden></div>
 <div class="car-keys" id="car-keys" hidden></div>
 <div class="spells" id="spells" hidden></div>
+<canvas class="minimap" id="minimap" width="180" height="180"></canvas><div class="hackcam" id="hackcamlabel" hidden></div>
+<div class="hackcur" id="hackcur" hidden></div><div class="hackbox" id="hackbox" hidden></div><div class="hackhint" id="hackhint" hidden></div>
+<svg class="hackring" id="hackring" hidden viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="23" fill="none" stroke="rgba(0,0,0,0.5)" stroke-width="5"/><circle class="fill" cx="28" cy="28" r="23" fill="none" stroke="#38f2ff" stroke-width="3" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/></svg>
 <div class="darkbox" id="darkbox" hidden><label id="darkbox-label">DARK MAGIC · Enter casts · Esc puts it away</label><div class="darkmode"><button type="button" data-m="selection">Selection</button><button type="button" data-m="universal">Universal</button><span id="darkbox-sel"></span></div><input id="darkbox-in" maxlength="300" autocomplete="off" spellcheck="false" placeholder="make this car twice as heavy"></div>
 <div class="burning" id="burning"></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
@@ -317,7 +331,9 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
    ["wheel", "reel"],
    ["G", "cut"]]},
   {"title": "6 · Spells", "rows": [
-   ["6 again", "the next spell: spawn, despawn, dark magic, fire"],
+   ["6 again", "the next spell: spawn, despawn, dark magic, fire, hack"],
+   ["hack, left held", "on a robot, a police robot on foot or the fire dog, a few seconds with the aim kept on it (a ring fills): it is yours; the robots find it in time and take it back"],
+   ["F held", "command your robots: the mouse moves a cursor; click one of yours (shift adds) or drag a box round them; click the ground to send them there, or a player, zombie, robot or the dog to attack it (shift queues); right: follow me; G guard there; X the dog blows itself up there; Z let go"],
    ["dark magic, left", "selection: click selects what you aim at (shift adds, ctrl takes in or out), outlined; universal: every one of a kind; Tab in the box flips; type what it does, Enter; /undo, /repeat N, /restore N"],
    ["fire, left", "sets alight the first thing you look at within 30 m, if it burns: wood, cloth, paper, tyres, a car's inside, petrol, zombies, spiders, bats, the dead, players. Metal heats; stone, glass and walls do not burn"],
    ["Q held, still", "on fire, stop, drop and roll: still a second puts it out; burning, you die in a few seconds; going faster than a run through the air (downhill, flung, on a bike or in an open car) for two seconds blows it out"],
@@ -3484,6 +3500,11 @@ function tone(out, t0, dur, type, f0, f1, gain) {
   o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 const SOUNDS = {
+  // the robot hack (D-212): a rising digital chatter as the hold reaches in; a bright lock-on chord
+  // as it takes; the network's purge a falling buzz and a static burst
+  hack_in: (out, t) => { for (let i = 0; i < 6; i++) tone(out, t + i * 0.09, 0.06, 'square', 900 + i * 180, 1100 + i * 220, 0.035); noise(out, t, 0.55, 'bandpass', 2400, 6, 0.04, 4200); },
+  hack_done: (out, t) => { tone(out, t, 0.18, 'square', 660, 660, 0.06); tone(out, t + 0.12, 0.3, 'square', 990, 990, 0.05); tone(out, t + 0.12, 0.45, 'sine', 1320, 1320, 0.05); noise(out, t, 0.12, 'highpass', 5000, 1, 0.04); },
+  hack_purge: (out, t) => { tone(out, t, 0.7, 'sawtooth', 700, 90, 0.07); noise(out, t + 0.05, 0.6, 'bandpass', 1800, 2, 0.12, 300); },
   // the fire spell (D-188): a soft whoosh as something catches, a rising roar of air with a crackle on it
   ignite: (out, t) => { noise(out, t, 0.7, 'bandpass', 500, 0.8, 0.16, 1400); noise(out, t + 0.05, 0.5, 'lowpass', 300, 0.7, 0.12); noise(out, t + 0.2, 0.4, 'highpass', 3000, 1, 0.04); },
   // the wand machine (D-169): a relay's clack, the motor's whirr, the wand's clatter into the tray;
@@ -7299,10 +7320,16 @@ function connect() {
     } else if (m.t === 'spells') {
       // the spells on 6 and what may be spawned (D-177); the pick kept by name
       spellList = Array.isArray(m.spells) ? m.spells : []; spawnList = Array.isArray(m.spawn) ? m.spawn : [];
+      { const hi = spellList.findIndex((x) => x && x.name === 'hack'); if (hi >= 0) SPELL_HACK = hi + 1; }
       spellCaps = { spawn: m.spawn_most | 0, despawn: m.despawn_most | 0 };
       const keep = keptGet('gm-spawn') || 'crate', i = spawnList.findIndex((x) => x.file === keep);
       spawnPick = i >= 0 ? i : 0;
       if (!spellList[spellPick - 1] || !spellList[spellPick - 1].ready) { spellPick = 1; }
+    } else if (m.t === 'hack') {
+      // the hack, to the hacker alone (D-212): the hold, their units, the robots' picture
+      onHack(m);
+    } else if (m.t === 'hack_end') {
+      onHackEnd(m);
     } else if (m.t === 'dark_model') {
       // the model dark magic asks (D-203), shown beside it in the list
       darkModel = typeof m.label === 'string' ? m.label : '';
@@ -8684,8 +8711,10 @@ function darkTick(me, now) {
   }
   const show = on ? darkSel.slice() : [];
   if (on && darkHover && !darkSel.some((q) => q.key === darkHover.key)) show.push(Object.assign({ hover: true }, darkHover));
+  // (the robot hack's, D-212)
+  show.push(...hackShown());
   show.forEach((q, i) => {
-    const h = darkHelper(i, q.hover ? '#ffffff' : '#ff4fd8', q.hover ? 0.45 : 1);
+    const h = darkHelper(i, q.colour || (q.hover ? '#ffffff' : '#ff4fd8'), q.hover ? 0.45 : 1);
     darkBox(q, h.box);
     h.box.expandByScalar(0.08);
     h.visible = !h.box.isEmpty();
@@ -8704,6 +8733,282 @@ function darkLine(c) {
   const ch = (c.changes || []).map((x) => Array.isArray(x) ? `${x[0]} ${+(+x[2]).toFixed(3)}` : `${x.key} ${+(+x.value).toFixed(3)}`).join(', ');
   return `#${c.id} ${c.by}: ${c.what || c.kind || ''}${ch ? ' · ' + ch : ''}`;
 }
+// The robot hack (D-212). The owner, 2026-12-02: the robot hack "precise and few" against the herd's
+// many; RTS-style orders, no direct steering; "a robot camera view and minimap/hud would be cool";
+// every robot can be hacked, "one each at a time, but will continue following orders when switching
+// to other ones"; anyone can hack one from someone else; the minimap always on screen for everyone,
+// its layers switched on by what hacks and spells are active. The server tells the hacker alone
+// (`hack`): the hold's progress and its unit's objects, their units (each with the object its camera
+// rides, its orders, its purge) and, while they hold one, the robots' shared picture of the town.
+// F held (on foot or riding, the wand on you): the command mode. The mouse moves a cursor, the world
+// goes on; a click on one of your units selects it (shift adds), a box dragged round several selects
+// those; a click anywhere else sends the selected (none: your latest) there, or at the player, zombie,
+// robot or dog it is on (shift queues it after what they do); the right button: follow me; G guard
+// where the cursor is; X the fire dog destroys itself there; Z lets the selected go.
+let SPELL_HACK = 5;
+let hackState = { hold: null, units: [], net: null, last: null, say: '' }, hackAt = 0, hackSay = '', hackSayAt = 0;
+let hackSel = [];
+const HACK_KEY = 'KeyF';
+let hcActive = false, hcCursor = [0, 0], hcDrag = null, hcForce = false, hcHover = null, hcHoverAt = 0;
+function onHack(m) {
+  hackState = { hold: m.hold || null, units: Array.isArray(m.units) ? m.units : [], net: m.net || null, last: m.last || null };
+  hackAt = performance.now();
+  if (typeof m.say === 'string' && m.say) { hackSay = m.say; hackSayAt = hackAt; }
+  hackSel = hackSel.filter((k) => hackState.units.some((u) => u.key === k));
+  spellsKey = '';
+}
+function onHackEnd(m) {
+  const w = { purged: 'the robots purged your hack', wrecked: 'your unit is wrecked', released: 'let go', taken: 'someone hacked your unit from you' }[m.why] || 'the hack ended';
+  hackSay = w; hackSayAt = performance.now();
+  hackSel = hackSel.filter((k) => k !== m.unit);
+  hackState.units = hackState.units.filter((u) => u.key !== m.unit);
+}
+function hackUnit(key) { return hackState.units.find((u) => u.key === key) || null; }
+// the unit the camera and the orders follow: the first selected, else the latest, else any
+function hackWatched() {
+  return (hackSel.length && hackUnit(hackSel[0])) || (hackState.last && hackUnit(hackState.last)) || hackState.units[0] || null;
+}
+function hackEntry(u) { return { key: 'h' + u.key, id: u.objs[0], members: u.objs }; }
+function hcCan(me) { return !!me && meMode !== 1 && iHoldWand && !darkOpen && !invOpen && (hcForce || document.pointerLockElement === canvas); }
+// one of your units under a point of the screen (x, y from -1 to 1): by the boxes round its parts
+function hackUnitAt(x, y) {
+  if (!hackState.units.length) return null;
+  camera.updateMatrixWorld();
+  const r = new T.Raycaster();
+  r.setFromCamera(new T.Vector2(x, y), camera);
+  const p = new T.Vector3(), box = new T.Box3();
+  let best = null, bestD = Infinity;
+  for (const u of hackState.units) {
+    darkBox(hackEntry(u), box);
+    if (box.isEmpty()) continue;
+    box.expandByScalar(0.15);
+    if (!r.ray.intersectBox(box, p)) continue;
+    const d = p.distanceTo(r.ray.origin);
+    if (d < bestD) { best = u; bestD = d; }
+  }
+  return best;
+}
+function hackDir(x, y) {
+  camera.updateMatrixWorld();
+  const r = new T.Raycaster();
+  r.setFromCamera(new T.Vector2(x, y), camera);
+  const d = r.ray.direction;
+  return [Math.round(d.x * 1e4) / 1e4, Math.round(d.y * 1e4) / 1e4, Math.round(d.z * 1e4) / 1e4];
+}
+function hackSend(o) {
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ hack: Object.assign({ units: hackSel.slice() }, o) }));
+}
+// a click (or a box) let go in command mode, from `a` to `b` on the screen
+function hackClick(a, b, shift) {
+  const px = Math.abs(a[0] - b[0]) * innerWidth / 2 + Math.abs(a[1] - b[1]) * innerHeight / 2;
+  if (px > 8) {
+    const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], hi = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+    camera.updateMatrixWorld();
+    if (!shift) hackSel = [];
+    for (const u of hackState.units) {
+      const v = new T.Vector3(u.at[0], u.at[1], u.at[2]).project(camera);
+      if (v.z < 1 && v.x >= lo[0] && v.x <= hi[0] && v.y >= lo[1] && v.y <= hi[1] && !hackSel.includes(u.key)) hackSel.push(u.key);
+    }
+    return;
+  }
+  const u = hackUnitAt(b[0], b[1]);
+  if (u) {
+    const has = hackSel.indexOf(u.key);
+    if (!shift) hackSel = [u.key]; else if (has >= 0) hackSel.splice(has, 1); else hackSel.push(u.key);
+    return;
+  }
+  hackSend({ do: 'go', dir: hackDir(b[0], b[1]), queue: !!shift });
+}
+// a key in command mode: G guard, X the dog's self-destruct, Z let go (whether it was one)
+function hackKey(code, shift) {
+  if (!hcActive) return false;
+  if (code === 'KeyG') { hackSend({ do: 'guard', dir: hackDir(hcCursor[0], hcCursor[1]), queue: !!shift }); return true; }
+  if (code === 'KeyX') { hackSend({ do: 'destruct', dir: hackDir(hcCursor[0], hcCursor[1]), queue: !!shift }); return true; }
+  if (code === 'KeyZ') { hackSend({ do: 'release' }); return true; }
+  return false;
+}
+// each frame: command mode's cursor, box and words; the hold's ring
+function hackFrame(me, now) {
+  const on = keys.has(HACK_KEY) && hcCan(me);
+  if (on !== hcActive) {
+    hcActive = on; hcDrag = null;
+    if (on) { hcCursor = [0, 0]; grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null; rgrabbing = false; }
+  }
+  const cur = $('hackcur'), box = $('hackbox'), hint = $('hackhint');
+  if (cur.hidden === on) cur.hidden = !on;
+  if (on) {
+    cur.style.left = ((hcCursor[0] + 1) / 2 * innerWidth) + 'px';
+    cur.style.top = ((1 - hcCursor[1]) / 2 * innerHeight) + 'px';
+    const n = hackState.units.length;
+    const t = n === 0 ? 'no robots of yours: hack one first (6, hold left on it)'
+      : `${n} hacked · ${hackSel.length ? hackSel.length + ' selected' : 'the latest gets orders'} · click where or what (shift queues) · right: follow · G guard · X dog blows · Z let go`;
+    if (hint.textContent !== t) hint.textContent = t;
+    if (now > hcHoverAt) { hcHoverAt = now + 100; hcHover = hackUnitAt(hcCursor[0], hcCursor[1]); }
+  } else hcHover = null;
+  if (hint.hidden === on) hint.hidden = !on;
+  const drag = on && hcDrag && (Math.abs(hcDrag.from[0] - hcCursor[0]) + Math.abs(hcDrag.from[1] - hcCursor[1]) > 0.01);
+  if (box.hidden === !!drag) box.hidden = !drag;
+  if (drag) {
+    const x0 = (Math.min(hcDrag.from[0], hcCursor[0]) + 1) / 2 * innerWidth, x1 = (Math.max(hcDrag.from[0], hcCursor[0]) + 1) / 2 * innerWidth;
+    const y0 = (1 - Math.max(hcDrag.from[1], hcCursor[1])) / 2 * innerHeight, y1 = (1 - Math.min(hcDrag.from[1], hcCursor[1])) / 2 * innerHeight;
+    box.style.left = x0 + 'px'; box.style.top = y0 + 'px'; box.style.width = (x1 - x0) + 'px'; box.style.height = (y1 - y0) + 'px';
+  }
+  // the hold's ring round the crosshair, filling as it is held
+  const ring = $('hackring'), h = hackState.hold, live = h && now - hackAt < 400;
+  if (ring.hidden === !!live) ring.hidden = !live;
+  if (live) { const c = ring.querySelector('circle.fill'); c.style.strokeDashoffset = String(Math.round(144.5 * (1 - Math.max(0, Math.min(1, h.p))))); }
+}
+// the outlines over dark magic's (D-203's addition, reused): your units in your wand's colour, the
+// selected magenta, the hold's unit faint white
+function hackShown() {
+  const out = [];
+  if (!(hackState.units.length || hackState.hold) || performance.now() - hackAt > 1500) return out;
+  for (const u of hackState.units) {
+    const e = hackEntry(u);
+    if (!objs.has(e.id)) continue;
+    e.hover = !hackSel.includes(u.key) && !(hcHover && hcHover.key === u.key);
+    e.colour = hackSel.includes(u.key) ? '#ff4fd8' : '#38f2ff';
+    out.push(e);
+  }
+  const h = hackState.hold;
+  if (h && h.objs && h.objs.length && objs.has(h.objs[0])) out.push({ key: 'hold', id: h.objs[0], members: h.objs, hover: true, colour: '#ffffff' });
+  return out;
+}
+// The robot camera (D-212; the owner: "a robot camera view ... would be cool"): what the unit the
+// orders follow sees, from its head (the dog's from its back), drawn into a small target every other
+// frame and shown at the top left under the minimap, as the reversing camera is (D-150).
+const HCAM_FOV = 72, HCAM_ASPECT = 16 / 9;
+const hcamCam = new T.PerspectiveCamera(HCAM_FOV, HCAM_ASPECT, 0.08, 220);
+const hcamRT = new T.WebGLRenderTarget(16, 9);
+const hcamHud = new T.Scene(), hcamHudCam = new T.OrthographicCamera(0, 1, 1, 0, -1, 1);
+const hcamPic = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: hcamRT.texture, depthTest: false, depthWrite: false, fog: false }));
+const hcamRim = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0x38f2ff, depthTest: false, depthWrite: false, fog: false }));
+hcamRim.renderOrder = 0; hcamPic.renderOrder = 1; hcamHud.add(hcamRim, hcamPic);
+let hcamAt = 0, hcamPx = 0, hcamW = 0, hcamOn = false;
+const hkP = new T.Vector3(), hkQ = new T.Quaternion(), hkBack = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
+function hcamLayout() {
+  const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+  const pw = Math.round(clamp(w * 0.2, 150, 300)), ph = Math.round(pw / HCAM_ASPECT), rim = 2;
+  const left = 12, top = 12 + MINIMAP_PX + 10;
+  hcamHudCam.left = 0; hcamHudCam.right = w; hcamHudCam.top = h; hcamHudCam.bottom = 0; hcamHudCam.updateProjectionMatrix();
+  hcamPic.scale.set(pw, ph, 1); hcamPic.position.set(left + rim + pw / 2, h - top - rim - ph / 2, 0);
+  hcamRim.scale.set(pw + 2 * rim, ph + 2 * rim, 1); hcamRim.position.copy(hcamPic.position);
+  const k = Math.min(window.devicePixelRatio || 1, 1.5);
+  hcamRT.setSize(Math.round(pw * k), Math.round(ph * k));
+  hcamW = w;
+  const lab = $('hackcamlabel'); lab.style.left = (left + 6) + 'px'; lab.style.top = (top + ph - 22) + 'px'; lab.style.width = (pw - 8) + 'px';
+  return hcamRT.height;
+}
+function drawHackCam() {
+  const u = hackWatched(), lab = $('hackcamlabel');
+  const o = u && performance.now() - hackAt < 1500 ? objs.get(u.eye) : null;
+  if (!o) { hcamOn = false; if (!lab.hidden) lab.hidden = true; return; }
+  if (!hcamPx || hcamW !== canvas.clientWidth) hcamPx = hcamLayout();
+  if (!hcamOn || ++hcamAt >= 2) {
+    hcamAt = 0;
+    hkQ.copy(o.group.quaternion);
+    hkP.copy(o.group.position);
+    // (a robot's eyes a little before its head; the dog's camera over the front of its back)
+    const off = u.eye_off ? new T.Vector3(u.eye_off[0], u.eye_off[1], u.eye_off[2] + 0.3) : u.kind === 'dog' ? new T.Vector3(0, 0.16, 0.42) : new T.Vector3(0, 0.06, 0.16);
+    hkP.add(off.applyQuaternion(hkQ));
+    hcamCam.position.copy(hkP);
+    hcamCam.quaternion.copy(hkQ).multiply(hkBack); // (a camera looks down its -Z: the head's +Z)
+    hcamCam.updateMatrixWorld();
+    // (its own head out of its view)
+    const hide = u.kind === 'robot' ? [u.eye] : [];
+    const was = hide.map((id) => { const g = objs.get(id); const v = g && g.group.visible; if (g) g.group.visible = false; return v; });
+    // (the outlines are for your eyes, not the robot's)
+    const helpersWere = darkHelpers.map((h) => h.visible); darkHelpers.forEach((h) => { h.visible = false; });
+    const k = (hcamPx / 2) / Math.tan(T.MathUtils.degToRad(HCAM_FOV / 2));
+    const wasH = haloMats[0].uniforms.uScale.value, wasP = sparks.m.material.uniforms.uScale.value;
+    haloMats.forEach((m) => { m.uniforms.uScale.value = k; });
+    for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = k;
+    scene.matrixWorldAutoUpdate = false;
+    renderer.setRenderTarget(hcamRT); renderer.render(scene, hcamCam); renderer.setRenderTarget(null);
+    scene.matrixWorldAutoUpdate = true;
+    haloMats.forEach((m) => { m.uniforms.uScale.value = wasH; });
+    for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = wasP;
+    hide.forEach((id, i) => { const g = objs.get(id); if (g) g.group.visible = was[i]; });
+    darkHelpers.forEach((h, i) => { h.visible = helpersWere[i]; });
+  }
+  hcamOn = true;
+  renderer.autoClear = false; renderer.render(hcamHud, hcamHudCam); renderer.autoClear = true;
+  const t = `${{ dog: 'DOG', car: 'CAR', gunship: 'GUNSHIP' }[u.kind] || 'ROBOT'} CAM ${u.key.toUpperCase()} · ${u.found ? 'FOUND · PURGE ' + Math.round(u.purge * 100) + '%' : 'UNSEEN ' + Math.ceil(u.found_in || 0) + 's'}`;
+  if (lab.textContent !== t) lab.textContent = t;
+  lab.classList.toggle('found', !!u.found);
+  if (lab.hidden) lab.hidden = false;
+}
+// The minimap (D-212; the owner: "units highlighted on it get toggled based on what hacks/spells are
+// active"): always on screen, at the top left, north up round you: the town's streets from the map
+// the server sends (`/map/<key>.json`) and you; over it the layers spells and hacks switch on, each
+// a function given the drawing and the place-to-pixel. The hack's: while you hold a hacked unit, the
+// robots' picture of the town, your units and their orders highlighted.
+const MINIMAP_PX = 180, MINIMAP_M = 1.4; // (metres a pixel)
+const minimapLayers = [];
+let minimapAt = 0;
+function minimapDraw(me, now) {
+  const c = $('minimap');
+  if (!me || now - minimapAt < 90) return;
+  minimapAt = now;
+  const k = Math.min(window.devicePixelRatio || 1, 2), W = Math.round(MINIMAP_PX * k);
+  if (c.width !== W) { c.width = W; c.height = W; }
+  const g = c.getContext('2d');
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.clearRect(0, 0, MINIMAP_PX, MINIMAP_PX);
+  g.fillStyle = 'rgba(8, 10, 16, 0.78)'; g.fillRect(0, 0, MINIMAP_PX, MINIMAP_PX);
+  const cx = me.feet[0], cz = me.feet[2], half = MINIMAP_PX / 2;
+  // (north up: +z is north, east (+x) to the right)
+  const toPx = (x, z) => [half + (x - cx) / MINIMAP_M, half - (z - cz) / MINIMAP_M];
+  if (mapData) {
+    const reach = half * MINIMAP_M * 1.5;
+    g.strokeStyle = 'rgba(150, 160, 180, 0.55)';
+    g.lineCap = 'round';
+    for (const [x0, z0, x1, z1, hw2, hw] of mapData.roads) {
+      if (Math.abs((x0 + x1) / 2 - cx) > reach + Math.abs(x1 - x0) || Math.abs((z0 + z1) / 2 - cz) > reach + Math.abs(z1 - z0)) continue;
+      const [a0, b0] = toPx(x0, z0), [a1, b1] = toPx(x1, z1);
+      g.lineWidth = Math.max(1, (hw2 * 2) / MINIMAP_M); g.strokeStyle = hw ? 'rgba(120, 140, 175, 0.6)' : 'rgba(150, 160, 180, 0.5)';
+      g.beginPath(); g.moveTo(a0, b0); g.lineTo(a1, b1); g.stroke();
+    }
+    const tr = mapData.track || [];
+    if (tr.length > 1) {
+      g.strokeStyle = 'rgba(255, 90, 200, 0.45)'; g.lineWidth = Math.max(1, ((mapData.trackHalf || 6) * 2) / MINIMAP_M);
+      g.beginPath(); tr.forEach(([x, z], i) => { const [a, b] = toPx(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke();
+    }
+  }
+  for (const layer of minimapLayers) { try { layer(g, toPx, me, now); } catch (e) { /* (a layer's trouble is its own) */ } }
+  // you: a triangle the way you look
+  const f = new T.Vector3(); camera.getWorldDirection(f);
+  const a = Math.atan2(f.x, f.z);
+  g.save(); g.translate(half, half); g.rotate(Math.PI - a);
+  g.fillStyle = '#ffffff'; g.strokeStyle = '#000'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, 6); g.lineTo(-4, -4); g.lineTo(4, -4); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+  g.strokeStyle = 'rgba(56, 242, 255, 0.5)'; g.lineWidth = 1; g.strokeRect(0.5, 0.5, MINIMAP_PX - 1, MINIMAP_PX - 1);
+  g.fillStyle = 'rgba(200, 210, 230, 0.8)'; g.font = '11px ui-monospace, Menlo, monospace'; g.fillText('N', half - 3, 11);
+}
+// the hack's layer: the robots' picture (while you hold a unit): their robots red (brighter after
+// someone), the dog orange, their police cars blue, every player where the robots know them (wanted
+// ringed red); your units cyan with their orders' way, another's hacked violet
+minimapLayers.push((g, toPx, me, now) => {
+  const n = hackState.net;
+  if (!n || !hackState.units.length || now - hackAt > 1500) return;
+  const dot = (x, z, r, fill, ring) => { const [a, b] = toPx(x, z); if (a < -4 || b < -4 || a > MINIMAP_PX + 4 || b > MINIMAP_PX + 4) return; g.beginPath(); g.arc(a, b, r, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); if (ring) { g.strokeStyle = ring; g.lineWidth = 1.5; g.stroke(); } };
+  for (const [x, z] of n.c || []) { const [a, b] = toPx(x, z); g.fillStyle = '#4c7dff'; g.fillRect(a - 3, b - 2, 6, 4); }
+  for (const p of n.p || []) { if (p[0] === you) continue; dot(p[1], p[2], 3, '#ffd34a', p[3] ? '#ff3a2e' : null); }
+  for (const [x, z, s] of n.d || []) dot(x, z, 3.2, s === 2 ? '#38f2ff' : s === 3 ? '#b07bff' : '#ff8a2a', s === 1 ? '#ff3a2e' : null);
+  for (const [x, z, , s] of n.r || []) if (s !== 2) dot(x, z, 2.6, s === 3 ? '#b07bff' : s === 1 ? '#ff3a2e' : '#a8302a');
+  for (const u of hackState.units) {
+    const sel = hackSel.includes(u.key);
+    let [pa, pb] = toPx(u.at[0], u.at[2]);
+    g.strokeStyle = 'rgba(56, 242, 255, 0.8)'; g.setLineDash([3, 3]); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(pa, pb);
+    for (const o of u.orders || []) if (o.length >= 3) { const [a, b] = toPx(o[1], o[2]); g.lineTo(a, b); }
+    g.stroke(); g.setLineDash([]);
+    for (const o of u.orders || []) if (o.length >= 3) { const [a, b] = toPx(o[1], o[2]); g.fillStyle = o[0] === 'attack' ? '#ff4fd8' : o[0] === 'destruct' ? '#ff8a2a' : '#38f2ff'; g.fillRect(a - 2, b - 2, 4, 4); }
+    dot(u.at[0], u.at[2], 4, '#38f2ff', sel ? '#ff4fd8' : '#ffffff');
+  }
+});
 function openDark() {
   if (darkOpen) return;
   darkOpen = true;
@@ -8746,6 +9051,8 @@ addEventListener('keydown', (e) => {
   if (darkOpen) { if (e.code === 'Enter' || e.code === 'NumpadEnter') closeDark(true); else if (e.code === 'Escape') closeDark(false); else if (e.code === 'Tab') { e.preventDefault(); darkSetMode(darkMode === 'selection' ? 'universal' : 'selection'); } return; }
   keys.add(e.code);
   if (e.repeat) return;
+  // (the hack's command mode's keys, D-212: G guard, X the dog's self-destruct, Z let go)
+  if (hackKey(e.code, e.shiftKey)) return;
   if (e.code === 'KeyN' && newerBuild) { location.reload(); return; }
   // P: a picture of the game, saved by the browser (D-139)
   if (e.code === 'KeyP') shotAsked = true;
@@ -8931,6 +9238,14 @@ function spellsFill() {
       box.appendChild(el('span', 'click to type · /undo · /repeat N · /restore N'));
       ol.appendChild(box);
     }
+    if (i + 1 === spellPick && i + 1 === SPELL_HACK) {
+      // (how many are yours, what the last order came to, the command mode's key, D-212)
+      const box = el('div', undefined, 'casts');
+      const n = hackState.units.length, say = performance.now() - hackSayAt < 4000 ? hackSay : '';
+      box.appendChild(el('span', `${n} hacked${say ? ' · ' + say : ''}`, 'live'));
+      box.appendChild(el('span', 'hold left on a robot · F held: command them'));
+      ol.appendChild(box);
+    }
     if (i + 1 === spellPick && i + 1 === SPELL_SPAWN && spawnList.length) {
       const what = el('div', undefined, 'what');
       for (let d = -2; d <= 2; d++) {
@@ -9008,6 +9323,8 @@ document.addEventListener('visibilitychange', hush);
 // the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
+  // (the hack's command mode, D-212: the left button selects or sends, the right has them follow)
+  if (hcActive) { if (e.button === 0) hcDrag = { from: hcCursor.slice() }; if (e.button === 2) hackSend({ do: 'follow' }); return; }
   // (a mounted gun's trigger, D-163: the left button, driving a car with a chain gun or in a turret's
   // seat; the paddles keep R and C)
   if (e.button === 0 && (turretOn || (meMode === 1 && gunCar()))) { firing = true; return; }
@@ -9025,6 +9342,7 @@ document.addEventListener('mousedown', (e) => {
   if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) { chargeFrom = performance.now(); beamHeld = true; } else if (myTool === 0) { rgrabbing = true; rclicks++; } else throws++; }
 });
 document.addEventListener('mouseup', (e) => {
+  if (e.button === 0 && hcDrag) { if (hcActive) hackClick(hcDrag.from, hcCursor, e.shiftKey); hcDrag = null; }
   if (e.button === 0) { grabbing = false; grabFrom = null; firing = false; }
   if (e.button === 2) { aiming = false; beamHeld = false; chargeFrom = null; rgrabbing = false; }
 });
@@ -9065,6 +9383,8 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
+  // (the hack's command mode, D-212: the mouse moves its cursor, not your view)
+  if (hcActive) { hcCursor[0] = clamp(hcCursor[0] + e.movementX * 2 / innerWidth, -1, 1); hcCursor[1] = clamp(hcCursor[1] - e.movementY * 2 / innerHeight, -1, 1); return; }
   // (flying the helicopter, the mouse holds its cyclic, and stays where it is left, D-134)
   if (meMode === 1 && flyingHeli()) { stickX = clamp(stickX + e.movementX * STICK_PER_PX, -1, 1); stickY = clamp(stickY - e.movementY * STICK_PER_PX, -1, 1); return; }
   if (meMode === 1 && mouseSteer && !freeLook) steerX = clamp(steerX + e.movementX * STEER_PER_PX, -1, 1);
@@ -11033,6 +11353,11 @@ function wandEvent(e) {
     ring(e.at, 0.2, 0.9 * big, 300, 0xffffff, 0.5);
     flare(e.at, pale ? 0xbfd8ff : lh);
   }
+  // the robot hack (D-212): sparks off what is being hacked, a ring as it takes, a red puff as it is purged
+  if (e.k === 'hack_in') burst(sparks, e.at, 10, 1.4, null, 1, [0.4, 0.95, 1], 0.25, 1, { size: 0.02 });
+  if (e.k === 'hack_done') { burst(sparks, e.at, 30, 2.2, null, 1, [0.35, 0.95, 1], 0.4, 1, { size: 0.025 }); ring(e.at, 0.1, 1.0, 260, 0x38f2ff, 0.7); }
+  if (e.k === 'hack_purge') burst(sparks, e.at, 24, 1.8, null, 1, [1, 0.3, 0.25], 0.4, 1, { size: 0.025 });
+  if (e.k === 'hack_order' && mine) ring(e.at, 0.3, 1.4, 500, 0x38f2ff, 0.8);
   if (e.k === 'spell_fizzle') { const at = tipOf(e.at); burst(sparks, at, 12, 1.2, null, 1, ca, 0.3, 3, { size: 0.02 }); burst(gore, at, 4, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.8, -0.5, { size: 0.07, drag: 1.5 }); }
   // the grab took their guns (D-95's addition): each flies from their hands to yours (no words, D-103)
   if (e.k === 'gun_steal') (e.kinds || []).forEach((kind, i) => { const m = lyingGun(kind); m.position.set(...e.from); scene.add(m); stolen.push({ m, t: now + i * 90, from: e.from, to: e.to }); });
@@ -12886,6 +13211,7 @@ function render(dt) {
   carKeysTick(me, performance.now());
   spellsTick(me, performance.now());
   darkTick(me, performance.now());
+  hackFrame(me, performance.now());
   // your eyes
   if (me) {
     if (me.mode !== meMode) {
@@ -13026,6 +13352,8 @@ function render(dt) {
   renderer.info.reset(); // (the frame's draw calls, the reversing camera's too: `info.autoReset` off)
   renderer.render(scene, camera);
   drawRear(me); // (in reverse, the reversing camera, D-150)
+  drawHackCam(); // (a hacked unit's camera, D-212)
+  minimapDraw(me, performance.now()); // (the minimap and its layers, D-212)
   drawFeed(); // (an order console open, its feed of the factory's line, D-149's addition)
   if (shotAsked) { shotAsked = false; saveShot(); }
   frameN++;
@@ -13393,6 +13721,13 @@ window.__play.darkOpen = () => openDark();
 window.__play.darkMode = (m) => { if (m) darkSetMode(m); return darkMode; };
 window.__play.darkPick = (x, y, op) => { darkPickAt(x, y, op || 'set'); return darkSel.map((q) => q.key); };
 window.__play.darkPickObj = (id, op) => { darkCandsAt = 0; darkPickEntry(darkEntryOf(id), op || 'set'); return darkSel.map((q) => q.key); };
+window.__play.hack = () => ({ state: hackState, sel: hackSel.slice(), active: hcActive, cam: hcamOn, spell: SPELL_HACK });
+window.__play.hackCommand = (on) => { hcForce = !!on; if (on) keys.add(HACK_KEY); else keys.delete(HACK_KEY); return hcForce; };
+window.__play.hackCursor = (x, y) => { hcCursor = [x, y]; return hcCursor; };
+window.__play.hackClick = (x, y, shift) => { hcCursor = [x, y]; hackClick([x, y], [x, y], !!shift); return hackSel.slice(); };
+window.__play.hackKey = (code, shift) => hackKey(code, !!shift);
+window.__play.hackProject = (p) => { camera.updateMatrixWorld(); const v = new T.Vector3(p[0], p[1], p[2]).project(camera); return [v.x, v.y, v.z]; };
+window.__play.minimap = () => { const c = $('minimap'); return { w: c.width, layers: minimapLayers.length, map: !!mapData }; };
 window.__play.darkSel = () => ({ sel: darkSel.map((q) => ({ key: q.key, id: q.id })), hover: darkHover && darkHover.key, outlines: darkHelpers.filter((h) => h.visible).length });
 window.__play.darkType = (t) => { $('darkbox-in').value = t; };
 window.__play.darkEnter = () => closeDark(true);
