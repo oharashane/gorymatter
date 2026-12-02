@@ -1142,6 +1142,11 @@ struct Player {
     /// Respawn presses seen (D-196).
     respawns: u32,
     jumps: u32,
+    /// Space (the hand brake, the held hop) was already down when they got up off the ground: it
+    /// hops them only once let go and pressed again (a key held from the seat or from lying there
+    /// is not a hop asked for, and a held hop skips the ground's friction, so it kept whatever
+    /// sideways speed a knock gave them).
+    hop_held: bool,
     mode: Mode,
     character: Option<CharacterId>,
     vel: Vec3,
@@ -6810,6 +6815,7 @@ impl Game {
             quits: 0,
             respawns: 0,
             jumps: 0,
+            hop_held: false,
             mode: Mode::Walk,
             character,
             vel: Vec3::ZERO,
@@ -7882,7 +7888,10 @@ impl Game {
         // push, so a strafe with the mouse turning gains speed. Space held hops again the tick
         // you land, and that tick has no friction: hopping keeps what it gained. `HOP_TOP` is
         // the ceiling.
-        let jump = supported && rise <= 0.1 && (input.jump != p.jumps || input.hb);
+        // (Space held since before they got up hops them only once let go and pressed again)
+        p.hop_held &= input.hb;
+        let held_hop = input.hb && !p.hop_held;
+        let jump = supported && rise <= 0.1 && (input.jump != p.jumps || held_hop);
         let (pace, way) = (wish.length(), wish.normalize_or_zero());
         // (your walk is against what carried you: on the ground that is nothing)
         let mut h = (vel - carried).with_y(0.0);
@@ -10773,6 +10782,10 @@ impl Game {
         self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
+        // (Space held while they lay there is not a hop asked for: up, it waits to be let go;
+        // `PLAY_HOP_HELD=0` hops at once as before)
+        self.players[k].hop_held = self.players[k].input.hb
+            && std::env::var("PLAY_HOP_HELD").map_or(true, |v| v.trim() != "0");
     }
 
     // ------------------------------------------------------------ what clients see
@@ -12279,6 +12292,7 @@ mod tests {
     mod fastcars;
     mod fire;
     mod fishtail;
+    mod getup;
     mod grip;
     mod gunship;
     mod hands;
