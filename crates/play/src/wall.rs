@@ -83,11 +83,12 @@ impl Game {
 /// spider climb to get on a wall"): `lab::spider_wall`'s hand-written climb (the climbing walk at the
 /// wall, at its foot the mount above, once on the climbing walk up the face) with a learned
 /// correction on every hinge, every tick as the environment drives it: `policies/spider/climb-roof.gmpl`
-/// (round four's crest-h it036400, trained with the move over the top, D-187's eighth addition; the
-/// default since the ninth, the owner, 2026-11-27: "let's try the new spider climb out too").
-/// `PLAY_SPIDER_CLIMB` names another policy file under the repo (`policies/spider/climb.gmpl` is the
-/// default before: the day run's climb-i it030400, D-187's fourth addition), or `ref` for the
-/// hand-written climb alone.
+/// (round five's crest-l it041300, trained with the move over the top, the push and the finish,
+/// D-187's tenth addition; the roof climb the default since the ninth, the owner, 2026-11-27: "let's
+/// try the new spider climb out too"). `PLAY_SPIDER_CLIMB` names another policy file under the repo
+/// (`policies/spider/climb-roof-h.gmpl` is round four's crest-h it036400, the default before;
+/// `policies/spider/climb.gmpl` the day run's climb-i it030400, D-187's fourth addition), or `ref`
+/// for the hand-written climb alone.
 const CLIMB_POLICY: &str = "policies/spider/climb-roof.gmpl";
 /// Told at the wall at this share of its top speed, up it at this (`spider_wall`'s).
 const AT_SPEED: f32 = 0.4;

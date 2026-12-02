@@ -5,7 +5,10 @@
 //! Since D-187's ninth addition the game's defaults are the roof climb (`policies/spider/climb-roof.gmpl`,
 //! the move over the top on). The numbers recorded before it (D-187's second to sixth additions:
 //! the floor's walls, the town's, someone up high, the knock) were taken with climb-i and the move
-//! off: `PLAY_SPIDER_CREST=0 PLAY_SPIDER_CLIMB=policies/spider/climb.gmpl` for those again.
+//! off: `PLAY_SPIDER_CREST=0 PLAY_SPIDER_CLIMB=policies/spider/climb.gmpl` for those again. Since the
+//! tenth the roof climb's policy is round five's crest-l (the ninth's crest-h:
+//! `PLAY_SPIDER_CLIMB=policies/spider/climb-roof-h.gmpl`); `climbship_town_roofs` takes `CS_SEED` for
+//! another town's low roofs.
 //!
 //!     cargo test -p play --release climbship_ -- --ignored --nocapture
 
@@ -236,9 +239,22 @@ fn climbship_town_roofs() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(35.0);
     let say = std::env::var("CS_SAY").is_ok();
-    let mut g = crate::tests::smart::quiet();
+    // (`CS_SEED`: another town's low roofs, a measure the picks were not chosen on; 1987 the tests')
+    let seed: Option<u32> = std::env::var("CS_SEED").ok().and_then(|s| s.parse().ok());
+    let mut g = match seed {
+        Some(s) => {
+            let mut g = crate::spider::tests::far_game_seeded(s);
+            crate::tests::smart::clear(&mut g);
+            g
+        }
+        None => crate::tests::smart::quiet(),
+    };
     let walls = crate::wall::town_low_walls(&g, Vec3::ZERO, 3.2, 3.0, 6.5);
-    eprintln!("ROOFS: {} low walls found", walls.len());
+    eprintln!(
+        "ROOFS: {} low walls found (town seed {})",
+        walls.len(),
+        seed.unwrap_or(1987)
+    );
     let mut runs = Vec::new();
     let mut tops = 0;
     for (k, &(at, nrm)) in walls.iter().take(want).enumerate() {
