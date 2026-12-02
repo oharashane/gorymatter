@@ -1,0 +1,167 @@
+// D-211's two-player check: two pages on a server of this build (its own, on PORT), each holding the
+// wand (PLAY_WAND=1), on open ground with no horde, no town spiders and no cabs. Each spawns two city
+// zombies before them with the spawn spell and casts the herd on them at once; both pages must be told the same
+// herds, each player's own by their id. Then both command at once through command mode (F held: the
+// cursor, a box dragged round their own, a click on the ground to one side): each herd must head for
+// its own caster's point and never the other's; neither caster bitten by their own; no page errors.
+//   node train/runs/herd/mp2.js [PORT]
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
+const ROOT = path.resolve(__dirname, '../../..');
+const OUT = path.join(ROOT, 'train/runs/herd/mp2');
+const PORT = Number(process.argv[2] || 8477);
+const BIN = path.join(ROOT, 'target/release/play');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+const results = [];
+function check(name, pass, detail) { results.push(pass); console.log(`${pass ? 'PASS' : 'FAIL'} ${name}: ${detail}`); }
+fs.mkdirSync(OUT, { recursive: true });
+fs.writeFileSync(path.join(OUT, 'settings.json'), JSON.stringify({ settings: { horde: 0, horde_start: 0, spiders: 0, cabs: 0 } }));
+let server = null;
+function startServer() {
+  return new Promise((resolve, reject) => {
+    const child = spawn('nice', ['-n', '19', 'taskset', '-c', '0-7', BIN, '--bind', `127.0.0.1:${PORT}`], {
+      cwd: ROOT,
+      env: Object.assign({}, process.env, { GORYMATTER_STATE: '', GORYMATTER_STATS: '', GORYMATTER_LAPS: '', GORYMATTER_SETTINGS: path.join(OUT, 'settings.json'), PLAY_WAND: '1', PLAY_HORDE: '-', PLAY_SPIDERS: '0', PLAY_START: process.env.START || '-20,150' }),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    server = child;
+    let log = '';
+    const timer = setTimeout(() => reject(new Error('the server did not listen in 120 s')), 120000);
+    const on = (d) => { log += d; if (log.includes('play: listening')) { clearTimeout(timer); resolve(child); } };
+    child.stdout.on('data', on);
+    child.stderr.on('data', (d) => { log += d; });
+    child.log = () => log;
+  });
+}
+(async () => {
+  let browser = null;
+  const extra = [];
+  try {
+    await startServer();
+    extra.length = 0;
+    browser = await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    // (each player a browser of their own: a second page in one browser is a background tab, its
+    // frames held back, its camera not turned to where it looks)
+    const browsers = [browser];
+    const open = async (name, colour) => {
+      const b = browsers.length === 1 && browsers[0].used ? await chromium.launch({ args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] }) : browsers[0];
+      if (b !== browsers[0]) { browsers.push(b); extra.push(b); }
+      browsers[0].used = true;
+      const page = await b.newPage({ viewport: { width: 960, height: 540 } });
+      await page.addInitScript(([n, c]) => { try { localStorage.setItem('gm-name', n); localStorage.setItem('gm-colour', c); } catch (e) {} }, [name, colour]);
+      page.errs = [];
+      page.on('pageerror', (e) => page.errs.push(e.message));
+      await page.goto(`http://127.0.0.1:${PORT}/`);
+      await page.waitForFunction(() => window.__play && window.__play.baked && window.__play.snaps() > 10, null, { timeout: 600000 });
+      await page.evaluate(() => { document.getElementById('lock').hidden = true; window.__play.sunPin(1); });
+      page.P = (f, a) => page.evaluate(f, a);
+      page.frames = () => page.P(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      page.key = (c) => page.P((code) => { window.dispatchEvent(new KeyboardEvent('keydown', { code })); window.dispatchEvent(new KeyboardEvent('keyup', { code })); }, c);
+      return page;
+    };
+    const A = await open('Ann', '#ff5fb0'), B = await open('Bo', '#38f2ff');
+    await sleep(2500);
+    const ids = { A: await A.P(() => window.__play.you()), B: await B.P(() => window.__play.you()) };
+    // each looks their own way (A west, B east), spawns two city zombies 9 and 11 m out, and casts the herd
+    const ways = { A: -1, B: 1 };
+    const spots = {};
+    for (const [L, p] of [['A', A], ['B', B]]) {
+      const me = await p.P(() => window.__play.me().feet);
+      spots[L] = [me[0] + ways[L] * 10, me[1], me[2]];
+      await p.key('Digit6');
+      await p.P(() => window.__play.spellSet(1));
+      await p.P(() => window.__play.spawnPick('city-zombie'));
+      for (const off of [-1.2, 1.2]) {
+        await p.P((a) => window.__play.lookAt(a), [spots[L][0], spots[L][1], spots[L][2] + off]);
+        await sleep(150);
+        await p.P(() => window.__play.click());
+        await sleep(600);
+      }
+      // (the herd at once, before they are berserk: spawned, they run at whoever they see 2 s on)
+      await p.P(() => window.__play.spellSet(5));
+      // (at the zombies themselves: the look meets the first, the circle about where it meets)
+      // (a smart one shakes a cast off two times in three: cast again until all are taken)
+      for (let i = 0; i < 8; i++) {
+        const left = (await p.P((a) => window.__play.zombiesNear(a, 15), spots[L])).filter((z) => z.held === null);
+        console.log(`${L} try ${i}: not yet held ${JSON.stringify(left.map((z) => [z.z, z.at.map((v) => +v.toFixed(1))]))}`);
+        if (!left.length) break;
+        await p.P((a) => window.__play.lookAt(a), left[0].at);
+        await sleep(150);
+        await p.P(() => window.__play.click());
+        await sleep(600);
+      }
+      console.log(`${L}: the cast said ${JSON.stringify(await p.P(() => window.__play.spells().mine))}; holds ${JSON.stringify((await p.P(() => window.__play.herds())).mine)}`);
+    }
+    await sleep(1500);
+    const hA = await A.P(() => window.__play.herds()), hB = await B.P(() => window.__play.herds());
+    const same = JSON.stringify(hA.held.map((h) => [h[0], h[1]])) === JSON.stringify(hB.held.map((h) => [h[0], h[1]]));
+    check('herd: each caster holds their own two, both pages told the same', hA.mine.length === 2 && hB.mine.length === 2 && same && hA.mine.every((s) => !hB.mine.includes(s)),
+      `A holds ${JSON.stringify(hA.mine)}, B ${JSON.stringify(hB.mine)}; the herds A sees ${JSON.stringify(hA.held.map((h) => [h[0], h[1]]))}, B sees ${JSON.stringify(hB.held.map((h) => [h[0], h[1]]))} (ids A ${ids.A}, B ${ids.B})`);
+    // both command at once: F held, a box round their own, a click on the ground 8 m to their side
+    const goal = {};
+    await Promise.all([['A', A], ['B', B]].map(async ([L, p]) => {
+      const me = await p.P(() => window.__play.me().feet);
+      goal[L] = [me[0] + ways[L] * 10, me[1], me[2] - 8];
+      await p.P((a) => window.__play.lookAt(a), [spots[L][0], spots[L][1], spots[L][2] - 4]);
+      await p.frames();
+      await p.P(() => window.__play.herdCommand(true));
+      await p.frames();
+      const c = await p.P((a) => window.__play.herdProject(a), spots[L]);
+      await p.P(([x, y]) => window.__play.herdCursor(x, y), [c[0] - 0.4, c[1] + 0.4]);
+      await p.P(() => window.__play.herdDown());
+      await p.P(([x, y]) => window.__play.herdCursor(x, y), [c[0] + 0.4, c[1] - 0.4]);
+      p.sel = await p.P(() => window.__play.herdUp(false));
+      await p.frames();
+      await p.frames();
+      p.outlines = (await p.P(() => window.__play.herds())).outlines;
+      const g = await p.P((a) => window.__play.herdProject(a), goal[L]);
+      await p.P(([x, y]) => window.__play.herdCursor(x, y), [g[0], g[1]]);
+      await p.P(() => window.__play.herdDown());
+      await p.P(() => window.__play.herdUp(false));
+      await p.frames();
+      await p.P(() => window.__play.herdCommand(false));
+    }));
+    // (a box round where they were: one that has wandered or fallen out of it is not in it)
+    const own = (p, h) => p.sel.length >= 1 && p.sel.every((x) => h.mine.includes(x)) && p.outlines >= p.sel.length;
+    check('herd: command mode selects each caster\'s own by a box, outlined', own(A, hA) && own(B, hB),
+      `A selected ${JSON.stringify(A.sel)} (${A.outlines} outlines), B ${JSON.stringify(B.sel)} (${B.outlines} outlines)`);
+    const startAt = {};
+    for (const [L, p] of [['A', A], ['B', B]]) { startAt[L] = []; for (const s of p.sel) startAt[L].push(await A.P((x) => window.__play.herdAt(x), s)); }
+    await sleep(30000);
+    const res = {};
+    for (const [L, p] of [['A', A], ['B', B]]) {
+      res[L] = [];
+      for (let i = 0; i < p.sel.length; i++) {
+        const now = await A.P((x) => window.__play.herdAt(x), p.sel[i]);
+        const was = startAt[L][i];
+        res[L].push(now && was ? { was: flat(was, goal[L]), now: flat(now, goal[L]), other: flat(now, goal[L === 'A' ? 'B' : 'A']) } : null);
+      }
+    }
+    // (each nearer its own caster's point than the other's, and at least half of each 3 m nearer it:
+    // one fallen over, getting up, may not have gone on yet)
+    const toward = (r) => r.every((x) => x && x.now < x.other) && r.filter((x) => x && x.now < x.was - 3).length * 2 >= r.length;
+    check('herd: both sent at once, each herd heads for its own caster\'s point', toward(res.A) && toward(res.B),
+      ['A', 'B'].map((L) => `${L}'s: ${res[L].map((x) => x ? `${x.was.toFixed(1)} → ${x.now.toFixed(1)} m from their point (${x.other.toFixed(1)} m from the other's)` : 'gone').join(', ')}`).join('; '));
+    const bit = { A: await A.P(() => window.__play.hurt()), B: await B.P(() => window.__play.hurt()) };
+    // (only meaningful with every zombie there held: an untaken one bites whoever it finds)
+    const all = hA.held.length === 4;
+    check('herd: neither caster bitten by their own', !all || (!bit.A && !bit.B), all ? `A hurt ${bit.A}, B hurt ${bit.B}` : `not all four taken (a smart one shook it off), not judged: A hurt ${bit.A}, B hurt ${bit.B}`);
+    const errs = [...A.errs.map((e) => `A: ${e}`), ...B.errs.map((e) => `B: ${e}`)];
+    check('herd: no page errors', !errs.length, errs.length ? errs.slice(0, 4).join(' | ') : 'none');
+    await A.screenshot({ path: path.join(OUT, 'a.png') });
+    await B.screenshot({ path: path.join(OUT, 'b.png') });
+  } catch (e) {
+    check('run', false, e.stack || String(e));
+  } finally {
+    if (browser) await browser.close().catch(() => null);
+    for (const b of extra) await b.close().catch(() => null);
+    try { if (server) fs.writeFileSync(path.join(OUT, 'server.log'), server.log()); } catch (_) { /* only for looking into */ }
+    if (server) { server.kill('SIGTERM'); await sleep(1500); try { server.kill('SIGKILL'); } catch (_) { /* gone */ } }
+  }
+  const bad = results.filter((r) => !r).length;
+  console.log(`herd mp: ${results.length - bad} passed, ${bad} failed`);
+  process.exit(bad ? 1 : 0);
+})();

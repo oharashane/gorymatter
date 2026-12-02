@@ -1135,6 +1135,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   inside the base's north yard (not the range's) provokes the robots and the dog (`base_tick`'s "entered the base"): a test
   that stands a player in a yard with `g.dogs.on` set meets a chase. `PLAY_FIREDOG_DEMO` (`dogs_demo`; `knock` floors it three times) and `train/runs/firedog/scenes.sh` film
   it; play's `tests/dog.rs` measures (`dog_round_measured`, `dog_cost_measured`, ignored).
+- The herd spell (D-211, `crates/play/src/herd.rs`): held zombies are `Game::herd.held` by serial, never
+  by place; an order is a goal in the zombie's own brain (`herd_eyes` after `look`, read by the zombies'
+  decision, `smart_tick` and the crawl), and an attack at a player or a car someone sits in is that
+  player set as the one it sees (`Eyes::on`). A caster is spared by `herd_spares`/`herd_owner` (by
+  serial: the zombies' list moves between `zombies` and `bites`). Nothing here draws the game's dice
+  (`herd::roll` hashes): with nobody casting it the world is as it was (play's
+  `nobody_casting_it_leaves_the_world_as_it_was`). Command mode is F held on the page; a picture or a
+  check drives it through `__play.herdCommand`, `herdCursor`, `herdDown`, `herdUp`; the minimap's layer
+  is `__play.herdLayer`. `PLAY_HERD_DEMO=x,z` (`train/runs/herd/scenes.sh`) films a herd at a car.
 - The robot hack (D-212, `crates/play/src/hack.rs`): a unit is named by `hack::Unit` (a robot by
   `Trooper::serial`, kept through a zap; the dog by its serial; a police car by its unit's number; the
   gunship as `Gunship(0)`), never by a list index. Its hack lives in its own brain (`base::Brain::hack`,
@@ -1143,6 +1152,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   robot a task by matching `Duty | Back | Clear` leaves both alone (police's `trooper_task` skips a
   hacked one). Tests take a unit with `Game::hack_take` and give orders with `hack_order` (a way from
   the eye) or push onto `hacked_mut(u).orders`; `hacks.off` is the world without it. The page's minimap
-  is always on; a spell's layer is a function pushed onto `minimapLayers`. `PLAY_HACK_DEMO` and
+  is always on; a spell's layer is a function pushed onto `minimapLayers`. Command mode is one, the herd's
+  (`cmdActive`, `cmdCursor`, `cmdClick`, `cmdSend`): it selects herd zombies and hacked units together and
+  sends each kind its own message (`herd`, `hack`); `__play.hackCommand`/`hackClick` work it too. `PLAY_HACK_DEMO` and
   `train/runs/hack/scenes.sh` film it.
 - `cargo fmt` before committing.

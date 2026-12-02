@@ -38,7 +38,7 @@ use crate::trooper::Life;
 use std::collections::{BTreeMap, VecDeque};
 
 /// The hack's number in the spell list (`spells::SPELLS`, 1 the first).
-pub(crate) const HACK: u8 = 5;
+pub(crate) const HACK: u8 = 6;
 /// The hold, the world's `hack_hold` by default (s): "a few seconds".
 pub(crate) const HOLD: f32 = 3.0;
 /// How long a hacked unit works before the network knows, the world's `hack_detect` (s).

@@ -28,6 +28,8 @@ struct Seen {
     darks: usize,
     /// Orders to hacked robots (D-212).
     hacks: usize,
+    /// The herd's orders (D-211).
+    herds: usize,
     outs: Vec<net::Outbox>,
     /// The names the joins came under (D-157's second addition).
     join_names: Vec<String>,
@@ -62,6 +64,7 @@ fn server(lines: impl FnOnce(SyncSender<Cmd>) -> Lines) -> (SocketAddr, Lines, A
                     Cmd::FactoryOrder { .. } => s.factory += 1,
                     Cmd::Dark { .. } => s.darks += 1,
                     Cmd::Hack { .. } => s.hacks += 1,
+                    Cmd::Herd { .. } => s.herds += 1,
                     Cmd::Settings(ask) => {
                         s.reports += 1;
                         let _ = ask.reply.send(json!({"ok": true}));
@@ -215,6 +218,33 @@ fn dark_magic_words_have_their_bucket() {
         s.darks >= 1 && s.darks <= 2 + (secs * 0.2).ceil() as usize,
         "{}",
         s.darks
+    );
+    assert_eq!(s.leaves, 0);
+}
+
+/// D-211: the herd's orders from command mode have their own bucket (8, then 4 a second): a page
+/// clicking 40 at once is handed to the game no more than that, and is not let go for it.
+#[test]
+fn herd_orders_have_their_bucket() {
+    let (at, _, seen) = server(Lines::new);
+    let mut ws = page(at, None);
+    let _ = text(&mut ws);
+    let t0 = Instant::now();
+    for i in 0..40 {
+        let m = format!(r#"{{"herd": {{"units": [{i}], "dir": [0, -0.3, -1]}}}}"#);
+        ws.send(Message::Text(m.into())).unwrap();
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    std::thread::sleep(Duration::from_millis(300));
+    let s = seen.lock().unwrap();
+    println!(
+        "HERD: 40 orders sent in {secs:.3} s: {} handed to the game",
+        s.herds
+    );
+    assert!(
+        s.herds >= 1 && s.herds <= 8 + (secs * 4.0).ceil() as usize,
+        "{}",
+        s.herds
     );
     assert_eq!(s.leaves, 0);
 }

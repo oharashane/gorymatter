@@ -147,17 +147,17 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
 .darkbox .darkmode button.on { color: #fff; background: #4b2fb0; border-color: #a58bff; }
 .darkbox .darkmode span { margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .darkbox input { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; color: #fff; background: #11101c; border: 1px solid #3a2f66; padding: 6px 8px; outline: none; }
-.hackcur { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 30; }
-.hackcur::before, .hackcur::after { content: ''; position: absolute; background: #38f2ff; box-shadow: 0 0 4px #000; }
-.hackcur::before { left: 10px; top: 0; width: 2px; height: 22px; }
-.hackcur::after { top: 10px; left: 0; height: 2px; width: 22px; }
-.hackbox { position: fixed; border: 1px solid #38f2ff; background: rgba(56, 242, 255, 0.08); pointer-events: none; z-index: 29; }
-.hackhint { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9%); transform: translateX(-50%); color: #c6f8ff; font-size: 16px; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; z-index: 30; white-space: nowrap; }
 .hackring { position: fixed; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; pointer-events: none; z-index: 30; }
 .hackring[hidden], .hackcam[hidden] { display: none; }
 .minimap { position: fixed; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 12px); width: 180px; height: 180px; pointer-events: none; }
 .hackcam { position: fixed; color: #c6f8ff; font-size: 12px; letter-spacing: 0.04em; text-shadow: 0 0 3px #000, 0 0 5px #000; pointer-events: none; white-space: nowrap; overflow: hidden; }
 .hackcam.found { color: #ff8a7a; }
+.herdcur { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 30; }
+.herdcur::before, .herdcur::after { content: ''; position: absolute; background: #9dff6a; box-shadow: 0 0 4px #000; }
+.herdcur::before { left: 10px; top: 0; width: 2px; height: 22px; }
+.herdcur::after { top: 10px; left: 0; height: 2px; width: 22px; }
+.herdbox { position: fixed; border: 1px solid #9dff6a; background: rgba(157, 255, 106, 0.08); pointer-events: none; z-index: 29; }
+.herdhint { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9%); transform: translateX(-50%); color: #d6ffc2; font-size: 16px; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; z-index: 30; white-space: nowrap; }
 .help-car { width: min(1180px, calc(100vw - 80px)); margin: 6px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .help-car .help { width: auto; margin: 0; }
 /* the help (D-103): four columns of keys and what they do */
@@ -199,8 +199,8 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
 <div class="car-keys" id="car-keys" hidden></div>
 <div class="spells" id="spells" hidden></div>
 <canvas class="minimap" id="minimap" width="180" height="180"></canvas><div class="hackcam" id="hackcamlabel" hidden></div>
-<div class="hackcur" id="hackcur" hidden></div><div class="hackbox" id="hackbox" hidden></div><div class="hackhint" id="hackhint" hidden></div>
 <svg class="hackring" id="hackring" hidden viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="23" fill="none" stroke="rgba(0,0,0,0.5)" stroke-width="5"/><circle class="fill" cx="28" cy="28" r="23" fill="none" stroke="#38f2ff" stroke-width="3" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/></svg>
+<div class="herdcur" id="herdcur" hidden></div><div class="herdbox" id="herdbox" hidden></div><div class="herdhint" id="herdhint" hidden></div>
 <div class="darkbox" id="darkbox" hidden><label id="darkbox-label">DARK MAGIC · Enter casts · Esc puts it away</label><div class="darkmode"><button type="button" data-m="selection">Selection</button><button type="button" data-m="universal">Universal</button><span id="darkbox-sel"></span></div><input id="darkbox-in" maxlength="300" autocomplete="off" spellcheck="false" placeholder="make this car twice as heavy"></div>
 <div class="burning" id="burning"></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
@@ -331,9 +331,10 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
    ["wheel", "reel"],
    ["G", "cut"]]},
   {"title": "6 · Spells", "rows": [
-   ["6 again", "the next spell: spawn, despawn, dark magic, fire, hack"],
-   ["hack, left held", "on a robot, a police robot on foot or the fire dog, a few seconds with the aim kept on it (a ring fills): it is yours; the robots find it in time and take it back"],
-   ["F held", "command your robots: the mouse moves a cursor; click one of yours (shift adds) or drag a box round them; click the ground to send them there, or a player, zombie, robot or the dog to attack it (shift queues); right: follow me; G guard there; X the dog blows itself up there; Z let go"],
+   ["6 again", "the next spell: spawn, despawn, dark magic, fire, herd, hack"],
+   ["herd, left", "the zombies in a circle where you look become yours, glowing in your colour (a smart one may shake it off); they are yours until someone else casts on them, you die or you lose the wand"],
+   ["hack, left held", "on a robot, a police robot or car, the fire dog or the gunship, a few seconds with the aim kept on it (a ring fills): it is yours; the robots find it in time and take it back"],
+   ["F held", "command your herd and your robots: the mouse moves a cursor; click one of yours (shift adds) or drag a box round them; click the ground to send them there, or a car, a player, a robot or a zombie to send them at it (robots: shift queues); right: follow me; G robots guard there; X the dog blows itself up there; Z let the robots go"],
    ["dark magic, left", "selection: click selects what you aim at (shift adds, ctrl takes in or out), outlined; universal: every one of a kind; Tab in the box flips; type what it does, Enter; /undo, /repeat N, /restore N"],
    ["fire, left", "sets alight the first thing you look at within 30 m, if it burns: wood, cloth, paper, tyres, a car's inside, petrol, zombies, spiders, bats, the dead, players. Metal heats; stone, glass and walls do not burn"],
    ["Q held, still", "on fire, stop, drop and roll: still a second puts it out; burning, you die in a few seconds; going faster than a run through the air (downhill, flung, on a bike or in an open car) for two seconds blows it out"],
@@ -3505,6 +3506,10 @@ const SOUNDS = {
   hack_in: (out, t) => { for (let i = 0; i < 6; i++) tone(out, t + i * 0.09, 0.06, 'square', 900 + i * 180, 1100 + i * 220, 0.035); noise(out, t, 0.55, 'bandpass', 2400, 6, 0.04, 4200); },
   hack_done: (out, t) => { tone(out, t, 0.18, 'square', 660, 660, 0.06); tone(out, t + 0.12, 0.3, 'square', 990, 990, 0.05); tone(out, t + 0.12, 0.45, 'sine', 1320, 1320, 0.05); noise(out, t, 0.12, 'highpass', 5000, 1, 0.04); },
   hack_purge: (out, t) => { tone(out, t, 0.7, 'sawtooth', 700, 90, 0.07); noise(out, t + 0.05, 0.6, 'bandpass', 1800, 2, 0.12, 300); },
+  // the herd (D-211): a low swelling drone with a chorus of breathy moans as the circle takes them;
+  // let go, a hollow falling groan
+  herd_cast: (out, t) => { tone(out, t, 1.1, 'sawtooth', 70, 110, 0.07); tone(out, t + 0.05, 1.0, 'sine', 220, 330, 0.05); noise(out, t, 1.0, 'bandpass', 380, 4, 0.12, 700, true); noise(out, t + 0.3, 0.6, 'highpass', 4000, 1, 0.03); },
+  herd_release: (out, t) => { tone(out, t, 0.7, 'sawtooth', 160, 70, 0.06); noise(out, t, 0.6, 'bandpass', 500, 3, 0.1, 250); },
   // the fire spell (D-188): a soft whoosh as something catches, a rising roar of air with a crackle on it
   ignite: (out, t) => { noise(out, t, 0.7, 'bandpass', 500, 0.8, 0.16, 1400); noise(out, t + 0.05, 0.5, 'lowpass', 300, 0.7, 0.12); noise(out, t + 0.2, 0.4, 'highpass', 3000, 1, 0.04); },
   // the wand machine (D-169): a relay's clack, the motor's whirr, the wand's clatter into the tray;
@@ -7330,6 +7335,10 @@ function connect() {
       onHack(m);
     } else if (m.t === 'hack_end') {
       onHackEnd(m);
+    } else if (m.t === 'herds') {
+      // who holds which zombie (D-211): [serial, caster's id, order]
+      onHerds(Array.isArray(m.h) ? m.h : []);
+      if (spellPick === SPELL_HERD) spellsKey = '';
     } else if (m.t === 'dark_model') {
       // the model dark magic asks (D-203), shown beside it in the list
       darkModel = typeof m.label === 'string' ? m.label : '';
@@ -8713,6 +8722,8 @@ function darkTick(me, now) {
   if (on && darkHover && !darkSel.some((q) => q.key === darkHover.key)) show.push(Object.assign({ hover: true }, darkHover));
   // (the robot hack's, D-212)
   show.push(...hackShown());
+  // (the herd's command mode's, D-211)
+  show.push(...herdShown());
   show.forEach((q, i) => {
     const h = darkHelper(i, q.colour || (q.hover ? '#ffffff' : '#ff4fd8'), q.hover ? 0.45 : 1);
     darkBox(q, h.box);
@@ -8740,16 +8751,15 @@ function darkLine(c) {
 // its layers switched on by what hacks and spells are active. The server tells the hacker alone
 // (`hack`): the hold's progress and its unit's objects, their units (each with the object its camera
 // rides, its orders, its purge) and, while they hold one, the robots' shared picture of the town.
-// F held (on foot or riding, the wand on you): the command mode. The mouse moves a cursor, the world
-// goes on; a click on one of your units selects it (shift adds), a box dragged round several selects
-// those; a click anywhere else sends the selected (none: your latest) there, or at the player, zombie,
-// robot or dog it is on (shift queues it after what they do); the right button: follow me; G guard
-// where the cursor is; X the fire dog destroys itself there; Z lets the selected go.
-let SPELL_HACK = 5;
+// Command mode is the herd's (F held, one cursor and box, `cmdClick`): your hacked units are
+// selected with your zombies; a click elsewhere sends the selected robots (none selected: your
+// latest) there, or at the player, zombie, robot or dog it is on (shift queues it after what they
+// do); the right button: follow me; G guard where the cursor is; X the fire dog destroys itself
+// there; Z lets the selected go.
+let SPELL_HACK = 6;
 let hackState = { hold: null, units: [], net: null, last: null, say: '' }, hackAt = 0, hackSay = '', hackSayAt = 0;
 let hackSel = [];
-const HACK_KEY = 'KeyF';
-let hcActive = false, hcCursor = [0, 0], hcDrag = null, hcForce = false, hcHover = null, hcHoverAt = 0;
+let hcHover = null;
 function onHack(m) {
   hackState = { hold: m.hold || null, units: Array.isArray(m.units) ? m.units : [], net: m.net || null, last: m.last || null };
   hackAt = performance.now();
@@ -8769,7 +8779,6 @@ function hackWatched() {
   return (hackSel.length && hackUnit(hackSel[0])) || (hackState.last && hackUnit(hackState.last)) || hackState.units[0] || null;
 }
 function hackEntry(u) { return { key: 'h' + u.key, id: u.objs[0], members: u.objs }; }
-function hcCan(me) { return !!me && meMode !== 1 && iHoldWand && !darkOpen && !invOpen && (hcForce || document.pointerLockElement === canvas); }
 // one of your units under a point of the screen (x, y from -1 to 1): by the boxes round its parts
 function hackUnitAt(x, y) {
   if (!hackState.units.length) return null;
@@ -8799,61 +8808,23 @@ function hackSend(o) {
   if (!ws || ws.readyState !== 1) return;
   ws.send(JSON.stringify({ hack: Object.assign({ units: hackSel.slice() }, o) }));
 }
-// a click (or a box) let go in command mode, from `a` to `b` on the screen
-function hackClick(a, b, shift) {
-  const px = Math.abs(a[0] - b[0]) * innerWidth / 2 + Math.abs(a[1] - b[1]) * innerHeight / 2;
-  if (px > 8) {
-    const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], hi = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
-    camera.updateMatrixWorld();
-    if (!shift) hackSel = [];
-    for (const u of hackState.units) {
-      const v = new T.Vector3(u.at[0], u.at[1], u.at[2]).project(camera);
-      if (v.z < 1 && v.x >= lo[0] && v.x <= hi[0] && v.y >= lo[1] && v.y <= hi[1] && !hackSel.includes(u.key)) hackSel.push(u.key);
-    }
-    return;
+// command mode's box (`cmdClick`): your units whose middles are inside it, from `lo` to `hi` on the screen
+function hackBoxSelect(lo, hi) {
+  for (const u of hackState.units) {
+    const v = new T.Vector3(u.at[0], u.at[1], u.at[2]).project(camera);
+    if (v.z < 1 && v.x >= lo[0] && v.x <= hi[0] && v.y >= lo[1] && v.y <= hi[1] && !hackSel.includes(u.key)) hackSel.push(u.key);
   }
-  const u = hackUnitAt(b[0], b[1]);
-  if (u) {
-    const has = hackSel.indexOf(u.key);
-    if (!shift) hackSel = [u.key]; else if (has >= 0) hackSel.splice(has, 1); else hackSel.push(u.key);
-    return;
-  }
-  hackSend({ do: 'go', dir: hackDir(b[0], b[1]), queue: !!shift });
 }
 // a key in command mode: G guard, X the dog's self-destruct, Z let go (whether it was one)
 function hackKey(code, shift) {
-  if (!hcActive) return false;
-  if (code === 'KeyG') { hackSend({ do: 'guard', dir: hackDir(hcCursor[0], hcCursor[1]), queue: !!shift }); return true; }
-  if (code === 'KeyX') { hackSend({ do: 'destruct', dir: hackDir(hcCursor[0], hcCursor[1]), queue: !!shift }); return true; }
+  if (!cmdActive) return false;
+  if (code === 'KeyG') { hackSend({ do: 'guard', dir: hackDir(cmdCursor[0], cmdCursor[1]), queue: !!shift }); return true; }
+  if (code === 'KeyX') { hackSend({ do: 'destruct', dir: hackDir(cmdCursor[0], cmdCursor[1]), queue: !!shift }); return true; }
   if (code === 'KeyZ') { hackSend({ do: 'release' }); return true; }
   return false;
 }
-// each frame: command mode's cursor, box and words; the hold's ring
+// each frame: the hold's ring (command mode's cursor, box and words are the herd's, `herdFrame`)
 function hackFrame(me, now) {
-  const on = keys.has(HACK_KEY) && hcCan(me);
-  if (on !== hcActive) {
-    hcActive = on; hcDrag = null;
-    if (on) { hcCursor = [0, 0]; grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null; rgrabbing = false; }
-  }
-  const cur = $('hackcur'), box = $('hackbox'), hint = $('hackhint');
-  if (cur.hidden === on) cur.hidden = !on;
-  if (on) {
-    cur.style.left = ((hcCursor[0] + 1) / 2 * innerWidth) + 'px';
-    cur.style.top = ((1 - hcCursor[1]) / 2 * innerHeight) + 'px';
-    const n = hackState.units.length;
-    const t = n === 0 ? 'no robots of yours: hack one first (6, hold left on it)'
-      : `${n} hacked · ${hackSel.length ? hackSel.length + ' selected' : 'the latest gets orders'} · click where or what (shift queues) · right: follow · G guard · X dog blows · Z let go`;
-    if (hint.textContent !== t) hint.textContent = t;
-    if (now > hcHoverAt) { hcHoverAt = now + 100; hcHover = hackUnitAt(hcCursor[0], hcCursor[1]); }
-  } else hcHover = null;
-  if (hint.hidden === on) hint.hidden = !on;
-  const drag = on && hcDrag && (Math.abs(hcDrag.from[0] - hcCursor[0]) + Math.abs(hcDrag.from[1] - hcCursor[1]) > 0.01);
-  if (box.hidden === !!drag) box.hidden = !drag;
-  if (drag) {
-    const x0 = (Math.min(hcDrag.from[0], hcCursor[0]) + 1) / 2 * innerWidth, x1 = (Math.max(hcDrag.from[0], hcCursor[0]) + 1) / 2 * innerWidth;
-    const y0 = (1 - Math.max(hcDrag.from[1], hcCursor[1])) / 2 * innerHeight, y1 = (1 - Math.min(hcDrag.from[1], hcCursor[1])) / 2 * innerHeight;
-    box.style.left = x0 + 'px'; box.style.top = y0 + 'px'; box.style.width = (x1 - x0) + 'px'; box.style.height = (y1 - y0) + 'px';
-  }
   // the hold's ring round the crosshair, filling as it is held
   const ring = $('hackring'), h = hackState.hold, live = h && now - hackAt < 400;
   if (ring.hidden === !!live) ring.hidden = !live;
@@ -9009,6 +8980,144 @@ minimapLayers.push((g, toPx, me, now) => {
     dot(u.at[0], u.at[2], 4, '#38f2ff', sel ? '#ff4fd8' : '#ffffff');
   }
 });
+// The herd spell and its command mode (D-211). The owner, 2026-12-02: "click a unit, then click a
+// location, and the unit goes to that location", and "I love the idea of sending a herd of zombies,
+// that is fun"; real time only, as multiplayer must work. Every page is told who holds which zombie
+// (`herds`): each glows in its caster's colour. F held (on foot or riding, never at a wheel) with
+// the wand: the mouse moves a cursor instead of your view, the world going on and you in it; a click
+// on one of yours selects it (shift adds), a box dragged round several selects those; a click
+// anywhere else sends the selection (none: the whole herd) there, or at the car, player, robot or
+// zombie it is on; the right button has them follow you. The page sends the click's way from the
+// eye; the server finds what it meets and decides.
+const SPELL_HERD = 5, HERD_KEY = 'KeyF';
+let herdHeld = new Map(), herdSel = [], herdHover = null, herdHoverAt = 0;
+let cmdActive = false, cmdCursor = [0, 0], cmdDrag = null;
+const herdRings = [];
+function herdMine() { const out = []; for (const [s, h] of herdHeld) if (h[0] === you) out.push(s); return out; }
+function herdOwnerOf(o) {
+  if (o.zg === undefined) { const zm = o.mats.find((m) => m.c && m.c.zg != null); o.zg = zm ? zm.c.zg : null; }
+  return o.zg == null ? null : herdHeld.get(o.zg) || null;
+}
+// a held zombie's glow: its caster's colour, breathing
+const herdGlowC = new T.Color();
+function herdGlow(h, now) {
+  const k = 0.9 * (0.75 + 0.25 * Math.sin(now / 260));
+  return herdGlowC.copy(wandCol(h[0]).glow).multiplyScalar(k);
+}
+function onHerds(list) {
+  const was = herdHeld;
+  herdHeld = new Map();
+  for (const r of list) if (Array.isArray(r) && r.length >= 2) herdHeld.set(r[0], [r[1], r[2] || '']);
+  // (what changed wakes, so its glow is drawn again, D-166)
+  for (const o of objs.values()) { if (o.zg === undefined) herdOwnerOf(o); if (o.zg != null && (was.has(o.zg) || herdHeld.has(o.zg))) wake(o); }
+  herdSel = herdSel.filter((q) => { const h = herdHeld.get(+q.key.slice(1)); return h && h[0] === you; });
+}
+let cmdForce = false; // (a picture's or a check's command mode, with no pointer lock: `__play.herdCommand`)
+function cmdCan(me) { return !!me && meMode !== 1 && iHoldWand && !darkOpen && !invOpen && (cmdForce || document.pointerLockElement === canvas); }
+// a unit of yours as dark magic's selection groups it (its parts, its box)
+function herdEntry(serial) { return darkCandidates(performance.now()).find((e) => e.key === 'z' + serial) || null; }
+function herdUnitAt(x, y) {
+  const e = darkObjAt(x, y);
+  if (!e || e.key[0] !== 'z') return null;
+  const h = herdHeld.get(+e.key.slice(1));
+  return h && h[0] === you ? e : null;
+}
+function herdSend(o) {
+  if (!ws || ws.readyState !== 1) return;
+  const units = herdSel.map((q) => +q.key.slice(1));
+  ws.send(JSON.stringify({ herd: Object.assign({ units }, o) }));
+}
+// a click (or a box) let go in command mode, from `a` to `b` on the screen (-1 to 1): your herd's
+// zombies and your hacked robots are selected together (D-212), and an order goes to each kind's own
+// path on the server (`herd`, `hack`)
+function cmdClick(a, b, shift) {
+  const px = Math.abs(a[0] - b[0]) * innerWidth / 2 + Math.abs(a[1] - b[1]) * innerHeight / 2;
+  if (px > 8) {
+    const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], hi = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+    camera.updateMatrixWorld();
+    const got = [];
+    for (const s of herdMine()) {
+      const e = herdEntry(s);
+      if (!e) continue;
+      const v = e.box.getCenter(new T.Vector3()).project(camera);
+      if (v.z < 1 && v.x >= lo[0] && v.x <= hi[0] && v.y >= lo[1] && v.y <= hi[1]) got.push(e);
+    }
+    if (!shift) { herdSel = []; hackSel = []; }
+    for (const e of got) if (!herdSel.some((q) => q.key === e.key)) herdSel.push(e);
+    hackBoxSelect(lo, hi);
+    return;
+  }
+  const u = herdUnitAt(b[0], b[1]);
+  if (u) {
+    const has = herdSel.findIndex((q) => q.key === u.key);
+    if (!shift) { herdSel = [u]; hackSel = []; } else if (has >= 0) herdSel.splice(has, 1); else herdSel.push(u);
+    return;
+  }
+  const hu = hackUnitAt(b[0], b[1]);
+  if (hu) {
+    const has = hackSel.indexOf(hu.key);
+    if (!shift) { hackSel = [hu.key]; herdSel = []; } else if (has >= 0) hackSel.splice(has, 1); else hackSel.push(hu.key);
+    return;
+  }
+  cmdSend({ dir: hackDir(b[0], b[1]) }, shift);
+}
+// an order from command mode to what is selected, each kind by its own path: with nothing selected,
+// to the whole herd and to your latest robot; `o` is `{ dir }` or `{ follow: true }`
+function cmdSend(o, shift) {
+  const any = herdSel.length + hackSel.length > 0;
+  if (any ? herdSel.length : herdMine().length || !hackState.units.length) herdSend(o.follow ? { follow: true } : { dir: o.dir });
+  if (any ? hackSel.length : hackState.units.length) hackSend(o.follow ? { do: 'follow' } : { do: 'go', dir: o.dir, queue: !!shift });
+}
+// each frame: command mode's cursor, box and words; the outlines of what is selected; the cast's rings
+function herdFrame(me, now) {
+  const on = keys.has(HERD_KEY) && cmdCan(me);
+  if (on !== cmdActive) {
+    cmdActive = on; cmdDrag = null;
+    if (on) { cmdCursor = [0, 0]; grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null; rgrabbing = false; }
+  }
+  const cur = $('herdcur'), box = $('herdbox'), hint = $('herdhint');
+  if (cur.hidden === on) cur.hidden = !on;
+  if (on) {
+    cur.style.left = ((cmdCursor[0] + 1) / 2 * innerWidth) + 'px';
+    cur.style.top = ((1 - cmdCursor[1]) / 2 * innerHeight) + 'px';
+    // (the herd's zombies and the hack's robots in one command mode, D-212)
+    const n = herdMine().length, m = hackState.units.length, k = herdSel.length + hackSel.length;
+    const mine = [n ? `${n} zombie${n > 1 ? 's' : ''}` : '', m ? `${m} robot${m > 1 ? 's' : ''}` : ''].filter((x) => x).join(' + ');
+    const none = n && m ? 'none selected: the herd and your latest robot' : n ? 'none selected: orders go to all' : 'none selected: your latest robot';
+    const t = !n && !m ? 'nothing of yours: cast the herd or hack a robot (6) first'
+      : `${mine} · ${k ? k + ' selected' : none} · click where or what · drag a box · right: follow me${m ? ' · shift queues · G guard · X dog blows · Z let go' : ''}`;
+    if (hint.textContent !== t) hint.textContent = t;
+    if (now > herdHoverAt) { herdHoverAt = now + 100; herdHover = herdUnitAt(cmdCursor[0], cmdCursor[1]); hcHover = herdHover ? null : hackUnitAt(cmdCursor[0], cmdCursor[1]); }
+  } else { herdHover = null; hcHover = null; }
+  if (hint.hidden === on) hint.hidden = !on;
+  const drag = on && cmdDrag && (Math.abs(cmdDrag.from[0] - cmdCursor[0]) + Math.abs(cmdDrag.from[1] - cmdCursor[1]) > 0.01);
+  if (box.hidden === !!drag) box.hidden = !drag;
+  if (drag) {
+    const x0 = (Math.min(cmdDrag.from[0], cmdCursor[0]) + 1) / 2 * innerWidth, x1 = (Math.max(cmdDrag.from[0], cmdCursor[0]) + 1) / 2 * innerWidth;
+    const y0 = (1 - Math.max(cmdDrag.from[1], cmdCursor[1])) / 2 * innerHeight, y1 = (1 - Math.min(cmdDrag.from[1], cmdCursor[1])) / 2 * innerHeight;
+    box.style.left = x0 + 'px'; box.style.top = y0 + 'px'; box.style.width = (x1 - x0) + 'px'; box.style.height = (y1 - y0) + 'px';
+  }
+  for (let i = herdRings.length - 1; i >= 0; i--) {
+    const r = herdRings[i], f = (now - r.t) / r.dur;
+    if (f >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); herdRings.splice(i, 1); continue; }
+    r.m.scale.setScalar(r.r0 + (r.r1 - r.r0) * Math.sqrt(f)); r.m.material.opacity = r.op * (1 - f);
+  }
+}
+// the outlines command mode adds to dark magic's (D-203's addition, reused): what is selected
+// magenta, what a click would pick faint white
+function herdShown() {
+  if (!cmdActive) return [];
+  for (const q of herdSel) { const e = herdEntry(+q.key.slice(1)); if (e) { q.id = e.id; q.members = e.members; } }
+  const show = herdSel.filter((q) => objs.has(q.id));
+  if (herdHover && !show.some((q) => q.key === herdHover.key)) show.push(Object.assign({ hover: true }, herdHover));
+  return show;
+}
+// a flat ring on the ground: the cast's circle, an order's mark
+function herdRing(at, r0, r1, dur, col, op) {
+  const m = new T.Mesh(new T.RingGeometry(0.92, 1, 48), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.position.set(at[0], at[1] + 0.06, at[2]); m.frustumCulled = false; m.renderOrder = 4; scene.add(m);
+  herdRings.push({ m, t: performance.now(), r0, r1, dur, op });
+}
 function openDark() {
   if (darkOpen) return;
   darkOpen = true;
@@ -9246,6 +9355,13 @@ function spellsFill() {
       box.appendChild(el('span', 'hold left on a robot · F held: command them'));
       ol.appendChild(box);
     }
+    if (i + 1 === spellPick && i + 1 === SPELL_HERD) {
+      // (how many are yours, and the command mode's key, D-211)
+      const box = el('div', undefined, 'casts');
+      box.appendChild(el('span', `${herdMine().length} yours · the zombies in a 5 m circle where you look`, 'live'));
+      box.appendChild(el('span', 'F held: command them · click where or what · right: follow me'));
+      ol.appendChild(box);
+    }
     if (i + 1 === spellPick && i + 1 === SPELL_SPAWN && spawnList.length) {
       const what = el('div', undefined, 'what');
       for (let d = -2; d <= 2; d++) {
@@ -9323,8 +9439,8 @@ document.addEventListener('visibilitychange', hush);
 // the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
-  // (the hack's command mode, D-212: the left button selects or sends, the right has them follow)
-  if (hcActive) { if (e.button === 0) hcDrag = { from: hcCursor.slice() }; if (e.button === 2) hackSend({ do: 'follow' }); return; }
+  // (the herd's command mode, D-211: the left button selects or sends, the right has them follow)
+  if (cmdActive) { if (e.button === 0) cmdDrag = { from: cmdCursor.slice() }; if (e.button === 2) cmdSend({ follow: true }); return; }
   // (a mounted gun's trigger, D-163: the left button, driving a car with a chain gun or in a turret's
   // seat; the paddles keep R and C)
   if (e.button === 0 && (turretOn || (meMode === 1 && gunCar()))) { firing = true; return; }
@@ -9342,7 +9458,7 @@ document.addEventListener('mousedown', (e) => {
   if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) { chargeFrom = performance.now(); beamHeld = true; } else if (myTool === 0) { rgrabbing = true; rclicks++; } else throws++; }
 });
 document.addEventListener('mouseup', (e) => {
-  if (e.button === 0 && hcDrag) { if (hcActive) hackClick(hcDrag.from, hcCursor, e.shiftKey); hcDrag = null; }
+  if (e.button === 0 && cmdDrag) { if (cmdActive) cmdClick(cmdDrag.from, cmdCursor, e.shiftKey); cmdDrag = null; }
   if (e.button === 0) { grabbing = false; grabFrom = null; firing = false; }
   if (e.button === 2) { aiming = false; beamHeld = false; chargeFrom = null; rgrabbing = false; }
 });
@@ -9383,8 +9499,8 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
-  // (the hack's command mode, D-212: the mouse moves its cursor, not your view)
-  if (hcActive) { hcCursor[0] = clamp(hcCursor[0] + e.movementX * 2 / innerWidth, -1, 1); hcCursor[1] = clamp(hcCursor[1] - e.movementY * 2 / innerHeight, -1, 1); return; }
+  // (the herd's command mode, D-211: the mouse moves its cursor, not your view)
+  if (cmdActive) { cmdCursor[0] = clamp(cmdCursor[0] + e.movementX * 2 / innerWidth, -1, 1); cmdCursor[1] = clamp(cmdCursor[1] - e.movementY * 2 / innerHeight, -1, 1); return; }
   // (flying the helicopter, the mouse holds its cyclic, and stays where it is left, D-134)
   if (meMode === 1 && flyingHeli()) { stickX = clamp(stickX + e.movementX * STICK_PER_PX, -1, 1); stickY = clamp(stickY - e.movementY * STICK_PER_PX, -1, 1); return; }
   if (meMode === 1 && mouseSteer && !freeLook) steerX = clamp(steerX + e.movementX * STEER_PER_PX, -1, 1);
@@ -11358,6 +11474,16 @@ function wandEvent(e) {
   if (e.k === 'hack_done') { burst(sparks, e.at, 30, 2.2, null, 1, [0.35, 0.95, 1], 0.4, 1, { size: 0.025 }); ring(e.at, 0.1, 1.0, 260, 0x38f2ff, 0.7); }
   if (e.k === 'hack_purge') burst(sparks, e.at, 24, 1.8, null, 1, [1, 0.3, 0.25], 0.4, 1, { size: 0.025 });
   if (e.k === 'hack_order' && mine) ring(e.at, 0.3, 1.4, 500, 0x38f2ff, 0.8);
+  // the herd (D-211): a trail to where it lands and its circle on the ground in the caster's colour;
+  // an order's mark on the ground for the one who gave it; one let go, a puff of grey
+  if (e.k === 'herd_cast') {
+    const a = tipOf(e.at), b = e.at, n = 28;
+    for (let i = 0; i <= n; i++) { const t = i / n; burst(sparks, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 3, 0.4, null, 1, ca, 0.2 + 0.35 * t, 0, { size: 0.035 }); }
+    herdRing(e.at, (e.r || 5) * 0.3, e.r || 5, 900, cl.getHex(), 0.85); herdRing(e.at, e.r || 5, (e.r || 5) * 1.05, 1400, ch, 0.5);
+    flare(e.at, lh);
+  }
+  if (e.k === 'herd_order' && mine) herdRing(e.at, 0.3, 1.6, 600, cl.getHex(), 0.8);
+  if (e.k === 'herd_release') burst(gore, e.at, 8, 0.5, [0, 1, 0], 0.6, [0.45, 0.5, 0.42], 1.2, -0.6, { size: 0.12, drag: 1.4 });
   if (e.k === 'spell_fizzle') { const at = tipOf(e.at); burst(sparks, at, 12, 1.2, null, 1, ca, 0.3, 3, { size: 0.02 }); burst(gore, at, 4, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.8, -0.5, { size: 0.07, drag: 1.5 }); }
   // the grab took their guns (D-95's addition): each flies from their hands to yours (no words, D-103)
   if (e.k === 'gun_steal') (e.kinds || []).forEach((kind, i) => { const m = lyingGun(kind); m.position.set(...e.from); scene.add(m); stolen.push({ m, t: now + i * 90, from: e.from, to: e.to }); });
@@ -12725,7 +12851,9 @@ function wakeNamed(e) {
 function relight(o, id) {
   lightAt(o.group.position.x, o.group.position.y + 0.5, o.group.position.z, o.lit).multiplyScalar(0.3);
   o.lit.r = Math.min(o.lit.r, 0.8); o.lit.g = Math.min(o.lit.g, 0.8); o.lit.b = Math.min(o.lit.b, 0.8);
-  for (const p of o.mats) { if ((p.c && p.c.glass) || p.glow) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); if (selected.has(id)) p.mat.emissive.add(SEL_GLOW); }
+  // (a zombie a caster holds glows in their colour, D-211)
+  const hh = herdHeld.size ? herdOwnerOf(o) : null, hg = hh ? herdGlow(hh, performance.now()) : null;
+  for (const p of o.mats) { if ((p.c && p.c.glass) || p.glow) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); if (selected.has(id)) p.mat.emissive.add(SEL_GLOW); if (hg) p.mat.emissive.add(hg); }
 }
 function wake(o) {
   if (!o || !o.dormant) return;
@@ -13210,6 +13338,7 @@ function render(dt) {
   // you get in, D-158's kit line folded in)
   carKeysTick(me, performance.now());
   spellsTick(me, performance.now());
+  herdFrame(me, performance.now());
   darkTick(me, performance.now());
   hackFrame(me, performance.now());
   // your eyes
@@ -13721,10 +13850,11 @@ window.__play.darkOpen = () => openDark();
 window.__play.darkMode = (m) => { if (m) darkSetMode(m); return darkMode; };
 window.__play.darkPick = (x, y, op) => { darkPickAt(x, y, op || 'set'); return darkSel.map((q) => q.key); };
 window.__play.darkPickObj = (id, op) => { darkCandsAt = 0; darkPickEntry(darkEntryOf(id), op || 'set'); return darkSel.map((q) => q.key); };
-window.__play.hack = () => ({ state: hackState, sel: hackSel.slice(), active: hcActive, cam: hcamOn, spell: SPELL_HACK });
-window.__play.hackCommand = (on) => { hcForce = !!on; if (on) keys.add(HACK_KEY); else keys.delete(HACK_KEY); return hcForce; };
-window.__play.hackCursor = (x, y) => { hcCursor = [x, y]; return hcCursor; };
-window.__play.hackClick = (x, y, shift) => { hcCursor = [x, y]; hackClick([x, y], [x, y], !!shift); return hackSel.slice(); };
+window.__play.hack = () => ({ state: hackState, sel: hackSel.slice(), herdSel: herdSel.map((q) => +q.key.slice(1)), active: cmdActive, cam: hcamOn, spell: SPELL_HACK });
+// (the one command mode, the herd's, D-212: these work it as `herdCommand`, `herdCursor` do)
+window.__play.hackCommand = (on) => { cmdForce = !!on; if (on) keys.add(HERD_KEY); else keys.delete(HERD_KEY); return cmdForce; };
+window.__play.hackCursor = (x, y) => { cmdCursor = [x, y]; return cmdCursor; };
+window.__play.hackClick = (x, y, shift) => { cmdCursor = [x, y]; cmdClick([x, y], [x, y], !!shift); return hackSel.slice(); };
 window.__play.hackKey = (code, shift) => hackKey(code, !!shift);
 window.__play.hackProject = (p) => { camera.updateMatrixWorld(); const v = new T.Vector3(p[0], p[1], p[2]).project(camera); return [v.x, v.y, v.z]; };
 window.__play.minimap = () => { const c = $('minimap'); return { w: c.width, layers: minimapLayers.length, map: !!mapData }; };
@@ -13732,6 +13862,43 @@ window.__play.darkSel = () => ({ sel: darkSel.map((q) => ({ key: q.key, id: q.id
 window.__play.darkType = (t) => { $('darkbox-in').value = t; };
 window.__play.darkEnter = () => closeDark(true);
 window.__play.spells = () => ({ spell: spellPick, what: spawnList[spawnPick] ? spawnList[spawnPick].file : null, list: spellList.length, spawn: spawnList.length, mine: spellMine, shown: !spellsEl.hidden });
+// the herd's command mode for pictures and checks (D-211): held on or off, the cursor set, the left
+// button pressed and let go (as the mouse does), the right button, where a point is on the screen
+window.__play.herdCommand = (on) => { cmdForce = !!on; if (on) keys.add(HERD_KEY); else keys.delete(HERD_KEY); };
+window.__play.herdCursor = (x, y) => { cmdCursor = [clamp(x, -1, 1), clamp(y, -1, 1)]; return cmdActive; };
+window.__play.herdDown = () => { if (cmdActive) cmdDrag = { from: cmdCursor.slice() }; return !!cmdDrag; };
+window.__play.herdUp = (shift) => { if (cmdDrag && cmdActive) cmdClick(cmdDrag.from, cmdCursor, !!shift); cmdDrag = null; return herdSel.map((q) => +q.key.slice(1)); };
+window.__play.herdFollow = () => { if (cmdActive) cmdSend({ follow: true }); };
+window.__play.herdProject = (at) => { camera.updateMatrixWorld(); const v = new T.Vector3(at[0], at[1], at[2]).project(camera); return [v.x, v.y, v.z]; };
+window.__play.herds = () => ({ held: [...herdHeld].map(([s, h]) => [s, h[0], h[1]]), mine: herdMine(), sel: herdSel.map((q) => +q.key.slice(1)), active: cmdActive, outlines: darkHelpers.filter((h) => h.visible).length });
+// For the always-on minimap (the robot hack's, branch hack, D-211's third answer): the herd's layer,
+// highlighted for its controller: each zombie you hold, where the page draws it and its order.
+// The minimap reads `herdLayer()` (or `window.__play.herdLayer`) each time it draws.
+function herdLayer() {
+  const out = [];
+  for (const [s, h] of herdHeld) {
+    if (h[0] !== you) continue;
+    const e = herdEntry(s);
+    if (e) { const c = e.box.getCenter(new T.Vector3()); out.push({ z: s, at: [c.x, c.y, c.z], order: h[1], sel: herdSel.some((q) => q.key === 'z' + s) }); }
+  }
+  return out;
+}
+window.__play.herdLayer = herdLayer;
+// the herd's layer on the minimap (D-212's minimap, D-211's hook): the zombies you hold in your
+// wand's colour, the selected ringed magenta, a line to where each was sent
+minimapLayers.push((g, toPx, me) => {
+  if (!herdHeld.size) return;
+  const c = '#' + wandCol(you).glow.getHexString();
+  for (const z of herdLayer()) {
+    const [a, b] = toPx(z.at[0], z.at[2]);
+    if (a < -4 || b < -4 || a > MINIMAP_PX + 4 || b > MINIMAP_PX + 4) continue;
+    g.beginPath(); g.arc(a, b, 2.6, 0, Math.PI * 2); g.fillStyle = c; g.fill();
+    if (z.sel) { g.strokeStyle = '#ff4fd8'; g.lineWidth = 1.5; g.stroke(); }
+  }
+});
+window.__play.herdAt = (serial) => { darkCandsAt = 0; const e = herdEntry(serial); return e ? e.box.getCenter(new T.Vector3()).toArray() : null; };
+window.__play.zombiesNear = (at, r) => { darkCandsAt = 0; return darkCandidates(performance.now()).filter((e) => e.key[0] === 'z').map((e) => [+e.key.slice(1), e.box.getCenter(new T.Vector3()).toArray()]).filter((z) => Math.hypot(z[1][0] - at[0], z[1][2] - at[2]) < r).map((z) => ({ z: z[0], at: z[1], held: herdHeld.has(z[0]) ? herdHeld.get(z[0])[0] : null })); };
+window.__play.spellSet = (n) => { spellPick = n; spellsShown = performance.now(); spellsKey = ''; return spellPick; };
 window.__play.click = () => { clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } };
 window.__play.hold = (on) => { grabbing = !!on; };
 // (the right hand, as the right button works it with the bare hands, D-172's addition)

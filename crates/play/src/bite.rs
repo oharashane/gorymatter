@@ -418,7 +418,9 @@ impl Game {
                 .shaken
                 .iter()
                 .any(|s| s.0 == key && s.1 + late > tick);
-            for &j in open.iter().filter(|_| !shaken) {
+            // (held by a caster, it spares them, D-211)
+            let spares = self.herd_owner(zi);
+            for &j in open.iter().filter(|&&j| !shaken && Some(j) != spares) {
                 let g = self.head_gap(zi, j);
                 #[cfg(test)]
                 if std::env::var("BITE_DEBUG").is_ok() && g.is_some_and(|g| g < 0.3) {
@@ -542,6 +544,11 @@ impl Game {
                 && self.players.iter().any(|p| p.id == g.0)
                 && self.zombies.iter().any(|z| z.body.parts[h::PELVIS] == g.1)
         });
+        // (a caster's own herd holds them never, D-211)
+        if !self.herd.held.is_empty() {
+            holds.retain(|h| !self.herd_spares(h.zombie, h.player));
+            grips.retain(|g| !self.herd_spares(g.1, g.0));
+        }
         // running from it breaks its hold (the owner: "yes fighting or running to break free"):
         // held, running away from its head `BREAK_RUN` s, it lets go and holds nobody `SHAKEN` s
         let mut broke: Vec<(u32, Vec<BodyId>)> = Vec::new();
@@ -885,6 +892,10 @@ impl Game {
                     continue;
                 };
                 for j in 0..self.players.len() {
+                    // (held by a caster, its hands spare them, D-211)
+                    if self.herd_owner(zi) == Some(j) {
+                        continue;
+                    }
                     let Some(c) = self.players[j]
                         .character
                         .and_then(|c| self.world.character(c).ok())
