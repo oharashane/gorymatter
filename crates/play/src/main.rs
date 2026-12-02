@@ -61,6 +61,7 @@ mod gym;
 mod hands;
 mod hear;
 mod heli;
+mod herd;
 mod hospital;
 mod ignition;
 mod instagib;
@@ -775,6 +776,13 @@ enum Cmd {
         mode: Option<String>,
         picks: Vec<u64>,
     },
+    /// The herd's order from a page's command mode (D-211).
+    Herd {
+        id: u32,
+        units: Vec<u64>,
+        dir: Option<[f32; 3]>,
+        follow: bool,
+    },
 }
 
 /// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
@@ -817,6 +825,24 @@ struct DarkWords {
     mode: Option<String>,
     #[serde(default)]
     picks: Vec<u64>,
+}
+
+/// The herd's order as a page sends it (`{"herd": {"units": [...], "dir": [x, y, z]}}` or with
+/// `"follow": true`, D-211): its own held zombies by serial (none: all), and the click's way from
+/// the eye.
+#[derive(Deserialize)]
+struct HerdSaid {
+    herd: HerdWords,
+}
+
+#[derive(Deserialize)]
+struct HerdWords {
+    #[serde(default)]
+    units: Vec<u64>,
+    #[serde(default)]
+    dir: Option<[f32; 3]>,
+    #[serde(default)]
+    follow: bool,
 }
 
 /// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads"), and
@@ -1628,6 +1654,8 @@ struct Game {
     spells: spells::Spells,
     /// Dark magic's casts, the caster, the kinds' numbers (D-203).
     dark: darkmagic::Dark,
+    /// The herd spell's held zombies and their orders (D-211).
+    herd: herd::Herds,
     machine: Option<wands::Machine>,
     /// The arms left as the walk has them (D-104's measures, the arms against none).
     no_arms: bool,
@@ -2610,6 +2638,7 @@ impl Game {
             loose: Vec::new(),
             spells: spells::Spells::made(root),
             dark: darkmagic::Dark::made(root),
+            herd: herd::Herds::default(),
             machine: None,
             no_arms: false,
             pulses: Vec::new(),
@@ -3999,6 +4028,8 @@ impl Game {
         }
         // (what each sees or feels, D-179)
         self.look(&ks, aggro);
+        // (the herd spell's zombies: their casters spared, their orders goals, D-211)
+        self.herd_eyes(&ks);
         // (those at a closed car someone sits in go to a window of it and bang on it, D-101)
         let at_windows = self.window_wants(aggro);
         // (who steps up, D-108: the smart ones' plans go up steps while they do)
@@ -4132,6 +4163,8 @@ impl Game {
                 refuge.map(|r| refuge::Refuge::turned(b.wish, r.away(at), refuge::LEAVE_TURN * DT))
             });
             let window = at_windows.get(zi).copied().flatten();
+            // (held by a caster under an order, D-211: where it heads this tick)
+            let goal = self.herd.goal(zi);
             if let (Some(br), Some((way, gait))) = (
                 z.brain.as_mut().filter(|b| b.want != Gait::Crawl),
                 window.filter(|_| !inside && !leaving),
@@ -4200,6 +4233,31 @@ impl Game {
                             br.ask(Gait::Walk);
                         }
                     },
+                    // held by a caster under an order (D-211): to its goal on its own body, a
+                    // smart one along its route, a dumb one straight there; there, it stands
+                    _ if goal.is_some() => {
+                        let g = goal.unwrap();
+                        let to = (g.to - at).with_y(0.0);
+                        if g.reached(at) {
+                            br.ask(Gait::Idle);
+                        } else {
+                            let setting_off = br.want == Gait::Idle || br.now != brain::Now::Skill;
+                            let facing = setting_off.then(|| state.rot[h::CHEST] * Vec3::Z);
+                            let smart = smart::steer(&z.wits, br.wish, to, facing, &tune);
+                            let go = smart.map_or(to.normalize_or_zero(), |s| s.0);
+                            br.wish = match refuge.map(|r| r.steer(at, go)) {
+                                Some(refuge::Steer::Way(w)) => w,
+                                _ => go,
+                            };
+                            if smart.is_some_and(|s| !s.1)
+                                || refuge.is_some_and(|r| r.steer(at, go) == refuge::Steer::Stop)
+                            {
+                                br.ask(Gait::Idle);
+                            } else {
+                                br.ask(if g.run { Gait::Run } else { Gait::Walk });
+                            }
+                        }
+                    }
                     // to a sound it heard with nobody in its reach (D-105): a smart one along its
                     // route, a dumb one straight there
                     _ if z.wits.heard.is_some() => {
@@ -4258,7 +4316,11 @@ impl Game {
                 // (toward whoever it sees or feels, else what it heard, D-179: before, the nearest
                 // player anywhere)
                 let heard = z.wits.heard.map(|h| (h.at - at).with_y(0.0));
-                if let Some(d) = near.or(heard).filter(|d| d.length() > 0.5) {
+                // (held under an order, to its goal first, D-211)
+                let ordered = goal
+                    .filter(|g| !g.reached(at))
+                    .map(|g| (g.to - at).with_y(0.0));
+                if let Some(d) = ordered.or(near).or(heard).filter(|d| d.length() > 0.5) {
                     br.wish = d.normalize();
                 }
                 if let Some(w) = away.filter(|_| leaving) {
@@ -4380,6 +4442,8 @@ impl Game {
                 self.event_unheard(kind, at, json!({}));
             }
         }
+        // (the herd spell's zombies sent at a zombie maul it, D-211)
+        self.herd_maul();
     }
 
     /// Things that hit something hard enough to hear (D-21): a loose body (not a vehicle's
@@ -7450,6 +7514,8 @@ impl Game {
         self.kit_demo();
         // (for pictures, the first player put at a vehicle's wheel, D-162)
         self.seat_demo();
+        // (for pictures, a herd's scene, D-211)
+        self.herd_demo();
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
         // (for pictures, the roadster launched and jumped, D-145)
@@ -11413,6 +11479,18 @@ fn session(
                     picks,
                 });
             }
+        } else if let Ok(said) = serde_json::from_str::<HerdSaid>(&t) {
+            // the herd's orders (D-211): their own bucket
+            if s.allow(net::Kind::Herd) {
+                let mut units = said.herd.units;
+                units.truncate(herd::HERD_MOST);
+                s.send(Cmd::Herd {
+                    id,
+                    units,
+                    dir: said.herd.dir,
+                    follow: said.herd.follow,
+                });
+            }
         } else if let Ok(pick) = serde_json::from_str::<cab::Pick>(&t) {
             // (a rider's pick on a cab's screen: the bucket for the rest, D-159)
             if s.allow(net::Kind::Other) {
@@ -11824,6 +11902,12 @@ impl Game {
                     mode,
                     picks,
                 }) => self.dark_cast_words(id, client, &words, mode.as_deref(), &picks),
+                Ok(Cmd::Herd {
+                    id,
+                    units,
+                    dir,
+                    follow,
+                }) => self.herd_order(id, &units, dir, follow),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(self.lab_cmd(ask.req));
                 }
@@ -12284,6 +12368,7 @@ mod tests {
     mod hands;
     mod harden;
     mod heli;
+    mod herd;
     mod hills;
     mod hospital;
     pub(crate) mod junk;

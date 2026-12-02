@@ -164,6 +164,8 @@ impl Game {
                 // (spawned by a spell: berserk at whoever plays, wherever they are, D-177's
                 // addition)
                 || (playing && z.berserk_at.is_some())
+                // (held by a caster, D-211)
+                || self.herd.holds(z.serial)
                 || windows.get(zi).copied().flatten().is_some()
                 // (at a limb it is putting back on, D-206)
                 || self.reattach.jobs.iter().any(|j| j.serial == z.serial)

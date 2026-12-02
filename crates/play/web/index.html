@@ -147,6 +147,12 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
 .darkbox .darkmode button.on { color: #fff; background: #4b2fb0; border-color: #a58bff; }
 .darkbox .darkmode span { margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .darkbox input { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; color: #fff; background: #11101c; border: 1px solid #3a2f66; padding: 6px 8px; outline: none; }
+.herdcur { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 30; }
+.herdcur::before, .herdcur::after { content: ''; position: absolute; background: #9dff6a; box-shadow: 0 0 4px #000; }
+.herdcur::before { left: 10px; top: 0; width: 2px; height: 22px; }
+.herdcur::after { top: 10px; left: 0; height: 2px; width: 22px; }
+.herdbox { position: fixed; border: 1px solid #9dff6a; background: rgba(157, 255, 106, 0.08); pointer-events: none; z-index: 29; }
+.herdhint { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9%); transform: translateX(-50%); color: #d6ffc2; font-size: 16px; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; z-index: 30; white-space: nowrap; }
 .help-car { width: min(1180px, calc(100vw - 80px)); margin: 6px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .help-car .help { width: auto; margin: 0; }
 /* the help (D-103): four columns of keys and what they do */
@@ -187,6 +193,7 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
 <div class="speed dev" id="speed" hidden></div>
 <div class="car-keys" id="car-keys" hidden></div>
 <div class="spells" id="spells" hidden></div>
+<div class="herdcur" id="herdcur" hidden></div><div class="herdbox" id="herdbox" hidden></div><div class="herdhint" id="herdhint" hidden></div>
 <div class="darkbox" id="darkbox" hidden><label id="darkbox-label">DARK MAGIC · Enter casts · Esc puts it away</label><div class="darkmode"><button type="button" data-m="selection">Selection</button><button type="button" data-m="universal">Universal</button><span id="darkbox-sel"></span></div><input id="darkbox-in" maxlength="300" autocomplete="off" spellcheck="false" placeholder="make this car twice as heavy"></div>
 <div class="burning" id="burning"></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
@@ -317,7 +324,9 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
    ["wheel", "reel"],
    ["G", "cut"]]},
   {"title": "6 · Spells", "rows": [
-   ["6 again", "the next spell: spawn, despawn, dark magic, fire"],
+   ["6 again", "the next spell: spawn, despawn, dark magic, fire, herd"],
+   ["herd, left", "the zombies in a circle where you look become yours, glowing in your colour (a smart one may shake it off); they are yours until someone else casts on them, you die or you lose the wand"],
+   ["F held", "command your herd: the mouse moves a cursor; click one of yours (shift adds) or drag a box round them; click the ground to send them there, or a car, a player, a robot or a zombie to send them at it; right: follow me"],
    ["dark magic, left", "selection: click selects what you aim at (shift adds, ctrl takes in or out), outlined; universal: every one of a kind; Tab in the box flips; type what it does, Enter; /undo, /repeat N, /restore N"],
    ["fire, left", "sets alight the first thing you look at within 30 m, if it burns: wood, cloth, paper, tyres, a car's inside, petrol, zombies, spiders, bats, the dead, players. Metal heats; stone, glass and walls do not burn"],
    ["Q held, still", "on fire, stop, drop and roll: still a second puts it out; burning, you die in a few seconds; going faster than a run through the air (downhill, flung, on a bike or in an open car) for two seconds blows it out"],
@@ -3484,6 +3493,10 @@ function tone(out, t0, dur, type, f0, f1, gain) {
   o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 const SOUNDS = {
+  // the herd (D-211): a low swelling drone with a chorus of breathy moans as the circle takes them;
+  // let go, a hollow falling groan
+  herd_cast: (out, t) => { tone(out, t, 1.1, 'sawtooth', 70, 110, 0.07); tone(out, t + 0.05, 1.0, 'sine', 220, 330, 0.05); noise(out, t, 1.0, 'bandpass', 380, 4, 0.12, 700, true); noise(out, t + 0.3, 0.6, 'highpass', 4000, 1, 0.03); },
+  herd_release: (out, t) => { tone(out, t, 0.7, 'sawtooth', 160, 70, 0.06); noise(out, t, 0.6, 'bandpass', 500, 3, 0.1, 250); },
   // the fire spell (D-188): a soft whoosh as something catches, a rising roar of air with a crackle on it
   ignite: (out, t) => { noise(out, t, 0.7, 'bandpass', 500, 0.8, 0.16, 1400); noise(out, t + 0.05, 0.5, 'lowpass', 300, 0.7, 0.12); noise(out, t + 0.2, 0.4, 'highpass', 3000, 1, 0.04); },
   // the wand machine (D-169): a relay's clack, the motor's whirr, the wand's clatter into the tray;
@@ -7303,6 +7316,10 @@ function connect() {
       const keep = keptGet('gm-spawn') || 'crate', i = spawnList.findIndex((x) => x.file === keep);
       spawnPick = i >= 0 ? i : 0;
       if (!spellList[spellPick - 1] || !spellList[spellPick - 1].ready) { spellPick = 1; }
+    } else if (m.t === 'herds') {
+      // who holds which zombie (D-211): [serial, caster's id, order]
+      onHerds(Array.isArray(m.h) ? m.h : []);
+      if (spellPick === SPELL_HERD) spellsKey = '';
     } else if (m.t === 'dark_model') {
       // the model dark magic asks (D-203), shown beside it in the list
       darkModel = typeof m.label === 'string' ? m.label : '';
@@ -8684,6 +8701,8 @@ function darkTick(me, now) {
   }
   const show = on ? darkSel.slice() : [];
   if (on && darkHover && !darkSel.some((q) => q.key === darkHover.key)) show.push(Object.assign({ hover: true }, darkHover));
+  // (the herd's command mode's, D-211)
+  show.push(...herdShown());
   show.forEach((q, i) => {
     const h = darkHelper(i, q.hover ? '#ffffff' : '#ff4fd8', q.hover ? 0.45 : 1);
     darkBox(q, h.box);
@@ -8703,6 +8722,129 @@ canvas.addEventListener('mousedown', (e) => {
 function darkLine(c) {
   const ch = (c.changes || []).map((x) => Array.isArray(x) ? `${x[0]} ${+(+x[2]).toFixed(3)}` : `${x.key} ${+(+x.value).toFixed(3)}`).join(', ');
   return `#${c.id} ${c.by}: ${c.what || c.kind || ''}${ch ? ' · ' + ch : ''}`;
+}
+// The herd spell and its command mode (D-211). The owner, 2026-12-02: "click a unit, then click a
+// location, and the unit goes to that location", and "I love the idea of sending a herd of zombies,
+// that is fun"; real time only, as multiplayer must work. Every page is told who holds which zombie
+// (`herds`): each glows in its caster's colour. F held (on foot or riding, never at a wheel) with
+// the wand: the mouse moves a cursor instead of your view, the world going on and you in it; a click
+// on one of yours selects it (shift adds), a box dragged round several selects those; a click
+// anywhere else sends the selection (none: the whole herd) there, or at the car, player, robot or
+// zombie it is on; the right button has them follow you. The page sends the click's way from the
+// eye; the server finds what it meets and decides.
+const SPELL_HERD = 5, HERD_KEY = 'KeyF';
+let herdHeld = new Map(), herdSel = [], herdHover = null, herdHoverAt = 0;
+let cmdActive = false, cmdCursor = [0, 0], cmdDrag = null;
+const herdRings = [];
+function herdMine() { const out = []; for (const [s, h] of herdHeld) if (h[0] === you) out.push(s); return out; }
+function herdOwnerOf(o) {
+  if (o.zg === undefined) { const zm = o.mats.find((m) => m.c && m.c.zg != null); o.zg = zm ? zm.c.zg : null; }
+  return o.zg == null ? null : herdHeld.get(o.zg) || null;
+}
+// a held zombie's glow: its caster's colour, breathing
+const herdGlowC = new T.Color();
+function herdGlow(h, now) {
+  const k = 0.9 * (0.75 + 0.25 * Math.sin(now / 260));
+  return herdGlowC.copy(wandCol(h[0]).glow).multiplyScalar(k);
+}
+function onHerds(list) {
+  const was = herdHeld;
+  herdHeld = new Map();
+  for (const r of list) if (Array.isArray(r) && r.length >= 2) herdHeld.set(r[0], [r[1], r[2] || '']);
+  // (what changed wakes, so its glow is drawn again, D-166)
+  for (const o of objs.values()) { if (o.zg === undefined) herdOwnerOf(o); if (o.zg != null && (was.has(o.zg) || herdHeld.has(o.zg))) wake(o); }
+  herdSel = herdSel.filter((q) => { const h = herdHeld.get(+q.key.slice(1)); return h && h[0] === you; });
+}
+let cmdForce = false; // (a picture's or a check's command mode, with no pointer lock: `__play.herdCommand`)
+function cmdCan(me) { return !!me && meMode !== 1 && iHoldWand && !darkOpen && !invOpen && (cmdForce || document.pointerLockElement === canvas); }
+// a unit of yours as dark magic's selection groups it (its parts, its box)
+function herdEntry(serial) { return darkCandidates(performance.now()).find((e) => e.key === 'z' + serial) || null; }
+function herdUnitAt(x, y) {
+  const e = darkObjAt(x, y);
+  if (!e || e.key[0] !== 'z') return null;
+  const h = herdHeld.get(+e.key.slice(1));
+  return h && h[0] === you ? e : null;
+}
+function herdSend(o) {
+  if (!ws || ws.readyState !== 1) return;
+  const units = herdSel.map((q) => +q.key.slice(1));
+  ws.send(JSON.stringify({ herd: Object.assign({ units }, o) }));
+}
+// a click (or a box) let go in command mode, from `a` to `b` on the screen (-1 to 1)
+function herdClick(a, b, shift) {
+  const px = Math.abs(a[0] - b[0]) * innerWidth / 2 + Math.abs(a[1] - b[1]) * innerHeight / 2;
+  if (px > 8) {
+    const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], hi = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+    camera.updateMatrixWorld();
+    const got = [];
+    for (const s of herdMine()) {
+      const e = herdEntry(s);
+      if (!e) continue;
+      const v = e.box.getCenter(new T.Vector3()).project(camera);
+      if (v.z < 1 && v.x >= lo[0] && v.x <= hi[0] && v.y >= lo[1] && v.y <= hi[1]) got.push(e);
+    }
+    if (!shift) herdSel = [];
+    for (const e of got) if (!herdSel.some((q) => q.key === e.key)) herdSel.push(e);
+    return;
+  }
+  const u = herdUnitAt(b[0], b[1]);
+  if (u) {
+    const has = herdSel.findIndex((q) => q.key === u.key);
+    if (!shift) herdSel = [u]; else if (has >= 0) herdSel.splice(has, 1); else herdSel.push(u);
+    return;
+  }
+  camera.updateMatrixWorld();
+  const r = new T.Raycaster();
+  r.setFromCamera(new T.Vector2(b[0], b[1]), camera);
+  const d = r.ray.direction;
+  herdSend({ dir: [Math.round(d.x * 1e4) / 1e4, Math.round(d.y * 1e4) / 1e4, Math.round(d.z * 1e4) / 1e4] });
+}
+// each frame: command mode's cursor, box and words; the outlines of what is selected; the cast's rings
+function herdFrame(me, now) {
+  const on = keys.has(HERD_KEY) && cmdCan(me);
+  if (on !== cmdActive) {
+    cmdActive = on; cmdDrag = null;
+    if (on) { cmdCursor = [0, 0]; grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null; rgrabbing = false; }
+  }
+  const cur = $('herdcur'), box = $('herdbox'), hint = $('herdhint');
+  if (cur.hidden === on) cur.hidden = !on;
+  if (on) {
+    cur.style.left = ((cmdCursor[0] + 1) / 2 * innerWidth) + 'px';
+    cur.style.top = ((1 - cmdCursor[1]) / 2 * innerHeight) + 'px';
+    const n = herdMine().length;
+    const t = n === 0 ? 'no zombies of yours: cast the herd (6) first'
+      : `${n} yours · ${herdSel.length ? herdSel.length + ' selected' : 'none selected: orders go to all'} · click where or what · drag a box · right: follow me`;
+    if (hint.textContent !== t) hint.textContent = t;
+    if (now > herdHoverAt) { herdHoverAt = now + 100; herdHover = herdUnitAt(cmdCursor[0], cmdCursor[1]); }
+  } else herdHover = null;
+  if (hint.hidden === on) hint.hidden = !on;
+  const drag = on && cmdDrag && (Math.abs(cmdDrag.from[0] - cmdCursor[0]) + Math.abs(cmdDrag.from[1] - cmdCursor[1]) > 0.01);
+  if (box.hidden === !!drag) box.hidden = !drag;
+  if (drag) {
+    const x0 = (Math.min(cmdDrag.from[0], cmdCursor[0]) + 1) / 2 * innerWidth, x1 = (Math.max(cmdDrag.from[0], cmdCursor[0]) + 1) / 2 * innerWidth;
+    const y0 = (1 - Math.max(cmdDrag.from[1], cmdCursor[1])) / 2 * innerHeight, y1 = (1 - Math.min(cmdDrag.from[1], cmdCursor[1])) / 2 * innerHeight;
+    box.style.left = x0 + 'px'; box.style.top = y0 + 'px'; box.style.width = (x1 - x0) + 'px'; box.style.height = (y1 - y0) + 'px';
+  }
+  for (let i = herdRings.length - 1; i >= 0; i--) {
+    const r = herdRings[i], f = (now - r.t) / r.dur;
+    if (f >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); herdRings.splice(i, 1); continue; }
+    r.m.scale.setScalar(r.r0 + (r.r1 - r.r0) * Math.sqrt(f)); r.m.material.opacity = r.op * (1 - f);
+  }
+}
+// the outlines command mode adds to dark magic's (D-203's addition, reused): what is selected
+// magenta, what a click would pick faint white
+function herdShown() {
+  if (!cmdActive) return [];
+  for (const q of herdSel) { const e = herdEntry(+q.key.slice(1)); if (e) { q.id = e.id; q.members = e.members; } }
+  const show = herdSel.filter((q) => objs.has(q.id));
+  if (herdHover && !show.some((q) => q.key === herdHover.key)) show.push(Object.assign({ hover: true }, herdHover));
+  return show;
+}
+// a flat ring on the ground: the cast's circle, an order's mark
+function herdRing(at, r0, r1, dur, col, op) {
+  const m = new T.Mesh(new T.RingGeometry(0.92, 1, 48), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.position.set(at[0], at[1] + 0.06, at[2]); m.frustumCulled = false; m.renderOrder = 4; scene.add(m);
+  herdRings.push({ m, t: performance.now(), r0, r1, dur, op });
 }
 function openDark() {
   if (darkOpen) return;
@@ -8931,6 +9073,13 @@ function spellsFill() {
       box.appendChild(el('span', 'click to type · /undo · /repeat N · /restore N'));
       ol.appendChild(box);
     }
+    if (i + 1 === spellPick && i + 1 === SPELL_HERD) {
+      // (how many are yours, and the command mode's key, D-211)
+      const box = el('div', undefined, 'casts');
+      box.appendChild(el('span', `${herdMine().length} yours · the zombies in a 5 m circle where you look`, 'live'));
+      box.appendChild(el('span', 'F held: command them · click where or what · right: follow me'));
+      ol.appendChild(box);
+    }
     if (i + 1 === spellPick && i + 1 === SPELL_SPAWN && spawnList.length) {
       const what = el('div', undefined, 'what');
       for (let d = -2; d <= 2; d++) {
@@ -9008,6 +9157,8 @@ document.addEventListener('visibilitychange', hush);
 // the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
+  // (the herd's command mode, D-211: the left button selects or sends, the right has them follow)
+  if (cmdActive) { if (e.button === 0) cmdDrag = { from: cmdCursor.slice() }; if (e.button === 2) herdSend({ follow: true }); return; }
   // (a mounted gun's trigger, D-163: the left button, driving a car with a chain gun or in a turret's
   // seat; the paddles keep R and C)
   if (e.button === 0 && (turretOn || (meMode === 1 && gunCar()))) { firing = true; return; }
@@ -9025,6 +9176,7 @@ document.addEventListener('mousedown', (e) => {
   if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) { chargeFrom = performance.now(); beamHeld = true; } else if (myTool === 0) { rgrabbing = true; rclicks++; } else throws++; }
 });
 document.addEventListener('mouseup', (e) => {
+  if (e.button === 0 && cmdDrag) { if (cmdActive) herdClick(cmdDrag.from, cmdCursor, e.shiftKey); cmdDrag = null; }
   if (e.button === 0) { grabbing = false; grabFrom = null; firing = false; }
   if (e.button === 2) { aiming = false; beamHeld = false; chargeFrom = null; rgrabbing = false; }
 });
@@ -9065,6 +9217,8 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
+  // (the herd's command mode, D-211: the mouse moves its cursor, not your view)
+  if (cmdActive) { cmdCursor[0] = clamp(cmdCursor[0] + e.movementX * 2 / innerWidth, -1, 1); cmdCursor[1] = clamp(cmdCursor[1] - e.movementY * 2 / innerHeight, -1, 1); return; }
   // (flying the helicopter, the mouse holds its cyclic, and stays where it is left, D-134)
   if (meMode === 1 && flyingHeli()) { stickX = clamp(stickX + e.movementX * STICK_PER_PX, -1, 1); stickY = clamp(stickY - e.movementY * STICK_PER_PX, -1, 1); return; }
   if (meMode === 1 && mouseSteer && !freeLook) steerX = clamp(steerX + e.movementX * STEER_PER_PX, -1, 1);
@@ -11033,6 +11187,16 @@ function wandEvent(e) {
     ring(e.at, 0.2, 0.9 * big, 300, 0xffffff, 0.5);
     flare(e.at, pale ? 0xbfd8ff : lh);
   }
+  // the herd (D-211): a trail to where it lands and its circle on the ground in the caster's colour;
+  // an order's mark on the ground for the one who gave it; one let go, a puff of grey
+  if (e.k === 'herd_cast') {
+    const a = tipOf(e.at), b = e.at, n = 28;
+    for (let i = 0; i <= n; i++) { const t = i / n; burst(sparks, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 3, 0.4, null, 1, ca, 0.2 + 0.35 * t, 0, { size: 0.035 }); }
+    herdRing(e.at, (e.r || 5) * 0.3, e.r || 5, 900, cl.getHex(), 0.85); herdRing(e.at, e.r || 5, (e.r || 5) * 1.05, 1400, ch, 0.5);
+    flare(e.at, lh);
+  }
+  if (e.k === 'herd_order' && mine) herdRing(e.at, 0.3, 1.6, 600, cl.getHex(), 0.8);
+  if (e.k === 'herd_release') burst(gore, e.at, 8, 0.5, [0, 1, 0], 0.6, [0.45, 0.5, 0.42], 1.2, -0.6, { size: 0.12, drag: 1.4 });
   if (e.k === 'spell_fizzle') { const at = tipOf(e.at); burst(sparks, at, 12, 1.2, null, 1, ca, 0.3, 3, { size: 0.02 }); burst(gore, at, 4, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.8, -0.5, { size: 0.07, drag: 1.5 }); }
   // the grab took their guns (D-95's addition): each flies from their hands to yours (no words, D-103)
   if (e.k === 'gun_steal') (e.kinds || []).forEach((kind, i) => { const m = lyingGun(kind); m.position.set(...e.from); scene.add(m); stolen.push({ m, t: now + i * 90, from: e.from, to: e.to }); });
@@ -12400,7 +12564,9 @@ function wakeNamed(e) {
 function relight(o, id) {
   lightAt(o.group.position.x, o.group.position.y + 0.5, o.group.position.z, o.lit).multiplyScalar(0.3);
   o.lit.r = Math.min(o.lit.r, 0.8); o.lit.g = Math.min(o.lit.g, 0.8); o.lit.b = Math.min(o.lit.b, 0.8);
-  for (const p of o.mats) { if ((p.c && p.c.glass) || p.glow) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); if (selected.has(id)) p.mat.emissive.add(SEL_GLOW); }
+  // (a zombie a caster holds glows in their colour, D-211)
+  const hh = herdHeld.size ? herdOwnerOf(o) : null, hg = hh ? herdGlow(hh, performance.now()) : null;
+  for (const p of o.mats) { if ((p.c && p.c.glass) || p.glow) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); if (selected.has(id)) p.mat.emissive.add(SEL_GLOW); if (hg) p.mat.emissive.add(hg); }
 }
 function wake(o) {
   if (!o || !o.dormant) return;
@@ -12885,6 +13051,7 @@ function render(dt) {
   // you get in, D-158's kit line folded in)
   carKeysTick(me, performance.now());
   spellsTick(me, performance.now());
+  herdFrame(me, performance.now());
   darkTick(me, performance.now());
   // your eyes
   if (me) {
@@ -13397,6 +13564,31 @@ window.__play.darkSel = () => ({ sel: darkSel.map((q) => ({ key: q.key, id: q.id
 window.__play.darkType = (t) => { $('darkbox-in').value = t; };
 window.__play.darkEnter = () => closeDark(true);
 window.__play.spells = () => ({ spell: spellPick, what: spawnList[spawnPick] ? spawnList[spawnPick].file : null, list: spellList.length, spawn: spawnList.length, mine: spellMine, shown: !spellsEl.hidden });
+// the herd's command mode for pictures and checks (D-211): held on or off, the cursor set, the left
+// button pressed and let go (as the mouse does), the right button, where a point is on the screen
+window.__play.herdCommand = (on) => { cmdForce = !!on; if (on) keys.add(HERD_KEY); else keys.delete(HERD_KEY); };
+window.__play.herdCursor = (x, y) => { cmdCursor = [clamp(x, -1, 1), clamp(y, -1, 1)]; return cmdActive; };
+window.__play.herdDown = () => { if (cmdActive) cmdDrag = { from: cmdCursor.slice() }; return !!cmdDrag; };
+window.__play.herdUp = (shift) => { if (cmdDrag && cmdActive) herdClick(cmdDrag.from, cmdCursor, !!shift); cmdDrag = null; return herdSel.map((q) => +q.key.slice(1)); };
+window.__play.herdFollow = () => { if (cmdActive) herdSend({ follow: true }); };
+window.__play.herdProject = (at) => { camera.updateMatrixWorld(); const v = new T.Vector3(at[0], at[1], at[2]).project(camera); return [v.x, v.y, v.z]; };
+window.__play.herds = () => ({ held: [...herdHeld].map(([s, h]) => [s, h[0], h[1]]), mine: herdMine(), sel: herdSel.map((q) => +q.key.slice(1)), active: cmdActive, outlines: darkHelpers.filter((h) => h.visible).length });
+// For the always-on minimap (the robot hack's, branch hack, D-211's third answer): the herd's layer,
+// highlighted for its controller: each zombie you hold, where the page draws it and its order.
+// The minimap reads `herdLayer()` (or `window.__play.herdLayer`) each time it draws.
+function herdLayer() {
+  const out = [];
+  for (const [s, h] of herdHeld) {
+    if (h[0] !== you) continue;
+    const e = herdEntry(s);
+    if (e) { const c = e.box.getCenter(new T.Vector3()); out.push({ z: s, at: [c.x, c.y, c.z], order: h[1], sel: herdSel.some((q) => q.key === 'z' + s) }); }
+  }
+  return out;
+}
+window.__play.herdLayer = herdLayer;
+window.__play.herdAt = (serial) => { darkCandsAt = 0; const e = herdEntry(serial); return e ? e.box.getCenter(new T.Vector3()).toArray() : null; };
+window.__play.zombiesNear = (at, r) => { darkCandsAt = 0; return darkCandidates(performance.now()).filter((e) => e.key[0] === 'z').map((e) => [+e.key.slice(1), e.box.getCenter(new T.Vector3()).toArray()]).filter((z) => Math.hypot(z[1][0] - at[0], z[1][2] - at[2]) < r).map((z) => ({ z: z[0], at: z[1], held: herdHeld.has(z[0]) ? herdHeld.get(z[0])[0] : null })); };
+window.__play.spellSet = (n) => { spellPick = n; spellsShown = performance.now(); spellsKey = ''; return spellPick; };
 window.__play.click = () => { clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } };
 window.__play.hold = (on) => { grabbing = !!on; };
 // (the right hand, as the right button works it with the bare hands, D-172's addition)

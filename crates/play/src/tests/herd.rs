@@ -1,0 +1,797 @@
+//! The herd spell and its command mode (D-211): the cast takes the zombies in its circle and no
+//! others; a smart zombie shakes it off more; a herd sent to a point gets there on its own feet; a
+//! herd sent at a car someone sits in breaks in and bites; the hold fades as `herd.rs` says; two
+//! casters' herds stay apart and spare their own casters. `herd_step_cost` measures a herd of 20.
+
+use super::*;
+use crate::herd::{Aim, CIRCLE, HERD, HERD_MOST, Order, SMART_TAKES, SPREAD, THERE};
+use crate::spells::CAST_GAP;
+
+/// The far floor east of the town (its top at 0), as the spells' tests.
+const AT: Vec3 = Vec3::new(1000.0, 0.0, -300.0);
+
+/// The far floor with `n` players joined, the horde gone, a step taken.
+fn floor(n: usize) -> Game {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    for _ in 0..n {
+        let (tx, rx) = mpsc::channel();
+        drop(rx);
+        g.join(tx);
+    }
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(RVec3::new(AT.x, -1.0, AT.z))
+                .friction(0.9),
+        )
+        .unwrap();
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    g
+}
+
+fn feet(g: &Game, k: usize) -> Vec3 {
+    g.players[k]
+        .character
+        .and_then(|c| g.world.character(c).ok())
+        .map_or(Vec3::splat(f32::NAN), |c| Vec3::from(c.position()))
+}
+
+fn eye(g: &Game, k: usize) -> Vec3 {
+    g.hand_eye(k)
+        .unwrap_or_else(|| feet(g, k) + Vec3::Y * (HEIGHT - 0.18))
+}
+
+fn stand_at(g: &mut Game, k: usize, at: Vec3) {
+    let cid = g.players[k].character.expect("on their feet");
+    g.world
+        .character_mut(cid)
+        .expect("a character")
+        .set_position(v3(at))
+        .expect("moved");
+    let _ = g.world.refresh_character_contacts(cid, &QueryFilter::new());
+    g.players[k].vel = Vec3::ZERO;
+    g.step();
+}
+
+fn aim(g: &mut Game, k: usize, at: Vec3) {
+    let d = at - eye(g, k);
+    g.players[k].input.yaw = (-d.x).atan2(-d.z);
+    g.players[k].input.pitch = d.y.atan2(d.with_y(0.0).length());
+}
+
+fn steps(g: &mut Game, n: u64) {
+    for _ in 0..n {
+        g.step();
+    }
+}
+
+/// Player `k` with the wand on 6 and the herd picked.
+fn ready(g: &mut Game, k: usize) {
+    if !g.players[k].has_wand {
+        g.give_wand(k, Tool::Spell);
+    }
+    g.players[k].input.slot = 6;
+    g.players[k].input.spell = HERD;
+    g.step();
+}
+
+/// Player `k` casts the herd at `at`: why it fizzled, if it did. The cast gap waited out after.
+fn cast(g: &mut Game, k: usize, at: Vec3) -> Option<String> {
+    aim(g, k, at);
+    g.step();
+    g.events.clear();
+    g.players[k].input.clicks += 1;
+    g.step();
+    let id = g.players[k].id;
+    let why = g
+        .events
+        .iter()
+        .find(|e| e["k"] == "spell_fizzle" && e["by"] == id)
+        .and_then(|e| e["why"].as_str())
+        .map(str::to_string);
+    steps(g, CAST_GAP);
+    why
+}
+
+/// A city zombie (not a runner) set down at `at` facing `face`, smart or not: its serial.
+fn zombie(g: &mut Game, at: Vec3, face: Vec3, smart: bool) -> u64 {
+    let d = (face - at).with_y(0.0);
+    g.spawn_zombie_as(0, 0, Variant::default(), false, at, d.x.atan2(d.z))
+        .expect("a zombie");
+    let z = g.zombies.last_mut().unwrap();
+    if smart {
+        z.wits = crate::smart::Wits::smart();
+    }
+    z.serial
+}
+
+/// `n` zombies on rings round `c` from `r` m out (1.5 m apart), each ring filled 1.3 m apart and
+/// spread evenly round, none square between `c` and the caster's side (+z).
+fn ring_of(g: &mut Game, c: Vec3, n: usize, r: f32, smart: bool) -> Vec<u64> {
+    ring_facing(g, c, n, r, smart, c)
+}
+
+/// As `ring_of`, each facing the way from `c` to `face` (`c` itself: each facing `c`).
+fn ring_facing(g: &mut Game, c: Vec3, n: usize, r: f32, smart: bool, face: Vec3) -> Vec<u64> {
+    let mut spots = Vec::new();
+    let mut rr = r;
+    while spots.len() < n {
+        let per = ((std::f32::consts::TAU * rr) / 1.3).floor().max(1.0) as usize;
+        let here = per.min(n - spots.len());
+        for j in 0..here {
+            let a = (j as f32 + 0.5) * std::f32::consts::TAU / here as f32 + 0.37;
+            spots.push(c + Vec3::new(rr * a.cos(), 0.0, rr * a.sin()));
+        }
+        rr += 1.5;
+    }
+    spots
+        .into_iter()
+        .map(|p| zombie(g, p, if face == c { c } else { p + (face - c) }, smart))
+        .collect()
+}
+
+fn index_of(g: &Game, serial: u64) -> Option<usize> {
+    g.zombies.iter().position(|z| z.serial == serial)
+}
+
+fn pelvis(g: &Game, serial: u64) -> Option<Vec3> {
+    index_of(g, serial)
+        .and_then(|z| pose(&g.world, g.zombies[z].body.parts[h::PELVIS]).map(|p| p.0))
+}
+
+fn held_by(g: &Game, serial: u64) -> Option<String> {
+    g.herd.held.get(&serial).map(|h| h.by.clone())
+}
+
+/// Player `k`'s order along the click from their eye to `at` (as command mode sends it).
+fn order_at(g: &mut Game, k: usize, units: &[u64], at: Vec3) {
+    let d = (at - eye(g, k)).normalize();
+    let id = g.players[k].id;
+    g.herd_order(id, units, Some(d.to_array()), false);
+}
+
+/// D-211: the cast takes the zombies whose middles are within `CIRCLE` of where it lands, and none
+/// outside; told to every page; its sound heard.
+#[test]
+fn the_cast_takes_the_zombies_in_its_circle() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT);
+    ready(&mut g, 0);
+    let c = AT + Vec3::new(0.0, 0.0, -14.0);
+    let inside = ring_of(&mut g, c, 5, 3.0, false);
+    let outside = ring_of(&mut g, c, 5, CIRCLE + 2.5, false);
+    steps(&mut g, 60);
+    let why = cast(&mut g, 0, c);
+    let name = g.players[0].name.clone();
+    let took: Vec<bool> = inside
+        .iter()
+        .map(|s| held_by(&g, *s) == Some(name.clone()))
+        .collect();
+    let left: Vec<bool> = outside.iter().map(|s| g.herd.holds(*s)).collect();
+    let dist = |s: &u64| pelvis(&g, *s).map_or(f32::NAN, |p| (p - c).with_y(0.0).length());
+    println!(
+        "HERD the cast at a point 14 m ahead (circle {CIRCLE} m): fizzled {why:?}; inside at {:?} m taken {took:?}; outside at {:?} m taken {left:?}",
+        inside
+            .iter()
+            .map(|s| (dist(s) * 100.0).round() / 100.0)
+            .collect::<Vec<_>>(),
+        outside
+            .iter()
+            .map(|s| (dist(s) * 100.0).round() / 100.0)
+            .collect::<Vec<_>>()
+    );
+    assert!(why.is_none());
+    assert!(took.iter().all(|t| *t), "every zombie inside taken");
+    assert!(left.iter().all(|t| !*t), "none outside taken");
+    // (a cast at nobody says so)
+    let why = cast(&mut g, 0, AT + Vec3::new(20.0, 0.0, 10.0));
+    println!("HERD a cast where no zombie stands: {why:?}");
+    assert_eq!(why.as_deref(), Some("no zombie there"));
+}
+
+/// D-211: a smart zombie shakes the cast off (`SMART_TAKES` of the casts that reach it take it):
+/// ten dumb and ten smart, a cast at each ten.
+#[test]
+fn a_smart_zombie_resists_more() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT);
+    ready(&mut g, 0);
+    let (cd, cs) = (
+        AT + Vec3::new(-8.0, 0.0, -14.0),
+        AT + Vec3::new(8.0, 0.0, -14.0),
+    );
+    let dumb = ring_of(&mut g, cd, 10, 2.0, false);
+    let smart = ring_of(&mut g, cs, 10, 2.0, true);
+    steps(&mut g, 60);
+    let wd = cast(&mut g, 0, cd);
+    let ws = cast(&mut g, 0, cs);
+    let nd = dumb.iter().filter(|s| g.herd.holds(**s)).count();
+    let ns = smart.iter().filter(|s| g.herd.holds(**s)).count();
+    // a second cast at the smart ones: more of them (each tried again)
+    let ws2 = cast(&mut g, 0, cs);
+    let ns2 = smart.iter().filter(|s| g.herd.holds(**s)).count();
+    println!(
+        "HERD ten dumb zombies, one cast: {nd} taken ({wd:?}); ten smart, one cast: {ns} taken ({ws:?}), a second cast: {ns2} ({ws2:?})"
+    );
+    assert_eq!(nd, 10, "every dumb one taken");
+    assert!(ns < nd && ns <= 6, "the smart ones resist");
+    assert!(ns2 >= ns);
+    let _ = SMART_TAKES;
+}
+
+/// D-211: a herd of ten sent to a point 20 m off walks there on its own feet, each to its place on
+/// the spread, and most of it gets there; it stands there.
+#[test]
+fn a_herd_sent_to_a_point_gets_most_of_it_there() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT);
+    ready(&mut g, 0);
+    let c = AT + Vec3::new(0.0, 0.0, -10.0);
+    // (about 1.9 m apart, all facing the way they will be sent)
+    let herd = ring_facing(&mut g, c, 10, 3.0, false, c + Vec3::new(10.0, 0.0, 0.0));
+    steps(&mut g, 60);
+    assert!(cast(&mut g, 0, c).is_none());
+    let held = herd.iter().filter(|s| g.herd.holds(**s)).count();
+    let to = AT + Vec3::new(20.0, 0.0, -10.0);
+    order_at(&mut g, 0, &[], to);
+    // (within the spread's edge of the point and a metre: where the herd was, reshaped no more)
+    let reach = THERE + SPREAD * (herd.len() as f32).sqrt() + 1.0;
+    let t0 = g.tick;
+    let mut there_at: Vec<Option<f32>> = vec![None; herd.len()];
+    for _ in 0..(60.0 / DT) as u32 {
+        g.step();
+        for (i, s) in herd.iter().enumerate() {
+            if there_at[i].is_none()
+                && pelvis(&g, *s).is_some_and(|p| (p - to).with_y(0.0).length() < reach)
+            {
+                there_at[i] = Some((g.tick - t0) as f32 * DT);
+            }
+        }
+    }
+    let now: Vec<f32> = herd
+        .iter()
+        .map(|s| {
+            pelvis(&g, *s).map_or(f32::NAN, |p| {
+                ((p - to).with_y(0.0).length() * 10.0).round() / 10.0
+            })
+        })
+        .collect();
+    let got = now.iter().filter(|d| **d < reach).count();
+    let falls: u32 = herd
+        .iter()
+        .filter_map(|s| index_of(&g, *s))
+        .filter_map(|z| g.zombies[z].brain.as_ref().map(|b| b.falls))
+        .sum();
+    println!(
+        "HERD ten held ({held}) sent 20 m: there (within {reach:.1} m) at {there_at:?} s; at 60 s {got} of 10 within it, each {now:?} m off; {falls} falls"
+    );
+    assert_eq!(held, 10);
+    assert!(got >= 7, "most of the herd there");
+}
+
+/// D-211: a herd sent at a sedan its driver sits in goes round the car, beats on the glass, breaks
+/// in and bites (within 150 s: they fall over one another at the car often); the caster, standing
+/// by, is not bitten.
+#[test]
+fn a_herd_sent_at_a_car_breaks_in_and_bites() {
+    let mut g = crate::windows::tests::far(2);
+    // (player 0 at the wheel of a sedan at x 1000; player 1 casts from 12 m off)
+    let slot = crate::windows::tests::at_wheel(&mut g, "sedan", Vec3::new(1000.0, 0.0, 0.0));
+    crate::tests::smart::clear(&mut g);
+    let car = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+    stand_at(&mut g, 1, car + Vec3::new(-14.0, 0.0, 12.0));
+    ready(&mut g, 1);
+    let c = car + Vec3::new(-14.0, 0.0, 0.0);
+    // (facing away from the car: they do not see the driver until they are sent)
+    let herd = ring_facing(&mut g, c, 8, 2.0, false, c + Vec3::new(-10.0, 0.0, 0.0));
+    steps(&mut g, 60);
+    let why = cast(&mut g, 1, c);
+    let held = herd.iter().filter(|s| g.herd.holds(**s)).count();
+    order_at(&mut g, 1, &[], car + Vec3::Y * 0.6);
+    let order = herd
+        .iter()
+        .find_map(|s| g.herd.held.get(s).map(|h| h.order));
+    let t0 = g.tick;
+    let (mut first_blow, mut broke, mut bitten) = (None, None, None);
+    let log0 = g.windows.log.len();
+    for _ in 0..(150.0 / DT) as u32 {
+        g.step();
+        let t = (g.tick - t0) as f32 * DT;
+        if first_blow.is_none() && g.windows.log.len() > log0 {
+            first_blow = Some(t);
+        }
+        if broke.is_none() && g.windows.log[log0..].iter().any(|b| b.broke) {
+            broke = Some(t);
+        }
+        if g.injured(0) {
+            bitten = Some(t);
+            break;
+        }
+    }
+    println!(
+        "HERD eight held ({held}, {why:?}) sent at a sedan 14 m off with its driver in it ({order:?}): first blow {first_blow:?} s, a window broke {broke:?} s, the driver bitten {bitten:?} s; the caster bitten {}",
+        g.injured(1)
+    );
+    assert_eq!(order, Some(Order::Attack(Aim::Vehicle(slot))));
+    assert!(broke.is_some() && bitten.is_some(), "broke in and bit");
+    assert!(!g.injured(1), "never its caster");
+}
+
+/// D-211 (the owner, 2026-12-02: "big herds, no fade"): a herd is held however long and however far
+/// from its caster: five held 150 s with their caster 130 m off are all still held; let go when the
+/// caster leaves.
+#[test]
+fn a_herd_is_held_however_long_and_far() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT);
+    ready(&mut g, 0);
+    let c = AT + Vec3::new(0.0, 0.0, -10.0);
+    let herd = ring_of(&mut g, c, 5, 2.0, false);
+    steps(&mut g, 60);
+    assert!(cast(&mut g, 0, c).is_none());
+    stand_at(&mut g, 0, c + Vec3::new(0.0, 0.0, 130.0));
+    let far = (feet(&g, 0) - c).with_y(0.0).length();
+    steps(&mut g, (150.0 / DT) as u64);
+    let kept = herd.iter().filter(|s| g.herd.holds(**s)).count();
+    let alive = herd.iter().filter(|s| index_of(&g, **s).is_some()).count();
+    let id = g.players[0].id;
+    g.leave(id);
+    steps(&mut g, 2);
+    let after = herd.iter().filter(|s| g.herd.holds(**s)).count();
+    let why: Vec<&str> = g.herd.gone.iter().map(|x| x.2).collect();
+    println!(
+        "HERD five held, their caster {far:.0} m off for 150 s: {kept} still held ({alive} standing); the caster gone: {after} held, let go {why:?}"
+    );
+    assert_eq!(kept, alive);
+    assert!(alive >= 4);
+    assert_eq!(after, 0);
+    assert!(why.iter().all(|w| *w == "its caster left"));
+}
+
+/// D-211: two casters' herds stay apart: each takes its own; a cast on another's takes them over
+/// (the owner, 2026-12-02: "yes because they have no masters, will take commands from anyone") and
+/// a cast back takes them back; an order moves only the giver's own; each caster stands in their
+/// own herd unbitten, and one sent at the other caster bites them.
+#[test]
+fn two_casters_herds_stay_apart() {
+    let mut g = floor(2);
+    let (pa, pb) = (AT, AT + Vec3::new(20.0, 0.0, 0.0));
+    stand_at(&mut g, 0, pa);
+    stand_at(&mut g, 1, pb);
+    ready(&mut g, 0);
+    ready(&mut g, 1);
+    let (ca, cb) = (
+        pa + Vec3::new(0.0, 0.0, -10.0),
+        pb + Vec3::new(0.0, 0.0, -10.0),
+    );
+    let ha = ring_of(&mut g, ca, 5, 2.0, false);
+    let hb = ring_of(&mut g, cb, 5, 2.0, false);
+    steps(&mut g, 60);
+    assert!(cast(&mut g, 0, ca).is_none());
+    assert!(cast(&mut g, 1, cb).is_none());
+    let (na, nb) = (g.players[0].name.clone(), g.players[1].name.clone());
+    let a_ok = ha.iter().all(|s| held_by(&g, *s) == Some(na.clone()));
+    let b_ok = hb.iter().all(|s| held_by(&g, *s) == Some(nb.clone()));
+    // B casting at A's herd takes it over; A casting back takes it back
+    let why = cast(&mut g, 1, ca);
+    let taken_over = ha
+        .iter()
+        .filter(|s| held_by(&g, **s) == Some(nb.clone()))
+        .count();
+    let back = cast(&mut g, 0, ca);
+    let still = ha.iter().all(|s| held_by(&g, *s) == Some(na.clone()));
+    // A's order (all of A's, and a serial of B's asked for too) moves only A's
+    let b_was: Vec<Order> = hb.iter().map(|s| g.herd.held[s].order).collect();
+    let mut ask: Vec<u64> = ha.clone();
+    ask.push(hb[0]);
+    order_at(&mut g, 0, &ask, pa + Vec3::new(0.0, 0.0, -1.0));
+    let a_go = ha
+        .iter()
+        .all(|s| matches!(g.herd.held[s].order, Order::Go(_)));
+    let b_free = hb
+        .iter()
+        .zip(&b_was)
+        .all(|(s, o)| g.herd.held[s].order == *o && matches!(o, Order::Go(_)));
+    // B's herd to B too: each caster among their own for 25 s
+    order_at(&mut g, 1, &[], pb + Vec3::new(0.0, 0.0, -1.0));
+    let mut near_a = f32::INFINITY;
+    for _ in 0..(25.0 / DT) as u32 {
+        g.step();
+        for s in &ha {
+            if let Some(p) = pelvis(&g, *s) {
+                near_a = near_a.min((p - feet(&g, 0)).with_y(0.0).length());
+            }
+        }
+    }
+    let (bit_a, bit_b) = (g.injured(0), g.injured(1));
+    // A's herd sent at B
+    let t0 = g.tick;
+    let b_chest = feet(&g, 1) + Vec3::Y * 1.2;
+    order_at(&mut g, 0, &[], b_chest);
+    let at_b = g.herd.held[&ha[0]].order;
+    let mut b_bitten = None;
+    for _ in 0..(60.0 / DT) as u32 {
+        g.step();
+        if g.injured(1) {
+            b_bitten = Some((g.tick - t0) as f32 * DT);
+            break;
+        }
+    }
+    println!(
+        "HERD two casters: A's five A's {a_ok}, B's five B's {b_ok}; B cast at A's herd ({why:?}): {taken_over} of 5 B's, A cast back ({back:?}): all A's again {still}; A's order moved A's {a_go}, B's left standing their ground {b_free}; among their own 25 s (A's nearest {near_a:.2} m): A bitten {bit_a}, B bitten {bit_b}; A's herd sent at B ({at_b:?}): B bitten {b_bitten:?} s, A bitten {}",
+        g.injured(0)
+    );
+    assert!(a_ok && b_ok && still && a_go && b_free);
+    assert!(why.is_none() && back.is_none() && taken_over == 5);
+    assert!(near_a < 2.5, "A's herd came close round A");
+    assert!(!bit_a && !bit_b, "each spared by their own");
+    assert_eq!(at_b, Order::Attack(Aim::Player(g.players[1].id)));
+    assert!(b_bitten.is_some() && !g.injured(0));
+}
+
+/// D-211: the world where nobody casts it: every zombie's pelvis after 20 s of a horde at a player
+/// in the town, hashed (`herd_quiet_world_print`, run the same on the branch before to compare); and
+/// nothing of the herd's is made or sent.
+#[test]
+fn nobody_casting_it_leaves_the_world_as_it_was() {
+    let (g, hash) = quiet_world();
+    println!(
+        "HERD QUIET {hash:016x}: {} zombies, herd goals {}",
+        g.zombies.len(),
+        g.herd.goals.len()
+    );
+    assert!(g.herd.held.is_empty() && g.herd.goals.is_empty() && g.herd.owners.is_empty());
+}
+
+/// The town of seed 1987 with its horde and a player in the street, 1200 steps: a hash of every
+/// zombie's pelvis to the bit.
+fn quiet_world() -> (Game, u64) {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    drop(rx);
+    g.join(tx);
+    g.to_the_street(0);
+    for _ in 0..1200 {
+        g.step();
+    }
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for z in &g.zombies {
+        if let Some((p, _)) = pose(&g.world, z.body.parts[h::PELVIS]) {
+            for v in [p.x, p.y, p.z] {
+                hash ^= v.to_bits() as u64;
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    }
+    (g, hash)
+}
+
+/// The cost of a herd of 20 a step (D-211): the town of seed 1987 with its horde, one player in the
+/// street, 20 city zombies set down 30 to 48 m round them; free (hunting the player), then held by
+/// them and sent to and fro 20 m: the process's CPU a step over 10 s, and the herd's own work.
+#[test]
+#[ignore = "a measure: cargo test -p play --release herd_step_cost -- --ignored --nocapture"]
+fn herd_step_cost() {
+    let cpu = || {
+        std::fs::read_to_string("/proc/self/stat").map_or(0.0, |s| {
+            let f: Vec<&str> = s
+                .rsplit(')')
+                .next()
+                .unwrap_or("")
+                .split_whitespace()
+                .collect();
+            let tick = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+            (tick(11) + tick(12)) * 10.0
+        })
+    };
+    let sizes: Vec<usize> = std::env::var("HERD_SIZES")
+        .unwrap_or("20,40,60".into())
+        .split(',')
+        .filter_map(|x| x.trim().parse().ok())
+        .collect();
+    for (n, held) in sizes.iter().flat_map(|&n| [(n, false), (n, true)]) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        drop(rx);
+        g.join(tx);
+        g.to_the_street(0);
+        g.step();
+        let me = feet(&g, 0);
+        let mut spots: Vec<Vec3> = Vec::new();
+        'out: for r in [30.0f32, 34.0, 38.0, 42.0, 46.0, 50.0, 54.0] {
+            for a72 in 0..72 {
+                if spots.len() >= n {
+                    break 'out;
+                }
+                let a = a72 as f32 * std::f32::consts::TAU / 72.0;
+                let p = me + Vec3::new(r * a.sin(), 0.0, r * a.cos());
+                let p = p.with_y(g.floor_at(p.x, p.z, me.y + 3.0));
+                if spots.iter().any(|q| q.distance(p) < 2.0) || !g.zombie_room(p + Vec3::Y * 0.03) {
+                    continue;
+                }
+                spots.push(p);
+            }
+        }
+        let mut serials = Vec::new();
+        for p in &spots {
+            serials.push(zombie(&mut g, *p + Vec3::Y * 0.03, me, false));
+        }
+        steps(&mut g, 60);
+        if held {
+            // (taken as a cast takes them, and sent where the player stands; the wand in hand, or
+            // they are let go)
+            g.give_wand(0, Tool::Spell);
+            let tick = g.tick;
+            let (name, id) = (g.players[0].name.clone(), g.players[0].id);
+            for (i, s) in serials.iter().enumerate() {
+                g.herd.held.insert(
+                    *s,
+                    crate::herd::Held {
+                        by: name.clone(),
+                        id,
+                        since: tick,
+                        smart: false,
+                        order: Order::Free,
+                        slot: i as u32,
+                        off: Vec3::ZERO,
+                        wild: 0.2,
+                        rolled: 0,
+                        distracted: 0,
+                        maul: None,
+                    },
+                );
+            }
+        }
+        steps(&mut g, 90);
+        let (t0, c0) = (Instant::now(), cpu());
+        let ns0 = crate::herd::cost_taken();
+        for i in 0..600u32 {
+            if held && i % 300 == 0 {
+                let to = me
+                    + if i % 600 == 0 {
+                        Vec3::new(0.0, 0.0, 0.0)
+                    } else {
+                        Vec3::new(20.0, 0.0, 0.0)
+                    };
+                for (j, s) in serials.iter().enumerate() {
+                    if let Some(h) = g.herd.held.get_mut(s) {
+                        h.order = Order::Go(to);
+                        h.slot = j as u32;
+                    }
+                }
+            }
+            g.step();
+        }
+        let ms = t0.elapsed().as_secs_f64() * 1000.0 / 600.0;
+        let cpu_ms = (cpu() - c0) / 600.0;
+        let (herd_us, _) = crate::herd::cost_taken();
+        let _ = ns0;
+        println!(
+            "HERD COST {} of {n} zombies {}: {ms:.2} ms a step, {cpu_ms:.2} ms of CPU (all threads); the herd's own work {herd_us:.1} µs a step; {} held at the end",
+            spots.len(),
+            if held {
+                "held and sent to and fro"
+            } else {
+                "free"
+            },
+            g.herd.held.len()
+        );
+    }
+}
+
+/// A probe: the herd sent to a point, what befalls each (`HERD_PROBE=1`).
+#[test]
+#[ignore = "a probe"]
+fn herd_go_probe() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT);
+    ready(&mut g, 0);
+    let c = AT + Vec3::new(0.0, 0.0, -10.0);
+    let herd = ring_of(&mut g, c, 10, 2.0, false);
+    steps(&mut g, 60);
+    assert!(cast(&mut g, 0, c).is_none());
+    let to = AT + Vec3::new(20.0, 0.0, -10.0);
+    order_at(&mut g, 0, &[], to);
+    println!(
+        "orders {:?}",
+        herd.iter()
+            .map(|s| g.herd.held.get(s).map(|h| h.order))
+            .collect::<Vec<_>>()
+    );
+    let mut alive: Vec<bool> = vec![true; herd.len()];
+    for t in 0..(40.0 / DT) as u32 {
+        g.events.clear();
+        g.step();
+        for (i, s) in herd.iter().enumerate() {
+            let z = index_of(&g, *s);
+            let live = z.is_some_and(|z| g.zombies[z].brain.is_some());
+            if alive[i] && !live {
+                alive[i] = false;
+                let ev: Vec<String> = g
+                    .events
+                    .iter()
+                    .map(|e| e.to_string())
+                    .filter(|e| e.len() < 300)
+                    .collect();
+                println!(
+                    "{:.2} s zombie {s} died; held {:?}; events {:?}",
+                    t as f32 * DT,
+                    g.herd.held.get(s).map(|h| h.order),
+                    ev
+                );
+            }
+        }
+        if t % 300 == 0 {
+            let d: Vec<String> = herd
+                .iter()
+                .map(|s| {
+                    pelvis(&g, *s).map_or("-".into(), |p| {
+                        format!("{:.1}", (p - to).with_y(0.0).length())
+                    })
+                })
+                .collect();
+            let goals: usize = g.herd.goals.iter().filter(|x| x.is_some()).count();
+            println!("{:.0} s: dist {:?}, goals {goals}", t as f32 * DT, d);
+            for s in &herd {
+                if let Some(z) = index_of(&g, *s) {
+                    let zz = &g.zombies[z];
+                    let br = zz.brain.as_ref();
+                    let h = g.herd.held.get(s);
+                    println!(
+                        "  z{s}: want {:?} now {:?} wish {:?} falls {:?} goal {:?} eyes {:?} heard {:?} distracted {:?} settle {} stunned {}",
+                        br.map(|b| b.want),
+                        br.map(|b| b.now),
+                        br.map(|b| b.wish),
+                        br.map(|b| b.falls),
+                        g.herd.goal(z).map(|g| g.to),
+                        zz.eyes.on.map(|o| o.k),
+                        zz.wits.heard.map(|w| w.at),
+                        h.map(|h| h.distracted.saturating_sub(g.tick)),
+                        zz.settle,
+                        zz.stunned
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A probe: a herd sent at a sedan its driver sits in, what goes on each 2 s.
+#[test]
+#[ignore = "a probe"]
+fn herd_car_probe() {
+    let mut g = crate::windows::tests::far(2);
+    let slot = crate::windows::tests::at_wheel(&mut g, "sedan", Vec3::new(1000.0, 0.0, 0.0));
+    crate::tests::smart::clear(&mut g);
+    let car = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+    stand_at(&mut g, 1, car + Vec3::new(-14.0, 0.0, 12.0));
+    ready(&mut g, 1);
+    let c = car + Vec3::new(-14.0, 0.0, 0.0);
+    let n: usize = std::env::var("HERD_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8);
+    let herd = ring_facing(&mut g, c, n, 2.0, false, c + Vec3::new(-10.0, 0.0, 0.0));
+    steps(&mut g, 60);
+    let _ = cast(&mut g, 1, c);
+    order_at(&mut g, 1, &[], car + Vec3::Y * 0.6);
+    let t0 = g.tick;
+    for _ in 0..(60.0 / DT) as u32 {
+        g.step();
+        if (g.tick - t0) % 120 == 0 {
+            let cp = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+            let v = g
+                .world
+                .body(g.vehs[slot].built.chassis)
+                .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+            let jobs: Vec<String> = g
+                .windows
+                .jobs
+                .values()
+                .map(|j| format!("{:?}", j.phase))
+                .collect();
+            let d: Vec<String> = herd
+                .iter()
+                .map(|s| match index_of(&g, *s) {
+                    Some(z) => {
+                        let zz = &g.zombies[z];
+                        let p = pose(&g.world, zz.body.parts[h::PELVIS]).unwrap().0;
+                        format!(
+                            "{:.1}{}{}",
+                            (p - cp).with_y(0.0).length(),
+                            if zz.eyes.on.is_some() { "e" } else { "" },
+                            zz.brain
+                                .as_ref()
+                                .map_or("x", |b| if b.now == brain::Now::Skill { "" } else { "d" })
+                        )
+                    }
+                    None => "-".into(),
+                })
+                .collect();
+            let blows = g.windows.log.len();
+            println!(
+                "{:.0} s: car moved {:.2} m, {v:.2} m/s; jobs {jobs:?}; blows {blows}; zombies {d:?}; bitten {}",
+                (g.tick - t0) as f32 * DT,
+                (cp - car).length(),
+                g.injured(0)
+            );
+        }
+    }
+}
+
+/// D-211: "follow me": five held, told to follow, trail their caster as they walk 20 m off, and come
+/// round them; a zombie sent at another zombie tears it apart.
+#[test]
+fn a_herd_follows_and_mauls() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT);
+    ready(&mut g, 0);
+    let c = AT + Vec3::new(0.0, 0.0, -8.0);
+    let herd = ring_facing(&mut g, c, 5, 2.0, false, c + Vec3::new(0.0, 0.0, 10.0));
+    // (one more, free, 12 m to the side: what they will maul)
+    let prey = zombie(
+        &mut g,
+        AT + Vec3::new(-14.0, 0.0, -8.0),
+        AT + Vec3::new(-24.0, 0.0, -8.0),
+        false,
+    );
+    steps(&mut g, 60);
+    assert!(cast(&mut g, 0, c).is_none());
+    let id = g.players[0].id;
+    g.herd_order(id, &[], None, true);
+    let follow = g.herd.held[&herd[0]].order;
+    // the caster walks east 20 m over 8 s, then stands
+    let yaw = (-1.0f32).atan2(0.0);
+    for _ in 0..(8.0 / DT) as u32 {
+        g.players[0].input.yaw = yaw;
+        g.players[0].input.f = 0.55;
+        g.step();
+    }
+    g.players[0].input.f = 0.0;
+    steps(&mut g, (25.0 / DT) as u64);
+    let me = feet(&g, 0);
+    let walked = (me - AT).with_y(0.0).length();
+    let near: Vec<f32> = herd
+        .iter()
+        .filter_map(|s| pelvis(&g, *s))
+        .map(|p| ((p - me).with_y(0.0).length() * 10.0).round() / 10.0)
+        .collect();
+    // the maul: all five sent at the free one
+    let p = pelvis(&g, prey).unwrap();
+    let e = eye(&g, 0);
+    println!(
+        "HERD the prey {:.1} m off: the click meets {:?}",
+        (p - e).length(),
+        g.herd_click(0, e, (p - e).normalize())
+    );
+    order_at(&mut g, 0, &[], p);
+    let at_it = g.herd.held[&herd[0]].order;
+    let t0 = g.tick;
+    let mut torn = None;
+    for _ in 0..(60.0 / DT) as u32 {
+        g.step();
+        if torn.is_none() && g.herd.torn.iter().any(|t| t.2 == prey) {
+            torn = Some((g.tick - t0) as f32 * DT);
+        }
+    }
+    let parts: Vec<&str> = g
+        .herd
+        .torn
+        .iter()
+        .filter(|t| t.2 == prey)
+        .map(|t| h::PARTS[t.3].name)
+        .collect();
+    println!(
+        "HERD five told to follow ({follow:?}), their caster walked {walked:.1} m: each {near:?} m from them 25 s on; sent at a free zombie ({at_it:?}): first part torn {torn:?} s, torn {parts:?}"
+    );
+    assert_eq!(follow, Order::Follow);
+    assert!(walked > 12.0);
+    assert!(
+        near.iter().filter(|d| **d < 10.0).count() >= 3,
+        "most came after their caster (from about 8 m behind; one that falls running is a while getting up)"
+    );
+    assert_eq!(at_it, Order::Attack(Aim::Zombie(prey)));
+    assert!(torn.is_some(), "it was torn apart");
+}
