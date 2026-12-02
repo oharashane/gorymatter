@@ -2211,7 +2211,12 @@ pub(crate) mod tests {
 
     /// A game with one player and the far floor.
     pub(crate) fn far_game() -> Game {
-        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        far_game_seeded(1987)
+    }
+
+    /// As `far_game`, the town made from `seed` (1987 the tests' town).
+    pub(crate) fn far_game_seeded(seed: u32) -> Game {
+        let mut g = Game::new(seed, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
         drop(rx);
         g.join(tx);
