@@ -564,7 +564,7 @@ impl Game {
 
     /// Car `slot`'s outline across the ground: its frame's middle and turn, and half its width
     /// and length (the chassis's and every panel's box as built).
-    fn outline(&self, slot: usize) -> Option<(Vec3, Quat, f32, f32)> {
+    pub(crate) fn outline(&self, slot: usize) -> Option<(Vec3, Quat, f32, f32)> {
         let v = &self.vehs[slot];
         let (cp, cr) = pose(&self.world, v.built.chassis)?;
         let mut hx = v.file.chassis.size[0] / 2.0;

@@ -43,11 +43,13 @@ use super::*;
 use std::collections::VecDeque;
 
 /// The spells on key 6 in the list's order, and whether each is ready (the rest show "later").
-pub(crate) const SPELLS: [(&str, bool); 4] = [
+pub(crate) const SPELLS: [(&str, bool); 6] = [
     ("spawn", true),
     ("despawn", true),
     ("dark magic", true),
     ("fire", true),
+    ("herd", true),
+    ("hack", true),
 ];
 /// The spells' numbers as the page sends them (`Input::spell`, 1 the first of `SPELLS`).
 pub(crate) const SPAWN: u8 = 1;
@@ -374,7 +376,7 @@ impl Game {
     }
 
     /// Player `k`'s page told how many they have out and gone, and why a cast did nothing, if it did.
-    fn tell_spells(&mut self, k: usize, why: Option<&str>) {
+    pub(crate) fn tell_spells(&mut self, k: usize, why: Option<&str>) {
         let c = self.caster_of(k);
         let (out, gone) = (
             self.spells.casters[c].spawned.len(),
@@ -399,6 +401,11 @@ impl Game {
         p.blade = None;
         let click = input.clicks != p.clicks;
         p.clicks = input.clicks;
+        // (the hack, D-212: held on a robot, each tick)
+        if input.spell == hack::HACK {
+            self.hack_hold(k, eye, look, input.grab);
+            return;
+        }
         if !click {
             return;
         }
@@ -415,6 +422,8 @@ impl Game {
             SPAWN => self.cast_spawn(k, eye, look, input.what as usize),
             DESPAWN => self.cast_despawn(k, eye, look),
             FIRE => self.cast_fire(k, eye, look),
+            // (the herd, D-211: the zombies in a circle where you look become yours)
+            herd::HERD => self.cast_herd(k, eye, look),
             // (dark magic, D-203: the click opens the page's text box; its words come by themselves)
             darkmagic::DARK => return,
             n if (n as usize) <= SPELLS.len() && n > 0 => Err("not yet: later"),

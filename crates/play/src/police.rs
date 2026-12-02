@@ -208,6 +208,8 @@ pub(crate) enum Job {
     /// Its robot jumped out at speed (since the tick): its gas held and its wheel where it was for
     /// `BAIL_RUN` s, then let go.
     Bailed { since: u64, steer: f32 },
+    /// Hacked (D-212): driven by its robot where its hacker orders (`Unit::hack`).
+    Hacked,
 }
 
 /// A cybercab or a city truck driven at a target in termination.
@@ -284,6 +286,8 @@ pub(crate) struct Unit {
     pushing_since: Option<u64>,
     /// A bike's nearest to its goal yet (m of its path left) and the tick it got there (D-204).
     nearest: (f32, u64),
+    /// Hacked by a player (D-212): who, its orders, the network's purge.
+    pub(crate) hack: Option<crate::hack::Hacked>,
 }
 
 /// What the robots' traffic keeps.
@@ -476,6 +480,7 @@ impl Game {
                 shown: Vec::new(),
                 pushing_since: None,
                 nearest: (f32::MAX, 0),
+                hack: None,
             });
             let (at, heading) = self.police_start(n, false);
             self.make_unit(n, at, heading)?;
@@ -1030,6 +1035,7 @@ impl Game {
                 }
             }
             Job::Transport { who } => self.unit_transport(u, slot, who),
+            Job::Hacked => self.hacked_car(u, slot),
             Job::Bailed { since, steer } => {
                 let secs = (tick - since) as f32 * DT;
                 let c = if secs < BAIL_RUN {
@@ -1125,7 +1131,7 @@ impl Game {
     }
 
     /// Unit `u` back about its business, its siren off.
-    fn unit_about(&mut self, u: usize) {
+    pub(crate) fn unit_about(&mut self, u: usize) {
         let un = &mut self.police.units[u];
         un.job = Job::Business;
         un.planned_to = None;
@@ -1144,7 +1150,7 @@ impl Game {
     }
 
     /// Unit `u`'s inputs `c` handed over (a bike's wheel as the lean its rider asks for).
-    fn unit_command(&mut self, u: usize, slot: usize, mut c: Command) {
+    pub(crate) fn unit_command(&mut self, u: usize, slot: usize, mut c: Command) {
         if self.police.units[u].kind == Kind::Bike {
             c.s = self.bike_lean(slot, c.s);
             // (over in a turn, off the gas: opened up it runs wide and falls)
@@ -1216,7 +1222,7 @@ impl Game {
     }
 
     /// Unit `u` driven by the roads to its driver's goal, through or round what is in its way.
-    fn road_command(&mut self, u: usize, slot: usize) -> Command {
+    pub(crate) fn road_command(&mut self, u: usize, slot: usize) -> Command {
         let tick = self.tick;
         let Some((p, rot, vel)) = self
             .world
@@ -1684,7 +1690,10 @@ impl Game {
 
     /// Robot `t`'s task set.
     fn trooper_task(&mut self, t: usize, task: Task) {
-        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+        // (a hacked robot is its hacker's, D-212)
+        if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+            && b.hack.is_none()
+        {
             b.task = task;
         }
     }

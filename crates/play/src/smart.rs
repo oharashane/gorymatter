@@ -1581,7 +1581,9 @@ impl Game {
                 .on
                 .filter(|s| s.t < targets.len())
                 .map(|s| (targets[s.t], Some(s.t)));
-            let Some((t, who)) = found.or(heard.map(|h| (h, None))) else {
+            // (held by a caster under an order, its goal first, D-211)
+            let ordered = self.herd.goal(i).map(|g| (g.to, None));
+            let Some((t, who)) = ordered.or(found).or(heard.map(|h| (h, None))) else {
                 m.order = Order::Chase;
                 m.probe = None;
                 continue;

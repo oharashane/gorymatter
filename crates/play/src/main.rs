@@ -58,9 +58,11 @@ mod grow;
 mod guns;
 mod gunship;
 mod gym;
+mod hack;
 mod hands;
 mod hear;
 mod heli;
+mod herd;
 mod hospital;
 mod ignition;
 mod instagib;
@@ -775,6 +777,21 @@ enum Cmd {
         mode: Option<String>,
         picks: Vec<u64>,
     },
+    /// The herd's order from a page's command mode (D-211).
+    Herd {
+        id: u32,
+        units: Vec<u64>,
+        dir: Option<[f32; 3]>,
+        follow: bool,
+    },
+    /// An order to hacked robots from a page's command mode (D-212).
+    Hack {
+        id: u32,
+        units: Vec<String>,
+        what: String,
+        dir: Option<[f32; 3]>,
+        queue: bool,
+    },
 }
 
 /// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
@@ -817,6 +834,44 @@ struct DarkWords {
     mode: Option<String>,
     #[serde(default)]
     picks: Vec<u64>,
+}
+
+/// The herd's order as a page sends it (`{"herd": {"units": [...], "dir": [x, y, z]}}` or with
+/// `"follow": true`, D-211): its own held zombies by serial (none: all), and the click's way from
+/// the eye.
+#[derive(Deserialize)]
+struct HerdSaid {
+    herd: HerdWords,
+}
+
+#[derive(Deserialize)]
+struct HerdWords {
+    #[serde(default)]
+    units: Vec<u64>,
+    #[serde(default)]
+    dir: Option<[f32; 3]>,
+    #[serde(default)]
+    follow: bool,
+}
+
+/// An order to hacked robots as a page sends it (`{"hack": {"do": "go", "units": ["r3"], "dir": [x,
+/// y, z], "queue": false}}`, D-212): what to do, its own units by key (none: its latest), the
+/// click's way from the eye, and whether it is queued after what they do.
+#[derive(Deserialize)]
+struct HackSaid {
+    hack: HackWords,
+}
+
+#[derive(Deserialize)]
+struct HackWords {
+    #[serde(rename = "do")]
+    what: String,
+    #[serde(default)]
+    units: Vec<String>,
+    #[serde(default)]
+    dir: Option<[f32; 3]>,
+    #[serde(default)]
+    queue: bool,
 }
 
 /// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads"), and
@@ -1633,6 +1688,10 @@ struct Game {
     spells: spells::Spells,
     /// Dark magic's casts, the caster, the kinds' numbers (D-203).
     dark: darkmagic::Dark,
+    /// The herd spell's held zombies and their orders (D-211).
+    herd: herd::Herds,
+    /// The robot hack's holds, its hacked units, the network's purge (D-212).
+    hacks: hack::Hacks,
     machine: Option<wands::Machine>,
     /// The arms left as the walk has them (D-104's measures, the arms against none).
     no_arms: bool,
@@ -2615,6 +2674,8 @@ impl Game {
             loose: Vec::new(),
             spells: spells::Spells::made(root),
             dark: darkmagic::Dark::made(root),
+            herd: herd::Herds::default(),
+            hacks: hack::Hacks::default(),
             machine: None,
             no_arms: false,
             pulses: Vec::new(),
@@ -4004,6 +4065,8 @@ impl Game {
         }
         // (what each sees or feels, D-179)
         self.look(&ks, aggro);
+        // (the herd spell's zombies: their casters spared, their orders goals, D-211)
+        self.herd_eyes(&ks);
         // (those at a closed car someone sits in go to a window of it and bang on it, D-101)
         let at_windows = self.window_wants(aggro);
         // (who steps up, D-108: the smart ones' plans go up steps while they do)
@@ -4137,6 +4200,8 @@ impl Game {
                 refuge.map(|r| refuge::Refuge::turned(b.wish, r.away(at), refuge::LEAVE_TURN * DT))
             });
             let window = at_windows.get(zi).copied().flatten();
+            // (held by a caster under an order, D-211: where it heads this tick)
+            let goal = self.herd.goal(zi);
             if let (Some(br), Some((way, gait))) = (
                 z.brain.as_mut().filter(|b| b.want != Gait::Crawl),
                 window.filter(|_| !inside && !leaving),
@@ -4205,6 +4270,31 @@ impl Game {
                             br.ask(Gait::Walk);
                         }
                     },
+                    // held by a caster under an order (D-211): to its goal on its own body, a
+                    // smart one along its route, a dumb one straight there; there, it stands
+                    _ if goal.is_some() => {
+                        let g = goal.unwrap();
+                        let to = (g.to - at).with_y(0.0);
+                        if g.reached(at) {
+                            br.ask(Gait::Idle);
+                        } else {
+                            let setting_off = br.want == Gait::Idle || br.now != brain::Now::Skill;
+                            let facing = setting_off.then(|| state.rot[h::CHEST] * Vec3::Z);
+                            let smart = smart::steer(&z.wits, br.wish, to, facing, &tune);
+                            let go = smart.map_or(to.normalize_or_zero(), |s| s.0);
+                            br.wish = match refuge.map(|r| r.steer(at, go)) {
+                                Some(refuge::Steer::Way(w)) => w,
+                                _ => go,
+                            };
+                            if smart.is_some_and(|s| !s.1)
+                                || refuge.is_some_and(|r| r.steer(at, go) == refuge::Steer::Stop)
+                            {
+                                br.ask(Gait::Idle);
+                            } else {
+                                br.ask(if g.run { Gait::Run } else { Gait::Walk });
+                            }
+                        }
+                    }
                     // to a sound it heard with nobody in its reach (D-105): a smart one along its
                     // route, a dumb one straight there
                     _ if z.wits.heard.is_some() => {
@@ -4263,7 +4353,11 @@ impl Game {
                 // (toward whoever it sees or feels, else what it heard, D-179: before, the nearest
                 // player anywhere)
                 let heard = z.wits.heard.map(|h| (h.at - at).with_y(0.0));
-                if let Some(d) = near.or(heard).filter(|d| d.length() > 0.5) {
+                // (held under an order, to its goal first, D-211)
+                let ordered = goal
+                    .filter(|g| !g.reached(at))
+                    .map(|g| (g.to - at).with_y(0.0));
+                if let Some(d) = ordered.or(near).or(heard).filter(|d| d.length() > 0.5) {
                     br.wish = d.normalize();
                 }
                 if let Some(w) = away.filter(|_| leaving) {
@@ -4385,6 +4479,8 @@ impl Game {
                 self.event_unheard(kind, at, json!({}));
             }
         }
+        // (the herd spell's zombies sent at a zombie maul it, D-211)
+        self.herd_maul();
     }
 
     /// Things that hit something hard enough to hear (D-21): a loose body (not a vehicle's
@@ -7322,6 +7418,8 @@ impl Game {
         self.gunship_demo();
         // (for pictures, the robots' fire dog, D-207)
         self.dogs_demo();
+        // (for pictures, a robot to hack and a zombie to send it at, D-212)
+        self.hack_demo();
         // (for pictures, a friend's rescue from a robot's bubble, D-194)
         self.bubble_demo();
         // (for pictures, D-172's hands and doors)
@@ -7456,6 +7554,8 @@ impl Game {
         self.kit_demo();
         // (for pictures, the first player put at a vehicle's wheel, D-162)
         self.seat_demo();
+        // (for pictures, a herd's scene, D-211)
+        self.herd_demo();
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
         // (for pictures, the roadster launched and jumped, D-145)
@@ -7570,6 +7670,8 @@ impl Game {
         // (a body loose in a car's cabin stands on its floor, D-171)
         self.cabin_floors();
         // (the black robots walk, D-183)
+        // (the robot hack: holds, hacked units, the network after them, D-212)
+        self.hack_tick();
         // (the robots' base: who is wanted, every base robot's mind, D-189)
         self.base_tick();
         self.troopers_tick();
@@ -11433,6 +11535,34 @@ fn session(
                     picks,
                 });
             }
+        } else if let Ok(said) = serde_json::from_str::<HerdSaid>(&t) {
+            // the herd's orders (D-211): their own bucket
+            if s.allow(net::Kind::Herd) {
+                let mut units = said.herd.units;
+                units.truncate(herd::HERD_MOST);
+                s.send(Cmd::Herd {
+                    id,
+                    units,
+                    dir: said.herd.dir,
+                    follow: said.herd.follow,
+                });
+            }
+        } else if let Ok(said) = serde_json::from_str::<HackSaid>(&t) {
+            // orders to hacked robots (D-212): their own bucket
+            if s.allow(net::Kind::Hack) {
+                let mut units = said.hack.units;
+                units.truncate(16);
+                units.iter_mut().for_each(|u| u.truncate(12));
+                let mut what = said.hack.what;
+                what.truncate(12);
+                s.send(Cmd::Hack {
+                    id,
+                    units,
+                    what,
+                    dir: said.hack.dir,
+                    queue: said.hack.queue,
+                });
+            }
         } else if let Ok(pick) = serde_json::from_str::<cab::Pick>(&t) {
             // (a rider's pick on a cab's screen: the bucket for the rest, D-159)
             if s.allow(net::Kind::Other) {
@@ -11844,6 +11974,19 @@ impl Game {
                     mode,
                     picks,
                 }) => self.dark_cast_words(id, client, &words, mode.as_deref(), &picks),
+                Ok(Cmd::Herd {
+                    id,
+                    units,
+                    dir,
+                    follow,
+                }) => self.herd_order(id, &units, dir, follow),
+                Ok(Cmd::Hack {
+                    id,
+                    units,
+                    what,
+                    dir,
+                    queue,
+                }) => self.hack_order(id, &units, &what, dir, queue),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(self.lab_cmd(ask.req));
                 }
@@ -12302,9 +12445,11 @@ mod tests {
     mod getup;
     mod grip;
     mod gunship;
+    mod hack;
     mod hands;
     mod harden;
     mod heli;
+    mod herd;
     mod hills;
     mod hospital;
     pub(crate) mod junk;

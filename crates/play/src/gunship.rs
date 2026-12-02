@@ -238,6 +238,8 @@ pub(crate) struct Gunships {
     pub(crate) demo_done: bool,
     pub(crate) demo_shots: u32,
     pub(crate) rng: u64,
+    /// Hacked by a player (D-212): who, its orders, the network's purge.
+    pub(crate) hack: Option<crate::hack::Hacked>,
 }
 
 impl Gunships {
@@ -582,7 +584,13 @@ impl Game {
                     self.vehs[slot].ign.parked = true;
                 }
                 let at = self.body_at(self.vehs[slot].built.chassis);
-                if let Some((who, fire)) = self.gunship_target(at) {
+                if let Some(h) = self.gunship.hack.as_ref() {
+                    // (hacked, D-212: up for any order of its hacker's)
+                    if !h.orders.is_empty() {
+                        let (who, fire) = self.gunship_hack_target().unwrap_or((u32::MAX, false));
+                        self.gunship_up(slot, who, fire);
+                    }
+                } else if let Some((who, fire)) = self.gunship_target(at) {
                     self.gunship_up(slot, who, fire);
                 } else if self.gunship.test_goal.is_some() {
                     self.gunship_up(slot, u32::MAX, false);
@@ -671,8 +679,12 @@ impl Game {
         let s = self.gunship.ship.as_ref().unwrap();
         let job = s.job;
         // ---- who now: the job kept, changed, or given up
+        let hacked = self.gunship.hack.is_some();
         let target = self.gunship_target(p);
-        let target = if self.gunship.test_goal.is_some() {
+        let target = if hacked {
+            // (hacked, D-212: who its hacker sends it at, nobody else)
+            self.gunship_hack_target()
+        } else if self.gunship.test_goal.is_some() {
             Some((u32::MAX, false))
         } else {
             target
@@ -684,7 +696,11 @@ impl Game {
             }
             (j, _) => j,
         };
-        if matches!(job, Job::Hunt { .. }) {
+        if hacked {
+            // (hacked: up for as long as it is its hacker's, after whom they say or nobody)
+            let (who, fire) = target.unwrap_or((u32::MAX, false));
+            job = Job::Hunt { who, fire };
+        } else if matches!(job, Job::Hunt { .. }) {
             let s = self.gunship.ship.as_mut().unwrap();
             if target.is_none() {
                 let since = *s.idle_since.get_or_insert(tick);
@@ -719,7 +735,16 @@ impl Game {
             .as_ref()
             .and_then(|h| h.out.clearance)
             .unwrap_or(100.0);
+        let hack_goal = if hacked {
+            Some(self.gunship_hack_goal(p))
+        } else {
+            None
+        };
         let (goal, face, down) = match job {
+            _ if hack_goal.is_some_and(|g| g.is_some()) => {
+                let (g, f) = hack_goal.flatten().unwrap();
+                (g, f, false)
+            }
             _ if self.gunship.test_goal.is_some() => {
                 let (g, f) = self.gunship.test_goal.unwrap();
                 (g, f, false)
