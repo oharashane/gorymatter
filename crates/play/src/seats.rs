@@ -601,6 +601,7 @@ impl Game {
         self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
+        self.hold_hop(k);
     }
 
     /// Everyone riding in `car` out (it is about to go: made new, taken away).
@@ -636,6 +637,7 @@ impl Game {
             self.players[k].character = self.make_character(feet);
             self.players[k].mode = Mode::Walk;
             self.players[k].eye = None;
+            self.hold_hop(k);
             return;
         }
         self.players[k].input.lean = 0.0;

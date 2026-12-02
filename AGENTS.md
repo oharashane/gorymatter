@@ -323,7 +323,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`wall.rs`, not used by the brain) are its moves; the den's `poised` off is D-182's reach. A leg of the town's spider reaches 1.8 to 2.4 m out at its hip's height and no
   more than 1.2 m over it (`foot_angles` clamps): it cannot set a foot close in and high.
 - Something of 300 kg or more coming down on a player's shoulders or head with more than 80 N·s
-  downward kills them (`pvp::CRUSH_IMPULSE`, `Game::crushes`, D-209's third addition). A player is a
+  downward kills them (`pvp::CRUSH_IMPULSE`, `Game::crushes`, D-209's third addition), but not a car
+  standing on its wheels: rocked on its springs, its roof swinging down is not the car coming down (D-209's
+  fifth addition). A player is a
   virtual character that bodies pass through, so a body resting on one is not felt, only one coming
   down. The spider's car flip (`moves::Kind::Flip`, the den's `car_flip`, on since 2026-11-29, `PLAY_SPIDER_CAR_FLIP=0` off) is what it was made for.
 - Roofs are panels welded to the chassis alone (not to the pillars), one weld each; a panel with

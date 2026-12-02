@@ -1142,10 +1142,10 @@ struct Player {
     /// Respawn presses seen (D-196).
     respawns: u32,
     jumps: u32,
-    /// Space (the hand brake, the held hop) was already down when they got up off the ground: it
-    /// hops them only once let go and pressed again (a key held from the seat or from lying there
-    /// is not a hop asked for, and a held hop skips the ground's friction, so it kept whatever
-    /// sideways speed a knock gave them).
+    /// Space (the hand brake, the held hop) was already down when they got up off the ground or out
+    /// of a seat (`Game::hold_hop`): it hops them only once let go and pressed again (a key held
+    /// from the seat or from lying there is not a hop asked for, and a held hop skips the ground's
+    /// friction, so it kept whatever sideways speed a knock gave them).
     hop_held: bool,
     mode: Mode,
     character: Option<CharacterId>,
@@ -10582,6 +10582,7 @@ impl Game {
         self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
+        self.hold_hop(k);
     }
 
     /// Takes the driver's body out of a vehicle: the jeep's seat body, or the bike's rider.
@@ -10782,8 +10783,14 @@ impl Game {
         self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
-        // (Space held while they lay there is not a hop asked for: up, it waits to be let go;
-        // `PLAY_HOP_HELD=0` hops at once as before)
+        self.hold_hop(k);
+    }
+
+    /// Player `k` just made a walker again (up off the ground, out of a seat): Space already down is
+    /// not a hop asked for (the hand brake held in the seat, or a key held while they lay there), so
+    /// it waits to be let go and pressed again (D-193's addition of 2026-12-02); `PLAY_HOP_HELD=0`
+    /// hops at once as before.
+    pub(crate) fn hold_hop(&mut self, k: usize) {
         self.players[k].hop_held = self.players[k].input.hb
             && std::env::var("PLAY_HOP_HELD").map_or(true, |v| v.trim() != "0");
     }

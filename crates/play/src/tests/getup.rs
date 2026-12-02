@@ -175,3 +175,46 @@ fn space_held_through_a_get_up_does_not_hop_them_away() {
     println!("GETUP Space pressed again: rose {rose:.2} m");
     assert!(rose > 0.3, "pressed again, it hops: {rose:.2} m");
 }
+
+/// D-193's addition: the hand brake (Space) held at the wheel as they get out by Q along the path out
+/// is not a hop once they stand: they stay on the ground; let go and pressed again, it hops.
+#[test]
+fn space_held_getting_out_of_a_seat_does_not_hop_them() {
+    let mut g = far_game();
+    let slot = crate::tests::spiders3::car_at(&mut g, "sedan", AT + Vec3::new(0.0, 0.6, 0.0), 0.0);
+    for _ in 0..30 {
+        g.step();
+    }
+    g.enter_running(0, slot).expect("in the car");
+    for _ in 0..30 {
+        g.players[0].input.hb = true;
+        g.step();
+    }
+    g.players[0].input.quits += 1;
+    g.step();
+    g.settle_transits();
+    assert!(g.players[0].mode == Mode::Walk, "out on foot");
+    let from = feet(&g, 0).expect("on foot");
+    let (mut rose, mut moved) = (0.0f32, 0.0f32);
+    for _ in 0..60 {
+        g.players[0].input.hb = true;
+        g.step();
+        let now = feet(&g, 0).expect("on foot");
+        rose = rose.max(now.y - from.y);
+        moved = moved.max((now - from).with_y(0.0).length());
+    }
+    g.players[0].input.hb = false;
+    g.step();
+    let base = feet(&g, 0).expect("on foot").y;
+    let mut hop = 0.0f32;
+    for _ in 0..30 {
+        g.players[0].input.hb = true;
+        g.step();
+        hop = hop.max(feet(&g, 0).expect("on foot").y - base);
+    }
+    println!(
+        "GETUP out of the sedan with Space held: rose {rose:.3} m, moved {moved:.3} m in 1 s; pressed again, rose {hop:.2} m"
+    );
+    assert!(rose < 0.02, "no hop while held from the seat: {rose:.3} m");
+    assert!(hop > 0.3, "pressed again, it hops: {hop:.2} m");
+}

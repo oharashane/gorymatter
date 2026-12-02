@@ -26,7 +26,8 @@ pub(crate) const CRASH_KILLS: f32 = 40.0 / 3.6;
 /// Something heavy coming down on someone on foot crushes them (D-209's third addition,
 /// `Game::crushes`): a body (a vehicle counts whole) of `CRUSH_MASS` kg or more, meeting them over
 /// `CRUSH_OVER` m up (their shoulders and head) coming down at least `CRUSH_STEEP` as fast as it goes
-/// across (a car driven or shoved into them is the run-down rule's), bringing them more than
+/// across (a car driven or shoved into them is the run-down rule's), and not a car standing on its
+/// wheels (three or more on something: held up by its springs), bringing them more than
 /// `CRUSH_IMPULSE` N·s downward: the impulse that stops its contact against them, its downward speed
 /// times the pair's reduced mass. 80 N·s is their own 80 kg at 1 m/s: a mini's roof tipped onto them
 /// at 1.1 m/s, a 300 kg crate landing at 1.27 m/s. A virtual character holds nothing up (a body passes
@@ -135,6 +136,17 @@ impl Game {
             || down <= 0.0
             || down < CRUSH_STEEP * v.with_y(0.0).length()
             || v.dot(n) <= 0.0
+        {
+            return None;
+        }
+        // (a car standing on its wheels is held up by its springs: its body moving down is a rock or
+        // a bounce on them, not the car coming down. The berserk spider tearing at a sedan's door
+        // rocked it at 1.2 rad/s and swung its roof's edge down past the shoulder of a player just
+        // out of it at 2.4 m/s, counted as the whole car falling on them; D-193's addition of
+        // 2026-12-02. `PLAY_CRUSH_ON_WHEELS=1` counts it as before)
+        if let Some(slot) = self.vehicle_of(b)
+            && self.on_wheels(crate::seats::Car::Jolt(slot))
+            && std::env::var("PLAY_CRUSH_ON_WHEELS").map_or(true, |v| v.trim() != "1")
         {
             return None;
         }

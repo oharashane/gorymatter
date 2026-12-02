@@ -1167,3 +1167,61 @@ fn crush_measured() {
         }
     }
 }
+
+/// The crush rule and a car on its wheels (D-193's addition of 2026-12-02): a sedan rocked hard on
+/// its springs toward a player standing at its side (as the spider rocks it tearing at its door)
+/// swings its roof's edge down past their shoulder, but it stands on its wheels and is not coming
+/// down on them: no crush; a 300 kg box let fall 0.3 m onto their head still crushes them (the flip,
+/// a car tipped onto them off its wheels, is `a_spider_flips_a_car_onto_its_side`).
+#[test]
+fn a_car_rocked_against_someone_beside_it_does_not_crush_them() {
+    let crushed = |g: &Game| g.events.iter().any(|e| e["k"] == "crush");
+    let mut rocked = Vec::new();
+    for roll in [1.5f32, 2.5] {
+        let mut g = floor();
+        let slot =
+            crate::tests::spiders3::car_at(&mut g, "sedan", AT + Vec3::new(0.0, 0.6, 0.0), 0.0);
+        for _ in 0..30 {
+            g.step();
+        }
+        let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let half = g.vehs[slot].file.chassis.size[0] / 2.0;
+        stand_at(
+            &mut g,
+            0,
+            (c + r * Vec3::new(half + 0.35, 0.0, 0.0)).with_y(AT.y + 0.05),
+        );
+        g.events.clear();
+        // (rolled toward them about its length, its +x side going down)
+        if let Ok(mut b) = g.world.body_mut(g.vehs[slot].built.chassis) {
+            b.activate();
+            let _ = b.set_angular_velocity((r * Vec3::new(0.0, 0.0, -roll)).into());
+        }
+        let mut hit = false;
+        for _ in 0..90 {
+            g.step();
+            hit |= crushed(&g);
+            g.events.clear();
+        }
+        println!(
+            "MOVES crush: a sedan rocked at {roll} rad/s toward a player at its side: crushed {hit}, dead {}",
+            matches!(g.players[0].mode, Mode::Dead { .. })
+        );
+        rocked.push(hit);
+    }
+    let mut g = floor();
+    stand_at(&mut g, 0, AT);
+    crate_at(&mut g, AT + Vec3::Y * 2.1, Vec3::new(0.5, 0.25, 0.5), 300.0);
+    let mut boxed = false;
+    for _ in 0..90 {
+        g.step();
+        boxed |= crushed(&g);
+        g.events.clear();
+    }
+    println!("MOVES crush: 300 kg from 0.3 m over their head: crushed {boxed}");
+    assert!(
+        rocked.iter().all(|h| !h),
+        "a rocked car crushed them: {rocked:?}"
+    );
+    assert!(boxed, "the box crushed them");
+}

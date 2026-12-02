@@ -858,6 +858,7 @@ impl Game {
         self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
+        self.hold_hop(k);
     }
 
     /// The driver's keys, as the other cars': W the gas and S the brake, the paddles the gear
