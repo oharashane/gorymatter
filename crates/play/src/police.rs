@@ -124,7 +124,7 @@ const BIKE_LEAN_GAIN: f32 = 0.5;
 /// player's sight and at least `MAKE_AWAY` m from them.
 pub(crate) const GONE_FOR: f32 = 60.0;
 const MAKE_AWAY: f32 = 90.0;
-const SEE_FAR: f32 = 150.0;
+pub(crate) const SEE_FAR: f32 = 150.0;
 /// Its robot steps out this far (m) past the vehicle's side, and is back at the wheel from within
 /// `BOARD` m of its door.
 const DOOR_OUT: f32 = 0.9;
@@ -151,6 +151,8 @@ pub(crate) const STILL_UNDER: f32 = 1.5;
 pub(crate) const STILL_FOR: f32 = 2.0;
 pub(crate) const ARREST_NEAR: f32 = 16.0;
 pub(crate) const ON_FOOT_NEAR: f32 = 10.0;
+/// After a hacked robot or the dog (D-212's 2nd addition), it stops this far (m) from it.
+pub(crate) const PURGE_SHORT: f32 = 6.0;
 /// A bike's robot takes a player within this (m) of its side, passing no faster than this (m/s)
 /// past them; riding at someone on foot it passes this far (m) to its right of their middle.
 pub(crate) const GRAB_REACH: f32 = 1.5;
@@ -210,6 +212,9 @@ pub(crate) enum Job {
     Bailed { since: u64, steer: f32 },
     /// Hacked (D-212): driven by its robot where its hacker orders (`Unit::hack`).
     Hacked,
+    /// After a hacked unit the network knows of (D-212's 2nd addition, `unit_purging`): to it, its
+    /// robot out on foot to strike it and take it back.
+    Purge { unit: crate::hack::Unit },
 }
 
 /// A cybercab or a city truck driven at a target in termination.
@@ -1022,6 +1027,24 @@ impl Game {
                         .distance(d.with_y(0.0))
                         < BOARD
                 });
+                // (hacked on foot with nothing left to do, it gets in still its hacker's, and the
+                // car is theirs again: D-212's 2nd addition)
+                let hacked_home = task == Some(Task::Hacked)
+                    && self.troopers.list[t]
+                        .brain
+                        .as_deref()
+                        .and_then(|b| b.hack.as_ref())
+                        .is_some_and(|h| h.orders.is_empty());
+                if up && near && hacked_home {
+                    let s = self.troopers.list[t].serial;
+                    self.hack_move(
+                        crate::hack::Unit::Trooper(s),
+                        crate::hack::Unit::Car(u as u32),
+                    );
+                    self.police_in(u);
+                    self.hacks.back_in += 1;
+                    return;
+                }
                 if up && near && matches!(task, Some(Task::Duty) | Some(Task::Back)) {
                     self.police_in(u);
                     match self.police.units[u].custody {
@@ -1036,6 +1059,7 @@ impl Game {
             }
             Job::Transport { who } => self.unit_transport(u, slot, who),
             Job::Hacked => self.hacked_car(u, slot),
+            Job::Purge { unit } => self.unit_purging(u, slot, unit),
             Job::Bailed { since, steer } => {
                 let secs = (tick - since) as f32 * DT;
                 let c = if secs < BAIL_RUN {
@@ -2093,6 +2117,131 @@ impl Game {
         {
             c.f = c.f.min(-0.4);
         }
+        self.unit_command(u, slot, c);
+    }
+
+    /// Unit `u` sent after hacked unit `unit` (D-212's 2nd addition): its siren on, its driver at a
+    /// chase's pace.
+    pub(crate) fn unit_purge(&mut self, u: usize, unit: crate::hack::Unit) {
+        let un = &mut self.police.units[u];
+        un.job = Job::Purge { unit };
+        un.still_since = None;
+        un.planned_to = None;
+        un.pushing_since = None;
+        un.may_bail = false;
+        un.driver.cruise = CHASE_CRUISE;
+        un.driver.top = CHASE_TOP;
+        un.driver.corner = CHASE_CORNER;
+        if let Some(slot) = un.slot {
+            self.vehs[slot].siren = true;
+            let at = self.body_at(self.vehs[slot].built.chassis);
+            self.event("police_chase", at, json!({"unit": u}));
+        }
+    }
+
+    /// Unit `u` after hacked unit `target` (D-212's 2nd addition), as after a wanted player: by the
+    /// roads while it is far or out of sight, straight at it near and seen; at a robot or the dog
+    /// it stops `PURGE_SHORT` m off it (the network wants it back, not run down: D-173's cost would
+    /// call a 200 kg robot cheap to hit), at a car it rams by D-173's rule as in termination; stopped
+    /// near it (a car or the helicopter stopped too), its robot gets out on foot after it
+    /// (`Task::Purge`), as after someone on foot. Back about its business when the hack is gone or
+    /// the unit is out of reach (the helicopter in the air).
+    fn unit_purging(&mut self, u: usize, slot: usize, target: crate::hack::Unit) {
+        let tick = self.tick;
+        let known = self.hacked(target).is_some_and(|h| h.found.is_some());
+        let aim = if known && self.unit_reachable(target) {
+            self.unit_aim(target)
+        } else {
+            None
+        };
+        let Some((at, _, tvel)) = aim else {
+            self.unit_about(u);
+            return;
+        };
+        let Some((p, rot, vel)) = self
+            .world
+            .body(self.vehs[slot].built.chassis)
+            .ok()
+            .map(|b| {
+                (
+                    Vec3::from(b.position()),
+                    Quat::from(b.rotation()),
+                    Vec3::from(b.linear_velocity()),
+                )
+            })
+        else {
+            return;
+        };
+        let dist = at.with_y(0.0).distance(p.with_y(0.0));
+        let seen = dist < SEE_FAR && self.clear_line(p + Vec3::Y * 1.3, at + Vec3::Y * 0.8);
+        let fwd = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+        let speed = vel.dot(fwd);
+        let vehicle = matches!(
+            target,
+            crate::hack::Unit::Car(_) | crate::hack::Unit::Gunship(_)
+        );
+        let tspeed = tvel.with_y(0.0).length();
+        let direct = dist <= DIRECT && seen;
+        // ---- stopped near it: its robot out after it (by the roads, stopped as near as they come)
+        let near = if vehicle { ARREST_NEAR } else { ON_FOOT_NEAR };
+        let road_end = !direct && self.police.units[u].driver.arrived;
+        let out = speed.abs() < STILL_UNDER
+            && (!vehicle || tspeed < STILL_UNDER)
+            && (dist < near || (road_end && dist < crate::hack::NET_NEAR));
+        if out {
+            let since = *self.police.units[u].still_since.get_or_insert(tick);
+            if (tick - since) as f32 * DT >= STILL_FOR {
+                println!(
+                    "play: robots' traffic {u}: its robot gets out after {} {dist:.1} m off at {:.1} s",
+                    target.key(),
+                    tick as f32 * DT
+                );
+                self.police_out(u, Task::Purge { unit: target }, 0.0);
+                return;
+            }
+        } else {
+            self.police.units[u].still_since = None;
+        }
+        // (its roads end too far from it to walk: back about its business)
+        if road_end && dist >= crate::hack::NET_NEAR && speed.abs() < STILL_UNDER {
+            self.unit_about(u);
+            return;
+        }
+        // ---- the driving
+        let c = if !direct {
+            let moved = self.police.units[u]
+                .planned_to
+                .is_none_or(|q| q.distance(at) > REPLAN);
+            if moved {
+                self.police.units[u].planned_to = Some(at);
+                self.police.units[u].driver.set(Goal::To(at));
+            }
+            self.road_command(u, slot)
+        } else {
+            let rank = (0..u)
+                .filter(|&o| self.police.units[o].job == (Job::Purge { unit: target }))
+                .count();
+            let own = self.veh_mass(slot).max(100.0);
+            let tmass = self.unit_mass(target).max(50.0);
+            let mut c = self.pursue(slot, at, tvel, tmass, own, rank, vehicle, false);
+            if !vehicle {
+                // (it stops short of it: as fast as it can stop from in the room left)
+                let room = (dist - PURGE_SHORT).max(0.0);
+                let can = (2.0 * PURSUE_BRAKE * room).sqrt();
+                if room <= 0.0 {
+                    c = Command {
+                        f: -0.6,
+                        s: c.s,
+                        hb: speed.abs() < 0.3,
+                        ..Command::default()
+                    };
+                } else if speed > can + 0.5 {
+                    c.f = -1.0;
+                    c.gear = None;
+                }
+            }
+            c
+        };
         self.unit_command(u, slot, c);
     }
 

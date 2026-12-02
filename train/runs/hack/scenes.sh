@@ -17,6 +17,10 @@ START=${START:-150,122}
 DUR=${DUR:-75}
 FILM=film.js; CUT=hack; ZAT=${ZAT:-8}; FR=frames
 if [ -n "$MIX" ]; then FILM=mix.js; CUT=mix; ZAT=100000; FR=mixframes; DUR=${MIXDUR:-45}; fi
+# DOG=1 (D-212's 2nd addition): the network's fire dog set down 12 m beyond the robot
+# (`PLAY_HACK_DOG`), no zombie: the robot hacked and sent through its points, the dog after it once
+# the robots know, its flame on it, the hack purged; dog.mp4 and dog-sheet.png.
+if [ -n "$DOG" ]; then CUT=dog; ZAT=100000; FR=dogframes; DUR=${DOGDUR:-50}; EXTRA_ENV="PLAY_HACK_DOG=1 $EXTRA_ENV"; fi
 rm -rf $OUT/$FR; rm -f $OUT/server.log
 env PLAY_HORDE=- PLAY_SPIDERS=0 PLAY_NO_CABS=1 PLAY_POLICE=0,0 GORYMATTER_STATE= PLAY_WAND=1 \
   PLAY_HACK_DEMO=1 PLAY_HACK_AT=${AT:-4} PLAY_HACK_ZAT=$ZAT PLAY_START=$START ${EXTRA_ENV} \

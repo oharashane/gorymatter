@@ -718,3 +718,334 @@ fn the_hacked_gunship_flies_where_it_is_sent() {
         crate::gunship::Job::Home
     ));
 }
+
+/// D-212's 2nd addition: the fire dog of the network, 14 m from a hacked robot, goes after it once
+/// the network knows (its own think, through its `Input`), flames it from its range, and counts as a
+/// robot beside it: the hack purged sooner than the timer alone; the dog back on its round after.
+#[test]
+fn the_dog_joins_the_purge_of_a_hacked_robot() {
+    let (mut g, _rx) = floor(1);
+    let r = guard(&mut g, AT + Vec3::new(0.0, 0.0, 6.0), std::f32::consts::PI);
+    let d = g
+        .spawn_dog(AT + Vec3::new(14.0, 0.0, 6.0), -std::f32::consts::FRAC_PI_2)
+        .expect("a dog");
+    let ds = g.dogs.list[d].serial;
+    secs(&mut g, 1.0);
+    stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, 0.0));
+    ready(&mut g, 0);
+    hack_robot(&mut g, 0, r);
+    let u = Unit::Trooper(r);
+    let detect = g.settings.get(K::HackDetect);
+    let purge = g.settings.get(K::HackPurge);
+    let since = g.hacked(u).unwrap().since;
+    let (mut found_at, mut sent_at, mut near_at, mut flame_at, mut ended_at) =
+        (None, None, None, None, None);
+    let thrown0 = g.dogs.list[d].thrown;
+    let mut nearest = f32::MAX;
+    while ended_at.is_none() && ((g.tick - since) as f32 * DT) < detect + purge + 5.0 {
+        g.step();
+        let s = (g.tick - since) as f32 * DT;
+        if found_at.is_none() && g.hacked(u).is_some_and(|h| h.found.is_some()) {
+            found_at = Some(s);
+        }
+        let dog = &g.dogs.list[d];
+        if sent_at.is_none() && dog.brain.job == crate::dog::Job::Hunt(crate::dog::Prey::Unit(u)) {
+            sent_at = Some(s);
+        }
+        if flame_at.is_none() && dog.thrown > thrown0 {
+            flame_at = Some(s);
+        }
+        let far = g.body_at(dog.torso).distance(pelvis(&g, r));
+        if sent_at.is_some() {
+            nearest = nearest.min(far);
+        }
+        if near_at.is_none() && far <= crate::dog::FLAME_FROM {
+            near_at = Some(s);
+        }
+        if g.hacked(u).is_none() {
+            ended_at = Some(s);
+        }
+    }
+    secs(&mut g, 1.0);
+    let job = g.dogs.list[d].brain.job;
+    println!(
+        "HACK: the dog {ds}: found at {found_at:?} s, the dog after it at {sent_at:?}, within its flame's reach at {near_at:?} (nearest {nearest:.2} m), its first flame at {flame_at:?}, {} blobs; purged at {ended_at:?} (the timer alone {} s); after: {job:?}",
+        g.dogs.list[d].thrown - thrown0,
+        detect + purge
+    );
+    let found = found_at.expect("never found");
+    assert!(found <= detect + DT * 2.0, "{found}");
+    let sent = sent_at.expect("the dog never went after it");
+    assert!(sent <= detect + 0.5, "{sent}");
+    assert!(near_at.is_some(), "never came within its flame's reach");
+    assert!(flame_at.is_some(), "never flamed it");
+    let ended = ended_at.expect("never purged");
+    assert!(ended < detect + purge, "{ended}");
+    assert_eq!(g.hacks.ended.get("purged").copied(), Some(1));
+    assert!(g.dogs.list[d].up());
+    assert!(
+        !matches!(job, crate::dog::Job::Hunt(crate::dog::Prey::Unit(_))),
+        "{job:?}"
+    );
+}
+
+/// D-212's 2nd addition: a police car about its business goes after a hacked robot the network
+/// knows of, drives at it, stops short of it, and its robot gets out and strikes it and takes it
+/// back; then gets back in and drives about its business.
+#[test]
+fn a_police_car_joins_the_purge_and_its_robot_gets_out() {
+    let mut g = crate::tests::police::town(1, 1, 0);
+    secs(&mut g, 3.0);
+    let slot = g.police.units[0].slot.expect("its car");
+    let chassis = |g: &Game| g.body_at(g.vehs[slot].built.chassis);
+    // (a robot on the car's way, 45 m on, hacked by the player; the network told at once: its
+    // finding is measured above)
+    let from = chassis(&g);
+    let at = g.police.units[0]
+        .driver
+        .path()
+        .iter()
+        .copied()
+        .find(|p| p.with_y(0.0).distance(from.with_y(0.0)) > 45.0)
+        .expect("a way ahead");
+    let y = g.floor_at(at.x, at.z, at.y + 2.0);
+    let r = guard(&mut g, at.with_y(y + 0.02), 0.0);
+    let id = g.players[0].id;
+    let u = Unit::Trooper(r);
+    g.hack_take(id, u);
+    let since = g.tick;
+    g.hacked_mut(u).unwrap().found = Some(since);
+    let purge = g.settings.get(K::HackPurge);
+    let (mut sent_at, mut still_at, mut out_at, mut near_at, mut blow_at, mut ended_at) =
+        (None, None, None, None, None, None);
+    let blows0 = g.hacks.blows;
+    let mut closest = f32::MAX;
+    let mut fastest = 0.0f32;
+    while ended_at.is_none() && ((g.tick - since) as f32 * DT) < purge + 5.0 {
+        g.players[0].input = Input::default();
+        g.step();
+        let s = (g.tick - since) as f32 * DT;
+        let job = g.police.units[0].job;
+        if sent_at.is_none() && job == (crate::police::Job::Purge { unit: u }) {
+            sent_at = Some(s);
+        }
+        let v = g
+            .world
+            .body(g.vehs[slot].built.chassis)
+            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+        let gap = chassis(&g).with_y(0.0).distance(pelvis(&g, r).with_y(0.0));
+        if job == (crate::police::Job::Purge { unit: u }) {
+            closest = closest.min(gap);
+            fastest = fastest.max(v);
+            if still_at.is_none() && v < crate::police::STILL_UNDER && gap < 12.0 {
+                still_at = Some((s, gap));
+            }
+        }
+        if out_at.is_none() && job == crate::police::Job::Out {
+            out_at = Some(s);
+        }
+        if let Some(t) = g.police_trooper(0)
+            && near_at.is_none()
+            && g.body_at(g.troopers.list[t].body.parts[h::PELVIS])
+                .distance(pelvis(&g, r))
+                <= crate::hack::RETAKE_NEAR
+        {
+            near_at = Some(s);
+        }
+        if blow_at.is_none() && g.hacks.blows > blows0 {
+            blow_at = Some(s);
+        }
+        if g.hacked(u).is_none() {
+            ended_at = Some(s);
+        }
+    }
+    // back in and about its business
+    let mut back = 0.0;
+    while back < 40.0 && g.police.units[0].job != crate::police::Job::Business {
+        secs(&mut g, 0.1);
+        back += 0.1;
+    }
+    let ri = g.trooper_by_serial(r).unwrap();
+    println!(
+        "HACK: the police car after it at {sent_at:?} s (fastest {fastest:.1} m/s, closest {closest:.1} m), stopped by it at {still_at:?}, its robot out at {out_at:?}, beside it at {near_at:?}, first blow at {blow_at:?}, purged at {ended_at:?} (the timer alone {purge} s), {} blows; back in and about its business {back:.1} s after; the hacked robot {:?}",
+        g.hacks.blows - blows0,
+        g.troopers.list[ri].life
+    );
+    let sent = sent_at.expect("the car never went after it");
+    assert!(sent <= 0.2, "{sent}");
+    assert!(closest >= crate::police::PURGE_SHORT - 2.0, "{closest}");
+    assert!(out_at.is_some(), "its robot never got out");
+    assert!(near_at.is_some(), "its robot never came beside it");
+    let ended = ended_at.expect("never purged");
+    assert!(ended < purge, "{ended}");
+    assert_eq!(g.troopers.list[ri].life, crate::trooper::Life::Up);
+    assert_eq!(g.police.units[0].job, crate::police::Job::Business);
+    assert!(
+        g.police.units[0].robot.is_some(),
+        "its robot not at its wheel"
+    );
+}
+
+/// D-212's 2nd addition: a hacked police car sent at a zombie stops near it and its robot gets out,
+/// still the hacker's, and strikes it as a police robot on foot does; the zombie done, it walks back
+/// and gets in, and the car is the hacker's again.
+#[test]
+fn a_hacked_police_cars_robot_gets_out_to_strike() {
+    let mut g = crate::tests::police::town(1, 1, 0);
+    g.smart_tune.telepathy = false;
+    secs(&mut g, 3.0);
+    let slot = g.police.units[0].slot.expect("its car");
+    let chassis = |g: &Game| g.body_at(g.vehs[slot].built.chassis);
+    let from = chassis(&g);
+    let at = g.police.units[0]
+        .driver
+        .path()
+        .iter()
+        .copied()
+        .find(|p| p.with_y(0.0).distance(from.with_y(0.0)) > 40.0)
+        .expect("a way ahead");
+    let id = g.players[0].id;
+    let car = Unit::Car(0);
+    g.hack_take(id, car);
+    let y = g.floor_at(at.x, at.z, at.y + 2.0);
+    g.spawn_zombie_of(0, at.with_y(y + 0.05), 0.0)
+        .expect("a zombie");
+    let z = g.zombies.len() - 1;
+    let zs = g.zombies[z].serial;
+    secs(&mut g, 0.5);
+    let tg = crate::hack::Target::Zombie(zs);
+    g.hacked_mut(car)
+        .unwrap()
+        .orders
+        .push_back(crate::hack::Order::Attack(tg));
+    let t0 = g.tick;
+    let parts0 = g.base.zombie_parts;
+    let (mut out_at, mut part_at, mut done_at, mut in_at) = (None, None, None, None);
+    let mut robot = None;
+    let mut out_gap = 0.0;
+    while in_at.is_none() && ((g.tick - t0) as f32 * DT) < 90.0 {
+        g.players[0].input = Input::default();
+        g.step();
+        let s = (g.tick - t0) as f32 * DT;
+        if out_at.is_none()
+            && let Some(t) = g.police_trooper(0)
+        {
+            let rs = g.troopers.list[t].serial;
+            robot = Some(rs);
+            out_at = Some(s);
+            out_gap = chassis(&g)
+                .with_y(0.0)
+                .distance(g.body_at(g.zombies[z].body.parts[h::PELVIS]).with_y(0.0));
+        }
+        if part_at.is_none() && g.base.zombie_parts > parts0 {
+            part_at = Some(s);
+        }
+        if done_at.is_none()
+            && let Some(rs) = robot
+            && g.hacked(Unit::Trooper(rs))
+                .is_some_and(|h| h.orders.is_empty())
+        {
+            done_at = Some(s);
+        }
+        if out_at.is_some() && g.hacked(car).is_some_and(|h| h.by == id) {
+            in_at = Some(s);
+        }
+    }
+    let rs = robot.expect("its robot never got out");
+    println!(
+        "HACK: the hacked car's robot out as r{rs} at {out_at:?} s ({out_gap:.1} m from the zombie), its first part off at {part_at:?} ({} parts, {} heads), done at {done_at:?}, back in at {in_at:?}; outs {}, back in {}",
+        g.base.zombie_parts - parts0,
+        g.base.zombie_heads,
+        g.hacks.outs,
+        g.hacks.back_in
+    );
+    assert!(part_at.is_some(), "no blow took anything");
+    assert!(in_at.is_some(), "never back in");
+    assert_eq!(g.hacks.held.get(&car).copied(), Some(id));
+    assert_eq!(g.police.units[0].job, crate::police::Job::Hacked);
+    // (an order naming the robot on foot it was finds the car)
+    g.hack_order(id, &[format!("r{rs}")], "stop", None, false);
+    assert!(g.hacks.log.last().is_some_and(|l| l.1.contains("stopped")));
+}
+
+/// D-212's 2nd addition: the hacked attack helicopter on its pad is in the network's reach: a robot
+/// near goes after it; flying, nothing of the network's reaches it (the robots' fists, the dog's
+/// flame, the cars; the one gunship is the unit itself, the base has no guns): the robots go back,
+/// none is sent, and its purge is the timer's alone.
+#[test]
+fn a_flying_hacked_gunship_is_out_of_the_networks_reach() {
+    let (mut g, slot) = crate::tests::gunship::ship_town(1);
+    let id = g.players[0].id;
+    let u = Unit::Gunship(0);
+    let pad = g.body_at(g.vehs[slot].built.chassis);
+    let r = guard(&mut g, pad + Vec3::new(9.0, 0.0, 0.0), 0.0);
+    g.hack_take(id, u);
+    let since = g.tick;
+    g.hacked_mut(u).unwrap().found = Some(since);
+    let purge = g.settings.get(K::HackPurge);
+    // on its pad: the robot after it
+    let mut sent_at = None;
+    while sent_at.is_none() && ((g.tick - since) as f32 * DT) < 2.0 {
+        g.step();
+        let t = g.trooper_by_serial(r).unwrap();
+        if g.troopers.list[t].brain.as_deref().unwrap().task == (Task::Purge { unit: u }) {
+            sent_at = Some((g.tick - since) as f32 * DT);
+        }
+    }
+    // sent away 60 m: once it is up, nothing of the network after it
+    g.hacked_mut(u)
+        .unwrap()
+        .orders
+        .push_back(crate::hack::Order::Go(pad + Vec3::new(0.0, 0.0, -60.0)));
+    let mut up_at = None;
+    let mut purge_up = 0.0;
+    let mut after_up = 0u32;
+    let sent0 = g.hacks.cars_sent;
+    let mut ended_at = None;
+    let mut high = 0.0f32;
+    while ended_at.is_none() && ((g.tick - since) as f32 * DT) < purge + 10.0 {
+        g.players[0].input = Input::default();
+        g.step();
+        let s = (g.tick - since) as f32 * DT;
+        let p = g.body_at(g.vehs[slot].built.chassis);
+        high = high.max(p.y - pad.y);
+        if up_at.is_none() && !g.unit_reachable(u) {
+            up_at = Some(s);
+            purge_up = g.hacked(u).unwrap().purge;
+        }
+        // (a think's wait allowed for those already after it to see it gone up)
+        if up_at.is_some_and(|t| s > t + 0.25) {
+            after_up += g
+                .troopers
+                .list
+                .iter()
+                .filter(|t| {
+                    t.brain
+                        .as_deref()
+                        .is_some_and(|b| b.task == (Task::Purge { unit: u }))
+                })
+                .count() as u32;
+            after_up += g
+                .dogs
+                .list
+                .iter()
+                .filter(|d| d.brain.job == crate::dog::Job::Hunt(crate::dog::Prey::Unit(u)))
+                .count() as u32;
+        }
+        if g.hacked(u).is_none() {
+            ended_at = Some(s);
+        }
+    }
+    let up = up_at.expect("it never left the network's reach");
+    let ended = ended_at.expect("never purged");
+    // (from the purge it had when it left their reach, at the timer's rate alone)
+    let timer = up + (1.0 - purge_up) * purge;
+    println!(
+        "HACK: the hacked helicopter: a robot after it on its pad at {sent_at:?} s; out of reach at {up:.1} s (its purge {purge_up:.3}), at most {high:.1} m up; robots or the dog after it while up (ticks summed, after a think's wait) {after_up}, cars sent {}; purged at {ended:.1} s (the timer from there {timer:.1} s)",
+        g.hacks.cars_sent - sent0
+    );
+    assert!(sent_at.is_some(), "no robot went after it on its pad");
+    assert_eq!(after_up, 0);
+    assert_eq!(g.hacks.cars_sent, sent0);
+    assert!((ended - timer).abs() < 0.2, "{ended} against {timer}");
+}

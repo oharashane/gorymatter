@@ -57,8 +57,18 @@ pub(crate) const CAR_FOLLOW: f32 = 12.0;
 /// The hacked helicopter hovers this high over its point (m), and is there within `GUNSHIP_THERE`.
 pub(crate) const HOVER: f32 = 25.0;
 pub(crate) const GUNSHIP_THERE: f32 = 8.0;
-/// Known, every free robot within this of the unit goes after it (m; the robots' `SEE`).
+/// Known, every free robot within this of the unit goes after it (m; the robots' `SEE`), and the
+/// fire dog within this of it, not after a player, too (D-212's 2nd addition).
 pub(crate) const NET_NEAR: f32 = crate::base::SEE;
+/// Known, every police car or bike about its business within this of the unit goes after it (m: as
+/// far as their robots see, `police::SEE_FAR`; D-212's 2nd addition).
+pub(crate) const CAR_NEAR: f32 = police::SEE_FAR;
+/// A unit whose middle is more than this over the ground under it is out of the network's reach
+/// (m): the helicopter in the air. Nothing of the network's reaches it there (a robot's fist, the
+/// dog's flame, a car), and the one gunship there is is the unit itself; its purge is the timer's.
+pub(crate) const REACH_UP: f32 = 3.0;
+/// A robot's mass (kg, trooper.rs's 200 kg), for what a car's hit on one costs it.
+const ROBOT_KG: f32 = 200.0;
 /// A robot of theirs this near the unit takes it back, `RETAKE` s for one alone (m, s).
 pub(crate) const RETAKE_NEAR: f32 = 2.5;
 pub(crate) const RETAKE: f32 = 15.0;
@@ -235,6 +245,14 @@ pub(crate) struct Hacks {
     pub(crate) taken: u32,
     pub(crate) ended: BTreeMap<&'static str, u32>,
     pub(crate) blows: u32,
+    /// Counts (D-212's 2nd addition): police cars and bikes sent after a hacked unit; a hacked car's
+    /// robot out on foot for an attack, and back at its wheel after.
+    pub(crate) cars_sent: u32,
+    pub(crate) outs: u32,
+    pub(crate) back_in: u32,
+    /// Where a unit's hack went when it moved (a hacked police car's robot out on foot and back):
+    /// a page's order naming the one still finds the other.
+    pub(crate) moved: BTreeMap<Unit, Unit>,
     /// For pictures (`hack_demo`): when the first player joined, and whether it is done.
     demo_join: Option<u64>,
     demo_done: bool,
@@ -386,7 +404,10 @@ impl Game {
             && self.police.units.get(n as usize).is_some_and(|un| {
                 matches!(
                     un.job,
-                    police::Job::Business | police::Job::Chase { .. } | police::Job::Hacked
+                    police::Job::Business
+                        | police::Job::Chase { .. }
+                        | police::Job::Hacked
+                        | police::Job::Purge { .. }
                 )
             })
     }
@@ -457,6 +478,61 @@ impl Game {
                 Some((pos, pos + Vec3::Y * 0.6, vel))
             }
         }
+    }
+
+    /// Whether the network can reach unit `u` where it is: anything on the ground; the helicopter
+    /// only landed or within `REACH_UP` of the ground.
+    pub(crate) fn unit_reachable(&self, u: Unit) -> bool {
+        match u {
+            Unit::Gunship(_) => self
+                .unit_at(u)
+                .is_some_and(|p| p.y - self.floor_at(p.x, p.z, p.y) <= REACH_UP),
+            _ => true,
+        }
+    }
+
+    /// Unit `u`'s mass (kg).
+    pub(crate) fn unit_mass(&self, u: Unit) -> f32 {
+        match u {
+            Unit::Trooper(_) => ROBOT_KG,
+            Unit::Dog(_) => dog::MASS,
+            Unit::Car(_) | Unit::Gunship(_) => {
+                self.unit_slot(u).map_or(ROBOT_KG, |s| self.veh_mass(s))
+            }
+        }
+    }
+
+    /// Whether what attack target `tg` is stands on foot (a robot's blow can reach it): a player
+    /// walking, a zombie, a robot, the dog; not a car, the helicopter or someone in a vehicle.
+    fn on_foot(&self, tg: Target) -> bool {
+        match tg {
+            Target::Player(id) => self
+                .player_index_of(id)
+                .is_some_and(|k| self.players[k].mode == Mode::Walk),
+            Target::Zombie(_) => true,
+            Target::Unit(u) => matches!(u, Unit::Trooper(_) | Unit::Dog(_)),
+        }
+    }
+
+    /// The hacked unit the fire dog `d` (at `pos`) goes after (D-212's 2nd addition): the nearest
+    /// the network knows of within `NET_NEAR` and in reach, not itself; and the place to aim at.
+    pub(crate) fn dog_purge_prey(&self, d: usize, pos: Vec3) -> Option<(Unit, Vec3)> {
+        if self.hacks.off || self.hacks.held.is_empty() {
+            return None;
+        }
+        let me = Unit::Dog(self.dogs.list[d].serial);
+        self.hacks
+            .held
+            .keys()
+            .copied()
+            .filter(|&u| {
+                u != me
+                    && self.hacked(u).is_some_and(|h| h.found.is_some())
+                    && self.unit_reachable(u)
+            })
+            .filter_map(|u| self.unit_aim(u).map(|a| (u, a.0)))
+            .filter(|(_, p)| p.distance(pos) <= NET_NEAR)
+            .min_by(|a, b| a.1.distance(pos).total_cmp(&b.1.distance(pos)))
     }
 
     /// Unit `u`'s bodies.
@@ -885,8 +961,10 @@ impl Game {
         let mut mine: Vec<Unit> = units
             .iter()
             .filter_map(|s| Unit::parse(s))
+            .map(|u| self.unit_now(u, id))
             .filter(|&u| self.hacked(u).is_some_and(|h| h.by == id))
             .collect();
+        mine.sort();
         mine.dedup();
         if units.is_empty()
             && let Some(&u) = self.hacks.last.get(&id)
@@ -1103,7 +1181,15 @@ impl Game {
             let front = self.hacked(me).and_then(|h| h.orders.front().copied());
             match front {
                 None => {
-                    self.trooper_stand(t);
+                    // (a police robot whose car waits for it walks back to its wheel, and gets in
+                    // there still its hacker's: `unit_tick`'s robot out, D-212's 2nd addition)
+                    match self.police_robot_door(t) {
+                        Some(door) if here.distance(door.with_y(0.0)) > 0.5 => {
+                            self.trooper_disarm(t);
+                            self.walk_to(t, door, 0.0);
+                        }
+                        _ => self.trooper_stand(t),
+                    }
                     return;
                 }
                 Some(Order::Go(p)) => {
@@ -1187,10 +1273,116 @@ impl Game {
         }
     }
 
+    /// Where police robot `t` gets back into its car or onto its bike, while it waits for it.
+    pub(crate) fn police_robot_door(&self, t: usize) -> Option<Vec3> {
+        let Some(crate::base::Duty::Police { unit }) =
+            self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+        else {
+            return None;
+        };
+        let un = self.police.units.get(unit)?;
+        if un.gone.is_some() || un.job != police::Job::Out {
+            return None;
+        }
+        self.police_door(unit)
+    }
+
+    /// Unit `from`'s hack moved to unit `to`, the same hacker's with its orders, the network's knowing
+    /// and its purge as they were (D-212's 2nd addition: a hacked police car's robot out on foot to
+    /// strike, and back at its wheel); the robots and cars after the one now after the other.
+    pub(crate) fn hack_move(&mut self, from: Unit, to: Unit) {
+        let tick = self.tick;
+        let h = match from {
+            Unit::Car(n) => self
+                .police
+                .units
+                .get_mut(n as usize)
+                .and_then(|un| un.hack.take()),
+            Unit::Trooper(s) => self.trooper_by_serial(s).and_then(|t| {
+                let b = self.troopers.list[t].brain.as_deref_mut()?;
+                b.task = Task::Back;
+                b.hack.take()
+            }),
+            _ => None,
+        };
+        let Some(h) = h else {
+            return;
+        };
+        let by = h.by;
+        match to {
+            Unit::Trooper(s) => {
+                let Some(t) = self.trooper_by_serial(s) else {
+                    return;
+                };
+                let tr = &mut self.troopers.list[t];
+                if let Some(b) = tr.brain.as_deref_mut() {
+                    b.hack = Some(h);
+                    b.task = Task::Hacked;
+                    b.strike = None;
+                    b.resting = false;
+                }
+                tr.route.clear();
+                tr.next = 0;
+            }
+            Unit::Car(n) => {
+                let Some(un) = self.police.units.get_mut(n as usize) else {
+                    return;
+                };
+                un.hack = Some(h);
+                un.job = police::Job::Hacked;
+                un.to = None;
+                un.driver.set(crate::autodrive::Goal::Halt);
+                if let Some(slot) = un.slot
+                    && let Some(v) = self.vehs.get_mut(slot)
+                {
+                    v.siren = false;
+                }
+            }
+            _ => return,
+        }
+        self.hacks.held.remove(&from);
+        self.hacks.held.insert(to, by);
+        if self.hacks.last.get(&by) == Some(&from) {
+            self.hacks.last.insert(by, to);
+        }
+        self.hacks.moved.insert(from, to);
+        for tr in self.troopers.list.iter_mut() {
+            if let Some(b) = tr.brain.as_deref_mut()
+                && b.task == (Task::Purge { unit: from })
+            {
+                b.task = Task::Purge { unit: to };
+            }
+        }
+        for un in self.police.units.iter_mut() {
+            if un.job == (police::Job::Purge { unit: from }) {
+                un.job = police::Job::Purge { unit: to };
+            }
+        }
+        self.hacks
+            .note(tick, format!("{}'s hack moved to {}", from.key(), to.key()));
+    }
+
+    /// Unit `u` as player `id` knows it: the unit its hack moved to, if theirs moved.
+    fn unit_now(&self, mut u: Unit, id: u32) -> Unit {
+        for _ in 0..4 {
+            if self.hacked(u).is_some_and(|h| h.by == id) {
+                break;
+            }
+            match self.hacks.moved.get(&u) {
+                Some(&v) => u = v,
+                None => break,
+            }
+        }
+        u
+    }
+
     /// Robot `t` of the network after hacked unit `u`: at it, striking it; back to its work once it
     /// is theirs again or gone.
     pub(crate) fn purge_mind(&mut self, t: usize, u: Unit) {
-        let aim = self.hacked(u).and_then(|_| self.unit_aim(u));
+        let aim = self
+            .hacked(u)
+            .filter(|_| self.unit_reachable(u))
+            .and_then(|_| self.unit_aim(u));
         let Some((at, strike, vel)) = aim else {
             if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
                 b.task = Task::Back;
@@ -1289,7 +1481,27 @@ impl Game {
                 }
                 Some(Order::Guard(q)) => (p.distance(q.with_y(0.0)) > CAR_THERE).then_some(q),
                 Some(Order::Attack(tg)) => match self.target_aim(tg) {
-                    Some(a) => Some(a.0),
+                    Some(a) => {
+                        // (at what stands on foot, near it and slow, or where the roads take it
+                        // nearest: its robot gets out and strikes it as police robots on foot do,
+                        // D-212's 2nd addition; at a car, the helicopter or someone in a vehicle
+                        // a blow does nothing, and it drives at them)
+                        let d = p.distance(a.0.with_y(0.0));
+                        let speed = self
+                            .world
+                            .body(self.vehs[slot].built.chassis)
+                            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+                        let road_end = self.police.units[u].to.is_some()
+                            && self.police.units[u].driver.arrived;
+                        if self.on_foot(tg)
+                            && speed < police::STILL_UNDER
+                            && (d < police::ON_FOOT_NEAR || (road_end && d < NET_NEAR))
+                        {
+                            self.car_robot_out(u);
+                            return;
+                        }
+                        Some(a.0)
+                    }
                     None => {
                         self.pop_order(me);
                         continue;
@@ -1324,6 +1536,21 @@ impl Game {
         }
         let c = self.road_command(u, slot);
         self.unit_command(u, slot, c);
+    }
+
+    /// Hacked police unit `u`'s robot out of its car (or off its bike) on foot, its hack and orders
+    /// with it (D-212's 2nd addition): a robot of the network's on foot, its hacker's as the car was.
+    /// Done with its orders it walks back and gets in (`unit_tick`), and the car is theirs again.
+    fn car_robot_out(&mut self, u: usize) {
+        let tick = self.tick;
+        let Some(t) = self.police_out(u, Task::Hacked, 0.0) else {
+            return;
+        };
+        let s = self.troopers.list[t].serial;
+        self.hacks.outs += 1;
+        self.hacks
+            .note(tick, format!("c{u}'s robot gets out as r{s} to strike"));
+        self.hack_move(Unit::Car(u as u32), Unit::Trooper(s));
     }
 
     /// A robot's blow aimed at unit `u` (robot `t`'s, its fist from `was` to `fist` at `speed`):
@@ -1413,7 +1640,21 @@ impl Game {
                         && t.brain.as_deref().is_some_and(|b| b.hack.is_none())
                         && self.body_at(t.body.parts[h::PELVIS]).distance(at) <= RETAKE_NEAR
                 })
-                .count();
+                .count()
+                // (the fire dog after it within its flame's reach counts as a robot beside it,
+                // D-212's 2nd addition: it holds off `dog::TOO_NEAR` and more, it never stands
+                // within `RETAKE_NEAR`)
+                + self
+                    .dogs
+                    .list
+                    .iter()
+                    .filter(|d| {
+                        d.up()
+                            && d.brain.hack.is_none()
+                            && d.brain.job == dog::Job::Hunt(dog::Prey::Unit(u))
+                            && self.body_at(d.torso).distance(at) <= dog::FLAME_FROM
+                    })
+                    .count();
             let mut purged = false;
             let mut fresh = false;
             if let Some(h) = self.hacked_mut(u) {
@@ -1434,8 +1675,35 @@ impl Game {
                 self.hack_end(u, End::Purged);
                 continue;
             }
-            // the network's robots sent after it
-            if tick % THINK == 0 && self.hacked(u).is_some_and(|h| h.found.is_some()) {
+            // the network's robots sent after it, and its police cars and bikes about their
+            // business (the dog goes after it of itself, `dog_purge_prey`); nothing while it is out
+            // of their reach (the helicopter in the air)
+            if tick % THINK == 0
+                && self.hacked(u).is_some_and(|h| h.found.is_some())
+                && self.unit_reachable(u)
+            {
+                for n in 0..self.police.units.len() {
+                    let un = &self.police.units[n];
+                    if un.gone.is_some()
+                        || un.hack.is_some()
+                        || un.job != police::Job::Business
+                        || u == Unit::Car(n as u32)
+                    {
+                        continue;
+                    }
+                    let Some(slot) = un.slot else {
+                        continue;
+                    };
+                    if self.vehs.get(slot).is_none_or(|v| v.driver.is_some()) {
+                        continue;
+                    }
+                    if self.body_at(self.vehs[slot].built.chassis).distance(at) <= CAR_NEAR {
+                        self.unit_purge(n, u);
+                        self.hacks.cars_sent += 1;
+                        self.hacks
+                            .note(tick, format!("c{n} goes after {}", u.key()));
+                    }
+                }
                 for t in 0..self.troopers.list.len() {
                     let tr = &self.troopers.list[t];
                     if tr.life != Life::Up || tr.serial == trooper_serial(u) {
@@ -1831,6 +2099,22 @@ impl Game {
                 .collect::<Vec<_>>()
                 .join(";")
         );
+        // (`PLAY_HACK_DOG`, D-212's 2nd addition: a fire dog of the network's set down standing
+        // 12 m beyond the robot from the player, or where the zombie would come, to join its purge)
+        if std::env::var_os("PLAY_HACK_DOG").is_some() {
+            let spots = [r - f * 12.0, ways[1] - f * 7.0];
+            if let Some(&at) = spots.iter().find(|&&s| clear(self, s)) {
+                let feet = Vec3::new(at.x, self.floor_at(at.x, at.z, 3.0), at.z);
+                let yaw = (r.x - at.x).atan2(r.z - at.z);
+                match self.spawn_dog(feet, yaw) {
+                    Ok(d) => println!(
+                        "play: hack demo: dog d{} at ({:.1}, {:.1})",
+                        self.dogs.list[d].serial, at.x, at.z
+                    ),
+                    Err(e) => println!("play: hack demo: no dog: {e}"),
+                }
+            }
+        }
         self.hacks.demo_ways = Some((ways[1], -f, secs));
     }
 }

@@ -245,6 +245,8 @@ pub(crate) enum Prey {
     Zombie(u64),
     /// A spider, by its serial.
     Spider(u32),
+    /// A hacked unit of the robots' network the robots know of (D-212's 2nd addition).
+    Unit(crate::hack::Unit),
 }
 
 /// What it is about.
@@ -1930,6 +1932,13 @@ impl Game {
         if let Some((_, prey, at)) = best {
             return Some((prey, at));
         }
+        // ---- a hacked unit the robots know of (D-212's 2nd addition): before any creature, as the
+        // robots on foot drop their zombie for it
+        if let Some((u, p)) = self.dog_purge_prey(d, pos)
+            && self.dog_off_round(d, p, pos) <= LEASH
+        {
+            return Some((Prey::Unit(u), p));
+        }
         // ---- creatures: the nearest few looked at, the first it sees
         let mut near: Vec<(f32, Prey, Vec3)> = Vec::new();
         for z in 0..self.zombies.len() {
@@ -2030,7 +2039,12 @@ impl Game {
         let near = self.someone_within(pos, REST_FAR);
         // (knocked over as it rests, by a zombie walking over it, it wakes to get up)
         let fallen = (rot * Vec3::Y).y < DOWN_UP;
-        if !near && !fallen && self.dogs.list[d].brain.angry.is_empty() && self.dogs.rest {
+        if !near
+            && !fallen
+            && self.dogs.list[d].brain.angry.is_empty()
+            && self.dogs.rest
+            && self.dog_purge_prey(d, pos).is_none()
+        {
             let dog = &mut self.dogs.list[d];
             dog.input = Input::default();
             dog.brain.job = Job::Patrol;
@@ -2060,6 +2074,7 @@ impl Game {
                     Job::Hunt(Prey::Player(id)) => format!("after player {id}"),
                     Job::Hunt(Prey::Zombie(z)) => format!("after zombie {z}"),
                     Job::Hunt(Prey::Spider(s)) => format!("after spider {s}"),
+                    Job::Hunt(Prey::Unit(u)) => format!("after hacked {}", u.key()),
                     Job::Patrol => "back to its round".into(),
                 }
             );

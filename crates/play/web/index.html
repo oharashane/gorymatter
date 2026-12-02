@@ -157,7 +157,9 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
 .herdcur::before { left: 10px; top: 0; width: 2px; height: 22px; }
 .herdcur::after { top: 10px; left: 0; height: 2px; width: 22px; }
 .herdbox { position: fixed; border: 1px solid #9dff6a; background: rgba(157, 255, 106, 0.08); pointer-events: none; z-index: 29; }
-.herdhint { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9%); transform: translateX(-50%); color: #d6ffc2; font-size: 16px; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; z-index: 30; white-space: nowrap; }
+/* (command mode's words: in the band right of the spells list while it shows, wrapping there,
+   never over it or the speed; herdHintPlace sets left and right) */
+.herdhint { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 9%); color: #d6ffc2; font-size: 16px; line-height: 1.25; text-align: center; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; z-index: 30; white-space: normal; }
 .help-car { width: min(1180px, calc(100vw - 80px)); margin: 6px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .help-car .help { width: auto; margin: 0; }
 /* the help (D-103): four columns of keys and what they do */
@@ -9068,6 +9070,22 @@ function cmdSend(o, shift) {
   if (any ? herdSel.length : herdMine().length || !hackState.units.length) herdSend(o.follow ? { follow: true } : { dir: o.dir });
   if (any ? hackSel.length : hackState.units.length) hackSend(o.follow ? { do: 'follow' } : { do: 'go', dir: o.dir, queue: !!shift });
 }
+// command mode's words kept clear of the spells list low at the left (at 1280x720 they ran over its
+// last lines) and of the speed low at the right: in the band between, wrapping there; with too
+// little room beside the list, above it
+let herdHintAt = '';
+function herdHintPlace(hint) {
+  const sp = spellsEl.hidden ? null : spellsEl.getBoundingClientRect();
+  const sd = $('speed'), sr = sd.hidden ? null : sd.getBoundingClientRect();
+  let L = sp && sp.width ? Math.ceil(sp.right) + 14 : 16;
+  const R = sr && sr.width ? Math.ceil(innerWidth - sr.left) + 14 : 16;
+  let B = '';
+  if (innerWidth - L - R < 260 && sp && sp.width) { L = 16; B = Math.ceil(innerHeight - sp.top) + 8 + 'px'; }
+  const k = L + ',' + R + ',' + B;
+  if (k === herdHintAt) return;
+  herdHintAt = k;
+  hint.style.left = L + 'px'; hint.style.right = R + 'px'; hint.style.bottom = B;
+}
 // each frame: command mode's cursor, box and words; the outlines of what is selected; the cast's rings
 function herdFrame(me, now) {
   const on = keys.has(HERD_KEY) && cmdCan(me);
@@ -9087,6 +9105,7 @@ function herdFrame(me, now) {
     const t = !n && !m ? 'nothing of yours: cast the herd or hack a robot (6) first'
       : `${mine} · ${k ? k + ' selected' : none} · click where or what · drag a box · right: follow me${m ? ' · shift queues · G guard · X dog blows · Z let go' : ''}`;
     if (hint.textContent !== t) hint.textContent = t;
+    herdHintPlace(hint);
     if (now > herdHoverAt) { herdHoverAt = now + 100; herdHover = herdUnitAt(cmdCursor[0], cmdCursor[1]); hcHover = herdHover ? null : hackUnitAt(cmdCursor[0], cmdCursor[1]); }
   } else { herdHover = null; hcHover = null; }
   if (hint.hidden === on) hint.hidden = !on;
