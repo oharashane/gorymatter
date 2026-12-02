@@ -1,6 +1,6 @@
 title: Spiders tear the doors off
 kind: feature
-summary: A berserk spider grips a car's door with one front foot and pulls until the latch and hinge give by their own ratings, then reaches in through the doorway.
+summary: A berserk spider grips a car's door with a front foot, and with both on a door that holds, and pulls until the latch and hinge give by their own ratings, then reaches in through the doorway.
 order: 410
 model: spider
 decisions: D-187 D-208 D-209
@@ -18,3 +18,5 @@ The addition then fixed the reach, measuring it from the spider's body rather th
 The bite after the door still missed more often than not. Traced, the cause was its feet, not its body: a re-planted foot never lands exactly on its spot, so "every landing counted as lost at once, and the same foot was sent again" [D-208], and a back foot was sent in under a body standing too tall to reach it. Now a foot that lands short "is held on whatever is under it where it is" [D-208], a spot under the car is moved back clear of it, and the walk round to the opening keeps clear of the car's side. On the caged sedan, police car and wagon: "Bitten: 7 of 15 before, 12 after." [D-208] The police car's door still holds in some starts, and that is the tear's job, not the reach's.
 
 Then the owner called the bite through the glass beside the driver, with the door already off, "ok but silly" [D-208], and said of a driver shoved out of the car: "yes, if player is still alive, it should be relentless" [D-208]. Now the door off, a front foot is struck in through the doorway at the driver and takes hold, and the leg pulls them out past the seat's own hold; "Nothing moves them but the leg." [D-208] Outside, it tosses them to their death. Whoever sat in the car stays its quarry, thrown, running or in another car, "until they are dead or lost" [D-208].
+
+The stronger doors came last, at the owner's "definitely finish and polish spider stuff" [D-208]. Traced, the caged police car's door was more than one foot could hold on to: its hinge is judged by force alone, and one grip lets go first. So a door that holds one leg's pull now gets the other front foot as well: the spider closes in on its legs, lets its front hips in so the two feet can meet, and pulls with both. "The second foot is what takes the trucks' doors off." [D-208] The semi's door, the strongest, is "not beyond the spider, but only just within it" [D-208]: it comes off in about a third of starts. And with a truck's door off, the driver sits higher than its leg reaches, so "it stands taller on its legs by up to 0.9 m" [D-208] to drag them out.

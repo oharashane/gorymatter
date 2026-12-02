@@ -99,6 +99,10 @@ const PULL_MOST: f32 = 6.0;
 /// Tries (a strike's three, a pull, a grip lost) and all of a drag (s).
 const TRIES: u32 = 3;
 const DRAG_MOST: f32 = 40.0;
+/// A grip more than `RISE_FROM` m over its hips (a truck's cab): it stands taller, by `RISE_MOST` m at
+/// most, while it reaches in and pulls (D-208's eighth addition).
+const RISE_FROM: f32 = 0.4;
+const RISE_MOST: f32 = 0.9;
 /// The kill once they are out: 0 a roll by `THEN_WEIGHTS` (a test's `DRAGK_THEN` 1 the toss, 2 the
 /// slam, 3 the rip, 4 the bite).
 const THEN: f32 = 0.0;
@@ -148,6 +152,9 @@ pub(crate) struct Drag {
     pub(crate) pull_to: Vec3,
     /// Since when it turns where it stands.
     pub(crate) turn_from: Option<u64>,
+    /// Its height when it was poised there (to stand taller from at a high cab, D-208's eighth
+    /// addition).
+    pub(crate) rise_from: Option<f32>,
     pub(crate) note: Dragged,
 }
 
@@ -629,6 +636,7 @@ impl Game {
                     from: Vec3::ZERO,
                     pull_to: Vec3::ZERO,
                     turn_from: None,
+                    rise_from: None,
                     note: Dragged {
                         model: self.vehs[slot].model,
                         ..Dragged::default()
@@ -761,6 +769,7 @@ impl Game {
                     knob("READY_Z", READY.z),
                 );
                 self.poise_raise(i, d.leg, ready, READY_TIME, 0.3);
+                d.rise_from = Some(pos.y);
                 d.phase = Phase::Ready;
                 d.since = tick;
             }
@@ -935,6 +944,20 @@ impl Game {
                         return None;
                     }
                 }
+            }
+        }
+        // (at a high cab, standing taller on its legs while it reaches in: a leg cannot set a foot
+        // high and far out, and from its height a dually's driver stood 0.9 m over its hips and a
+        // semi's 1.3 m, the strike ending 0.7 and 1.1 to 1.5 m short of them, D-208's eighth
+        // addition, as the tear stands taller at a high door)
+        if matches!(d.phase, Phase::Ready | Phase::Strike | Phase::Pull)
+            && let Some(from) = d.rise_from
+            && let Some(p) = self.spiders[i].poise.as_mut()
+        {
+            let rise = (grip.y - from - knob("RISE_FROM", RISE_FROM))
+                .clamp(0.0, knob("RISE_MOST", RISE_MOST));
+            if rise > 0.0 {
+                p.goal.0.y = from + rise;
             }
         }
         self.spiders[i].rage.drag = Some(d);

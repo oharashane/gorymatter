@@ -659,6 +659,7 @@ impl Game {
             r.reach_in = None;
             r.rip = None;
             if r.tear.take().is_some() {
+                self.spiders[i].spider.set_front_in(&mut self.world, 0.0);
                 self.spiders[i].climb.choose = None;
                 self.spiders[i].climb.take = [None; lab::spider::LEGS];
             }

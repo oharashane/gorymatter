@@ -82,6 +82,14 @@ pub(crate) fn tear_run(
         .panels
         .iter()
         .position(|p| p.id.starts_with("roof"));
+    // (`TEAR_DOOR_OFF=1`: the door by the driver off before it comes, for the drag alone, D-208's
+    // eighth addition)
+    if std::env::var_os("TEAR_DOOR_OFF").is_some()
+        && let Some(d) = door
+    {
+        let p = &mut g.vehs[slot].built.panels[d];
+        p.detach(&mut g.world);
+    }
     if held && let Some(d) = door {
         let p = &mut g.vehs[slot].built.panels[d];
         p.breaks = f32::INFINITY;
@@ -143,8 +151,10 @@ pub(crate) fn tear_run(
                 (p.latch_load().map(|l| l.0), (l.0, l.1))
             });
             a.rows.push(format!(
-                "{now:.0} s: {} move {:?} drag {:?} quarry {:?} player {} (vel {:.2?} f {} transit {}) at {:?} (spider {:?}) sensed {:?} heard {:?} search {}; tear {:?}, rip {:?}, middle {:.2} m up {:.2} m off the hull, {} feet stuck, poised {}, latch {:?} N, hinge {:.1} kN {:.1} kN·m, door {} roof {}; {}; car: {}",
+                "{now:.0} s: {} dir {:.2?} speed {:.2} move {:?} drag {:?} quarry {:?} player {} (vel {:.2?} f {} transit {}) at {:?} (spider {:?}) sensed {:?} heard {:?} search {}; tear {:?}, rip {:?}, middle {:.2} m up {:.2} m off the hull, {} feet stuck, poised {}, latch {:?} N, hinge {:.1} kN {:.1} kN·m, door {} roof {}; {}; car: {}",
                 s.rage.way,
+                s.dir,
+                s.speed,
                 s.moves.act.as_ref().map(|m| (m.kind.word(), m.phase, m.holds.len())),
                 s.rage.drag.as_ref().map(|d| (d.phase, d.tries)),
                 s.rage.quarry,
@@ -264,7 +274,7 @@ pub(crate) fn dragged(d: &crate::drag::Dragged) -> String {
 
 fn kn(t: &crate::tear::Torn) -> String {
     format!(
-        "latch {:.1} of {:.1} kN, hinge {:.1} of {:.1} kN and {:.1} of {:.1} kN·m, grip {:.1} kN, unlatched {:?} off {:?}, {} pulls in {:.1} s",
+        "latch {:.1} of {:.1} kN, hinge {:.1} of {:.1} kN and {:.1} of {:.1} kN·m, grip {:.1} kN, unlatched {:?} off {:?}, {} pulls in {:.1} s, {} feet pulling at the end",
         t.most.0 / 1000.0,
         t.rating.0 / 1000.0,
         t.most.1 / 1000.0,
@@ -275,7 +285,8 @@ fn kn(t: &crate::tear::Torn) -> String {
         t.unlatched,
         t.off,
         t.tries,
-        t.secs
+        t.secs,
+        t.feet
     )
 }
 
