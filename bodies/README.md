@@ -42,6 +42,18 @@ and lays its glow over.
 | `trooper-enforcer` | Irondust's "Sci-fi soldier" refitted onto the robots' skeleton in black metal, two eye sockets added: the enforcer, the second type of A's style (the owner on it, look D: "robot d is pretty good too and close enough to robot a that they could be two types of the same style") | Sci-fi soldier (`Sci-fi Soldiers 2/Mesh.fbx`, Irondust, CC0; `~/gorymatter-data/models/irondust-scifi-soldier`), cut by `train/body.py Mesh.fbx --out soldier.gmbd --name soldier --height 1.9`, refitted in black metal by `train/trooper.py --model soldier.gmbd --black --eyes --out bodies/trooper-enforcer.gmbd` | 4,550 |
 | `trooper-manny` | look G: a realistic human skeleton in black metal, eyes deep in its skull's orbits (the more realistic, creepier skeleton the owner asked for on look C: "it needs to be a bit more realistic and creepy looking") | "Simple Rigged Skeleton" ("Manny", Gord Goodwin, CC0; `~/gorymatter-data/models/skeleton/fgc_skeleton.glb`), cut by `train/body.py fgc_skeleton.glb --out manny.gmbd --name manny --height 1.9 --drop MCH --drop CONTROL --map forearm_l=RADIUS.L`, refitted by `train/trooper.py --model manny.gmbd --black --skull --out bodies/trooper-manny.gmbd`: its lumbar spine stretched to the robots' shoulders, its ribcage squeezed to 0.7 of its height and centred on the robots' chest (the owner, 2026-11-16: "rib cage way too long"), its arm mapped from its own elbow and hand's end (the cut's forearm joint sits at the wrist; stretched from there its "fingers are way too long"), each leg moved across onto the robots' upright legs and the feet under the ankles ("the ankles don't align with the feet") | 15,657 |
 
+The witch (D-213, 2026-12-02, the owner: "i want a blair witch vibe"): the black robots' skeleton
+and collision shapes (`trooper.PARTS`, so `lab::march` walks her) at 60 kg, drawn from primitives by
+`train/witch.py`, which holds every part of her look (`LOOKS`, `--look`); the game reads only the
+file, so a look is swapped by writing another (`PLAY_WITCH_BODY` loads one). First tries for the
+owner to pick from, the first in the game:
+
+| body | look | made from | faces |
+|---|---|---|---|
+| `witch` | `hood`: a deep hood over a shadowed face with two dull eyes, a long ragged robe to the shins, bare grey hands with long fingers | primitives, original | 1,715 |
+| (not kept) | `veil`: a torn veil over a pale face, long grey hair, a shawl (`--look veil`) | primitives, original | 1,468 |
+| (not kept) | `bark`: bound in strips like a stick figure, a hood of sacking, red eyes (`--look bark`) | primitives, original | 1,987 |
+
 The players' body (D-27, 2026-11-01, the owner: "bodies for other players and for your own
 body yes"): `lq-player.gmbd`, the LibreQuake Ranger (BSD-3), cut 2026-10-27 and dropped as
 a walker then (see below), brought back from the history unchanged as a human, not a

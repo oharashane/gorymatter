@@ -1,7 +1,7 @@
 title: Creatures
 nav: Creatures
 order: 20
-summary: Each zombie kind, the evil cyborg, the black robots, the spider, its webs and the bats: their bodies, where the models came from, how they move, what trained them, how they die.
+summary: Each zombie kind, the evil cyborg, the black robots, the spider, its webs, the bats and the witch: their bodies, where the models came from, how they move, what trained them, how they die.
 
 ## What a creature is
 
@@ -143,6 +143,18 @@ The owner: "Bats: small simple black bats hiding in dark places and abandoned ca
 - **How they die.** A knock "that changes a bat's speed by more than 7.5 m/s in a tick past what its wings did, and leaves it faster than they would have" [D-181] kills it, and "the sword's blade passing within 0.15 m of one kills it" [D-181]. "Dead, it stops beating, its wings spread, and it falls" [D-181].
 - **How they look.** The owner: "the bats should be black, but if you need some color to see them then those parts should be brown, not gray blue" [D-181]. So they are drawn "black, the wings with a faint dark brown glow and two dim red eye glints within 15 m of the eye" [D-181].
 
+## The witch
+
+[[body/witch]] [[tour/witch]]. The owner: "eventually i think we should add a witch, an ai controlled character that has the same dark spells available" [D-213], and "i want a blair witch vibe" [D-213]. Her body is "the black robots' skeleton, collision shapes and joints (D-183) at 60 kg" [D-213], drawn "tall (the head's top about 2.0 m) and thin, a deep hood, a long ragged robe, long grey fingers" [D-213]; the look is a first try, one of three for him to choose from.
+
+- **When she comes.** She "roams, rare, only appears after playing for a while, after lots of activity in the city, ignores the race track" [D-213]: "Nothing beyond the highway counts (the race track)" [D-213], and past the world's time and score "she comes at a roll of one in four every 30 s" [D-213], at night. She stays a while, "then walks off away from everyone and is gone once no one sees her" [D-213].
+- **Glimpses.** The owner: "yes see glimpses of her" [D-213]. Seen, "she drops what she carries and walks to the nearest place within 9 m none of them can see" [D-213].
+- **Towers.** The owner: "witches should leave little symbols / maybe debris it finds on the ground, it can stack into little towers, or create its own debris, as a very bad omen" [D-213]. She "makes five flat stones one by one in her right hand" [D-213] and lays each with her grip; "The stack then stands or falls by itself." [D-213] Measured: "six pieces laid in 76.6 s; 10 s on each had moved at most 0.001 m" [D-213].
+- **Knocked down.** "of you knock down a tower it becomes imminent, after a scream" [D-213]: "3 s on she screams" [D-213] and comes for whoever did it, herding the zombies near them.
+- **Her herd.** "yes, but there should be a rate limiter, throttle, cool down thingy" [D-213], and "zombies facing corners, interesting" [D-213]: each "walks to a corner of the walls near it" [D-213] and turns to face it on its own walk; in the test room "all at their corners, three facing in and still" [D-213]. Sent, they go for whoever she sends them at, but a dumb zombie walks straight, so one with a wall in the way stays. Never a robot: "i don't think she should hack robots yet" [D-213].
+- **Spiders.** "spiders should flee her" [D-213]: "within 30 m of her a spider is told away from her" [D-213].
+- **How she dies.** "not sure how to kill her, something with fire" [D-213]: "rounds and blows push her and nothing more" [D-213], and a dose of the fire's heat three times a player's lethal one "kills her" [D-213].
+
 ## You
 
 The players' body is "the LibreQuake Ranger (bodies/lq-player.gmbd, BSD-3, brought back), not physical while alive" [D-27] ([[body/lq-player]]). "One hit to the head or chest kills." [D-19] Hopping into other bodies waits: "Bodies to hop into (humans) wait: you start again when you die, for now." [D-20]
@@ -152,4 +164,4 @@ The players' body is "the LibreQuake Ranger (bodies/lq-player.gmbd, BSD-3, broug
 - [[body/quake-zombie]]: id Software's own model from the Quake shareware, "for the lab and the demo only, never shipped" [file:bodies/README.md]. The owner: "i want to see the actual quake zombie model and animation, even if we're never use it" [file:bodies/README.md].
 - [[body/capsule]]: the lab's built-in humanoid, "the capsule man is the built-in default" [file:AGENTS.md]; his walkers are kept for reference.
 
-{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84 D-86 D-87 D-88 D-89 D-92 D-93 D-97 D-100 D-101 D-105 D-107 D-108 D-116 D-139 D-168 D-181 D-184}}
+{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84 D-86 D-87 D-88 D-89 D-92 D-93 D-97 D-100 D-101 D-105 D-107 D-108 D-116 D-139 D-168 D-181 D-184 D-213}}

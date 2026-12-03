@@ -1145,6 +1145,12 @@ impl Game {
                 m.insert(*b, Owner::Spider(i));
             }
         }
+        // (the witch is flesh to the fire: what burns can catch her, D-213)
+        if let (Some(first), Some(w)) = (self.witch_first(), self.witch.witch.as_ref()) {
+            for &p in &w.body.parts {
+                m.insert(p, Owner::Flesh(first));
+            }
+        }
         self.fire.by_body = m;
     }
 
@@ -1287,7 +1293,9 @@ impl Game {
                     .find(|z| z.body.parts.first() == Some(&first))
                 {
                     (z.var.size, true)
-                } else if self.corpses.iter().any(|c| c.parts.first() == Some(&first)) {
+                } else if self.corpses.iter().any(|c| c.parts.first() == Some(&first))
+                    || self.witch_first() == Some(first)
+                {
                     (1.0, true)
                 } else if self.pieces.iter().any(|c| c.parts.first() == Some(&first)) {
                     (1.0, false)
@@ -1894,6 +1902,15 @@ impl Game {
         let consumed = e.fuel.is_some() && e.mass0 > 0.0 && e.mass <= 0.0;
         let dose = e.dose;
         let by = e.by;
+        // (the witch: a dose of her own kills her, D-213)
+        if self.witch_first() == Some(first) {
+            let (burning, at) = (e.burning(), e.at);
+            self.witch_burns(dose, burning, at);
+            if self.witch_first().is_none() {
+                self.fire.entries[i].killed = true;
+            }
+            return;
+        }
         let Some(z) = self
             .zombies
             .iter()
@@ -2754,6 +2771,8 @@ impl Game {
                 .map(|z| &z.body)
                 .chain(self.corpses.iter())
                 .chain(self.pieces.iter())
+                // (the witch's too, D-213)
+                .chain(self.witch.witch.as_ref().map(|w| &w.body))
                 .find(|b| b.parts.first() == Some(&first))
                 .map(|b| parts_objs(&b.parts))
                 .unwrap_or_default(),

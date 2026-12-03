@@ -183,8 +183,15 @@ pub(crate) enum K {
     HackHold,
     HackDetect,
     HackPurge,
+    // (D-213: the witch)
+    Witch,
+    WitchAfter,
+    WitchActivity,
+    WitchStay,
+    WitchHerdEvery,
+    WitchBurn,
 }
-pub(crate) const COUNT: usize = 95;
+pub(crate) const COUNT: usize = 101;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -534,6 +541,27 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::HackPurge, "hack_purge", "Hands and the wand", "found, a hacked robot is purged after", "s", Num, (hack::PURGE, 5.0, 600.0, 5.0),
         "Once the robots know of a hacked one, its hack is cleared from the network in this long, and quicker for each robot of theirs within 2.5 m of it: then it is theirs again. Applies at once.",
         "D-212", Now),
+    // (D-213: the owner, 2026-12-02, "roams, rare, only appears after playing for a while, after
+    // lots of activity in the city, ignores the race track"; "yes, but there should be a rate
+    // limiter, throttle, cool down thingy"; "not sure how to kill her, something with fire")
+    row(K::Witch, "witch", "World", "the witch", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "On, a witch may come at night after a while of play and a lot of activity in the town (shots, crashes, blasts, fires, deaths), never at the race track: a tall ragged figure in a hood who keeps to dark places and out of sight, laughs in the distance, stacks little towers of stones near where you have been, and herds zombies to stand facing corners. Knock a tower down and she screams and comes for you. Only fire hurts her. Off, she leaves and does not come. Applies at once.",
+        "D-213", Now),
+    row(K::WitchAfter, "witch_after", "World", "the witch comes after playing", "s", Num, (900.0, 0.0, 7200.0, 30.0),
+        "How long players must have been in the world (since she last left, or since it started) before the witch may come. Applies at once.",
+        "D-213", Now),
+    row(K::WitchActivity, "witch_activity", "World", "the witch comes after activity of", "points", Num, (150.0, 0.0, 5000.0, 10.0),
+        "How much has gone on in the town before the witch may come (since she last left): a shot, a crash, glass or a cut 1 point; a fire catching or a punch 2; something burnt to death, a body gibbed or crushed, a barrel burst 3; a bite, a robot or the fire dog destroyed 5; a blast that blows up a car or the helicopter 8. Nothing beyond the highway counts (the race track). Past this and the time played she comes at night at one chance in four every 30 seconds. Applies at once.",
+        "D-213", Now),
+    row(K::WitchStay, "witch_stay", "World", "the witch stays", "s", Num, (300.0, 30.0, 3600.0, 30.0),
+        "How long the witch stays once she comes, before she walks off out of sight and is gone (her time starts again when she screams and comes for someone). Applies at once.",
+        "D-213", Now),
+    row(K::WitchHerdEvery, "witch_herd_every", "World", "the witch herds zombies at most every", "s", Num, (60.0, 5.0, 900.0, 5.0),
+        "How often at most the witch casts the herd spell on zombies near her or near the one she comes for: they walk to corners and stand facing them until she sends them. Applies at once.",
+        "D-213", Now),
+    row(K::WitchBurn, "witch_burn", "World", "the witch burns to death at", "x a player's", Num, (3.0, 0.5, 20.0, 0.5),
+        "How much fire kills the witch, as a share of the burn that kills a player (Eisenberg's half lethal dose): blows and rounds do her no harm, but burning petrol, a burning wreck, a barrel or the fire dog's flame can catch her, and she burns on. Applies at once.",
+        "D-213", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

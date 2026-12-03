@@ -3509,6 +3509,24 @@ const SOUNDS = {
   // a smart zombie shaking the cast off (D-211's first addition): three short low growls, one a swing of its head
   herd_shake: (out, t) => { for (let i = 0; i < 3; i++) { tone(out, t + i * 0.2, 0.16, 'sawtooth', 120, 80, 0.05); noise(out, t + i * 0.2, 0.15, 'bandpass', 450, 3, 0.07, 300); } },
   herd_release: (out, t) => { tone(out, t, 0.7, 'sawtooth', 160, 70, 0.06); noise(out, t, 0.6, 'bandpass', 500, 3, 0.1, 250); },
+  // the witch (D-213): her cackle, a run of falling breathy "ha"s with a squeal before them, loud
+  // enough to carry a block (heard far off, as the owner's "laughing in the distance"); her scream,
+  // a long wavering shriek, louder still; her steps, a soft drag of bare feet and the rustle of her rags
+  witch_laugh: (out, t) => {
+    tone(out, t, 0.32, 'sawtooth', 700, 1050, 0.18); noise(out, t, 0.3, 'bandpass', 2400, 5, 0.18, 3200);
+    for (let i = 0; i < 9; i++) {
+      const at = t + 0.36 + i * (0.12 + i * 0.006), f = 560 - i * 22;
+      tone(out, at, 0.1, 'sawtooth', f, f * 0.82, 0.27); tone(out, at, 0.09, 'square', f * 2, f * 1.7, 0.072);
+      noise(out, at, 0.08, 'bandpass', 1500 - i * 40, 3, 0.3);
+    }
+    tone(out, t + 1.75, 0.6, 'sawtooth', 380, 250, 0.18); noise(out, t + 1.75, 0.55, 'bandpass', 1100, 3, 0.18, 600);
+  },
+  witch_scream: (out, t) => {
+    tone(out, t, 1.7, 'sawtooth', 820, 1250, 0.39); tone(out, t + 0.05, 1.6, 'sawtooth', 1240, 760, 0.3);
+    tone(out, t + 0.1, 1.5, 'square', 1650, 1900, 0.12); tone(out, t + 0.6, 1.2, 'sawtooth', 980, 620, 0.27);
+    noise(out, t, 1.8, 'bandpass', 2600, 3, 0.54, 1500); noise(out, t + 1.0, 0.9, 'highpass', 3500, 1, 0.18);
+  },
+  witch_step: (out, t) => { noise(out, t, 0.16, 'lowpass', 420, 0.8, 0.09, 200); noise(out, t + 0.03, 0.22, 'highpass', 3200, 1, 0.025); },
   // the fire spell (D-188): a soft whoosh as something catches, a rising roar of air with a crackle on it
   ignite: (out, t) => { noise(out, t, 0.7, 'bandpass', 500, 0.8, 0.16, 1400); noise(out, t + 0.05, 0.5, 'lowpass', 300, 0.7, 0.12); noise(out, t + 0.2, 0.4, 'highpass', 3000, 1, 0.04); },
   // the wand machine (D-169): a relay's clack, the motor's whirr, the wand's clatter into the tray;

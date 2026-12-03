@@ -76,6 +76,8 @@ pub(crate) const ZOMBIES_FULL: &str = "20 spawned zombies at most: that many are
 pub(crate) const SPIDERS_FULL: &str = "4 spawned spiders at most: that many are out";
 /// The spawned spider's file name in the list.
 pub(crate) const SPIDER: &str = "spider";
+/// The witch's row in the list (D-213).
+pub(crate) const WITCH: &str = "witch";
 /// A surface faces up enough to set something on when its normal's up is at least this (45°).
 const SURFACE_UP: f32 = 0.7;
 /// A thing is made this far over the surface it is cast at, and falls onto it (m).
@@ -116,6 +118,8 @@ pub(crate) enum Kind {
     /// A zombie of the kind whose model is the row's file (D-177's addition).
     Zombie,
     Spider,
+    /// The witch (D-213): she comes there, one at most.
+    Witch,
 }
 
 impl Kind {
@@ -126,6 +130,7 @@ impl Kind {
             Kind::Vehicle => "vehicle",
             Kind::Zombie => "zombie",
             Kind::Spider => "spider",
+            Kind::Witch => "witch",
         }
     }
 }
@@ -298,6 +303,12 @@ impl Spells {
             file: SPIDER,
             name: SPIDER.to_string(),
             kind: Kind::Spider,
+        });
+        // (the witch, to call her for a test or a look, D-213)
+        self.list.push(Spawnable {
+            file: WITCH,
+            name: WITCH.to_string(),
+            kind: Kind::Witch,
         });
     }
 
@@ -602,6 +613,36 @@ impl Game {
                 // (not a runner before its moment: berserk, it runs anyway)
                 z.runner = false;
                 Made::Zombie(z.serial)
+            }
+            Kind::Witch => {
+                // (she comes where you cast, if the world has her and she is not here already,
+                // D-213; never in the hospital, never beyond the highway)
+                if !self.witch_on() {
+                    return Err("the witch is off in this world");
+                }
+                if self.witch.witch.is_some() {
+                    return Err("she is here already");
+                }
+                if self.refuge().is_some_and(|r| r.has(point))
+                    || city::out_of(point, self.city.half + city::HW_VERGE) > -2.0
+                {
+                    return Err("not there");
+                }
+                let feet = point + Vec3::Y * ABOVE;
+                self.witch_comes(feet, yaw + std::f32::consts::PI)
+                    .map_err(|_| "she could not come")?;
+                self.event(
+                    "spell",
+                    from,
+                    json!({"by": id, "spell": "spawn", "to": [point.x, point.y, point.z]}),
+                );
+                self.event(
+                    "spawned",
+                    point,
+                    json!({"by": id, "what": s.file, "kind": s.kind.word()}),
+                );
+                println!("play: player {id} called the witch");
+                return Ok(());
             }
             Kind::Spider => {
                 if self.refuge().is_some_and(|r| r.has(point)) {
@@ -1118,6 +1159,10 @@ impl Game {
             .position(|t| t.body.parts.contains(&body))
         {
             return Ok(Target::Robot(t));
+        }
+        // (the witch: no spell takes her, D-213)
+        if self.witch_part(body) {
+            return Err("she will not go");
         }
         if let Some(c) = self.corpses.iter().position(|c| c.parts.contains(&body)) {
             return Ok(Target::Corpse(c));
