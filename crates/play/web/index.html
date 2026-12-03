@@ -328,10 +328,11 @@ body.tour > :not(#view):not(.tour-say) { display: none !important; }
   {"title": "6 · Spells", "rows": [
    ["6 again", "the next spell: spawn, despawn, dark magic, fire, herd, hack"],
    ["herd, left", "on zombies not yours: they become yours, those in a 5 m circle where you look, glowing in your colour (a smart one may shake its head and shake it off); they are yours until someone else casts on them, you die or you lose the wand. Held, they are berserk"],
-   ["herd or hack, left", "anywhere else: your selected zombies (herd) or robots (hack), or all of them if none is selected, go where the crosshair lands, or at the car, player, robot, zombie or dog it is on; at your own feet: follow me"],
+   ["herd or hack, left", "anywhere else: your selected zombies (herd) or robots (hack), or all of them if none is selected, go where the crosshair lands, or at the car, player, robot, zombie or dog it is on"],
+   ["herd or hack, double click", "anywhere but on one of yours: they follow you; on one of yours (a zombie or a robot): let it go"],
    ["herd or hack, right", "on one of yours: select it, again to drop it; on nothing: drop the selection; held and dragged: a box, and yours inside it are selected"],
    ["hack, left held", "on a robot, a police robot or car, the fire dog or the gunship, a few seconds with the aim kept on it (a ring fills): it is yours; the robots find it in time and take it back. Held a second anywhere else: your robots guard there"],
-   ["hack, double click", "the fire dog goes there and blows itself up; on one of your robots: let it go"],
+   ["hack, left held 2 s", "with only your fire dog selected, anywhere but on a robot: it goes there and blows itself up"],
    ["dark magic, left", "selection: click selects what you aim at (shift adds, ctrl takes in or out), outlined; universal: every one of a kind; Tab in the box flips; type what it does, Enter; /undo, /repeat N, /restore N"],
    ["fire, left", "sets alight the first thing you look at within 30 m, if it burns: wood, cloth, paper, tyres, a car's inside, petrol, zombies, spiders, bats, the dead, players. Metal heats; stone, glass and walls do not burn"],
    ["Q held, still", "on fire, stop, drop and roll: still a second puts it out; burning, you die in a few seconds; going faster than a run through the air (downhill, flung, on a bike or in an open car) for two seconds blows it out"],
@@ -8772,9 +8773,11 @@ function darkLine(c) {
 // modes for the wand, it should ideally use mouse clicks, not keyboard keys"; "right click to select
 // specific instead of whatever is nearby, left click for directions"): with the hack picked, the
 // left held on a robot hacks it; a left click elsewhere sends the selected (none: all yours) where
-// the crosshair lands or at what it is on, at your own feet "follow me"; the left held a second off
-// any robot: guard there; a double click: the fire dog blows itself up there (on one of yours: let
-// it go). The right button selects (`wandRightUp`, shared with the herd's).
+// the crosshair lands or at what it is on; a double click "follow me" (on one of yours: let it go,
+// D-212's fourth addition, the owner's "double left click to follow", "double click to release
+// robot"); the left held a second off any robot: guard there, and two seconds with the fire dog
+// alone selected: it blows itself up there (`DESTRUCT_MS`, the fourth addition: the double click was
+// the dog's before). The right button selects (`wandRightUp`, shared with the herd's).
 let SPELL_HACK = 6;
 let hackState = { hold: null, units: [], net: null, last: null, say: '' }, hackAt = 0, hackSay = '', hackSayAt = 0;
 let hackSel = [];
@@ -9000,15 +9003,17 @@ minimapLayers.push((g, toPx, me, now) => {
 // directions"; "and hold down right click to select multiple by a drag"), aimed with the crosshair
 // while the herd (5) or the hack (6) is the spell picked: the left button on zombies not yours casts
 // the herd, elsewhere sends the selected (none: all yours of the spell's kind) where it lands or at
-// what it is on, at your own feet "follow me" (the server decides which, `herd_left`); a right click
+// what it is on (the server decides which, `herd_left`); a double click "follow me", on one of yours
+// let it go (D-211's second addition: the owner's "double left click to follow"); a right click
 // on one of yours selects it or drops it, on nothing clears the selection; the right held and dragged
 // draws a box, the view held still, and selects yours inside it when let go.
 const SPELL_HERD = 5;
 let herdHeld = new Map(), herdSel = [], herdHover = null, herdHoverAt = 0;
 // (a drag is the right held and moved more than `RDRAG_PX` px; a left click with the hack is let go
-// within `CLICK_MS` ms, held `GUARD_MS` off any robot it is a guard, a second click within
-// `DOUBLE_MS` ms and `DOUBLE_RAD` of the first a double)
-const RDRAG_PX = 6, CLICK_MS = 350, GUARD_MS = 1000, DOUBLE_MS = 350, DOUBLE_RAD = 0.06;
+// within `CLICK_MS` ms, held `GUARD_MS` off any robot it is a guard, held `DESTRUCT_MS` with the fire
+// dog alone selected its self-destruct; a second click within `DOUBLE_MS` ms and `DOUBLE_RAD` of the
+// first a double, the herd's counted from the presses, the hack's from the clicks)
+const RDRAG_PX = 6, CLICK_MS = 350, GUARD_MS = 1000, DESTRUCT_MS = 2000, DOUBLE_MS = 350, DOUBLE_RAD = 0.06;
 let rDown = null, lDown = null, lLast = null;
 // (the zombies that shook your cast off, their outlines flashing red until a time: D-211's first addition)
 const resistFlash = new Map(), RESIST_MS = 900;
@@ -9048,13 +9053,39 @@ function herdSend(o) {
   const units = herdSel.map((q) => +q.key.slice(1));
   ws.send(JSON.stringify({ herd: Object.assign({ units }, o) }));
 }
+// the unit of yours the crosshair is on (a herd zombie or a hacked robot), its key, or null
+function wandOwnAt() { const u = herdUnitAt(0, 0) || hackUnitAt(0, 0); return u ? u.key : null; }
+// whether a click now along `dir` is the second of a double (`lLast` the first), and the first's own
+// unit; the next first remembered
+function wandDouble(now, dir, own) {
+  const l = lLast;
+  const dbl = !!l && now - l.at < DOUBLE_MS && Math.acos(Math.min(1, dir[0] * l.dir[0] + dir[1] * l.dir[1] + dir[2] * l.dir[2])) < DOUBLE_RAD;
+  lLast = dbl ? null : { at: now, dir, own };
+  return dbl ? { first: l.own } : null;
+}
+// a double click (D-211's second addition, D-212's fourth): on one of yours, the same one both times,
+// it is let go; anywhere else your selected (none: all) of the spell's kind follow you
+function wandDoubled(first, own) {
+  if (own && first === own) {
+    if (own[0] === 'z') { herdSend({ release: true, units: [+own.slice(1)] }); herdSel = herdSel.filter((q) => q.key !== own); }
+    else { hackSend({ do: 'release', units: [own] }); hackSel = hackSel.filter((k) => k !== own); }
+    spellsKey = '';
+    return;
+  }
+  if (spellPick === SPELL_HERD) herdSend({ follow: true }); else hackSend({ do: 'follow' });
+}
 // the left button pressed with the herd or the hack picked: the herd's goes at once (the server
-// casts or sends); the hack's is held (the server's hold) and told apart when let go or a second on
+// casts or sends; a second press within a double's time and aim is the double instead); the hack's is
+// held (the server's hold) and told apart when let go, a second on or two
 function wandLeftDown() {
   const dir = hackDir(0, 0);
-  if (spellPick === SPELL_HERD) { herdSend({ click: true, dir }); return; }
+  if (spellPick === SPELL_HERD) {
+    const own = wandOwnAt(), dbl = wandDouble(performance.now(), dir, own);
+    if (dbl) wandDoubled(dbl.first, own); else herdSend({ click: true, dir });
+    return;
+  }
   grabbing = true;
-  lDown = { at: performance.now(), dir, guard: false };
+  lDown = { at: performance.now(), dir, guard: false, dest: false };
 }
 function wandLeftUp() {
   const d = lDown;
@@ -9063,14 +9094,9 @@ function wandLeftUp() {
   const now = performance.now();
   // (held longer: the hack's hold, never an order)
   if (now - d.at > CLICK_MS) return;
-  const dir = hackDir(0, 0);
-  const dbl = !!lLast && now - lLast.at < DOUBLE_MS && Math.acos(Math.min(1, dir[0] * lLast.dir[0] + dir[1] * lLast.dir[1] + dir[2] * lLast.dir[2])) < DOUBLE_RAD;
-  lLast = dbl ? null : { at: now, dir };
-  if (dbl) {
-    const own = hackUnitAt(0, 0);
-    if (own) { hackSend({ do: 'release', units: [own.key] }); hackSel = hackSel.filter((k) => k !== own.key); } else hackSend({ do: 'destruct', dir });
-    return;
-  }
+  const dir = hackDir(0, 0), own = wandOwnAt();
+  const dbl = wandDouble(now, dir, own);
+  if (dbl) { wandDoubled(dbl.first, own); return; }
   hackSend({ do: 'click', dir });
 }
 function wandRightDown() { rDown = { cur: [0, 0], moved: 0, drag: false }; }
@@ -9116,6 +9142,11 @@ function herdFrame(me, now) {
   if (lDown && !lDown.guard && now - lDown.at >= GUARD_MS && spellPick === SPELL_HACK) {
     const holding = hackState.hold && now - hackAt < 400;
     if (!holding && hackState.units.length) { lDown.guard = true; hackSend({ do: 'guard', dir: hackDir(0, 0) }); }
+  }
+  // (held on to `DESTRUCT_MS` with only the fire dog selected, after its guard: it blows itself up
+  // there, D-212's fourth addition)
+  if (lDown && lDown.guard && !lDown.dest && now - lDown.at >= DESTRUCT_MS && spellPick === SPELL_HACK && hackSel.length === 1 && hackSel[0][0] === 'd') {
+    lDown.dest = true; hackSend({ do: 'destruct', dir: hackDir(0, 0) });
   }
   if (on && now > herdHoverAt) { herdHoverAt = now + 100; herdHover = herdUnitAt(0, 0); hcHover = herdHover ? null : hackUnitAt(0, 0); }
   if (!on) { herdHover = null; hcHover = null; }
@@ -9387,7 +9418,7 @@ function spellsFill() {
       const box = el('div', undefined, 'casts');
       const n = hackState.units.length, say = performance.now() - hackSayAt < 4000 ? hackSay : '';
       box.appendChild(el('span', `${n} hacked${hackSel.length ? ' · ' + hackSel.length + ' selected' : ''}${say ? ' · ' + say : ''}`, 'live'));
-      box.appendChild(el('span', 'hold left on a robot · left: send, at your feet follow · hold 1 s: guard · double: dog blows'));
+      box.appendChild(el('span', 'hold left on a robot · left: send · double: follow, on yours let go · hold 1 s: guard · dog alone, hold 2 s: it blows'));
       box.appendChild(el('span', 'right: select · right drag: a box'));
       ol.appendChild(box);
     }
@@ -9395,7 +9426,7 @@ function spellsFill() {
       // (how many are yours, and the mouse's orders, D-211's first addition)
       const box = el('div', undefined, 'casts');
       box.appendChild(el('span', `${herdMine().length} yours${herdSel.length ? ' · ' + herdSel.length + ' selected' : ''} · left on zombies takes them`, 'live'));
-      box.appendChild(el('span', 'left: send, at your feet follow · right: select · right drag: a box'));
+      box.appendChild(el('span', 'left: send · double: follow, on yours let go · right: select · right drag: a box'));
       ol.appendChild(box);
     }
     if (i + 1 === spellPick && i + 1 === SPELL_SPAWN && spawnList.length) {
@@ -13906,6 +13937,7 @@ window.__play.spells = () => ({ spell: spellPick, what: spawnList[spawnPick] ? s
 // the mouse's orders for pictures and checks (D-211's first addition, D-212's third): the left and
 // the right buttons pressed and let go as the mouse does them, the mouse moved while the right is
 // held (px), the view, where a point is on the screen
+window.__play.wandOwn = () => wandOwnAt();
 window.__play.wandLeft = (down) => { if (down) wandLeftDown(); else if (lDown) wandLeftUp(); return { orders: wandOrders(), held: !!lDown }; };
 window.__play.wandRight = (down) => { if (down) wandRightDown(); else if (rDown) wandRightUp(); return { herdSel: herdSel.map((q) => +q.key.slice(1)), hackSel: hackSel.slice() }; };
 window.__play.wandDrag = (dx, dy) => { if (!rDown) return null; wandRightMove(dx, dy); return { cur: rDown.cur.slice(), drag: rDown.drag }; };

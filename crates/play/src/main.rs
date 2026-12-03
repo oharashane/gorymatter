@@ -779,21 +779,21 @@ enum Cmd {
         mode: Option<String>,
         picks: Vec<u64>,
     },
-    /// The herd's order from a page's command mode (D-211).
+    /// The herd's order from a page's mouse (D-211 and its additions).
     Herd {
         id: u32,
         units: Vec<u64>,
         dir: Option<[f32; 3]>,
         follow: bool,
         click: bool,
+        release: bool,
     },
-    /// An order to hacked robots from a page's command mode (D-212).
+    /// An order to hacked robots from a page's mouse (D-212 and its additions).
     Hack {
         id: u32,
         units: Vec<String>,
         what: String,
         dir: Option<[f32; 3]>,
-        queue: bool,
     },
 }
 
@@ -840,8 +840,9 @@ struct DarkWords {
 }
 
 /// The herd's order as a page sends it (`{"herd": {"units": [...], "dir": [x, y, z]}}` or with
-/// `"follow": true`, D-211; the mouse's left click with `"click": true`, D-211's first addition): its
-/// own held zombies by serial (none: all), and the crosshair's way from the eye.
+/// `"follow": true`, D-211; the mouse's left click with `"click": true`, D-211's first addition; a
+/// double click `"follow": true`, on one of yours `"release": true`, its second addition): its own
+/// held zombies by serial (none: all), and the crosshair's way from the eye.
 #[derive(Deserialize)]
 struct HerdSaid {
     herd: HerdWords,
@@ -856,14 +857,18 @@ struct HerdWords {
     #[serde(default)]
     follow: bool,
     /// The left click with the herd picked (D-211's first addition): the cast on zombies not
-    /// yours, "follow me" at your feet, else the order (`Game::herd_left`).
+    /// yours, else the order (`Game::herd_left`).
     #[serde(default)]
     click: bool,
+    /// A double click on one of yours (D-211's second addition): `units` let go (`Game::herd_let_go`).
+    #[serde(default)]
+    release: bool,
 }
 
 /// An order to hacked robots as a page sends it (`{"hack": {"do": "go", "units": ["r3"], "dir": [x,
-/// y, z], "queue": false}}`, D-212): what to do, its own units by key (none: its latest), the
-/// click's way from the eye, and whether it is queued after what they do.
+/// y, z]}}`, D-212): what to do, its own units by key (none: all of theirs), and the click's way
+/// from the eye. A new order takes the place of the last (the shift-queue dropped, D-212's fourth
+/// addition: a `queue` a page still sends is not read).
 #[derive(Deserialize)]
 struct HackSaid {
     hack: HackWords,
@@ -877,8 +882,6 @@ struct HackWords {
     units: Vec<String>,
     #[serde(default)]
     dir: Option<[f32; 3]>,
-    #[serde(default)]
-    queue: bool,
 }
 
 /// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads"), and
@@ -11585,6 +11588,7 @@ fn session(
                     dir: said.herd.dir,
                     follow: said.herd.follow,
                     click: said.herd.click,
+                    release: said.herd.release,
                 });
             }
         } else if let Ok(said) = serde_json::from_str::<HackSaid>(&t) {
@@ -11600,7 +11604,6 @@ fn session(
                     units,
                     what,
                     dir: said.hack.dir,
-                    queue: said.hack.queue,
                 });
             }
         } else if let Ok(pick) = serde_json::from_str::<cab::Pick>(&t) {
@@ -12017,9 +12020,16 @@ impl Game {
                 Ok(Cmd::Herd {
                     id,
                     units,
+                    release: true,
+                    ..
+                }) => self.herd_let_go(id, &units),
+                Ok(Cmd::Herd {
+                    id,
+                    units,
                     dir,
                     follow,
                     click: true,
+                    ..
                 }) if !follow => self.herd_left(id, &units, dir),
                 Ok(Cmd::Herd {
                     id,
@@ -12033,8 +12043,7 @@ impl Game {
                     units,
                     what,
                     dir,
-                    queue,
-                }) => self.hack_order(id, &units, &what, dir, queue),
+                }) => self.hack_order(id, &units, &what, dir),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(self.lab_cmd(ask.req));
                 }

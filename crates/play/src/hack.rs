@@ -13,14 +13,15 @@
 //!   of its middle and nothing in the way, for the world's `hack_hold` s (`HOLD`) makes it the
 //!   player's. Losing the aim or the line starts it again. One hold at a time; units hacked before
 //!   keep doing their last orders. The page draws the hold's ring from what it is told (`hack_hud`).
-//! - **Orders** (`hack_order`, a page's `{"hack": ...}` from the mouse, D-212's third addition: a left
-//!   click is "click", "follow" at the hacker's own feet else "go"; the left held a second off any
-//!   robot "guard"; a double click "destruct", on a unit of theirs "release"): go to a point, attack
-//!   what is clicked (a player, a zombie, a robot, the dog), guard a point (strike what comes within
-//!   `GUARD_NEAR` of it), follow the hacker, and for the dog destroy itself at a point; none named,
-//!   every unit of theirs. Orders may be queued (`queue`, `ORDERS_MOST`), which the page no longer
-//!   sends: the shift-queue went with the keyboard. A robot does them through its own brain (`hacked_mind`: `walk_to` and
-//!   `close_and_strike`, its balance as ever), the dog through its `dog::Input` (`hacked_dog`).
+//! - **Orders** (`hack_order`, a page's `{"hack": ...}` from the mouse, D-212's third and fourth
+//!   additions: a left click is "click", taken as "go"; a double click "follow", on a unit of theirs
+//!   "release"; the left held a second off any robot "guard", and two seconds with the dog alone
+//!   selected "destruct"): go to a point, attack what is clicked (a player, a zombie, a robot, the
+//!   dog), guard a point (strike what comes within `GUARD_NEAR` of it), follow the hacker, and for
+//!   the dog destroy itself at a point; none named, every unit of theirs. A new order takes the place
+//!   of the last: the shift-queue is gone (the owner's "drop", D-212's fourth addition). A robot does
+//!   them through its own brain (`hacked_mind`: `walk_to` and `close_and_strike`, its balance as
+//!   ever), the dog through its `dog::Input` (`hacked_dog`).
 //! - **The network fights back** (`hack_tick`): the world's `hack_detect` s after the hack (`DETECT`,
 //!   at once if the unit strikes a robot of theirs) the robots know it: every free robot within
 //!   `NET_NEAR` m goes after it (`Task::Purge`), strikes it and, within `RETAKE_NEAR` m of it, takes
@@ -75,9 +76,8 @@ const ROBOT_KG: f32 = 200.0;
 /// A robot of theirs this near the unit takes it back, `RETAKE` s for one alone (m, s).
 pub(crate) const RETAKE_NEAR: f32 = 2.5;
 pub(crate) const RETAKE: f32 = 15.0;
-/// How far an order's click reaches (m), and the most orders queued on a unit.
+/// How far an order's click reaches (m).
 pub(crate) const ORDER_REACH: f32 = 150.0;
-pub(crate) const ORDERS_MOST: usize = 8;
 /// A point is reached within this (m, across the ground); the dog within `DOG_THERE`.
 pub(crate) const THERE: f32 = 0.8;
 pub(crate) const DOG_THERE: f32 = 1.5;
@@ -165,13 +165,6 @@ pub(crate) enum Order {
     Destruct(Vec3),
 }
 
-impl Order {
-    /// Done only when replaced: guarding and following.
-    fn holds(self) -> bool {
-        matches!(self, Order::Guard(_) | Order::Follow)
-    }
-}
-
 /// A hacked unit's state, in its brain (`base::Brain::hack`, `dog::Brain::hack`).
 #[derive(Clone, Debug)]
 pub(crate) struct Hacked {
@@ -181,6 +174,8 @@ pub(crate) struct Hacked {
     /// When the network knew of it, and how far its purge has gone (0 to 1).
     pub(crate) found: Option<u64>,
     pub(crate) purge: f32,
+    /// Its order (one at most since the shift-queue went, D-212's fourth addition; done, it is
+    /// taken off).
     pub(crate) orders: VecDeque<Order>,
 }
 
@@ -953,7 +948,6 @@ impl Game {
         units: &[String],
         what: &str,
         dir: Option<[f32; 3]>,
-        queue: bool,
     ) {
         if self.hacks.off {
             return;
@@ -1004,13 +998,9 @@ impl Game {
             })?;
             Some(self.order_click(k, eye, d.normalize()))
         });
-        // (the left click, D-212's third addition: on the ground at their own feet "follow me", else
-        // as "go": to the point, or at what it is on)
-        let what = match (what, click) {
-            ("click", Some(Click::At(p))) if self.at_own_feet(k, p) => "follow",
-            ("click", _) => "go",
-            _ => what,
-        };
+        // (the left click, D-212's third addition: as "go", to the point or at what it is on; "follow
+        // me" is the double click since the fourth, the owner's "double left click to follow")
+        let what = if what == "click" { "go" } else { what };
         // (a click on a unit of their own is no attack on it: those sent go to where it stands)
         let on_own = matches!(click, Some(Click::On(Target::Unit(v), _))
             if self.hacked(v).is_some_and(|h| h.by == id));
@@ -1050,18 +1040,9 @@ impl Game {
             let Some(h) = self.hacked_mut(u) else {
                 continue;
             };
-            if queue {
-                // (after a guard or a follow, the next order takes its place: those hold till replaced)
-                if h.orders.back().is_some_and(|o| o.holds()) {
-                    h.orders.pop_back();
-                }
-                if h.orders.len() < ORDERS_MOST {
-                    h.orders.push_back(order);
-                }
-            } else {
-                h.orders.clear();
-                h.orders.push_back(order);
-            }
+            // (a new order takes the place of the last: no queue, D-212's fourth addition)
+            h.orders.clear();
+            h.orders.push_back(order);
             said = order_word(order);
             let at = match order {
                 Order::Go(p) | Order::Guard(p) | Order::Destruct(p) => Some(p),
@@ -1071,13 +1052,8 @@ impl Game {
                 self.event_unheard("hack_order", p, json!({"by": id, "what": what}));
             }
         }
-        self.hacks.note(
-            tick,
-            format!(
-                "player {id} ordered {what}{}: {said}",
-                if queue { " (queued)" } else { "" }
-            ),
-        );
+        self.hacks
+            .note(tick, format!("player {id} ordered {what}: {said}"));
         self.hacks.say.insert(id, (said, tick));
     }
 

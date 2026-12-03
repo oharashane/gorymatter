@@ -11,9 +11,11 @@
 //!   no masters, will take commands from anyone"). Every page is told who holds which
 //!   (`{"t": "herds"}`) and draws them glowing in their caster's colour.
 //! - **The mouse** (`herd_left`, D-211's first addition: no command mode): a left click with the herd
-//!   picked casts on zombies not yours, is "follow me" at your own feet, else an order; the page's right
-//!   button selects. Held zombies are berserk; a smart one that shakes the cast off shakes its head
-//!   (`herd_shakes`).
+//!   picked casts on zombies not yours, else an order; a double click is "follow me", on one of yours
+//!   it lets that one go (`herd_let_go`, the second addition); the page's right button selects. Held
+//!   zombies are berserk until they fall: one that falls gets up walking for the rest of that order
+//!   (`Herds::pace`, the second addition, the owner's "berserk zombies who fall down get up no longer
+//!   berserk"). A smart one that shakes the cast off shakes its head (`herd_shakes`).
 //! - **Orders** (`herd_order`, a page's `{"herd": ...}`): go to a point, attack a
 //!   player, a vehicle, a zombie or a robot, or follow the caster. They are goals in each zombie's
 //!   own brain (`herd_eyes` before the zombies decide; taken, each stands its ground, an order to
@@ -100,17 +102,13 @@ pub(crate) const WILD: (f32, f32) = (0.1, 0.45);
 /// A sound heard within this of a zombie (its middle, across the ground) is a zombie's own noise (a
 /// groan, a snarl, a fall), never a distraction (m).
 pub(crate) const VOICE_NEAR: f32 = 2.5;
+
 /// Its head within this of the other's body is on it (m, the bite's `CONTACT` and a little for the
 /// two moving).
 pub(crate) const MAUL_GAP: f32 = 0.08;
 /// Every page is told the herds at least this often (ticks) while any is held, and at once when
 /// one changes.
 const TELL_EVERY: u64 = 30;
-/// A left click whose point lands within this of the caster's own feet (m, across the ground, and
-/// within `FOLLOW_CLICK_UP` up or down) is "follow me" (D-211's first addition: no command mode,
-/// the mouse alone).
-pub(crate) const FOLLOW_CLICK: f32 = 2.0;
-pub(crate) const FOLLOW_CLICK_UP: f32 = 1.0;
 /// A smart zombie that shakes the cast off shakes its head (D-211's first addition, the owner:
 /// "there should be some feedback from smart zombies who resist, like they shake their head or
 /// something"): its neck's motor turned side to side about its chest's up, `SHAKE_TURN` rad at
@@ -177,6 +175,16 @@ pub(crate) struct Held {
     pub(crate) maul: Option<(u64, u64)>,
 }
 
+/// A held zombie's pace under its order (D-211's second addition): the order it is for, its falls
+/// (`Brain::falls`) when it was given, and whether it has fallen since; fallen, it walks till the
+/// next order.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pace {
+    pub(crate) order: Order,
+    pub(crate) falls: u32,
+    pub(crate) fell: bool,
+}
+
 /// Where a held zombie heads this tick, how, and how near is there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Goal {
@@ -211,6 +219,9 @@ pub(crate) struct Herds {
     demo: bool,
     /// Smart zombies shaking a cast off, by serial: the tick it began.
     pub(crate) shakes: BTreeMap<u64, u64>,
+    /// Each held zombie's pace under its order, by serial (D-211's second addition): kept here, not
+    /// in `Held`, so an order given anywhere (a page's, the witch's) starts it again when it changes.
+    pub(crate) pace: BTreeMap<u64, Pace>,
     /// For the tests: the head shake left out (its sound and its cue to the caster kept), to
     /// measure falls with and without it.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -237,18 +248,25 @@ impl Herds {
         self.goals.get(zi).copied().flatten()
     }
 
-    /// Whether a held zombie is berserk (D-211's first addition: always, but in a measure of the pace
+    /// Whether held zombies are berserk (D-211's first addition: always, but in a measure of the pace
     /// before; the witch's walking to her corners or standing in them not, `witch_walks`).
     pub(crate) fn berserk(&self) -> bool {
         !self.calm
     }
 
+    /// Whether zombie `serial` fell since its order and so walks for the rest of it (D-211's second
+    /// addition, the owner: "berserk zombies who fall down get up no longer berserk").
+    pub(crate) fn fell(&self, serial: u64) -> bool {
+        self.pace.get(&serial).is_some_and(|p| p.fell)
+    }
+
     /// Whether zombie `serial` (at `zi` in the zombies' list) is held and so berserk (D-211's first
     /// addition): not while it goes at whoever sits in a car it was sent at, at the car (it walks in
     /// to the window as before: running there, the windows broke soon and the driver went unbitten
-    /// in 150 s).
+    /// in 150 s); not once it has fallen under its order (the second addition).
     pub(crate) fn berserk_held(&self, zi: usize, serial: u64) -> bool {
         self.berserk()
+            && !self.fell(serial)
             && self.held.get(&serial).is_some_and(|h| {
                 !(matches!(h.order, Order::Attack(Aim::Vehicle(_))) && self.goal(zi).is_none())
                     && !witch_walks(h)
@@ -383,6 +401,8 @@ impl Game {
                     maul: None,
                 },
             );
+            // (its pace starts again with its new caster's order, D-211's second addition)
+            self.herd.pace.remove(&serial);
             mine += 1;
             taken += 1;
             // (one asleep wakes to it, D-168)
@@ -454,9 +474,10 @@ impl Game {
 
     /// Player `id`'s left click with the herd picked (`{"herd": {"click": true, ...}}`, D-211's first
     /// addition: no command mode, the mouse alone, the crosshair's way `dir`): on zombies not
-    /// theirs within the cast's reach (any within `CIRCLE` of where the look lands), the cast; on the
-    /// ground within `FOLLOW_CLICK` of their own feet, "follow me"; else `units` (none: the whole
-    /// herd) sent to the point or at what it is on, as `herd_order`.
+    /// theirs within the cast's reach (any within `CIRCLE` of where the look lands), the cast; else
+    /// `units` (none: the whole herd) sent to the point or at what it is on, as `herd_order`. "Follow
+    /// me" is the page's double click (`{"herd": {"follow": true}}`, the second addition: the owner's
+    /// "double left click to follow"; before, a click at your own feet).
     pub(crate) fn herd_left(&mut self, id: u32, units: &[u64], dir: Option<[f32; 3]>) {
         let Some(k) = self.players.iter().position(|p| p.id == id) else {
             return;
@@ -495,7 +516,6 @@ impl Game {
             return;
         }
         let order = match self.herd_click(k, eye, d) {
-            Some(Order::Go(p)) if self.at_own_feet(k, p) => Order::Follow,
             Some(o) => o,
             None => {
                 self.tell_spells(k, Some("nothing there within reach"));
@@ -533,11 +553,27 @@ impl Game {
             })
     }
 
-    /// Whether `p` is at player `k`'s own feet (a left click there is "follow me").
-    pub(crate) fn at_own_feet(&self, k: usize, p: Vec3) -> bool {
-        self.base_player_at(k).is_some_and(|f| {
-            (p - f).with_y(0.0).length() <= FOLLOW_CLICK && (p.y - f.y).abs() <= FOLLOW_CLICK_UP
-        })
+    /// Player `id`'s double click on one of their own (`{"herd": {"release": true, "units": [...]}}`,
+    /// D-211's second addition, the owner's "double click to release robot", the herd's zombies as
+    /// the robots): each of `units` theirs let go, its own again (`herd_release`'s sound). None
+    /// named, none let go.
+    pub(crate) fn herd_let_go(&mut self, id: u32, units: &[u64]) {
+        let Some(k) = self.players.iter().position(|p| p.id == id) else {
+            return;
+        };
+        if units.is_empty() {
+            return;
+        }
+        let mine = self.herd_mine(k, units);
+        if mine.is_empty() {
+            self.tell_spells(k, Some("none of yours"));
+            return;
+        }
+        for s in &mine {
+            self.herd_release(*s, "let go by its caster");
+        }
+        println!("play: herd: player {id} let {} go", mine.len());
+        self.tell_spells(k, Some("let go"));
     }
 
     /// Player `k`'s own held zombies among `units` (none: all of them).
@@ -589,6 +625,8 @@ impl Game {
                 h.distracted = 0;
                 h.maul = None;
             }
+            // (a new order, berserk again: D-211's second addition)
+            self.herd.pace.remove(s);
         }
         let at = match order {
             Order::Go(p) => p,
@@ -736,6 +774,8 @@ impl Game {
         if self.herd.held.len() != before {
             self.herd.changed = true;
         }
+        let held = &self.herd.held;
+        self.herd.pace.retain(|s, _| held.contains_key(s));
         // each caster's place in `players` (by id, or by name come back), and how many they hold
         let mut casters: BTreeMap<String, (Option<usize>, usize)> = BTreeMap::new();
         for h in self.herd.held.values() {
@@ -805,6 +845,25 @@ impl Game {
             if self.zombies[zi].eyes.on.is_some_and(|o| Some(o.k) == k) {
                 self.zombies[zi].eyes.on = None;
             }
+            // its pace: a new order starts it again; a fall since its order, and it walks for the
+            // rest of that order (D-211's second addition, the owner: "berserk zombies who fall
+            // down get up no longer berserk")
+            let falls = self.zombies[zi].brain.as_ref().map_or(0, |b| b.falls);
+            let pace = self.herd.pace.entry(s).or_insert(Pace {
+                order: h.order,
+                falls,
+                fell: false,
+            });
+            if pace.order != h.order {
+                *pace = Pace {
+                    order: h.order,
+                    falls,
+                    fell: false,
+                };
+            } else if falls > pace.falls {
+                pace.fell = true;
+            }
+            let fell = pace.fell;
             // someone it would go after: the one attacked, or whoever sits in the car attacked
             let after = |g: &Game, j: usize| -> Option<eyes::Spot> {
                 if Some(j) == k {
@@ -960,6 +1019,10 @@ impl Game {
             {
                 hh.order = order;
                 self.herd.changed = true;
+                // (its order ended of itself, not a new one: its pace kept)
+                if let Some(p) = self.herd.pace.get_mut(&s) {
+                    p.order = order;
+                }
             }
             let Some(mut goal) = goal else { continue };
             // (held, it is berserk, D-211's first addition, the owner: "oh any zombie she controls
@@ -967,7 +1030,8 @@ impl Game {
             // berserk one does, wherever it is)
             // (the witch's, to her corners, walk: running there they overshot and milled about,
             // D-213; berserk once she sends them)
-            goal.run |= self.herd.berserk() && !witch_walks(&h);
+            // (fallen since its order, it walks the rest of it, D-211's second addition)
+            goal.run |= self.herd.berserk() && !witch_walks(&h) && !fell;
             // drawn off its order: someone it sees near, or a sound near, at its own chance
             let z = &self.zombies[zi];
             let sees = z

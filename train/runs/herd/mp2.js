@@ -4,7 +4,9 @@
 // herds, each player's own by their id. Then both command at once by the mouse alone (D-211's first
 // addition: the right button held and dragged into a box round their own, the view held still, then a
 // left click on the ground to one side): each herd must head for its own caster's point and never the
-// other's; neither caster bitten by their own; no page errors.
+// other's; neither caster bitten by their own. Then (D-211's second addition) A's double click on the
+// ground has her herd follow her and B's not; A's double click on one of her own lets that one go and
+// no other; no page errors.
 //   node train/runs/herd/mp2.js [PORT]
 const fs = require('fs');
 const path = require('path');
@@ -123,7 +125,20 @@ function startServer() {
       await p.P(() => { window.__play.wandLeft(true); window.__play.wandLeft(false); });
 
     }
+    // (6 s for the herds to get there, and up to 20 s more till each caster's pair stands within 4 m
+    // of each other: one that fell gets up and walks the rest of the way, D-211's second addition, and
+    // a pair 7 m apart, one still by its caster's feet, did not fit the box)
     await sleep(6000);
+    for (let t = 0; t < 20; t++) {
+      let apart = 0;
+      for (const p of [A, B]) {
+        const mine = (await p.P(() => window.__play.herds())).mine;
+        const at = []; for (const z of mine) { const a = await p.P((x) => window.__play.herdAt(x), z); if (a) at.push(a); }
+        if (at.length === 2) apart = Math.max(apart, flat(at[0], at[1]));
+      }
+      if (apart < 4) break;
+      await sleep(1000);
+    }
     const hA = await A.P(() => window.__play.herds()), hB = await B.P(() => window.__play.herds());
     const same = JSON.stringify(hA.held.map((h) => [h[0], h[1]])) === JSON.stringify(hB.held.map((h) => [h[0], h[1]]));
     check('herd: each caster holds their own two, both pages told the same', hA.mine.length === 2 && hB.mine.length === 2 && same && hA.mine.every((s) => !hB.mine.includes(s)),
@@ -191,6 +206,41 @@ function startServer() {
     const byOwn = (L) => new RegExp(`player ${ids[L]} bitten by a zombie's mouth.*\\(player ${ids[L]}'s herd\\)`).test(log);
     const bites = log.split('\n').filter((l) => / bitten by a zombie's mouth/.test(l)).map((l) => l.replace(/^play: /, '').replace(/, its head on them [0-9.]+ s/, ''));
     check('herd: neither caster bitten by their own', !byOwn('A') && !byOwn('B'), `A hurt ${bit.A}, B hurt ${bit.B}; the bites ${JSON.stringify(bites.slice(0, 4))}`);
+    // A's double click on the ground before her (two presses at once, the same aim): her herd follows,
+    // B's keeps its order
+    const meA = await A.P(() => window.__play.me().feet);
+    await A.P((a) => window.__play.lookAt(a), [meA[0], meA[1], meA[2] - 6]);
+    await A.frames();
+    await A.P(() => { window.__play.wandRight(true); window.__play.wandRight(false); }); // (the selection cleared: all hers)
+    await A.P(() => { window.__play.wandLeft(true); window.__play.wandLeft(false); window.__play.wandLeft(true); window.__play.wandLeft(false); });
+    await sleep(1500);
+    const orderOf = (h, s) => (h.held.find((x) => x[0] === s) || [])[2];
+    const fA = await A.P(() => window.__play.herds()), fB = await B.P(() => window.__play.herds());
+    const followed = hA_B.A.filter((s) => fA.mine.includes(s)).map((s) => orderOf(fA, s));
+    const bOrders = hA_B.B.filter((s) => fB.mine.includes(s)).map((s) => orderOf(fB, s));
+    check('herd: A\'s double click on the ground, her herd follows her, B\'s does not', followed.length >= 1 && followed.every((o) => o === 'follow') && bOrders.every((o) => o !== 'follow'),
+      `A's ${JSON.stringify(followed)}, B's ${JSON.stringify(bOrders)}`);
+    // A's double click on one of her own (the crosshair on it as the page finds it): it alone let go
+    await sleep(6000);
+    let target = null, on = null;
+    for (let t = 0; t < 20 && !target; t++) {
+      const mine = (await A.P(() => window.__play.herds())).mine;
+      for (const s of mine) {
+        const a = await A.P((x) => window.__play.herdAt(x), s);
+        if (!a) continue;
+        await A.P((q) => window.__play.lookAt(q), [a[0], a[1] + 0.2, a[2]]);
+        await A.frames(); await A.frames();
+        on = await A.P(() => window.__play.wandOwn());
+        if (on === 'z' + s) { target = s; break; }
+      }
+      if (!target) await sleep(300);
+    }
+    const before = (await A.P(() => window.__play.herds())).mine;
+    if (target) await A.P(() => { window.__play.wandLeft(true); window.__play.wandLeft(false); window.__play.wandLeft(true); window.__play.wandLeft(false); });
+    await sleep(1500);
+    const after = (await A.P(() => window.__play.herds())).mine;
+    check('herd: A\'s double click on one of her own lets it go and no other', !!target && !after.includes(target) && before.filter((s) => s !== target).every((s) => after.includes(s)),
+      `aimed at ${target} (the crosshair on ${on}); hers before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
     const errs = [...A.errs.map((e) => `A: ${e}`), ...B.errs.map((e) => `B: ${e}`)];
     check('herd: no page errors', !errs.length, errs.length ? errs.slice(0, 4).join(' | ') : 'none');
     await A.screenshot({ path: path.join(OUT, 'a.png') });

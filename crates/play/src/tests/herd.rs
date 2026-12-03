@@ -133,7 +133,7 @@ fn ring_facing(g: &mut Game, c: Vec3, n: usize, r: f32, smart: bool, face: Vec3)
         let per = ((std::f32::consts::TAU * rr) / 1.3).floor().max(1.0) as usize;
         let here = per.min(n - spots.len());
         for j in 0..here {
-            let a = (j as f32 + 0.5) * std::f32::consts::TAU / here as f32 + 0.37;
+            let a = (j as f32 + 0.5) * std::f32::consts::TAU / here as f32 + spin();
             spots.push(c + Vec3::new(rr * a.cos(), 0.0, rr * a.sin()));
         }
         rr += 1.5;
@@ -142,6 +142,15 @@ fn ring_facing(g: &mut Game, c: Vec3, n: usize, r: f32, smart: bool, face: Vec3)
         .into_iter()
         .map(|p| zombie(g, p, if face == c { c } else { p + (face - c) }, smart))
         .collect()
+}
+
+/// The rings' turn (rad): 0.37, or `HERD_SPIN` for `herd_berserk_probe`'s sweep over other turns of
+/// the same scenes (D-211's second addition: the car scene's outcome hangs on where each stands).
+fn spin() -> f32 {
+    std::env::var("HERD_SPIN")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.37)
 }
 
 fn index_of(g: &Game, serial: u64) -> Option<usize> {
@@ -505,7 +514,10 @@ fn held_zombies_are_berserk_and_get_there_sooner() {
     // (at the car, measured and printed, not held to a bar: set off from a huddle facing away,
     // four of eight fell in their first steps and got up only after 20 to 40 s, so the median came
     // later than at their own pace; turning before running fell more, and walking while crowded did
-    // worse at the point, both tried, D-211's first addition)
+    // worse at the point, both tried, D-211's first addition. Since the second, a fallen one walks
+    // the rest of its order: here the window and the bite came far sooner than at their own pace,
+    // but over three other turns of the rings (`herd_berserk_probe`, `HERD_SPIN`) neither the
+    // arrival nor the bite was steadily sooner, so still no bar)
 }
 
 /// D-211's first addition (the owner: "there should be some feedback from smart zombies who resist,
@@ -698,7 +710,31 @@ fn two_casters_herds_stay_apart() {
     let (bit_a, bit_b) = (g.injured(0), g.injured(1));
     // A's herd sent at B
     let t0 = g.tick;
+    // (A steps aside to where one of her own does not stand in her way to B's chest, if one does:
+    // a click on one of your own is a "go" to it)
     let b_chest = feet(&g, 1) + Vec3::Y * 1.2;
+    let pa0 = feet(&g, 0);
+    for off in [0.0, 1.5, -1.5, 3.0, -3.0] {
+        if off != 0.0 {
+            stand_at(&mut g, 0, pa0 + Vec3::new(0.0, 0.05, off));
+        }
+        let e = eye(&g, 0);
+        if matches!(
+            g.herd_click(0, e, (b_chest - e).normalize()),
+            Some(Order::Attack(Aim::Player(_)))
+        ) {
+            break;
+        }
+    }
+    println!(
+        "HERD the click at B meets {:?} (A stepped {:.1} m aside); A's herd at {:?}, B at {:?}",
+        g.herd_click(0, eye(&g, 0), (b_chest - eye(&g, 0)).normalize()),
+        (feet(&g, 0) - pa0).with_y(0.0).length(),
+        ha.iter()
+            .map(|s| pelvis(&g, *s).map(|p| p.to_array().map(|v| (v * 10.0).round() / 10.0)))
+            .collect::<Vec<_>>(),
+        feet(&g, 1)
+    );
     // (the server's order: B stands among B's herd, so A's left click there would cast on it
     // and take it over, D-211's first addition)
     order_at(&mut g, 0, &[], b_chest);
@@ -966,7 +1002,7 @@ fn herd_car_probe() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(8);
     let herd = ring_facing(&mut g, c, n, 2.0, false, c + Vec3::new(-10.0, 0.0, 0.0));
-    g.herd.calm = std::env::var("HERD_CALM").is_ok();
+    g.herd.calm = std::env::var("HERD_CALM").is_ok_and(|v| !v.is_empty());
     steps(&mut g, 60);
     let _ = cast(&mut g, 1, c);
     left(&mut g, 1, &[], car + Vec3::Y * 0.6);
@@ -1023,7 +1059,7 @@ fn herd_car_probe() {
     }
 }
 
-/// D-211: "follow me": five held, told to follow, trail their caster as they walk 20 m off, and come
+/// D-211: "follow me" (the double click since D-211's second addition): five held, told to follow, trail their caster as they walk 20 m off, and come
 /// round them; a zombie sent at another zombie tears it apart.
 #[test]
 fn a_herd_follows_and_mauls() {
@@ -1042,10 +1078,9 @@ fn a_herd_follows_and_mauls() {
     steps(&mut g, 60);
     assert!(cast(&mut g, 0, c).is_none());
     let id = g.players[0].id;
-    // ("follow me": a left click on the ground at their own feet, D-211's first addition)
-    let _ = id;
-    let at_feet = feet(&g, 0) + Vec3::new(1.0, 0.0, 0.5);
-    left(&mut g, 0, &[], at_feet);
+    // ("follow me": the page's double click, D-211's second addition, the owner's "double left
+    // click to follow")
+    g.herd_order(id, &[], None, true);
     let follow = g.herd.held[&herd[0]].order;
     // the caster walks east 20 m over 8 s, then stands
     let yaw = (-1.0f32).atan2(0.0);
@@ -1063,6 +1098,25 @@ fn a_herd_follows_and_mauls() {
         .filter_map(|s| pelvis(&g, *s))
         .map(|p| ((p - me).with_y(0.0).length() * 10.0).round() / 10.0)
         .collect();
+    // (what each is doing then: on its feet or not, its falls, its gait, its goal)
+    let doing: Vec<String> = herd
+        .iter()
+        .map(|s| match index_of(&g, *s) {
+            Some(z) => {
+                let b = g.zombies[z].brain.as_ref();
+                format!(
+                    "{:?}/{:?} falls {:?} goal {:?} fell {}",
+                    b.map(|b| b.now),
+                    b.map(|b| b.want),
+                    b.map(|b| b.falls),
+                    g.herd.goal(z).map(|q| q.run),
+                    g.herd.fell(*s)
+                )
+            }
+            None => "gone".into(),
+        })
+        .collect();
+    println!("HERD the followers 25 s on: {doing:?}");
     // the maul: all five sent at the free one
     let p = pelvis(&g, prey).unwrap();
     let e = eye(&g, 0);
@@ -1100,4 +1154,207 @@ fn a_herd_follows_and_mauls() {
     );
     assert_eq!(at_it, Order::Attack(Aim::Zombie(prey)));
     assert!(torn.is_some(), "it was torn apart");
+}
+
+/// Player `k`'s double click as the page sends it (D-211's second addition): on one of theirs
+/// (`release`), that one let go; elsewhere, "follow me".
+fn double(g: &mut Game, k: usize, on: Option<u64>) {
+    let id = g.players[k].id;
+    match on {
+        Some(s) => g.herd_let_go(id, &[s]),
+        None => g.herd_order(id, &[], None, true),
+    }
+}
+
+/// D-211's second addition (the owner: "1 double left click to follow", "3 double click to release
+/// robot"): a left click on the ground at your own feet sends the herd there, no longer "follow me";
+/// the double click has them follow; a double click on one of yours lets that one go and no other;
+/// someone else's double click on it, or one naming none, lets none go.
+#[test]
+fn a_double_click_follows_and_on_one_of_yours_lets_it_go() {
+    let mut g = floor(2);
+    stand_at(&mut g, 0, AT);
+    stand_at(&mut g, 1, AT + Vec3::new(30.0, 0.0, 0.0));
+    ready(&mut g, 0);
+    ready(&mut g, 1);
+    let c = AT + Vec3::new(0.0, 0.0, -8.0);
+    let herd = ring_facing(&mut g, c, 4, 2.0, false, c + Vec3::new(0.0, 0.0, 10.0));
+    steps(&mut g, 60);
+    assert!(cast(&mut g, 0, c).is_none());
+    let held0 = herd.iter().filter(|s| g.herd.holds(**s)).count();
+    // a left click at their own feet: sent there
+    let at_feet = feet(&g, 0) + Vec3::new(1.0, 0.0, 0.5);
+    left(&mut g, 0, &[], at_feet);
+    let clicked: Vec<Order> = herd.iter().map(|s| g.herd.held[s].order).collect();
+    // the double click on the ground: follow me
+    double(&mut g, 0, None);
+    let followed: Vec<Order> = herd.iter().map(|s| g.herd.held[s].order).collect();
+    // B's double click on A's first, and one naming none: none let go
+    let id1 = g.players[1].id;
+    g.herd_let_go(id1, &[herd[0]]);
+    let id0 = g.players[0].id;
+    g.herd_let_go(id0, &[]);
+    let after_others = herd.iter().filter(|s| g.herd.holds(**s)).count();
+    // A's double click on her first: it alone let go
+    g.events.clear();
+    double(&mut g, 0, Some(herd[0]));
+    g.step();
+    let left_held: Vec<bool> = herd.iter().map(|s| g.herd.holds(*s)).collect();
+    let why = g.herd.gone.iter().find(|x| x.1 == herd[0]).map(|x| x.2);
+    let sound = g
+        .events
+        .iter()
+        .any(|e| e["k"] == "herd_release" && e["z"] == herd[0]);
+    println!(
+        "HERD DOUBLE held {held0}; a click at the caster's feet: {clicked:?}; the double click: {followed:?}; B's on A's and one naming none: {after_others} still held; A's on her first: held {left_held:?}, why {why:?}, its sound {sound}"
+    );
+    assert_eq!(held0, 4);
+    assert!(
+        clicked.iter().all(|o| matches!(o, Order::Go(_))),
+        "a click at your feet sends them there"
+    );
+    assert!(followed.iter().all(|o| *o == Order::Follow));
+    assert_eq!(
+        after_others, 4,
+        "nobody else lets yours go, and none named lets none go"
+    );
+    assert_eq!(left_held, vec![false, true, true, true]);
+    assert_eq!(why, Some("let go by its caster"));
+    assert!(sound);
+}
+
+/// D-211's second addition (the owner: "5 berserk zombies who fall down get up no longer berserk"):
+/// a held zombie running to its point, knocked down, gets up and walks the rest of the way; a new
+/// order makes it berserk again.
+#[test]
+fn a_berserk_zombie_that_falls_gets_up_walking() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT);
+    ready(&mut g, 0);
+    let c = AT + Vec3::new(0.0, 0.0, -8.0);
+    let z = zombie(&mut g, c, c + Vec3::new(10.0, 0.0, 0.0), false);
+    steps(&mut g, 60);
+    assert!(cast(&mut g, 0, c).is_none());
+    let to = c + Vec3::new(40.0, 0.0, 0.0);
+    left(&mut g, 0, &[], to);
+    let want = |g: &Game| {
+        index_of(g, z)
+            .and_then(|i| g.zombies[i].brain.as_ref())
+            .map(|b| (b.want, b.now, b.falls))
+    };
+    // running before the fall
+    let mut ran = 0;
+    for _ in 0..(3.0 / DT) as u32 {
+        g.step();
+        if want(&g).is_some_and(|w| w.0 == Gait::Run) {
+            ran += 1;
+        }
+    }
+    let falls0 = want(&g).map_or(0, |w| w.2);
+    let berserk0 = g.herd.berserk_held(index_of(&g, z).unwrap(), z);
+    // knocked down: a shove at its chest across its way, again each second till it falls
+    let mut shoves = 0;
+    let mut t = 0;
+    while want(&g).is_some_and(|w| w.2 == falls0) && shoves < 6 {
+        if t % 60 == 0 {
+            shoves += 1;
+            let i = index_of(&g, z).unwrap();
+            let chest = g.zombies[i].body.parts[h::CHEST];
+            if let Ok(mut b) = g.world.body_mut(chest) {
+                let _ = b.add_impulse(oxijolt::Vec3::new(0.0, 0.0, 200.0));
+            }
+        }
+        g.step();
+        t += 1;
+    }
+    let fell = want(&g).is_some_and(|w| w.2 > falls0);
+    // up again: its gait until it is there or 20 s
+    let mut up_at = None;
+    let (mut walk, mut run) = (0, 0);
+    for i in 0..(40.0 / DT) as u32 {
+        g.step();
+        let Some((w, now, _)) = want(&g) else { break };
+        if now != brain::Now::Skill {
+            continue;
+        }
+        up_at.get_or_insert(i as f32 * DT);
+        if up_at.is_some_and(|u| i as f32 * DT > u + 20.0) {
+            break;
+        }
+        if pelvis(&g, z).is_some_and(|p| (p - to).with_y(0.0).length() < THERE + 1.0) {
+            break;
+        }
+        match w {
+            Gait::Run => run += 1,
+            Gait::Walk => walk += 1,
+            _ => {}
+        }
+    }
+    let berserk1 = g.herd.berserk_held(index_of(&g, z).unwrap(), z);
+    let fell_flag = g.herd.fell(z);
+    // a new order: berserk again
+    left(&mut g, 0, &[], c);
+    g.step();
+    let berserk2 = g.herd.berserk_held(index_of(&g, z).unwrap(), z);
+    let falls2 = want(&g).map_or(0, |w| w.2);
+    let mut ran2 = 0;
+    for _ in 0..(3.0 / DT) as u32 {
+        g.step();
+        if want(&g).is_some_and(|w| w.0 == Gait::Run) {
+            ran2 += 1;
+        }
+    }
+    let fell2 = want(&g).map_or(0, |w| w.2) - falls2;
+    println!(
+        "HERD FALL running before the fall {:.2} s of 3 (berserk {berserk0}); {shoves} shoves, fell {fell}; up {up_at:?} s after, then walking {:.2} s, running {:.2} s (berserk {berserk1}, fell {fell_flag}); a new order: berserk {berserk2}, running {:.2} s of the 3 after, falls {fell2}",
+        ran as f32 * DT,
+        walk as f32 * DT,
+        run as f32 * DT,
+        ran2 as f32 * DT
+    );
+    assert!(berserk0 && ran > 0, "running, berserk, before the fall");
+    assert!(fell, "knocked down");
+    assert!(up_at.is_some(), "it got up");
+    assert!(
+        walk > 0 && run == 0,
+        "walking the rest of the way, never running"
+    );
+    assert!(!berserk1 && fell_flag);
+    assert!(berserk2 && ran2 > 0, "a new order, berserk again");
+}
+
+/// A probe (D-211's second addition): the 20 m point and the car scene, berserk (`HERD_CALM=1` at
+/// their own pace), `HERD_WHICH` p, c or pc, the rings turned by `HERD_SPIN`.
+#[test]
+#[ignore = "a probe"]
+fn herd_berserk_probe() {
+    let which = std::env::var("HERD_WHICH")
+        .ok()
+        .filter(|w| !w.is_empty())
+        .unwrap_or_else(|| "pc".into());
+    let calm = std::env::var("HERD_CALM").is_ok_and(|v| !v.is_empty());
+    if which.contains('p') {
+        let pb = point_scene(calm);
+        println!(
+            "PROBE point spin {} calm {calm}: there {:?} median {:.2}, {} of 10, {} falls",
+            spin(),
+            pb.there_at,
+            median_of(&pb.there_at, 60.0),
+            pb.got,
+            pb.falls
+        );
+    }
+    if which.contains('c') {
+        let cb = car_scene(calm);
+        println!(
+            "PROBE car spin {} calm {calm}: arrived {:?} median {:.2}, first blow {:?}, broke {:?}, bitten {:?}, {} falls",
+            spin(),
+            cb.arrived,
+            median_of(&cb.arrived, 150.0),
+            cb.first_blow,
+            cb.broke,
+            cb.bitten,
+            cb.falls
+        );
+    }
 }
