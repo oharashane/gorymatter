@@ -127,13 +127,26 @@ fn ring_of(g: &mut Game, c: Vec3, n: usize, r: f32, smart: bool) -> Vec<u64> {
 
 /// As `ring_of`, each facing the way from `c` to `face` (`c` itself: each facing `c`).
 fn ring_facing(g: &mut Game, c: Vec3, n: usize, r: f32, smart: bool, face: Vec3) -> Vec<u64> {
+    ring_turned(g, c, n, r, smart, face, spin())
+}
+
+/// As `ring_facing`, the rings turned `turn` rad.
+fn ring_turned(
+    g: &mut Game,
+    c: Vec3,
+    n: usize,
+    r: f32,
+    smart: bool,
+    face: Vec3,
+    turn: f32,
+) -> Vec<u64> {
     let mut spots = Vec::new();
     let mut rr = r;
     while spots.len() < n {
         let per = ((std::f32::consts::TAU * rr) / 1.3).floor().max(1.0) as usize;
         let here = per.min(n - spots.len());
         for j in 0..here {
-            let a = (j as f32 + 0.5) * std::f32::consts::TAU / here as f32 + spin();
+            let a = (j as f32 + 0.5) * std::f32::consts::TAU / here as f32 + turn;
             spots.push(c + Vec3::new(rr * a.cos(), 0.0, rr * a.sin()));
         }
         rr += 1.5;
@@ -1059,15 +1072,64 @@ fn herd_car_probe() {
     }
 }
 
-/// D-211: "follow me" (the double click since D-211's second addition): five held, told to follow, trail their caster as they walk 20 m off, and come
-/// round them; a zombie sent at another zombie tears it apart.
+/// D-211: "follow me" (the double click since D-211's second addition): five held, told to follow,
+/// trail their caster as they walk 20 m off, and come round them; a zombie sent at another zombie
+/// tears it apart. The scene at four turns of the ring (its own, 0.37 rad, and 1.1, 2.0 and 2.9:
+/// how many come after their caster hangs on where each stands, D-211's second addition): at least
+/// 12 of the 20 within 10 m of their caster (the 3 of 5 the scene held alone), the maul at its own.
 #[test]
 fn a_herd_follows_and_mauls() {
+    let turns = [0.37, 1.1, 2.0, 2.9];
+    let runs: Vec<FollowRun> = turns.iter().map(|t| follow_scene(*t)).collect();
+    for (t, r) in turns.iter().zip(&runs) {
+        println!(
+            "HERD turned {t}: five told to follow ({:?}), their caster walked {:.1} m: each {:?} m from them 25 s on; sent at a free zombie (at it {}): first part torn {:?} s, torn {:?}",
+            r.follow, r.walked, r.near, r.at_it, r.torn, r.parts
+        );
+    }
+    let within: usize = runs
+        .iter()
+        .map(|r| r.near.iter().filter(|d| **d < 10.0).count())
+        .sum();
+    println!("HERD FOLLOW over the four turns: {within} of 20 within 10 m of their caster 25 s on");
+    for r in &runs {
+        assert_eq!(r.follow, Order::Follow);
+        assert!(r.walked > 12.0);
+    }
+    assert!(
+        within >= 12,
+        "most came after their caster (from about 8 m behind; one that falls running is a while getting up)"
+    );
+    assert!(runs[0].at_it, "sent at the free zombie");
+    assert!(runs[0].torn.is_some(), "it was torn apart");
+}
+
+/// What became of a herd told to follow and then sent at a free zombie (`follow_scene`).
+struct FollowRun {
+    follow: Order,
+    walked: f32,
+    near: Vec<f32>,
+    at_it: bool,
+    torn: Option<f32>,
+    parts: Vec<&'static str>,
+}
+
+/// Five held, the rings turned `turn` rad, told to follow by the double click's message while their
+/// caster walks east 20 m over 8 s and stands 25 s; then all five sent at a free zombie 34 m off, 60 s.
+fn follow_scene(turn: f32) -> FollowRun {
     let mut g = floor(1);
     stand_at(&mut g, 0, AT);
     ready(&mut g, 0);
     let c = AT + Vec3::new(0.0, 0.0, -8.0);
-    let herd = ring_facing(&mut g, c, 5, 2.0, false, c + Vec3::new(0.0, 0.0, 10.0));
+    let herd = ring_turned(
+        &mut g,
+        c,
+        5,
+        2.0,
+        false,
+        c + Vec3::new(0.0, 0.0, 10.0),
+        turn,
+    );
     // (one more, free, 12 m to the side: what they will maul)
     let prey = zombie(
         &mut g,
@@ -1098,36 +1160,11 @@ fn a_herd_follows_and_mauls() {
         .filter_map(|s| pelvis(&g, *s))
         .map(|p| ((p - me).with_y(0.0).length() * 10.0).round() / 10.0)
         .collect();
-    // (what each is doing then: on its feet or not, its falls, its gait, its goal)
-    let doing: Vec<String> = herd
-        .iter()
-        .map(|s| match index_of(&g, *s) {
-            Some(z) => {
-                let b = g.zombies[z].brain.as_ref();
-                format!(
-                    "{:?}/{:?} falls {:?} goal {:?} fell {}",
-                    b.map(|b| b.now),
-                    b.map(|b| b.want),
-                    b.map(|b| b.falls),
-                    g.herd.goal(z).map(|q| q.run),
-                    g.herd.fell(*s)
-                )
-            }
-            None => "gone".into(),
-        })
-        .collect();
-    println!("HERD the followers 25 s on: {doing:?}");
-    // the maul: all five sent at the free one
+    // the maul: all five sent at the free one (a left click on it: beyond the cast's reach)
     let p = pelvis(&g, prey).unwrap();
-    let e = eye(&g, 0);
-    println!(
-        "HERD the prey {:.1} m off: the click meets {:?}",
-        (p - e).length(),
-        g.herd_click(0, e, (p - e).normalize())
-    );
-    // (a left click on it: beyond the cast's reach, so the herd is sent at it)
     left(&mut g, 0, &[], p);
-    let at_it = g.herd.held[&herd[0]].order;
+    let at_it =
+        g.herd.held.get(&herd[0]).map(|h| h.order) == Some(Order::Attack(Aim::Zombie(prey)));
     let t0 = g.tick;
     let mut torn = None;
     for _ in 0..(60.0 / DT) as u32 {
@@ -1143,17 +1180,14 @@ fn a_herd_follows_and_mauls() {
         .filter(|t| t.2 == prey)
         .map(|t| h::PARTS[t.3].name)
         .collect();
-    println!(
-        "HERD five told to follow ({follow:?}), their caster walked {walked:.1} m: each {near:?} m from them 25 s on; sent at a free zombie ({at_it:?}): first part torn {torn:?} s, torn {parts:?}"
-    );
-    assert_eq!(follow, Order::Follow);
-    assert!(walked > 12.0);
-    assert!(
-        near.iter().filter(|d| **d < 10.0).count() >= 3,
-        "most came after their caster (from about 8 m behind; one that falls running is a while getting up)"
-    );
-    assert_eq!(at_it, Order::Attack(Aim::Zombie(prey)));
-    assert!(torn.is_some(), "it was torn apart");
+    FollowRun {
+        follow,
+        walked,
+        near,
+        at_it,
+        torn,
+        parts,
+    }
 }
 
 /// Player `k`'s double click as the page sends it (D-211's second addition): on one of theirs
