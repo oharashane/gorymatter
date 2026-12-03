@@ -1156,4 +1156,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`cmdActive`, `cmdCursor`, `cmdClick`, `cmdSend`): it selects herd zombies and hacked units together and
   sends each kind its own message (`herd`, `hack`); `__play.hackCommand`/`hackClick` work it too. `PLAY_HACK_DEMO` and
   `train/runs/hack/scenes.sh` film it.
+- The witch (D-213, `crates/play/src/witch.rs`): one at most, `Game::witch.witch`; her look is all in
+  `train/witch.py` (`LOOKS`, `--look`), so another look is a new `bodies/witch*.gmbd` and nothing else
+  (`PLAY_WITCH_BODY` loads one). Her herd is D-211's with her own caster (`herd::WITCH`, `WITCH_ID`, an
+  id no player has): `herd_eyes` lets hers go when `witch_holds` is false, and her zombies' corners are
+  `Coven::corner_of` (walk in from a point out along the corner, then turn to face it on their own
+  walk, `witch_faces` read by the zombies' decision). Nothing of hers draws the game's dice
+  (`Coven::draw`, a hash); tests see her only with `witch.on = Some(true)` and call her with
+  `witch_comes`; `witch.odds` and `come_at` force her coming. Her body is flesh to the fire
+  (`fire_bodies`, `fire_on_flesh` → `witch_burns`). `PLAY_WITCH`, `PLAY_WITCH_TOWER`, `PLAY_WITCH_HERD`
+  (`train/runs/witch/scenes.sh`) film her; `PLAY_WITCH_TOUCH=1` turns on her touch that kills (off: a
+  kill by rule, for the owner) and `PLAY_WITCH_RISE=1` the robots' get-up for her. Her corner zombies
+  stop walking before D-61's stuck rule could take them (`HEADWAY_IN`, `TURN_FOR`).
 - `cargo fmt` before committing.

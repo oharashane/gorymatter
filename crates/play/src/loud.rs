@@ -20,7 +20,8 @@
 //! and a loose wheel's bounce `hit:tyre:*`, the same way that day (D-200), and `reattach` (a limb put
 //! back on, D-206) and the robots' fire dog's six, `dog_*` (D-207), the same way on 2026-11-27, the herd's
 //! `herd_cast` and `herd_release` (D-211) and the robot hack's three, `hack_in`, `hack_done` and
-//! `hack_purge` (D-212), the same way on 2026-12-02, the rest left as made.
+//! `hack_purge` (D-212), the same way on 2026-12-02, and the witch's three, `witch_laugh`,
+//! `witch_scream` and `witch_step` (D-213), the same way that day, the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -239,4 +240,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("wheel_fit:0", 0.0252, 4.0, 1.2),
     ("wheel_fit:1", 0.2370, 4.0, 1.2),
     ("wheel_off", 0.2607, 4.0, 1.2),
+    ("witch_laugh", 0.1370, 4.0, 1.2),
+    ("witch_scream", 0.2158, 4.0, 1.2),
+    ("witch_step", 0.0111, 4.0, 1.2),
 ];

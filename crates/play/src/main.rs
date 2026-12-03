@@ -152,6 +152,7 @@ mod wands;
 mod webdemo;
 mod webs;
 mod windows;
+mod witch;
 mod works;
 mod wounds;
 
@@ -1801,6 +1802,8 @@ struct Game {
     pry: pryout::Pry,
     /// The black robots (D-183).
     troopers: trooper::Troopers,
+    /// The witch (D-213).
+    witch: witch::Coven,
     /// The robots' base: its doors, bikes, the wanted, the jailed and the doomed (D-189).
     base: base::BaseState,
     /// The robots' traffic: police cars and motorbikes about their business, and what they answer
@@ -2754,6 +2757,7 @@ impl Game {
             doors: doors::Doors::default(),
             pry: pryout::Pry::default(),
             troopers: trooper::Troopers::default(),
+            witch: witch::Coven::default(),
             base: base::BaseState {
                 on: !cfg!(test),
                 ..base::BaseState::default()
@@ -4106,6 +4110,8 @@ impl Game {
             .map(|j| (j.serial, j.goal))
             .collect();
         let ground = [self.ground];
+        // (the witch's herd at their corners, the corner each is to face, D-213)
+        let face_corner = self.witch_faces();
         let mut voices: Vec<(&str, Vec3, bool)> = Vec::new();
         for (zi, z) in self.zombies.iter_mut().enumerate() {
             // (asleep: nothing read, nothing decided, nothing driven)
@@ -4275,7 +4281,19 @@ impl Game {
                     _ if goal.is_some() => {
                         let g = goal.unwrap();
                         let to = (g.to - at).with_y(0.0);
-                        if g.reached(at) {
+                        // (the witch's, there, turned to face its corner on its own walk, a step
+                        // or two into it, D-213)
+                        let turn = face_corner.get(&z.serial).and_then(|&apex| {
+                            let d = (apex - at).with_y(0.0).normalize_or_zero();
+                            let chest = (state.rot[h::CHEST] * Vec3::Z)
+                                .with_y(0.0)
+                                .normalize_or_zero();
+                            (chest.dot(d) < witch::FACE_COS).then_some(d)
+                        });
+                        if g.reached(at) && turn.is_some() {
+                            br.wish = turn.unwrap();
+                            br.ask(Gait::Walk);
+                        } else if g.reached(at) {
                             br.ask(Gait::Idle);
                         } else {
                             let setting_off = br.want == Gait::Idle || br.now != brain::Now::Skill;
@@ -5321,6 +5339,8 @@ impl Game {
 
     /// An event the zombies do not hear (an idle zombie's groan, D-179).
     fn event_unheard(&mut self, kind: &str, at: Vec3, more: Value) {
+        // (the city's activity, for the witch's coming, D-213)
+        self.witch_note(kind, at, &more);
         let mut e = json!({"k": kind, "at": [at.x, at.y, at.z]});
         if let (Some(e), Value::Object(m)) = (e.as_object_mut(), more) {
             e.extend(m);
@@ -6479,6 +6499,8 @@ impl Game {
             )
             // (the black robots in their own black and gunmetal, D-183)
             .chain(self.troopers.meshes.iter().copied())
+            // (the witch in her own colours, D-213)
+            .chain(self.witch.meshes.iter().copied())
             .collect();
         (from..self.zrec.mesh_count())
             .filter_map(|i| self.zrec.mesh(i).map(|m| (i, m)))
@@ -7420,6 +7442,7 @@ impl Game {
         self.dogs_demo();
         // (for pictures, a robot to hack and a zombie to send it at, D-212)
         self.hack_demo();
+        self.witch_demo();
         // (for pictures, a friend's rescue from a robot's bubble, D-194)
         self.bubble_demo();
         // (for pictures, D-172's hands and doors)
@@ -7675,6 +7698,8 @@ impl Game {
         // (the robots' base: who is wanted, every base robot's mind, D-189)
         self.base_tick();
         self.troopers_tick();
+        // (the witch: her coming and going, her mind, walk and grip, D-213)
+        self.witch_tick();
         // (the robots' fire dogs: their minds, their trot, their flame, D-207)
         self.dogs_tick();
         // (the robots' bubbles pushed by their fields toward where their robots want them, D-194)
@@ -12514,6 +12539,7 @@ mod tests {
     mod trucks2;
     mod tyres;
     mod webs;
+    mod witch;
     mod workcars;
     mod works;
 

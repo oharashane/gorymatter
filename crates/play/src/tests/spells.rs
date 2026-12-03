@@ -175,7 +175,7 @@ fn every_row_of_the_spawn_list_comes_out() {
     let mut bad = Vec::new();
     for i in 0..n {
         let s = g.spells.list[i].clone();
-        if matches!(s.kind, Kind::Zombie | Kind::Spider) {
+        if matches!(s.kind, Kind::Zombie | Kind::Spider | Kind::Witch) {
             continue;
         }
         // (each on a fresh patch of the floor, 60 m apart, cast 12 m ahead)

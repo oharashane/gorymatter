@@ -1,0 +1,18 @@
+title: The witch
+kind: creature
+summary: A rare tall ragged figure in a hood who comes at night after a lot has gone on in the town, keeps out of sight, laughs in the distance and stacks little towers of stones; knock one down and she screams and comes for you, and only fire kills her.
+order: 345
+bodies: witch
+decisions: D-213
+words: witch, the witch, tower, omen
+files: crates/play/src/witch.rs train/witch.py
+tests: crates/play/src/tests/witch.rs
+films: train/runs/witch/*.mp4
+
+The witch began as an idea for later: "eventually i think we should add a witch, an ai controlled character that has the same dark spells available" [D-213]. The owner gave her a mood in five words, "i want a blair witch vibe" [D-213], and her rules in a few more: she "roams, rare, only appears after playing for a while, after lots of activity in the city, ignores the race track" [D-213]. So the world keeps a score of what goes on inside the highway, and only past it, and past a while of play, does she come, at night, at a roll of the dice of her own.
+
+She keeps to the dark and out of sight: "yes see glimpses of her" [D-213]. Anyone who looks her way and can see her makes her step out of their sight. What you mostly get of her is her laugh, as he asked: "i like the occasional laughing in the distance of she's in the area" [D-213].
+
+Her omens are little towers: "witches should leave little symbols / maybe debris it finds on the ground, it can stack into little towers, or create its own debris, as a very bad omen" [D-213]. She makes the stones in her hand and lays each one with her grip, and the stack stands or falls by itself. Knock one down and "it becomes imminent, after a scream" [D-213]: she screams and comes for whoever did it, herding the zombies near them.
+
+Her herd is the wand's herd spell, with the brake he asked for, "a rate limiter, throttle, cool down thingy" [D-213], and his "zombies facing corners, interesting" [D-213]: they walk to the corners of the walls and stand there facing in until she sends them, though their own walk turns some of them round better than others. Robots she leaves alone: "i don't think she should hack robots yet" [D-213]. Spiders run from her. Nothing hurts her but fire: "not sure how to kill her, something with fire" [D-213]. Her look is a first try of three for him to pick from.

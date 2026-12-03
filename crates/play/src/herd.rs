@@ -103,6 +103,11 @@ pub(crate) const MAUL_GAP: f32 = 0.08;
 /// one changes.
 const TELL_EVERY: u64 = 30;
 
+/// The witch's herd (D-213): her name and id as its caster, never a player's (an id the game never
+/// gives): held while she is here and alive (`Game::witch_holds`), let go when she is gone.
+pub(crate) const WITCH: &str = "\u{1}the witch";
+pub(crate) const WITCH_ID: u32 = u32::MAX;
+
 /// What an attack is at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Aim {
@@ -202,6 +207,11 @@ impl Herds {
     /// How many caster `by` holds.
     pub(crate) fn size_of(&self, by: &str) -> usize {
         self.held.values().filter(|h| h.by == by).count()
+    }
+
+    /// Every page to be told the herds again (the witch's casts and orders, D-213).
+    pub(crate) fn mark_changed(&mut self) {
+        self.changed = true;
     }
 }
 
@@ -583,6 +593,10 @@ impl Game {
         let mut casters: BTreeMap<String, (Option<usize>, usize)> = BTreeMap::new();
         for h in self.herd.held.values() {
             let e = casters.entry(h.by.clone()).or_insert_with(|| {
+                // (the witch is no player, D-213)
+                if h.id == WITCH_ID {
+                    return (None, 0);
+                }
                 let k = self
                     .players
                     .iter()
@@ -595,7 +609,15 @@ impl Game {
         // let go only when its caster leaves, dies or loses the wand: no fade with time or distance
         // (the owner, 2026-12-02: "big herds, no fade")
         let mut letgo: Vec<(u64, &'static str)> = Vec::new();
+        let witch_here = self.witch_holds();
         for (s, h) in self.herd.held.iter_mut() {
+            // (the witch's, while she is here and alive, D-213)
+            if h.id == WITCH_ID {
+                if !witch_here {
+                    letgo.push((*s, "the witch is gone"));
+                }
+                continue;
+            }
             let Some(k) = casters[&h.by].0 else {
                 letgo.push((*s, "its caster left"));
                 continue;
@@ -624,17 +646,21 @@ impl Game {
         for s in serials {
             let zi = index[&s];
             let h = self.herd.held[&s].clone();
-            let Some(k) = casters[&h.by].0 else { continue };
-            self.herd.owners[zi] = Some(k);
+            // (the witch's herd has no player for its caster, D-213)
+            let k = casters[&h.by].0;
+            if k.is_none() && h.id != WITCH_ID {
+                continue;
+            }
+            self.herd.owners[zi] = k;
             let Some((at, _)) = pose(&self.world, self.zombies[zi].body.parts[h::PELVIS]) else {
                 continue;
             };
-            if self.zombies[zi].eyes.on.is_some_and(|o| o.k == k) {
+            if self.zombies[zi].eyes.on.is_some_and(|o| Some(o.k) == k) {
                 self.zombies[zi].eyes.on = None;
             }
             // someone it would go after: the one attacked, or whoever sits in the car attacked
             let after = |g: &Game, j: usize| -> Option<eyes::Spot> {
-                if j == k {
+                if Some(j) == k {
                     return None;
                 }
                 let t = ks.iter().position(|&q| q == j)?;
@@ -756,11 +782,20 @@ impl Game {
                     Order::Go(p) => Some(Goal {
                         to: p + h.off,
                         run: self.zombies[zi].berserk_at.is_some_and(|b| tick >= b),
-                        there: THERE,
+                        // (the witch's walk right into their corners, D-213)
+                        there: if h.id == WITCH_ID {
+                            crate::witch::CORNER_THERE
+                        } else {
+                            THERE
+                        },
                         centre: p,
-                        round: h.off.length() + 0.5,
+                        round: if h.id == WITCH_ID {
+                            0.0
+                        } else {
+                            h.off.length() + 0.5
+                        },
                     }),
-                    Order::Follow => self.target_at(k).map(|c| {
+                    Order::Follow => k.and_then(|k| self.target_at(k)).map(|c| {
                         let off = spiral(h.slot + 1, SPREAD);
                         let off = off.normalize_or(Vec3::X) * (FOLLOW_OFF + off.length());
                         let to = c + off;
