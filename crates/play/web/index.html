@@ -3527,7 +3527,22 @@ const SOUNDS = {
     tone(out, t + 0.1, 1.5, 'square', 1650, 1900, 0.12); tone(out, t + 0.6, 1.2, 'sawtooth', 980, 620, 0.27);
     noise(out, t, 1.8, 'bandpass', 2600, 3, 0.54, 1500); noise(out, t + 1.0, 0.9, 'highpass', 3500, 1, 0.18);
   },
-  witch_step: (out, t) => { noise(out, t, 0.16, 'lowpass', 420, 0.8, 0.09, 200); noise(out, t + 0.03, 0.22, 'highpass', 3200, 1, 0.025); },
+  // since D-213's second addition she floats: `witch_step` is her cloak dragging on the ground, a soft
+  // rustle and hiss of cloth; a stone forming out of the air, a low grinding rumble with grit
+  // crackling; a stone laid on her tower, a dull knock and a hum let go; her fading, a breath of
+  // whispering air falling away (out) or rising (in); her draw, a low sucking swell of air toward her
+  witch_step: (out, t) => { noise(out, t, 0.32, 'highpass', 2600, 0.8, 0.03, 1800); noise(out, t + 0.02, 0.28, 'lowpass', 380, 0.8, 0.05, 240); },
+  witch_stone: (out, t) => {
+    noise(out, t, 0.95, 'lowpass', 160, 1.2, 0.3, 90, true); tone(out, t, 0.9, 'sawtooth', 52, 38, 0.06);
+    for (let i = 0; i < 6; i++) noise(out, t + 0.1 + i * 0.12, 0.05, 'bandpass', 2200 - i * 150, 4, 0.08);
+  },
+  witch_place: (out, t) => { noise(out, t, 0.12, 'bandpass', 700, 2, 0.35, 300); tone(out, t, 0.18, 'sine', 140, 70, 0.2); tone(out, t + 0.05, 0.6, 'sine', 220, 180, 0.03); },
+  witch_fade: (out, t, e) => {
+    const up = !(e && e.out);
+    noise(out, t, 2.2, 'bandpass', up ? 300 : 1400, 3, 0.06, up ? 1400 : 260, true);
+    tone(out, t, 2.0, 'sine', up ? 160 : 330, up ? 330 : 140, 0.025); noise(out, t + 0.4, 1.4, 'highpass', 5000, 1, 0.012);
+  },
+  witch_pull: (out, t) => { noise(out, t, 1.3, 'lowpass', 220, 1.5, 0.14, 900, true); tone(out, t, 1.2, 'sine', 58, 92, 0.05); },
   // the fire spell (D-188): a soft whoosh as something catches, a rising roar of air with a crackle on it
   ignite: (out, t) => { noise(out, t, 0.7, 'bandpass', 500, 0.8, 0.16, 1400); noise(out, t + 0.05, 0.5, 'lowpass', 300, 0.7, 0.12); noise(out, t + 0.2, 0.4, 'highpass', 3000, 1, 0.04); },
   // the wand machine (D-169): a relay's clack, the motor's whirr, the wand's clatter into the tray;
@@ -5331,6 +5346,78 @@ function updateFading() {
     F.set = true;
   }
 }
+// The witch fading (D-213's second addition; the owner: "she should be able to slowly fade away and
+// slowly fade back whenever she wishes"): the server says how seen she is, what she fades to and how
+// fast (`{"t": "witch", "a", "to", "r", "o", "lift"}`, at once when it changes and every 2 s), and
+// the page draws each of her parts and her cloak's rags that see-through, easing between, as the
+// bodies fading go (`o.fadeA`, D-130's addition: her batched parts in the see-through batch of their
+// shape, the rest drawn alone); faded, they cast no shadow. Her force on what it holds (`lift`: it,
+// and her right forearm) is a faint dark thread between them. A stone she forms grows out of the
+// air over `WITCH_GROW` s where it lies.
+const witchFade = { ids: [], a: 1, to: 1, r: 0.33, t0: 0, shown: -1, lift: null };
+const witchGrow = new Map(), WITCH_GROW = 0.6;
+const witchThread = new T.Line(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(16 * 3), 3)), new T.LineBasicMaterial({ color: 0x7a4ab8, transparent: true, opacity: 0.7, depthWrite: false }));
+witchThread.frustumCulled = false; witchThread.visible = false; scene.add(witchThread);
+function onWitch(m) {
+  witchFade.ids = Array.isArray(m.o) ? m.o : [];
+  witchFade.a = Number(m.a); witchFade.to = Number(m.to); witchFade.r = Number(m.r) || 0.33;
+  witchFade.t0 = performance.now(); witchFade.shown = -1;
+  witchFade.lift = Array.isArray(m.lift) ? m.lift : null;
+}
+function witchAlpha(o, a) {
+  if (!o) return;
+  wake(o); // (D-166)
+  const full = a >= 0.995;
+  if (full) delete o.fadeA; else o.fadeA = a;
+  const batched = o.bat ? o.bat.filter((e) => e.zombie).map((e) => e.m) : [];
+  o.group.traverse((m) => {
+    if (!m.isMesh || !m.material) return;
+    m.castShadow = full;
+    if (batched.includes(m)) return;
+    const mat = m.material;
+    if (mat.userData.witchFrom === undefined) mat.userData.witchFrom = { t: mat.transparent, o: mat.opacity, d: mat.depthWrite };
+    const f = mat.userData.witchFrom;
+    if (full) {
+      if (mat.transparent !== f.t || mat.depthWrite !== f.d) { mat.transparent = f.t; mat.depthWrite = f.d; mat.needsUpdate = true; }
+      mat.opacity = f.o;
+    } else {
+      if (!mat.transparent || mat.depthWrite) { mat.transparent = true; mat.depthWrite = false; mat.needsUpdate = true; }
+      mat.opacity = f.o * a;
+    }
+  });
+}
+const wtA = new T.Vector3(), wtB = new T.Vector3();
+function updateWitch() {
+  const W = witchFade, now = performance.now();
+  if (W.ids.length) {
+    const dt = (now - W.t0) / 1000;
+    const a = W.a < W.to ? Math.min(W.to, W.a + W.r * dt) : Math.max(W.to, W.a - W.r * dt);
+    if (Math.abs(a - W.shown) > 0.004) { W.shown = a; for (const id of W.ids) witchAlpha(objs.get(id), a); }
+  }
+  // her force's thread, sagging and trembling between her hand and what it holds
+  const h = W.lift && objs.get(W.lift[1]), s = W.lift && objs.get(W.lift[0]);
+  witchThread.visible = !!(h && s && W.shown > 0.05);
+  if (witchThread.visible) {
+    h.group.getWorldPosition(wtA); s.group.getWorldPosition(wtB);
+    const pos = witchThread.geometry.attributes.position, n = pos.count, t = now / 1000;
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1), sag = Math.sin(Math.PI * k) * 0.12, wob = Math.sin(t * 9 + k * 11) * 0.03 * Math.sin(Math.PI * k);
+      pos.setXYZ(i, wtA.x + (wtB.x - wtA.x) * k + wob, wtA.y + (wtB.y - wtA.y) * k - sag, wtA.z + (wtB.z - wtA.z) * k - wob);
+    }
+    pos.needsUpdate = true;
+    witchThread.material.opacity = 0.7 * W.shown;
+  }
+  // stones growing out of the air where they formed
+  for (const [id, g] of witchGrow) {
+    const o = objs.get(id);
+    if (!o) { if (now - g.made > 5000) witchGrow.delete(id); continue; }
+    if (g.t0 == null) g.t0 = now;
+    const k = Math.min(1, (now - g.t0) / (WITCH_GROW * 1000));
+    wake(o);
+    o.group.scale.setScalar(0.15 + 0.85 * k * k * (3 - 2 * k));
+    if (k >= 1) witchGrow.delete(id);
+  }
+}
 let puppetIndex = null;
 function puppetPart(who, name) {
   if (!puppetIndex) {
@@ -5393,7 +5480,7 @@ function updateSmears(dt) {
 }
 const TRUNK_PARTS = new Set(['pelvis', 'abdomen', 'chest']);
 function updateGore(dt) {
-  updateChunks(dt); updatePumps(dt); updateBleeders(dt); updateSmears(dt); ageStains(performance.now() / 1000); updateTurning(); updateFading();
+  updateChunks(dt); updatePumps(dt); updateBleeders(dt); updateSmears(dt); ageStains(performance.now() / 1000); updateTurning(); updateFading(); updateWitch();
   updateLanded(dt); // (D-97)
 }
 // (the tests: what the gore has out now)
@@ -6179,6 +6266,11 @@ function onEvent(e) {
   if (e.k === 'thrust') { airOf.set(e.veh, e.air); fansOf.set(e.veh, !!e.fans); thrustNow.set(e.veh, { on: e.on, lift: e.lift || [0, 0, 0, 0], ms: performance.now() }); return; }
   if (e.k === 'skid') { skidAt(e); return; }
   if (e.k === 'land') burst(gore, e.at, 24, 2.5, [0, 0.3, 0], 1, DUST, 1.2, 1, { size: 0.09, drag: 2 });
+  // the witch (D-213's second addition): a stone forming out of the air in a swirl of dark grit, one
+  // laid on her tower, her fading in or out in wisps
+  if (e.k === 'witch_stone') { if (typeof e.o === 'number') witchGrow.set(e.o, { made: performance.now(), t0: null }); burst(gore, e.at, 40, 1.6, [0, 0.9, 0], 1, [0.16, 0.13, 0.17], 1.1, -0.4, { size: 0.08, drag: 2.2 }); burst(gore, e.at, 16, 2.2, [0, 0.4, 0], 1, DUST, 0.9, 2, { size: 0.06, drag: 2 }); }
+  if (e.k === 'witch_place') burst(gore, e.at, 14, 1.0, [0, 0.3, 0], 1, DUST, 0.8, 1.5, { size: 0.06, drag: 2 });
+  if (e.k === 'witch_fade') burst(gore, e.at, 28, 0.7, [0, 0.6, 0], 1, [0.07, 0.06, 0.08], 2.2, -0.3, { size: 0.11, drag: 1.4 });
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
   if (e.k === 'links') links = e.links;
@@ -7353,6 +7445,9 @@ function connect() {
       onHack(m);
     } else if (m.t === 'hack_end') {
       onHackEnd(m);
+    } else if (m.t === 'witch') {
+      // how seen the witch is, and what her force holds (D-213's second addition)
+      onWitch(m);
     } else if (m.t === 'herds') {
       // who holds which zombie (D-211): [serial, caster's id, order]
       onHerds(Array.isArray(m.h) ? m.h : []);

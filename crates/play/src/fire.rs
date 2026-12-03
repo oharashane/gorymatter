@@ -1150,6 +1150,11 @@ impl Game {
             for &p in &w.body.parts {
                 m.insert(p, Owner::Flesh(first));
             }
+            // (and her cloak dragging behind her: what burns under it catches her, D-213's second
+            // addition)
+            for &(_, b) in w.cloak.strips.iter().flatten() {
+                m.insert(b, Owner::Flesh(first));
+            }
         }
         self.fire.by_body = m;
     }

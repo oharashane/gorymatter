@@ -1176,7 +1176,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`Coven::draw`, a hash); tests see her only with `witch.on = Some(true)` and call her with
   `witch_comes`; `witch.odds` and `come_at` force her coming. Her body is flesh to the fire
   (`fire_bodies`, `fire_on_flesh` → `witch_burns`). `PLAY_WITCH`, `PLAY_WITCH_TOWER`, `PLAY_WITCH_HERD`
-  (`train/runs/witch/scenes.sh`) film her; `PLAY_WITCH_TOUCH=1` turns on her touch that kills (off: a
-  kill by rule, for the owner) and `PLAY_WITCH_RISE=1` the robots' get-up for her. Her corner zombies
+  (`train/runs/witch/scenes.sh`) film her. Since D-213's second addition she floats on her own force
+  (`witch_hover`, no balance assist, rises again by herself), her cloak is light linked boxes held at
+  her hips by impulses (`witch_cloak_hold`: never a point impulse at a thin link's end, Jolt refuses
+  the spin), she fades (`witch_fade`, faded = unseen but solid, burning shows her), kills nobody
+  herself (no touch) and draws players through their walk's `wish` (`witch_drawn`) and bodies by
+  impulses (`witch_draw`, the `witch_pull` rows); her stones form beside her and her force carries
+  them (`witch_hold`, stages up/across/down). Her corner zombies
   stop walking before D-61's stuck rule could take them (`HEADWAY_IN`, `TURN_FOR`).
 - `cargo fmt` before committing.

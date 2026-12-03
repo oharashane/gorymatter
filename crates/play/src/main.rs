@@ -7949,6 +7949,8 @@ impl Game {
             return;
         };
         let (floor, carry, carried, reference) = self.ride_floor(k, feet);
+        // (the witch's draw on your feet, D-213's second addition)
+        let drawn = self.witch_drawn(self.players[k].id);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -8016,6 +8018,9 @@ impl Game {
                 }
             }
         }
+        // drawn toward the witch (D-213's second addition): your feet go her way at the draw's
+        // speed, your own walk added to it (so you walk away against it)
+        wish += drawn;
         let mut vel = p.vel;
         if let Some(h) = hop {
             vel.x = h.x;
