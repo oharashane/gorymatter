@@ -4246,9 +4246,12 @@ impl Game {
                         // one spawned by a spell, berserk, runs at them from anywhere (D-177's
                         // addition)
                         let gap = d.length();
-                        // (held by a caster, berserk too, D-211's first addition)
+                        // (held by a caster, berserk too, D-211's first addition; the witch's,
+                        // sent from her corners, once it has walked out of its corner: running,
+                        // they could not turn out of them, D-213)
                         let berserk = z.berserk_at.is_some_and(|t| self.tick >= t)
-                            || self.herd.berserk_held(zi, z.serial);
+                            || (self.herd.berserk_held(zi, z.serial)
+                                && !self.witch.walking_out(z.serial, at));
                         let charge = berserk
                             || (z.runner
                                 && (gap < self.run_near

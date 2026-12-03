@@ -124,6 +124,13 @@ pub(crate) const SHAKE_TURN: f32 = 0.5;
 pub(crate) const WITCH: &str = "\u{1}the witch";
 pub(crate) const WITCH_ID: u32 = u32::MAX;
 
+/// A zombie of the witch's going to a place (her corners, or standing where she left it): it walks,
+/// not berserk (D-213: running to its corner it overshot, milled about and stood at its corner in 2
+/// of 4 a minute on); sent at someone, it is berserk as any held one (D-211's first addition).
+pub(crate) fn witch_walks(h: &Held) -> bool {
+    h.id == WITCH_ID && matches!(h.order, Order::Go(_))
+}
+
 /// What an attack is at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Aim {
@@ -231,7 +238,7 @@ impl Herds {
     }
 
     /// Whether a held zombie is berserk (D-211's first addition: always, but in a measure of the pace
-    /// before).
+    /// before; the witch's walking to her corners or standing in them not, `witch_walks`).
     pub(crate) fn berserk(&self) -> bool {
         !self.calm
     }
@@ -244,6 +251,7 @@ impl Herds {
         self.berserk()
             && self.held.get(&serial).is_some_and(|h| {
                 !(matches!(h.order, Order::Attack(Aim::Vehicle(_))) && self.goal(zi).is_none())
+                    && !witch_walks(h)
             })
     }
 
@@ -957,7 +965,9 @@ impl Game {
             // (held, it is berserk, D-211's first addition, the owner: "oh any zombie she controls
             // (or players control) should move quickly (berserk mode)": it runs to its goal as a
             // berserk one does, wherever it is)
-            goal.run |= self.herd.berserk();
+            // (the witch's, to her corners, walk: running there they overshot and milled about,
+            // D-213; berserk once she sends them)
+            goal.run |= self.herd.berserk() && !witch_walks(&h);
             // drawn off its order: someone it sees near, or a sound near, at its own chance
             let z = &self.zombies[zi];
             let sees = z

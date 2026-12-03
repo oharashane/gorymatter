@@ -175,6 +175,9 @@ const WALK_IN: f32 = 1.2;
 /// stepped off it).
 const HEADWAY_IN: f32 = crate::stuck::STILL_FOR - 8.0;
 const TURN_FOR: f32 = 6.0;
+/// One of her herd she has sent walks this far (m) from where it stood, then runs (berserk, D-211's
+/// first addition): running from its corner it could not turn out of it.
+const WALK_OUT: f32 = 2.0;
 /// Nearer its corner than this (m) a zombie of hers stops turning: its turning steps take it in,
 /// and jammed in a corner it could not turn round to go when she sends it.
 const CORNER_CLOSE: f32 = 1.1;
@@ -380,6 +383,8 @@ pub(crate) struct Coven {
     pub(crate) casts: Vec<(u64, usize)>,
     /// Each of her herd's corner, by the zombie's serial.
     pub(crate) corner_of: std::collections::BTreeMap<u64, Cornered>,
+    /// Where each of her herd stood when she sent it, till it has walked `WALK_OUT` from there.
+    sent_from: std::collections::BTreeMap<u64, Vec3>,
     pub(crate) burnt: Option<(u64, f32)>,
     pub(crate) laughs: u32,
     pub(crate) demo: bool,
@@ -387,6 +392,19 @@ pub(crate) struct Coven {
 }
 
 impl Coven {
+    /// Whether zombie `serial` of her herd, sent, is still walking out of its corner (not yet
+    /// `WALK_OUT` from where it stood; not berserk till then).
+    pub(crate) fn walking_out(&mut self, serial: u64, at: Vec3) -> bool {
+        let Some(from) = self.sent_from.get(&serial) else {
+            return false;
+        };
+        if (at - *from).with_y(0.0).length() < WALK_OUT {
+            return true;
+        }
+        self.sent_from.remove(&serial);
+        false
+    }
+
     /// A number in [0, 1) of hers.
     fn draw(&mut self, tick: u64) -> f32 {
         self.draws += 1;
@@ -2094,11 +2112,19 @@ impl Game {
     /// Her herd sent at player `id`.
     pub(crate) fn witch_send(&mut self, id: u32) {
         let mut n = 0;
-        for h in self.herd.held.values_mut() {
+        for (s, h) in self.herd.held.iter_mut() {
             if h.id == herd::WITCH_ID && h.order != Order::Attack(Aim::Player(id)) {
                 h.order = Order::Attack(Aim::Player(id));
                 h.distracted = 0;
                 n += 1;
+                if let Some(at) = self
+                    .zombies
+                    .iter()
+                    .find(|z| z.serial == *s)
+                    .and_then(|z| pose(&self.world, z.body.parts[h::PELVIS]))
+                {
+                    self.witch.sent_from.insert(*s, at.0);
+                }
             }
         }
         if n > 0 {
