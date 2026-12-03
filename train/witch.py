@@ -44,6 +44,15 @@ LOOKS = {
         "hood": True, "veil": False, "hair_len": 0.0, "eyes": True,
         "hem": 1.2, "waist": 0.14, "hip": 0.17, "shoulder": 0.17, "sleeve": 0.10, "finger": 0.13,
         "tatters": 36, "strips": 0, "legs": False, "rag_len": (0.1, 0.32),
+        # (D-213's fourth addition, the owner: "her shape from full side profile looks odd": a
+        # side to her. Her trunk deeper front to back (`torso_z`); a mantle over her shoulders
+        # rounding down into the cloak behind (`mantle`: its top and bottom heights, its radius
+        # at the bottom, how far back its middle is); her robe one bell from her hips to a hem
+        # near the floor, each leg drawing its half (`bell`: radius at the hips, at the knees,
+        # at the hem; `bell_z` front to back, `bell_back` its middle back); her head and hood
+        # leaning forward (`lean`, rad, about the neck) and the hood deeper (`hood_z`))
+        "torso_z": 0.92, "mantle": (0.68, 0.34, 0.25, 0.05), "bell": (0.19, 0.25, 0.34),
+        "bell_z": 0.88, "bell_back": 0.03, "hem_bell": 1.22, "lean": 0.35, "hood_z": 0.2,
     },
     "veil": {
         "robe": (24, 24, 26), "rag": (70, 68, 64), "dark": (14, 14, 15), "skin": (176, 172, 158),
@@ -81,6 +90,23 @@ def ellipse_frustum(m, y0, y1, c0, c1, r0, r1, col, n=12, z_scale=0.75, ragged=0
         m.quad(hi[k], hi[j], lo[j], lo[k], col)
 
 
+def half_bell(m, y0, y1, r0, r1, side, col, n=8, z_scale=0.88, zc=0.0, ragged=0.0):
+    """The `side` (+1 left, -1 right) half of a ring of quads about the body's middle from height
+    y0 (radius r0) to y1 (r1), squashed front to back by `z_scale`, its middle `zc` along z; open
+    at the middle front and back, where the other leg's half meets it. Both faces."""
+    lo, hi = [], []
+    for k in range(n + 1):
+        a = math.pi * k / n
+        drop = RNG.uniform(0, ragged) if ragged and 0 < k < n else 0.0
+        x0, z0 = side * r0 * math.sin(a), zc + r0 * z_scale * math.cos(a)
+        x1, z1 = side * r1 * math.sin(a), zc + r1 * z_scale * math.cos(a)
+        lo.append((x0, y0 - drop, z0))
+        hi.append((x1, y1, z1))
+    for k in range(n):
+        m.quad(lo[k], lo[k + 1], hi[k + 1], hi[k], col)
+        m.quad(hi[k], hi[k + 1], lo[k + 1], lo[k], col)
+
+
 def tatter(m, top, length, width, col, lean=(0.0, 0.0)):
     """A strip of cloth hanging from `top`, both faces."""
     x, y, z = top
@@ -100,13 +126,29 @@ def pelvis(m):
 
 
 def abdomen(m):
-    ellipse_frustum(m, 0.07, 0.31, (0, -0.01), (0, -0.02), L["waist"], L["waist"] + 0.01, L["robe"])
+    ellipse_frustum(m, 0.07, 0.31, (0, -0.01), (0, -0.02), L["waist"], L["waist"] + 0.01, L["robe"],
+                    z_scale=L.get("torso_z", 0.75))
 
 
 def chest(m):
     s = L["shoulder"]
-    ellipse_frustum(m, 0.27, 0.58, (0, -0.02), (0, -0.03), L["waist"] + 0.01, s, L["robe"])
-    ellipse_frustum(m, 0.58, 0.64, (0, -0.03), (0, -0.03), s, 0.06, L["robe"], n=10)
+    zs = L.get("torso_z", 0.75)
+    ellipse_frustum(m, 0.27, 0.58, (0, -0.02), (0, -0.03), L["waist"] + 0.01, s, L["robe"],
+                    z_scale=zs)
+    ellipse_frustum(m, 0.58, 0.64, (0, -0.03), (0, -0.03), s, 0.06, L["robe"], n=10, z_scale=zs)
+    if L.get("mantle"):
+        # a mantle from her neck over her shoulders, rounding down behind into the cloak, its
+        # hem torn, a few rags from it
+        top, low, r, back = L["mantle"]
+        # (a high collar behind her neck, up into her hood leaning forward, so no gap shows there)
+        ellipse_frustum(m, 0.6, 0.84, (0, -0.05), (0, -0.07), 0.13, 0.11, L["robe"], n=12,
+                        z_scale=1.0)
+        ellipse_frustum(m, low, top, (0, -back), (0, -0.03), r, 0.07, L["robe"], n=16,
+                        z_scale=0.95, ragged=0.05)
+        for k in range(8):
+            a = 2 * math.pi * (k + 0.5) / 8
+            tatter(m, (r * math.sin(a), low + 0.01, -back + r * 0.95 * math.cos(a)),
+                   RNG.uniform(0.06, 0.16), 0.05, L["rag"])
     # a shawl's torn ends hanging over the chest and back
     for k in range(L["tatters"] // 3):
         x = RNG.uniform(-s, s)
@@ -119,14 +161,33 @@ def chest(m):
 
 
 def head(m):
+    start = len(m.tris)
+    head_parts(m)
+    lean = L.get("lean", 0.0)
+    if lean:
+        # her head and hood leaning forward about the neck (0, 0.72, -0.02): +y toward +z
+        c, s_ = math.cos(lean), math.sin(lean)
+
+        def turn(p):
+            y, z = p[1] - 0.72, p[2] + 0.02
+            return (p[0], 0.72 + y * c - z * s_, -0.02 + y * s_ + z * c)
+
+        m.tris[start:] = [(turn(a), turn(b), turn(c_), col) for (a, b, c_, col) in m.tris[start:]]
+
+
+def head_parts(m):
     cy = 0.89
     if L["hood"]:
         # the hood: a shell open at the front, its point falling back, its skirt on the shoulders
         def opening(p):
             return p[2] > 0.04 and abs(p[0]) < 0.085 and -0.13 < p[1] - cy < 0.07
-        m.shell((0, cy, -0.01), (0.135, 0.165, 0.16), L["robe"], hole=opening, n=14, k=9)
-        m.shell((0, cy, -0.01), (0.13, 0.16, 0.155), L["dark"], hole=opening, inward=True, n=14, k=9)
-        m.cylinder((0, cy + 0.12, -0.08), (0, cy + 0.05, -0.24), 0.05, L["robe"], n=6, r1=0.005)
+        hz = L.get("hood_z", 0.16)
+        zc = -0.01 - (hz - 0.16)
+        m.shell((0, cy, zc), (0.135, 0.165, hz), L["robe"], hole=opening, n=14, k=9)
+        m.shell((0, cy, zc), (0.13, 0.16, hz - 0.005), L["dark"], hole=opening, inward=True, n=14,
+                k=9)
+        m.cylinder((0, cy + 0.12, zc - 0.07), (0, cy + 0.04, zc - 0.25), 0.05, L["robe"], n=6,
+                   r1=0.005)
         ellipse_frustum(m, 0.70, 0.80, (0, -0.02), (0, -0.01), 0.17, 0.12, L["robe"], n=12)
         # the face deep in it: shadow, and the eyes as two faint points
         m.ellipsoid((0, cy - 0.02, 0.02), (0.075, 0.1, 0.06), L["face"])
@@ -179,6 +240,11 @@ def forearm(m, s):
 
 def thigh(m, s):
     x = s * 0.10
+    if L.get("bell"):
+        # her half of the robe's bell, hips to knees
+        r0, r1, _ = L["bell"]
+        half_bell(m, -0.47, 0.02, r1, r0, s, L["robe"], z_scale=L["bell_z"], zc=-L["bell_back"])
+        return
     # the robe's skirt about this leg, its inner side meeting the other leg's
     ellipse_frustum(m, -0.47, -0.02, (x + s * 0.02, 0.0), (x * 0.4, 0.0), L["hip"] + 0.01,
                     L["hip"] - 0.01, L["robe"], n=10, z_scale=0.9)
@@ -186,6 +252,20 @@ def thigh(m, s):
 
 def shin(m, s):
     x = s * 0.10
+    if L.get("bell"):
+        # her half of the robe's bell, knees to a torn hem near the floor, rags below it
+        _, r1, r2 = L["bell"]
+        hem = -L["hem_bell"]
+        half_bell(m, hem, -0.46, r2, r1, s, L["robe"], n=10, z_scale=L["bell_z"],
+                  zc=-L["bell_back"], ragged=0.08)
+        lo, hi = L.get("rag_len", (0.04, 0.16))
+        n = L["tatters"] // 2
+        for k in range(n):
+            a = math.pi * (k + 0.5) / n
+            tatter(m, (s * r2 * math.sin(a), hem + 0.02,
+                       -L["bell_back"] + r2 * L["bell_z"] * math.cos(a)),
+                   RNG.uniform(lo, hi) * 0.3, 0.04, L["rag"])
+        return
     hem = -0.47 - (L["hem"] - 0.47) * 0.85
     ellipse_frustum(m, hem, -0.46, (x + s * 0.035, 0.0), (x + s * 0.02, 0.0), L["hip"] + 0.04,
                     L["hip"] + 0.01, L["robe"], n=10, z_scale=0.9, ragged=0.08)

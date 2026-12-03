@@ -31,7 +31,7 @@
 //!   moving unseen, before showing herself); faded she is still there and solid (blows, rounds and
 //!   fire meet her) but unseen (no glimpse counts under `SEEN_ALPHA`); burning, she cannot stay
 //!   faded: the fire shows her (`BURN_FADE_SECS`). The page draws her see-through (D-213's third
-//!   addition): `DRAWN`'s 85% opaque shown, 15% faded, whole while burning.
+//!   and fourth additions): `DRAWN`'s 80% opaque shown and burning, 7% faded.
 //! - **Her draw** (`witch_draw`): a slight pull toward her on players (their feet drawn at up to
 //!   the world's `witch_pull` m/s at her side), and on everything loose that moves, zombies and
 //!   vehicles (as many m/s² of their own weight), fading to nothing at `witch_pull_reach` m: enough
@@ -284,11 +284,11 @@ const CLOAK_MOST: f32 = 120.0;
 /// her; burning she shows within `BURN_FADE_SECS` s and cannot fade.
 pub(crate) const FADE_SECS: f32 = 3.0;
 /// How see-through the page draws her (D-213's third addition, the owner: "let's have her at 85%
-/// opaque when visible and %15 when invisible, and yes still physical solid"): her opacity fully
-/// faded and fully shown, eased between as her fade goes; burning or dead (the fire shows her) she
-/// is drawn whole, `DRAWN_BURNING`.
-pub(crate) const DRAWN: [f32; 2] = [0.15, 0.85];
-pub(crate) const DRAWN_BURNING: f32 = 1.0;
+/// opaque when visible and %15 when invisible, and yes still physical solid"; its fourth: "let's
+/// change the percentages to 80 and 7 / when she's burning she should remain 80%"): her opacity
+/// fully faded and fully shown, eased between as her fade goes; burning or dead the fire shows her
+/// (her fade goes to 1), so 80%.
+pub(crate) const DRAWN: [f32; 2] = [0.07, 0.80];
 pub(crate) const SEEN_ALPHA: f32 = 0.35;
 const BURN_FADE_SECS: f32 = 0.6;
 /// Her draw (the owner: "maybe a slight pulling sucking draw when close that can pull players (or
@@ -487,14 +487,10 @@ impl Witch {
         tick < self.alight + (2.0 / DT) as u64 || self.dead.is_some()
     }
 
-    /// Her opacity on the page fully faded and fully shown (D-213's third addition): `DRAWN`, or
-    /// shown whole while the fire shows her.
-    pub(crate) fn drawn(&self, tick: u64) -> [f32; 2] {
-        if self.shown_by_fire(tick) {
-            [DRAWN[0], DRAWN_BURNING]
-        } else {
-            DRAWN
-        }
+    /// Her opacity on the page fully faded and fully shown (D-213's third addition): `DRAWN`,
+    /// burning too (its fourth: "when she's burning she should remain 80%").
+    pub(crate) fn drawn(&self, _tick: u64) -> [f32; 2] {
+        DRAWN
     }
 }
 

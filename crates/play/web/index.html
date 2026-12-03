@@ -5352,17 +5352,17 @@ function updateFading() {
 // fast (`{"t": "witch", "a", "to", "r", "o", "draw", "lift"}`, at once when it changes and every 2 s),
 // and the page draws each of her parts and her cloak see-through, easing between. Since D-213's third
 // addition (the owner: "let's have her at 85% opaque when visible and %15 when invisible, and yes
-// still physical solid") she is drawn at `draw[0] + (draw[1] - draw[0]) * a`: 0.85 shown, 0.15
-// faded, whole while she burns (the fire shows her; whole, she is drawn with the solid things and
-// the flames over her sort as over anything solid). Her parts are never in the batches (`o.witch`):
+// still physical solid") she is drawn at `draw[0] + (draw[1] - draw[0]) * a`; since its fourth ("let's
+// change the percentages to 80 and 7 / when she's burning she should remain 80%") 0.80 shown and
+// burning, 0.07 faded. Her parts are never in the batches (`o.witch`):
 // each is drawn alone so it sorts by where it is, and see-through they go first among the
-// see-through things (`WITCH_ORDER`), so glass, glows, flames and smoke in front of her draw over her
-// and those behind her are seen through her. Mostly there (half or more) she writes depth, so her
+// see-through things (`WITCH_ORDER`), so glass, glows, flames (renderOrder 3) and smoke in front of her
+// and on her draw over her and those behind her are seen through her. Mostly there (half or more) she writes depth, so her
 // own parts and her cloak's folds do not show through one another and she casts her shadow; a
 // faint ghost does not, cuts nothing out of what is behind her and casts none. Her force on what
 // it holds (`lift`: it, and her right forearm) is a faint dark thread between them. A stone she
 // forms grows out of the air over `WITCH_GROW` s where it lies.
-const witchFade = { ids: [], a: 0, to: 0, r: 0.33, t0: 0, shown: -1, lo: 0.15, hi: 0.85, lift: null };
+const witchFade = { ids: [], a: 0, to: 0, r: 0.33, t0: 0, shown: -1, lo: 0.07, hi: 0.80, lift: null };
 const witchGrow = new Map(), WITCH_GROW = 0.6, WITCH_ORDER = -1;
 const witchThread = new T.Line(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(16 * 3), 3)), new T.LineBasicMaterial({ color: 0x7a4ab8, transparent: true, opacity: 0.7, depthWrite: false }));
 witchThread.frustumCulled = false; witchThread.visible = false; scene.add(witchThread);
@@ -5408,18 +5408,65 @@ function witchObjNew(O, parts) {
 }
 // Her cloak (D-213's third addition, the owner: "should just be one larger dark strip, no feet"):
 // one wide strip of cloth bodies on the server, its links in order (`cloak`); drawn as one sheet
-// through them, double-sided, its rows where the links meet, gathered a little at her shoulders, a
-// soft fold across it, its hem torn short (never past the cloth itself).
-const WC_COLS = 9, WC_TOP = 0.78, WC_FOLD = 0.018;
+// through them, double-sided, gathered a little at her shoulders, a soft fold across it, its hem
+// torn short (never past the cloth itself). Since its fourth addition (the owner: "her shape from
+// full side profile looks odd") it drapes: a smooth curve through where the links meet (`WC_SUB`
+// rows a link), its edges wrapped forward round her where it hangs (`WC_WRAP`, most at her
+// shoulders), and laid over her as she is drawn: each point of it kept at least `WC_OVER` m behind
+// the back of her drawn meshes at its height and across (`witchBack`, a grid in her pelvis's frame
+// made from her meshes every `WB_EVERY` frames), so it falls from her shoulders over her mantle and
+// down the bell of her robe to the ground, never through her.
+const WC_COLS = 9, WC_TOP = 0.78, WC_FOLD = 0.018, WC_SUB = 3, WC_WRAP = [0.15, 0.05], WC_OVER = 0.025;
 const witchCloak = { links: new Map(), mesh: null, rows: 0, tear: [] };
 const wcP = new T.Vector3(), wcU = new T.Vector3(), wcX = new T.Vector3(), wcN = new T.Vector3(), wcA = new T.Vector3();
+const wcF = new T.Vector3(), wcL = new T.Vector3(), wcQ = new T.Quaternion(), wcQi = new T.Quaternion(), wcO = new T.Vector3();
+// the back of her as drawn: in her pelvis's frame, for each column across (x) and band of height
+// (y), how far behind her middle her meshes reach (-1: nothing there)
+const WB_X = [-0.35, 0.07, 10], WB_Y = [-1.45, 0.05, 50], WB_EVERY = 12;
+const witchBack = { d: new Float32Array(WB_X[2] * WB_Y[2]), frame: -1e9, ok: false };
+function witchBackMake(pelvis) {
+  const B = witchBack, d = B.d, v = new T.Vector3();
+  d.fill(-1);
+  wcQi.copy(pelvis.group.quaternion).invert();
+  for (const id of witchFade.ids) {
+    const o = objs.get(id);
+    if (!o || witchCloak.links.has(id)) continue;
+    o.group.updateMatrixWorld(true);
+    o.group.traverse((m) => {
+      if (!m.isMesh || !m.visible || !m.geometry || !m.geometry.attributes.position) return;
+      const pos = m.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).sub(pelvis.group.position).applyQuaternion(wcQi);
+        const bx = Math.floor((v.x - WB_X[0]) / WB_X[1]), by = Math.floor((v.y - WB_Y[0]) / WB_Y[1]);
+        if (bx < 0 || bx >= WB_X[2] || by < 0 || by >= WB_Y[2]) continue;
+        const k = by * WB_X[2] + bx;
+        if (-v.z > d[k]) d[k] = -v.z;
+      }
+    });
+  }
+  // (each band also as deep as the bands next to it, so the cloth does not catch between them)
+  const c = Float32Array.from(d);
+  for (let by = 0; by < WB_Y[2]; by++) for (let bx = 0; bx < WB_X[2]; bx++) {
+    let most = c[by * WB_X[2] + bx];
+    if (by > 0) most = Math.max(most, c[(by - 1) * WB_X[2] + bx]);
+    if (by < WB_Y[2] - 1) most = Math.max(most, c[(by + 1) * WB_X[2] + bx]);
+    d[by * WB_X[2] + bx] = most;
+  }
+  B.frame = frameN; B.ok = true;
+}
+// a point on a Catmull-Rom curve through p0..p3 at t between p1 and p2
+function wcCurve(out, p0, p1, p2, p3, t) {
+  const t2 = t * t, t3 = t2 * t;
+  for (const k of ['x', 'y', 'z']) out[k] = 0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3);
+  return out;
+}
 function witchCloakSheet(op) {
   const C = witchCloak;
   const list = [];
   for (const [id, L] of C.links) { const o = objs.get(id); if (!o) C.links.delete(id); else list.push([L.j, o, L]); }
   if (!list.length) { if (C.mesh) C.mesh.visible = false; return; }
   list.sort((a, b) => a[0] - b[0]);
-  const n = list.length, R = n + 1;
+  const n = list.length, R = n * WC_SUB + 1;
   if (!C.mesh || C.rows !== R) {
     if (C.mesh) { scene.remove(C.mesh); C.mesh.geometry.dispose(); }
     const g = new T.BufferGeometry(), idx = [];
@@ -5432,7 +5479,7 @@ function witchCloakSheet(op) {
     for (let c = 0; c < WC_COLS; c++) C.tear.push(c === 0 || c === WC_COLS - 1 ? 0.03 : 0.02 + 0.16 * Math.abs(Math.sin(c * 2.39 + 0.7)));
     scene.add(C.mesh);
   }
-  // each link's top and bottom (its length along its own y) and its across (its x)
+  // where the links meet (each link's length along its own y) and their acrosses (their x)
   const geo = list[0][1].group.children.find((m) => m.isMesh)?.geometry?.parameters || { width: 0.5, height: 0.4 };
   const half = geo.height / 2, W = geo.width;
   const ends = [], xs = [];
@@ -5441,28 +5488,57 @@ function witchCloakSheet(op) {
     ends.push([o.group.position.clone().addScaledVector(wcU, half), o.group.position.clone().addScaledVector(wcU, -half)]);
     xs.push(new T.Vector3(1, 0, 0).applyQuaternion(o.group.quaternion));
   }
+  const joints = [], jx = [];
+  for (let r = 0; r <= n; r++) {
+    joints.push(r === 0 ? ends[0][0] : r === n ? ends[n - 1][1] : ends[r - 1][1].clone().add(ends[r][0]).multiplyScalar(0.5));
+    jx.push(r === 0 ? xs[0] : r === n ? xs[n - 1] : xs[r - 1].clone().add(xs[r]).normalize());
+  }
+  // the rows: a smooth curve through the joints, `WC_SUB` a link
   const rows = [];
   for (let r = 0; r < R; r++) {
-    const p = r === 0 ? ends[0][0].clone() : r === n ? ends[n - 1][1].clone() : ends[r - 1][1].clone().add(ends[r][0]).multiplyScalar(0.5);
-    const x = r === 0 ? xs[0].clone() : r === n ? xs[n - 1].clone() : xs[r - 1].clone().add(xs[r]).normalize();
+    const k = Math.min(n - 1, Math.floor(r / WC_SUB)), t = r === R - 1 ? 1 : (r - k * WC_SUB) / WC_SUB;
+    const p = wcCurve(new T.Vector3(), joints[Math.max(0, k - 1)], joints[k], joints[k + 1], joints[Math.min(n, k + 2)], t);
+    const x = jx[k].clone().lerp(jx[k + 1], t).normalize();
     rows.push([p, x]);
+  }
+  // her frame (her pelvis, her first object) and the back of her as drawn
+  const pelvis = objs.get(witchFade.ids[0]);
+  const framed = pelvis && !witchCloak.links.has(witchFade.ids[0]);
+  if (framed && frameN - witchBack.frame >= WB_EVERY) witchBackMake(pelvis);
+  if (framed) {
+    wcQ.copy(pelvis.group.quaternion); wcQi.copy(wcQ).invert();
+    wcF.set(0, 0, 1).applyQuaternion(wcQ).setY(0).normalize();
   }
   // (the sheet about its middle, for the sorting of the see-through)
   const mid = wcA.set(0, 0, 0);
   for (const [p] of rows) mid.add(p);
   mid.multiplyScalar(1 / R);
   C.mesh.position.copy(mid);
-  const pos = C.mesh.geometry.attributes.position;
+  const pos = C.mesh.geometry.attributes.position, B = witchBack.d;
+  const top = rows[0][0].y, low = Math.min(...rows.map((q) => q[0].y));
   for (let r = 0; r < R; r++) {
     const [p, x] = rows[r];
     const up = wcU.subVectors(rows[Math.max(0, r - 1)][0], rows[Math.min(R - 1, r + 1)][0]).normalize();
     wcN.crossVectors(x, up).normalize();
-    const wide = W * (r === 0 ? WC_TOP : 1);
+    const wide = W * (r === 0 ? WC_TOP : r === 1 ? (1 + WC_TOP) / 2 : 1);
+    // (wrapped forward round her where it hangs, most at the top, none where it lies)
+    const h = top > low ? (p.y - low) / (top - low) : 0;
+    const wrap = framed ? (WC_WRAP[1] + (WC_WRAP[0] - WC_WRAP[1]) * h) * Math.abs(up.y) : 0;
     for (let c = 0; c < WC_COLS; c++) {
       const u = c / (WC_COLS - 1) * 2 - 1;
-      wcP.copy(p).addScaledVector(x, u * wide / 2).addScaledVector(wcN, WC_FOLD * Math.sin(u * Math.PI * 2 + r * 0.9));
+      wcP.copy(p).addScaledVector(x, u * wide / 2).addScaledVector(wcN, WC_FOLD * Math.sin(u * Math.PI * 2 + r * 0.9 / WC_SUB));
+      if (wrap) wcP.addScaledVector(wcF, wrap * u * u);
       // (the hem torn short: back toward the row before by its tear, never past the cloth)
-      if (r === n) wcP.addScaledVector(wcX.subVectors(rows[n - 1][0], p), Math.min(0.9, C.tear[c] / (2 * half)));
+      if (r === R - 1) wcP.addScaledVector(wcX.subVectors(rows[R - 2][0], p).normalize(), Math.min(0.9 * 2 * half, C.tear[c]));
+      // (laid over her: at least `WC_OVER` behind the back of her as drawn there)
+      if (framed && witchBack.ok) {
+        wcL.copy(wcP).sub(pelvis.group.position).applyQuaternion(wcQi);
+        const bx = Math.floor((wcL.x - WB_X[0]) / WB_X[1]), by = Math.floor((wcL.y - WB_Y[0]) / WB_Y[1]);
+        if (bx >= 0 && bx < WB_X[2] && by >= 0 && by < WB_Y[2]) {
+          const d = B[by * WB_X[2] + bx];
+          if (d >= 0 && wcL.z > -(d + WC_OVER) && wcL.z < 0.15) { wcL.z = -(d + WC_OVER); wcP.copy(wcL).applyQuaternion(wcQ).add(pelvis.group.position); }
+        }
+      }
       pos.setXYZ(r * WC_COLS + c, wcP.x - mid.x, wcP.y - mid.y, wcP.z - mid.z);
     }
   }
@@ -13998,7 +14074,7 @@ window.__play.lookIn = (y, p) => { lookYaw = y; lookPitch = p || 0; };
 // (the fading and their batches, D-130's addition: what is fading, and each see-through batch's parts and their shares)
 // (the witch as drawn, D-213's third addition: her opacity now and its ends, her parts' materials,
 // her cloak's links and whether its sheet is drawn)
-window.__play.witch = () => ({ op: witchFade.shown, at: (() => { const o = objs.get(witchFade.ids[0]); return o ? o.group.position.toArray() : null; })(), draw: [witchFade.lo, witchFade.hi], ids: witchFade.ids.length, parts: witchFade.ids.map((id) => objs.get(id)).filter((o) => o && !witchCloak.links.has(o.n)).map((o) => { const ms = []; o.group.traverse((m) => { if (m.isMesh && m.visible) ms.push({ o: +m.material.opacity.toFixed(3), t: m.material.transparent, d: m.material.depthWrite, r: m.renderOrder, bat: !!o.bat }); }); return ms; }), cloak: witchCloak.links.size, sheet: !!(witchCloak.mesh && witchCloak.mesh.visible), sheetOp: witchCloak.mesh ? +witchCloak.mesh.material.opacity.toFixed(3) : null });
+window.__play.witch = () => ({ op: witchFade.shown, at: (() => { const o = objs.get(witchFade.ids[0]); return o ? o.group.position.toArray() : null; })(), q: (() => { const o = objs.get(witchFade.ids[0]); return o ? o.group.quaternion.toArray() : null; })(), draw: [witchFade.lo, witchFade.hi], ids: witchFade.ids.length, parts: witchFade.ids.map((id) => objs.get(id)).filter((o) => o && !witchCloak.links.has(o.n)).map((o) => { const ms = []; o.group.traverse((m) => { if (m.isMesh && m.visible) ms.push({ o: +m.material.opacity.toFixed(3), t: m.material.transparent, d: m.material.depthWrite, r: m.renderOrder, bat: !!o.bat }); }); return ms; }), cloak: witchCloak.links.size, sheet: !!(witchCloak.mesh && witchCloak.mesh.visible), sheetOp: witchCloak.mesh ? +witchCloak.mesh.material.opacity.toFixed(3) : null });
 window.__play.fading = () => ({ objs: fadingObjs.size, batches: [...batches.entries()].filter(([k]) => k.startsWith('zfade') || k.startsWith('zombie')).map(([k, b]) => ({ fade: k.startsWith('zfade'), n: b.n, live: b.live, shown: b.mesh.visible, alpha: b.alpha ? Array.from(b.alpha.array.slice(0, b.n)) : [] })) });
 // (the turn's share of the way, the screenshots saved, and blood laid by hand for a measure: `n` drops and
 // smears and `np` pools with no body round (x, z) within `r` m, D-139 and D-130's second addition)

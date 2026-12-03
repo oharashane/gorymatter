@@ -1,9 +1,9 @@
-// D-213's third addition's film: the witch at night in the dark yard (`fade.sh`), drawn 85% opaque
-// shown and 15% faded, her cloak one dark strip, no feet. One page joins as 'film' (the player, 12 m
+// D-213's third addition's film: the witch at night in the dark yard (`fade.sh`), drawn 80% opaque
+// shown and 7% faded (since its fourth addition; 85% and 15% in its third), her cloak one dark strip, no feet. One page joins as 'film' (the player, 12 m
 // south of where she builds, looking away so she is not seen); a camera over the tower watches her
 // fade in, float to it with her cloak dragging and build it stone by stone, until the server's log
-// says it stands; then a camera beside and behind her follows her as she fades away to 15% and, of
-// her own accord, back to 85%. The page's opacity of her (`__play.witch().op`) is written with each
+// says it stands; then a camera beside and behind her follows her as she fades away to 7% and, of
+// her own accord, back to 80%. The page's opacity of her (`__play.witch().op`) is written with each
 // frame's time. Frames in OUTDIR/f*.png, stills by name, OUTDIR/ops.txt.
 //   node train/runs/witch/fade.js PORT OUTDIR
 const fs = require('fs');
@@ -21,6 +21,10 @@ fs.mkdirSync(out, { recursive: true });
   page.errs = [];
   page.on('pageerror', (e) => page.errs.push(e.message));
   await page.goto(`http://127.0.0.1:${port}/`);
+  // (the player looks away south from the first: a slow page that looked her way before it was
+  // turned had her hide and drop her stone)
+  await page.waitForFunction(() => window.__play && window.__play.setYaw, null, { timeout: 600000 });
+  await page.evaluate(() => { window.__play.setYaw(0); window.__play.look(-0.1); });
   await page.waitForFunction(() => window.__play && window.__play.baked && window.__play.snaps() > 10, null, { timeout: 600000 });
   await page.evaluate(() => { document.getElementById('lock').hidden = true; window.__play.moon(0.15); window.__play.sunPin(0); });
   const P = (f, a) => page.evaluate(f, a);
@@ -78,8 +82,8 @@ fs.mkdirSync(out, { recursive: true });
     await follow(); await frames();
     const w = await snap();
     if (w.op >= 0) lowest = Math.min(lowest, w.op);
-    if (faded === null && w.op >= 0 && w.op <= 0.151 && count('the witch fades away') > awayAt - 1) { faded = (Date.now() - t0) / 1000; await still('faded'); await around('ghost'); }
-    if (faded !== null && back === null && w.op >= 0.849) { back = (Date.now() - t0) / 1000; await still('back'); end = Math.min(end, Date.now() + 3000); }
+    if (faded === null && w.op >= 0 && w.op <= w.draw[0] + 0.002 && count('the witch fades away') > awayAt - 1) { faded = (Date.now() - t0) / 1000; await still('faded'); await around('ghost'); }
+    if (faded !== null && back === null && w.op >= w.draw[1] - 0.002) { back = (Date.now() - t0) / 1000; await still('back'); end = Math.min(end, Date.now() + 3000); }
   }
   await still('end');
   console.log(JSON.stringify({ faded, back, lowest, frames: n, errs: page.errs }));

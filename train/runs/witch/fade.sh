@@ -2,8 +2,10 @@
 # D-213's third addition's film: a server of this build on PORT (8478 unless given) at night in the
 # dark yard east of the town's middle (the town of seed 1987), the witch called 5 m from her tower
 # (PLAY_WITCH, PLAY_WITCH_TOWER), the player set down 12 m south of it; no horde, no town spiders, no
-# cabs. fade.js films her coming, building and fading to 15% and back to 85%; this makes the
-# phone-sized MP4 and a contact sheet: train/runs/witch/fade.mp4, fade-sheet.png, the stills and
+# cabs. She comes 20 s in (2 s in the third addition's film; on a loaded machine, its page at 11 to
+# 16 fps, she hid at once and laid one stone in four runs, one of them with the third addition's files).
+# fade.js films her coming, building and fading to 7% and back to 80% (D-213's fourth addition); this
+# makes the phone-sized MP4 and a contact sheet: train/runs/witch/fade.mp4, fade-sheet.png, the stills and
 # frames in train/runs/witch/fade/.
 #   bash train/runs/witch/fade.sh [PORT]
 cd "$(dirname "$0")/../../.."
@@ -14,7 +16,7 @@ rm -rf $OUT/fade $OUT/fade-server.log
 mkdir -p $OUT
 printf '{"settings": {"horde": 0, "horde_start": 0, "spiders": 0, "cabs": 0}}' > $OUT/fade-settings.json
 env PLAY_HORDE=- PLAY_SPIDERS=0 GORYMATTER_STATE= GORYMATTER_SETTINGS=$OUT/fade-settings.json \
-  PLAY_START=114,-33 PLAY_WITCH=112,-16,3,3.14 PLAY_WITCH_TOWER=114,-21 \
+  PLAY_START=114,-33 PLAY_WITCH=112,-16,20,3.14 PLAY_WITCH_TOWER=114,-21 \
   nice -n 19 taskset -c 0-7 $BIN --bind 127.0.0.1:$PORT > $OUT/fade-server.log 2>&1 &
 pid=$!
 until grep -qs "listening" $OUT/fade-server.log; do sleep 1; kill -0 $pid || exit 1; done

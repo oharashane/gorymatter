@@ -5,15 +5,15 @@
 //! her and fire does; a world where she never comes steps bit for bit as one without her. Since
 //! D-213's second addition: she floats with her cloak dragging, fades out and back (and cannot stay
 //! faded burning), her draw pulls a standing player in and lets a walking one go, and her stones are
-//! the size of the town's loose things. Since its third addition: the page is told to draw her 85%
-//! opaque shown, 15% faded and whole burning; her cloak is one strip from her shoulders to the floor;
+//! the size of the town's loose things. Since its third and fourth additions: the page is told to draw
+//! her 80% opaque shown and burning, 7% faded; her cloak is one strip from her shoulders to the floor;
 //! her feet are not drawn.
 
 use super::*;
 use crate::settings::K;
 use crate::witch::{
-    CLOAK_LINK, DRAWN, DRAWN_BURNING, FADE_SECS, FALLEN, FLEE_NEAR, HOVER, Mind, SCREAM_AFTER,
-    STONE_DENSITY, STONES, stone_mass, stone_size,
+    CLOAK_LINK, DRAWN, FADE_SECS, FALLEN, FLEE_NEAR, HOVER, Mind, SCREAM_AFTER, STONE_DENSITY,
+    STONES, stone_mass, stone_size,
 };
 
 /// The far floor east of the town (its top at 0), as the spells' tests.
@@ -477,11 +477,11 @@ fn settled(g: &mut Game, rx: &mpsc::Receiver<Out>) -> ((f32, [f32; 2]), Value) {
     )
 }
 
-/// How she is drawn (D-213's third addition: "let's have her at 85% opaque when visible and %15 when
-/// invisible, and yes still physical solid"): a page that has joined is told to draw her at 0.85
-/// shown, 0.15 faded, and whole once she burns; her cloak's objects go with hers, in order.
+/// How she is drawn (D-213's fourth addition: "let's change the percentages to 80 and 7 / when she's
+/// burning she should remain 80%"): a page that has joined is told to draw her at 0.80 shown, 0.07
+/// faded, and 0.80 once she burns; her cloak's objects go with hers, in order.
 #[test]
-fn the_page_draws_her_85_shown_15_faded_and_whole_burning() {
+fn the_page_draws_her_80_shown_7_faded_and_80_burning() {
     let mut g = floor();
     let (tx, rx) = mpsc::channel();
     g.join(tx);
@@ -509,7 +509,7 @@ fn the_page_draws_her_85_shown_15_faded_and_whole_burning() {
         .iter()
         .map(|&c| g.objs[c].parts[0].colour["cloak"].as_i64().unwrap_or(-1))
         .collect();
-    // lit: she shows, drawn whole
+    // lit: she shows, at 80%
     let parts = g.witch.witch.as_ref().unwrap().body.parts.clone();
     let at = g.body_at(parts[h::CHEST]);
     g.fire_bodies();
@@ -531,10 +531,10 @@ fn the_page_draws_her_85_shown_15_faded_and_whole_burning() {
         cloak.iter().all(|c| o.contains(c))
     );
     assert_eq!(shown.1, DRAWN);
-    assert!((shown.0 - 0.85).abs() < 0.01, "shown, 85% opaque");
-    assert!((faded.0 - 0.15).abs() < 0.01, "faded, 15% opaque");
-    assert_eq!(burning.1, [DRAWN[0], DRAWN_BURNING]);
-    assert!(burning.0 > 0.99, "burning, drawn whole");
+    assert!((shown.0 - 0.80).abs() < 0.01, "shown, 80% opaque");
+    assert!((faded.0 - 0.07).abs() < 0.01, "faded, 7% opaque");
+    assert_eq!(burning.1, DRAWN);
+    assert!((burning.0 - 0.80).abs() < 0.01, "burning, 80% opaque");
     assert!(cloak.iter().all(|c| o.contains(c)));
     assert!(order.iter().enumerate().all(|(i, &j)| j == i as i64));
 }
