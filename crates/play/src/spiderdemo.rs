@@ -501,6 +501,16 @@ impl Game {
         else {
             return;
         };
+        // (`PLAY_TEAR_HELD=1`: its doors' hinges never give, a door that holds for the film of the
+        // ways in past it, D-208's ninth addition, as the measure's `TEAR_HELD`)
+        if std::env::var("PLAY_TEAR_HELD").is_ok_and(|v| v.trim() == "1") {
+            for p in self.vehs[slot].built.panels.iter_mut() {
+                if p.id.starts_with("door") {
+                    p.breaks = f32::INFINITY;
+                    p.twist = f32::INFINITY;
+                }
+            }
+        }
         if self.spiders.is_empty() && self.spawn_spider(at, 0.0).is_err() {
             return;
         }

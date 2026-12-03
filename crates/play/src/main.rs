@@ -85,6 +85,7 @@ mod movesdemo;
 mod net;
 mod overheat;
 mod paint;
+mod persist;
 mod pickup;
 mod plow;
 mod poise;

@@ -5,9 +5,9 @@ order: 410
 model: spider
 decisions: D-187 D-208 D-209
 words: door off, doors off
-files: crates/play/src/tear.rs crates/play/src/drag.rs
+files: crates/play/src/tear.rs crates/play/src/drag.rs crates/play/src/persist.rs
 tests: crates/play/src/tests/spiderrip.rs crates/play/src/tests/relentless.rs
-films: train/runs/spiderrip/*.mp4
+films: train/runs/spiderrip/*.mp4 train/runs/spiderpersist/*.mp4
 
 By late November a [[tour/berserk-spider|berserk spider]] could break a window and reach in, or tear a car's roof off, but, as the record puts it, "Nothing went for a door" [D-208]. The owner wanted more: "it would be cool if the spider just rips apart the car driven by players: rips the door off, rips the roof off if needed, rips anything to get to the player" [D-208]. The tear was built with nothing scripted. A front foot swings onto the door and grips it with the gripping feet from [[tour/spider-climb|the climb]], which are the owner's own "voluntary attachment the spider can turn on and off at will per leg" [D-208], and the leg's motors pull until the latch and the hinge give by their own ratings. Then its head comes in through the doorway.
 
@@ -20,3 +20,5 @@ The bite after the door still missed more often than not. Traced, the cause was 
 Then the owner called the bite through the glass beside the driver, with the door already off, "ok but silly" [D-208], and said of a driver shoved out of the car: "yes, if player is still alive, it should be relentless" [D-208]. Now the door off, a front foot is struck in through the doorway at the driver and takes hold, and the leg pulls them out past the seat's own hold; "Nothing moves them but the leg." [D-208] Outside, it tosses them to their death. Whoever sat in the car stays its quarry, thrown, running or in another car, "until they are dead or lost" [D-208].
 
 The stronger doors came last, at the owner's "definitely finish and polish spider stuff" [D-208]. Traced, the caged police car's door was more than one foot could hold on to: its hinge is judged by force alone, and one grip lets go first. So a door that holds one leg's pull now gets the other front foot as well: the spider closes in on its legs, lets its front hips in so the two feet can meet, and pulls with both. "The second foot is what takes the trucks' doors off." [D-208] The semi's door, the strongest, is "not beyond the spider, but only just within it" [D-208]: it comes off in about a third of starts. And with a truck's door off, the driver sits higher than its leg reaches, so "it stands taller on its legs by up to 0.9 m" [D-208] to drag them out.
+
+Then the owner said what should happen when a door holds: "spider can use two arms for door fine, but i don't like the idea of giving up, should either start smashing it with legs or other objects, or even stabbing through the windshield" [D-208]. So now it does not give up. It stabs a side window with a front foot, kicks the door, or picks up something loose and clubs the cab with it, and a roll picks among them, leaning away from whatever failed. "It stops only when they are dead or out, or the car drives off" [D-208]. A truck's window sits higher than its leg can strike, so it stands taller and pitches its body nose up, and the semi's side glass broke. Once a window is broken it reaches in: it drags the driver out if they fit the hole, and "If it does not fit, or a drag through it has already failed once, its foot stabs them" [D-208]. The kicks are weak against a truck: "it never breaks a truck's hinge" [D-208], but they knock a loose door wide open.

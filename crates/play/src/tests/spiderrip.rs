@@ -27,6 +27,8 @@ pub(crate) struct Run {
     pub(crate) dragged: Vec<crate::drag::Dragged>,
     pub(crate) died_past: Option<f32>,
     pub(crate) quarries: Vec<(u32, &'static str)>,
+    /// What it did at a car whose door held (D-208's ninth addition).
+    pub(crate) persisted: Vec<crate::persist::Persisted>,
 }
 
 /// `model` stopped on the far floor, its hand brake on (`brake`), someone at its wheel (`peopled`),
@@ -183,7 +185,10 @@ pub(crate) fn tear_run(
                 s.wits.sensed,
                 s.wits.heard.map(|h| h.0),
                 s.wits.search.is_some(),
-                s.rage.tear.map(|t| (t.phase, t.tries)),
+                (
+                    s.rage.tear.map(|t| (t.phase, t.tries)),
+                    s.rage.persist.as_ref().map(|p| (p.way, p.phase, p.blows, p.target)),
+                ),
                 s.rage.rip.map(|r| (r.phase, r.tries)),
                 p.y - AT.y,
                 g.off_car(slot, p),
@@ -232,6 +237,10 @@ pub(crate) fn tear_run(
         a.dragged.push(d.note.clone());
     }
     a.quarries = g.spiders[0].rage.quarries.clone();
+    a.persisted = g.spiders[0].rage.persisted.clone();
+    if let Some(p) = &g.spiders[0].rage.persist {
+        a.persisted.push(p.note.clone());
+    }
     a.torn = g.spiders[0].rage.torn.clone();
     if let Some(t) = g.spiders[0].rage.tear {
         a.torn.push(t.note);
@@ -250,10 +259,31 @@ pub(crate) fn tear_run(
     a
 }
 
+/// What it did at a car whose door held, said in a line (D-208's ninth addition).
+pub(crate) fn persisted(p: &crate::persist::Persisted) -> String {
+    format!(
+        "persist: {} glass {:?} opened {:?} (s), {} blows, {:.1} kN at most{}",
+        p.ways
+            .iter()
+            .map(|w| format!("{} {} {:.1} s", w.0, w.1, w.2))
+            .collect::<Vec<_>>()
+            .join(", "),
+        p.glass,
+        p.opened,
+        p.blows,
+        p.most / 1000.0,
+        p.club
+            .map_or(String::new(), |m| format!(", a club of {m:.0} kg"))
+    )
+}
+
 /// A drag said in a line (D-208's sixth addition).
 pub(crate) fn dragged(d: &crate::drag::Dragged) -> String {
     format!(
-        "drag: gripped {:?} loose {:?} out {:?} (s), seat weld {:.1} kN, grip {:.1} kN, {} strikes {} tries {} grips lost, {:.2} m past the hull, then {:?}{}",
+        "drag ({}{}): gripped {:?} loose {:?} out {:?} (s), seat weld {:.1} kN, grip {:.1} kN, {} strikes {} tries {} grips lost, {:.2} m past the hull, then {:?}{}",
+        d.through,
+        d.stabbed
+            .map_or(String::new(), |t| format!(", stabbed at {t:.1} s")),
         d.gripped,
         d.loose,
         d.out,
@@ -404,6 +434,50 @@ fn a_door_that_holds_sends_it_for_the_roof() {
     }
 }
 
+/// A semi whose door holds is not given up (D-208's ninth addition; the owner, 2026-12-02: "i don't
+/// like the idea of giving up"): from its first way past the door to the end or their death, every
+/// second it is at one of its ways (a stab, a kick, a club), dragging or stabbing through what it
+/// opened, or at a move on them.
+#[test]
+fn a_semi_whose_door_holds_is_not_given_up() {
+    const SECS: f32 = 80.0;
+    let jobs: Vec<Job> = (1..4)
+        .map(|k| Box::new(move || tear_run("semi", k, 2.0, SECS, true, true, true)) as Job)
+        .collect();
+    let runs = crate::tests::prowl::three_at_a_time(jobs);
+    for (k, a) in runs.iter().enumerate() {
+        println!(
+            "TEAR held semi start {}: door off {:?}, dead {:?}; {}; {}",
+            k + 1,
+            a.door_off,
+            a.bitten,
+            a.dragged.iter().map(dragged).collect::<Vec<_>>().join("; "),
+            a.persisted
+                .iter()
+                .map(persisted)
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
+    }
+    for (k, a) in runs.iter().enumerate() {
+        assert!(a.door_off.is_none(), "start {}: the door came off", k + 1);
+        let first = a.rows.iter().position(|r| r.contains(" s: persist "));
+        assert!(
+            first.is_some() || a.bitten.is_some(),
+            "start {}: no way past the held door in {SECS} s: {:#?}",
+            k + 1,
+            a.rows
+        );
+        for r in &a.rows[first.unwrap_or(a.rows.len())..] {
+            let busy = r.contains(" s: persist ")
+                || r.contains(" s: drag ")
+                || r.contains(" move Some")
+                || r.contains(" player dead ");
+            assert!(busy, "start {}: given up: {r}", k + 1);
+        }
+    }
+}
+
 /// A car with nobody in it is left alone: nothing torn off it, never gone for.
 #[test]
 fn a_car_with_nobody_in_it_is_left_whole() {
@@ -451,7 +525,7 @@ fn spiderrip_trace() {
         println!("{r}");
     }
     println!(
-        "TEAR {model}: {} unlatched {:?} off {:?}, bitten {:?} ({:?} m past the hull), roof off {:?}, moved {:.2} m, {:.2} ms a step; {}; {}",
+        "TEAR {model}: {} unlatched {:?} off {:?}, bitten {:?} ({:?} m past the hull), roof off {:?}, moved {:.2} m, {:.2} ms a step; {}; {}; {}",
         a.door,
         a.unlatched,
         a.door_off,
@@ -461,7 +535,12 @@ fn spiderrip_trace() {
         a.moved,
         a.ms,
         a.torn.iter().map(kn).collect::<Vec<_>>().join("; "),
-        a.dragged.iter().map(dragged).collect::<Vec<_>>().join("; ")
+        a.dragged.iter().map(dragged).collect::<Vec<_>>().join("; "),
+        a.persisted
+            .iter()
+            .map(persisted)
+            .collect::<Vec<_>>()
+            .join("; ")
     );
 }
 
@@ -504,7 +583,7 @@ fn spiderrip_families() {
     let runs = crate::tests::prowl::three_at_a_time(jobs);
     for (n, a) in runs.iter().enumerate() {
         println!(
-            "TEAR {} start {}: {} unlatched {:?} off {:?}, bitten {:?} ({:?} m past the hull), roof off {:?}, panels off {} of {}, moved {:.2} m, {:.2} ms a step; {}; {}",
+            "TEAR {} start {}: {} unlatched {:?} off {:?}, bitten {:?} ({:?} m past the hull), roof off {:?}, panels off {} of {}, moved {:.2} m, {:.2} ms a step; {}; {}; {}",
             cases[n / per],
             starts[n % per],
             a.door,
@@ -518,7 +597,80 @@ fn spiderrip_families() {
             a.moved,
             a.ms,
             a.torn.iter().map(kn).collect::<Vec<_>>().join("; "),
-            a.dragged.iter().map(dragged).collect::<Vec<_>>().join("; ")
+            a.dragged.iter().map(dragged).collect::<Vec<_>>().join("; "),
+            a.persisted
+                .iter()
+                .map(persisted)
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
+    }
+}
+
+/// Each car family's heights over the ground as the tear's scene sets it down (D-208's ninth
+/// addition): its roof's top, the door by the driver (its bottom and top), and each pane within reach
+/// of the driver's head (its middle's height, its size, whether a body goes through its hole).
+#[test]
+#[ignore]
+fn persist_heights() {
+    let cases: Vec<&'static str> = std::env::var("TEAR_CASES")
+        .unwrap_or("sedan,police,wagon,saloon,hatch,mini,muscle,rally,cab,lowrider,roadster,van,dually,pickup,monster,semi,bus,limo,cyber".into())
+        .split(',')
+        .map(|s| &*Box::leak(s.trim().to_string().into_boxed_str()))
+        .collect();
+    for m in cases {
+        let mut g = far_game();
+        let slot = car_at(&mut g, m, AT + Vec3::new(0.0, 0.6, 0.0), 0.0);
+        for _ in 0..30 {
+            g.step();
+        }
+        g.enter_running(0, slot).expect("in the car");
+        for _ in 0..20 {
+            g.players[0].input.hb = true;
+            g.step();
+        }
+        let (c, _) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let ground = g.floor_at(c.x, c.z, c.y);
+        let head = g
+            .body_points(0)
+            .into_iter()
+            .max_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap_or(c);
+        let roof = g.car_roof(slot, c).and_then(|k| {
+            let p = &g.vehs[slot].built.panels[k];
+            let spec = g.vehs[slot].file.panels.iter().find(|s| s.id == p.id)?;
+            pose(&g.world, p.body).map(|(rp, _)| rp.y + spec.size[1] / 2.0 - ground)
+        });
+        let door = g
+            .car_door(slot, head)
+            .and_then(|k| g.door(slot, k))
+            .map(|d| (d.c.y - d.half_up - ground, d.c.y + d.half_up - ground));
+        let panes: Vec<String> = g
+            .panes(slot)
+            .iter()
+            .filter(|p| p.c.distance(head) < 1.6)
+            .map(|p| {
+                let id = match p.glass {
+                    crate::windows::Glass::Panel(k) => g.vehs[slot].built.panels[k].id.clone(),
+                    _ => "hull".into(),
+                };
+                format!(
+                    "{id} {:.2} m up, {:.2} by {:.2}, {:.2} from the head, fits {}",
+                    p.c.y - ground,
+                    2.0 * p.u.length(),
+                    2.0 * p.v.length(),
+                    p.c.distance(head),
+                    Game::hole_fits(p)
+                )
+            })
+            .collect();
+        println!(
+            "HEIGHTS {m}: roof top {:?} (low {}), head {:.2}, door {:?}; panes: {}",
+            roof,
+            g.roof_low(slot),
+            head.y - ground,
+            door,
+            panes.join("; ")
         );
     }
 }

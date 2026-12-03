@@ -313,15 +313,15 @@ pub(crate) struct Torn {
 
 /// A door as it hangs now: its body, its middle, its outward way, the way from its hinge to its
 /// free edge and its up (the world), its half length that way and half height.
-struct Door {
-    body: BodyId,
-    c: Vec3,
-    n: Vec3,
-    free: Vec3,
-    up: Vec3,
-    half_thin: f32,
-    half_free: f32,
-    half_up: f32,
+pub(crate) struct Door {
+    pub(crate) body: BodyId,
+    pub(crate) c: Vec3,
+    pub(crate) n: Vec3,
+    pub(crate) free: Vec3,
+    pub(crate) up: Vec3,
+    pub(crate) half_thin: f32,
+    pub(crate) half_free: f32,
+    pub(crate) half_up: f32,
 }
 
 impl Game {
@@ -347,7 +347,7 @@ impl Game {
     }
 
     /// Car `slot`'s door `panel` as it hangs now.
-    fn door(&self, slot: usize, panel: usize) -> Option<Door> {
+    pub(crate) fn door(&self, slot: usize, panel: usize) -> Option<Door> {
         let v = &self.vehs[slot];
         let p = v.built.panels.get(panel)?;
         let spec = v.file.panels.iter().find(|s| s.id == p.id)?;
@@ -1176,7 +1176,14 @@ impl Game {
     /// Where spider at `pos` walks to reach `stand` by door `door_c` (facing out `closed_n`) on
     /// car `slot`'s far side: while alongside the car, to a point `END_CLEAR` m out past the end
     /// nearer the door, on its own side; past that end, round it to the door's side.
-    fn round_end(&self, slot: usize, pos: Vec3, door_c: Vec3, closed_n: Vec3, stand: Vec3) -> Vec3 {
+    pub(crate) fn round_end(
+        &self,
+        slot: usize,
+        pos: Vec3,
+        door_c: Vec3,
+        closed_n: Vec3,
+        stand: Vec3,
+    ) -> Vec3 {
         let Some((c, r, _, _)) = self.car_box(slot) else {
             return stand + closed_n * 2.5;
         };

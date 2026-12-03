@@ -1073,6 +1073,7 @@ impl Game {
             // addition)
             self.moves_hold(i);
             self.drag_hold(i);
+            self.persist_hold(i);
             if self.spiders[i].wait > 0 {
                 self.spiders[i].wait -= 1;
                 self.walk_spider(i);

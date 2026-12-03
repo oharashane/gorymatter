@@ -155,6 +155,11 @@ pub(crate) struct Drag {
     /// Its height when it was poised there (to stand taller from at a high cab, D-208's eighth
     /// addition).
     pub(crate) rise_from: Option<f32>,
+    /// The opening it reaches in through (its panel's index: the door's, or a broken pane's), and
+    /// whether its foot stabs them there rather than gripping them (a hole their body does not go
+    /// through, D-208's ninth addition).
+    pub(crate) hole: Option<usize>,
+    pub(crate) stab: bool,
     pub(crate) note: Dragged,
 }
 
@@ -177,6 +182,10 @@ pub(crate) struct Dragged {
     pub(crate) then: Option<Kind>,
     pub(crate) why: String,
     pub(crate) secs: f32,
+    /// What it reached in through ("doorway", "open door", "window"), and when its foot stabbed
+    /// them there (s), D-208's ninth addition.
+    pub(crate) through: &'static str,
+    pub(crate) stabbed: Option<f32>,
 }
 
 /// Spider `i`'s quarry in car `slot`: the player, the body that stands for them (their seat body,
@@ -332,9 +341,31 @@ impl Game {
                 }
             }
         }
+        // (a stab through a hole their body does not go through: its foot meeting them kills them,
+        // as the rip's stab does, D-208's ninth addition)
+        if d.phase == Phase::Strike
+            && d.hold.is_none()
+            && d.stab
+            && let Some(b) = self.drag_body(d.id)
+            && self.foot_on(i, d.leg, &[b]).is_some()
+            && let Some(k) = self.players.iter().position(|p| p.id == d.id)
+        {
+            println!(
+                "play: a spider's leg stabbed player {} in the {} through its {}",
+                d.id, d.note.model, d.note.through
+            );
+            self.kill_aboard(k, Cause::Creature);
+            if matches!(self.players[k].mode, Mode::Dead { .. }) {
+                self.spiders[i].bitten += 1;
+                d.note.stabbed = Some(all);
+                self.drag_end(i, d, "stabbed");
+                return;
+            }
+        }
         // (striking: its foot takes hold of their body where it meets it)
         if d.phase == Phase::Strike
             && d.hold.is_none()
+            && !d.stab
             && let Some(b) = self.drag_body(d.id)
             && let Some((b, _)) = self.foot_on(i, d.leg, &[b])
             && let Some(h) = self.take_hold(i, d.leg, b, None)
@@ -411,9 +442,10 @@ impl Game {
         d.note.then = Some(kind);
         d.note.secs = all;
         println!(
-            "play: a spider dragged player {} out of the {} through its doorway, {:.1} s after it went for them (the seat's weld carried {:.1} kN at most, its grip {:.1} kN): a {}",
+            "play: a spider dragged player {} out of the {} through its {}, {:.1} s after it went for them (the seat's weld carried {:.1} kN at most, its grip {:.1} kN): a {}",
             d.id,
             d.note.model,
+            d.note.through,
             all,
             d.note.weld / 1000.0,
             d.note.grip / 1000.0,
@@ -545,6 +577,12 @@ impl Game {
             d.note.grip / 1000.0,
             d.note.furthest
         );
+        // (a hole tried once more, for the ways at a door that held, D-208's ninth addition)
+        if let Some(k) = d.hole
+            && why != "stabbed"
+        {
+            self.persist_hole_failed(i, d.car, k);
+        }
         let r = &mut self.spiders[i].rage;
         r.dragged.push(d.note);
         r.drag_done.push(d.car);
@@ -593,19 +631,83 @@ impl Game {
         // (a doorway whose door is off: a door swung wide on its hinge leaves the bite as before, so
         // the window bite stands where a pane by them is broken; swung open by its legs, the door of
         // the window bite's scene sent it to drag and the bite missed its 12 s in 1 of 5)
+        // (at a car whose door held, D-208's ninth addition: a door swung wide on its hinge and a
+        // broken pane are ways in too, each but a hole tried `REACH_FAILS` times; a broken pane their
+        // body does not go through, its foot stabs them)
+        let holes = self.spiders[i]
+            .rage
+            .persist
+            .as_ref()
+            .filter(|p| p.car == slot)
+            .map(|p| p.holes.clone());
+        let persisting = holes.is_some();
+        let tried = |k: usize| {
+            holes.as_ref().is_some_and(|h| {
+                h.iter()
+                    .any(|h| h.0 == k && h.1 >= crate::persist::REACH_FAILS)
+            })
+        };
+        let current = self.spiders[i]
+            .rage
+            .drag
+            .as_ref()
+            .filter(|d| d.car == slot)
+            .and_then(|d| d.hole);
         let pane = self
             .doorways(slot)
             .into_iter()
-            .filter(|p| match p.glass {
-                crate::windows::Glass::Panel(k) => self.vehs[slot]
-                    .built
-                    .panels
-                    .get(k)
-                    .is_some_and(|d| d.weld.is_none()),
+            .filter_map(|p| match p.glass {
+                crate::windows::Glass::Panel(k) => {
+                    let off = self.vehs[slot]
+                        .built
+                        .panels
+                        .get(k)
+                        .is_some_and(|d| d.weld.is_none());
+                    if off {
+                        Some((p, "doorway"))
+                    } else if persisting {
+                        Some((p, "open door"))
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            })
+            .chain(
+                self.panes(slot)
+                    .into_iter()
+                    .filter(|p| persisting && !p.whole && p.thick > 0.0)
+                    .map(|p| (p, "window")),
+            )
+            .filter(|(p, _)| match p.glass {
+                crate::windows::Glass::Panel(k) => !tried(k),
                 _ => false,
             })
-            .filter(|p| p.c.distance(bp) < knob("DOOR_NEAR", DOOR_NEAR))
-            .min_by(|a, b| a.c.distance(bp).total_cmp(&b.c.distance(bp)));
+            .filter(|(p, _)| p.c.distance(bp) < knob("DOOR_NEAR", DOOR_NEAR))
+            .min_by(|a, b| {
+                // (the one it reaches through already first)
+                let key = |p: &crate::windows::Pane| {
+                    let same =
+                        matches!(p.glass, crate::windows::Glass::Panel(k) if Some(k) == current);
+                    p.c.distance(bp) - if same { 10.0 } else { 0.0 }
+                };
+                key(&a.0).total_cmp(&key(&b.0))
+            });
+        let (pane, opening) = match pane {
+            Some((p, t)) => (Some(p), t),
+            None => (None, "doorway"),
+        };
+        let hole = pane.as_ref().and_then(|p| match p.glass {
+            crate::windows::Glass::Panel(k) => Some(k),
+            _ => None,
+        });
+        let stab = opening == "window"
+            && pane.as_ref().is_some_and(|p| {
+                !Self::hole_fits(p)
+                    || holes
+                        .as_ref()
+                        .is_some_and(|h| h.iter().any(|h| Some(h.0) == hole && h.1 >= 1))
+            });
         let id = self.players[q.k].id;
         let mut d = match self.spiders[i].rage.drag.take() {
             Some(d) if d.car == slot && d.id == id => d,
@@ -620,7 +722,9 @@ impl Game {
                     self.poise_end(i);
                 }
                 println!(
-                    "play: a spider went to drag player {id} out of the {} through its doorway",
+                    "play: a spider went to {} player {id} {} the {} through its {opening}",
+                    if stab { "stab" } else { "drag" },
+                    if stab { "in" } else { "out of" },
                     self.vehs[slot].model
                 );
                 Drag {
@@ -637,8 +741,11 @@ impl Game {
                     pull_to: Vec3::ZERO,
                     turn_from: None,
                     rise_from: None,
+                    hole,
+                    stab,
                     note: Dragged {
                         model: self.vehs[slot].model,
+                        through: opening,
                         ..Dragged::default()
                     },
                 }
@@ -649,6 +756,19 @@ impl Game {
             self.drag_end(i, d, "no doorway by them");
             return None;
         };
+        // (another hole now: the reach goes through it from its stand again)
+        if d.hole != hole && d.hold.is_none() {
+            d.hole = hole;
+            d.stab = stab;
+            d.note.through = opening;
+            if d.phase != Phase::Stand {
+                if self.spiders[i].poise.is_some() {
+                    self.poise_end(i);
+                }
+                d.phase = Phase::Stand;
+                d.since = tick;
+            }
+        }
         let elapsed = (tick - d.since) as f32 * DT;
         let all = (tick - d.began) as f32 * DT;
         if speed > FAST || all > knob("MOST", DRAG_MOST) {
@@ -671,9 +791,17 @@ impl Game {
         // (the point of their body it grips: nearest a point in the doorway's mouth by its end on
         // their side)
         let half = Vec3::from(DRIVER_HALF);
+        // (through a window, no lower than its sill: the hole is all there is, D-208's ninth
+        // addition)
+        let mouth_y = if opening == "window" {
+            let lv = pane.v.length();
+            (bp.y + knob("MOUTH_Y", MOUTH_Y)).clamp(pane.c.y - lv + 0.12, pane.c.y + lv - 0.08)
+        } else {
+            bp.y + knob("MOUTH_Y", MOUTH_Y)
+        };
         let mouth = (pane.c + toward * (lu - knob("MOUTH_IN", MOUTH_IN)).max(0.0)
             - out * knob("MOUTH_DEEP", MOUTH_DEEP))
-        .with_y(bp.y + knob("MOUTH_Y", MOUTH_Y));
+        .with_y(mouth_y);
         let grip = box_nearest(bp, bq, half, mouth);
         let slant = knob("SLANT", SLANT);
         let heading = (-out * slant.cos() + toward * slant.sin()).normalize_or(-out);
@@ -850,7 +978,11 @@ impl Game {
                 let via = pane.c
                     + toward * (lu - knob("MOUTH_IN", MOUTH_IN)).max(0.0)
                     + out * knob("MOUTH_OUT", MOUTH_OUT);
-                let via = via.with_y(grip.y + knob("MOUTH_UP", MOUTH_UP));
+                let via = via.with_y(if opening == "window" {
+                    (grip.y + knob("MOUTH_UP", MOUTH_UP)).max(mouth_y)
+                } else {
+                    grip.y + knob("MOUTH_UP", MOUTH_UP)
+                });
                 if let Some(p) = self.spiders[i].poise.as_mut() {
                     let (via_l, end_l) = (
                         p.rot.inverse() * (via - p.at),
@@ -958,6 +1090,20 @@ impl Game {
                 .clamp(0.0, knob("RISE_MOST", RISE_MOST));
             if rise > 0.0 {
                 p.goal.0.y = from + rise;
+            }
+            // (and, reaching in through a broken window, pitched nose up as the ninth addition's
+            // stab is, `persist::PITCH_PER`; through a doorway it is not: pitched there too, the
+            // van's and the dually's drivers died later, by 5 to 46 s in 7 of 30 starts)
+            let pitch = if d.note.through != "window" {
+                0.0
+            } else {
+                ((grip.y - from - knob("PITCH_FROM", crate::persist::PITCH_FROM))
+                    * knob("PITCH_PER", crate::persist::PITCH_PER))
+                .clamp(0.0, knob("PITCH_MOST", crate::persist::PITCH_MOST))
+                .to_radians()
+            };
+            if pitch > 0.0 {
+                p.goal.1 = Quat::from_axis_angle(rot * Vec3::X, -pitch) * rot;
             }
         }
         self.spiders[i].rage.drag = Some(d);

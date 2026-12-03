@@ -175,6 +175,11 @@ pub(crate) struct Tune {
     /// Once the door is off, whoever sits by the doorway gripped by a front foot and dragged out
     /// through it (D-208's sixth addition, `drag`); `PLAY_SPIDER_DRAG=0` off: the bite as before.
     pub(crate) drag: bool,
+    /// At a car whose door held, it keeps at it while they are alive inside: a foot stabbed
+    /// through the glass, kicks at the door, a club beaten on the cab, then a reach through the
+    /// way in (D-208's ninth addition, `persist`); `PLAY_SPIDER_PERSIST=0` off: the roof and the
+    /// bite as before.
+    pub(crate) persist: bool,
 }
 
 impl Default for Tune {
@@ -203,6 +208,7 @@ impl Default for Tune {
             climb_up: std::env::var("PLAY_SPIDER_CLIMB_UP").map_or(true, |v| v.trim() != "0"),
             relentless: std::env::var("PLAY_SPIDER_RELENTLESS").map_or(true, |v| v.trim() != "0"),
             drag: std::env::var("PLAY_SPIDER_DRAG").map_or(true, |v| v.trim() != "0"),
+            persist: std::env::var("PLAY_SPIDER_PERSIST").map_or(true, |v| v.trim() != "0"),
         }
     }
 }

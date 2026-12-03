@@ -167,6 +167,10 @@ pub(crate) struct Rage {
     pub(crate) dragged: Vec<crate::drag::Dragged>,
     /// Each quarry it let go and why ("dead", "lost", "gone"), for a measure.
     pub(crate) quarries: Vec<(u32, &'static str)>,
+    /// At a car whose door held, keeping at it by its three ways (D-208's ninth addition,
+    /// `persist`): what it does there now, and what each time came to.
+    pub(crate) persist: Option<crate::persist::Persist>,
+    pub(crate) persisted: Vec<crate::persist::Persisted>,
 }
 
 /// Spider `i` berserk at car `slot` from now, as a car driven past would set it off (for a scene or
@@ -681,6 +685,9 @@ impl Game {
             if let Some(d) = r.drag.take() {
                 self.drag_end(i, d, "the car let go");
             }
+            if let Some(p) = self.spiders[i].rage.persist.take() {
+                self.persist_end(i, p, "the car let go");
+            }
             self.spiders[i].rage.drag_done.clear();
             self.spiders[i].climb.sticky = false;
             // (a move begun as the drag ended keeps its poise, D-208's sixth addition)
@@ -814,12 +821,21 @@ impl Game {
         }
         // (the door off: its quarry by the doorway gripped by a front foot and dragged out through
         // it, D-208's sixth addition; under way, it is seen through; given up, the bite as before)
+        // (at a car whose door held it reaches in again and again, D-208's ninth addition)
+        let persisting = self.spiders[i]
+            .rage
+            .persist
+            .as_ref()
+            .is_some_and(|p| p.car == slot);
         if self.den.tune.drag
             && self.spiders[i].rage.rip.is_none()
             && let Some(q) = held_in
-            && !self.spiders[i].rage.drag_done.contains(&slot)
+            && (persisting || !self.spiders[i].rage.drag_done.contains(&slot))
             && let Some((dir, speed)) = self.drag_way(i, slot, pos, q)
         {
+            if persisting && let Some(at) = q.body.and_then(|b| pose(&self.world, b)).map(|p| p.0) {
+                self.persist_dragging(i, slot, at);
+            }
             let r = &mut self.spiders[i].rage;
             r.strike = None;
             r.reach = None;
@@ -828,13 +844,42 @@ impl Game {
             r.way = "drag";
             return Some((dir, speed));
         }
-        // (a door that held, or one just off: the wait as the tear left it)
+        // (a door that held: no giving up while they are alive and in it, its three ways, the
+        // roof first where its legs pull at it, D-208's ninth addition; the owner, 2026-12-02: "i
+        // don't like the idea of giving up, should either start smashing it with legs or other
+        // objects, or even stabbing through the windshield")
+        let them_at = inside.or_else(|| {
+            held_in
+                .and_then(|q| q.body)
+                .and_then(|b| pose(&self.world, b).map(|p| p.0))
+        });
+        if occupied
+            && self.spiders[i].rage.rip.is_none()
+            && let Some(them_at) = them_at
+            && (on_it || persisting)
+            && self.persist_due(i, slot, them_at)
+            && let Some((dir, speed)) = self.persist_way(i, slot, pos, them_at)
+        {
+            let r = &mut self.spiders[i].rage;
+            r.strike = None;
+            r.reach = None;
+            r.backing = false;
+            r.reach_in = None;
+            r.way = "persist";
+            return Some((dir, speed));
+        }
+        // (a door that held, or one just off: the wait as the tear left it; a roof too high for its
+        // legs is not pulled at while it keeps at the car its other ways)
+        let roof_ok = !self.den.tune.persist
+            || self.vehs[slot].file.chassis.hull.is_some()
+            || self.roof_low(slot);
         let at_car = self.spiders[i].rage.at_car.map(|c| c.1).or(at_car);
-        let waited = (waited
-            && at_car.is_some_and(|t| tick >= t + (self.den.tune.pull_after / DT) as u64))
-            || self.spiders[i].rage.rip.is_some()
-            || self.spiders[i].rage.door_held == Some(slot)
-            || (on_it && self.on_top(slot, pos));
+        let waited = roof_ok
+            && ((waited
+                && at_car.is_some_and(|t| tick >= t + (self.den.tune.pull_after / DT) as u64))
+                || self.spiders[i].rage.rip.is_some()
+                || self.spiders[i].rage.door_held == Some(slot)
+                || (on_it && self.on_top(slot, pos)));
         // (whoever sits inside, or the car's middle while someone is still in it: a tick without
         // their points does not end the pull)
         let them = inside.or_else(|| occupied.then_some(c));
