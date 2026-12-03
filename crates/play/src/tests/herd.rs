@@ -4,8 +4,9 @@
 //! casters' herds stay apart and spare their own casters. `herd_step_cost` measures a herd of 20.
 
 use super::*;
-use crate::herd::{Aim, CIRCLE, HERD, HERD_MOST, Order, SMART_TAKES, SPREAD, THERE};
+use crate::herd::{Aim, CIRCLE, HERD, HERD_MOST, Order, SMART_TAKES, SPREAD, SURROUND_NEAR, THERE};
 use crate::spells::CAST_GAP;
+use lab::humanoid::State;
 
 /// The far floor east of the town (its top at 0), as the spells' tests.
 const AT: Vec3 = Vec3::new(1000.0, 0.0, -300.0);
@@ -77,12 +78,23 @@ fn ready(g: &mut Game, k: usize) {
     g.step();
 }
 
-/// Player `k` casts the herd at `at`: why it fizzled, if it did. The cast gap waited out after.
+/// Player `k`'s left click with the crosshair on `at` (D-211's first addition: the page's
+/// `{"herd": {"click": true, "units", "dir"}}`): the cast on zombies not theirs, "follow me" at their
+/// own feet, else their `units` (none: all) sent there.
+fn left(g: &mut Game, k: usize, units: &[u64], at: Vec3) {
+    aim(g, k, at);
+    let d = (at - eye(g, k)).normalize();
+    let id = g.players[k].id;
+    g.herd_left(id, units, Some(d.to_array()));
+}
+
+/// Player `k` casts the herd at `at` by a left click: why it fizzled, if it did. The cast gap waited
+/// out after.
 fn cast(g: &mut Game, k: usize, at: Vec3) -> Option<String> {
     aim(g, k, at);
     g.step();
     g.events.clear();
-    g.players[k].input.clicks += 1;
+    left(g, k, &[], at);
     g.step();
     let id = g.players[k].id;
     let why = g
@@ -145,7 +157,8 @@ fn held_by(g: &Game, serial: u64) -> Option<String> {
     g.herd.held.get(&serial).map(|h| h.by.clone())
 }
 
-/// Player `k`'s order along the click from their eye to `at` (as command mode sends it).
+/// Player `k`'s order along the click from their eye to `at` as the server takes it, whatever stands
+/// there (`herd_order`: the left click's order once it is not a cast or "follow me").
 fn order_at(g: &mut Game, k: usize, units: &[u64], at: Vec3) {
     let d = (at - eye(g, k)).normalize();
     let id = g.players[k].id;
@@ -163,6 +176,13 @@ fn the_cast_takes_the_zombies_in_its_circle() {
     let inside = ring_of(&mut g, c, 5, 3.0, false);
     let outside = ring_of(&mut g, c, 5, CIRCLE + 2.5, false);
     steps(&mut g, 60);
+    // (a left click where no zombie stands, none held, says so)
+    let none = cast(&mut g, 0, AT + Vec3::new(20.0, 0.0, 10.0));
+    println!("HERD a left click where no zombie stands, none held: {none:?}");
+    assert_eq!(
+        none.as_deref(),
+        Some("no zombie there: aim at zombies to take them")
+    );
     let why = cast(&mut g, 0, c);
     let name = g.players[0].name.clone();
     let took: Vec<bool> = inside
@@ -185,10 +205,17 @@ fn the_cast_takes_the_zombies_in_its_circle() {
     assert!(why.is_none());
     assert!(took.iter().all(|t| *t), "every zombie inside taken");
     assert!(left.iter().all(|t| !*t), "none outside taken");
-    // (a cast at nobody says so)
-    let why = cast(&mut g, 0, AT + Vec3::new(20.0, 0.0, 10.0));
-    println!("HERD a cast where no zombie stands: {why:?}");
-    assert_eq!(why.as_deref(), Some("no zombie there"));
+    // (a left click where no zombie stands, the herd held: sent there, D-211's first addition)
+    let empty = AT + Vec3::new(20.0, 0.0, 10.0);
+    let why = cast(&mut g, 0, empty);
+    let sent = inside
+        .iter()
+        .filter(|s| matches!(g.herd.held[s].order, Order::Go(p) if (p - empty).with_y(0.0).length() < 1.0))
+        .count();
+    println!(
+        "HERD a left click where no zombie stands, five held: {why:?}, {sent} of 5 sent there"
+    );
+    assert!(why.is_none() && sent == 5);
 }
 
 /// D-211: a smart zombie shakes the cast off (`SMART_TAKES` of the casts that reach it take it):
@@ -221,11 +248,35 @@ fn a_smart_zombie_resists_more() {
     let _ = SMART_TAKES;
 }
 
-/// D-211: a herd of ten sent to a point 20 m off walks there on its own feet, each to its place on
-/// the spread, and most of it gets there; it stands there.
+/// D-211: a herd of ten sent to a point 20 m off by a left click walks there on its own feet, each to
+/// its place on the spread, and most of it gets there; it stands there. Held, they are berserk (D-211's
+/// first addition).
 #[test]
 fn a_herd_sent_to_a_point_gets_most_of_it_there() {
+    let r = point_scene(false);
+    println!(
+        "HERD ten held ({}) sent 20 m by a left click: there (within {:.1} m) at {:?} s; at 60 s {} of 10 within it, each {:?} m off; {} falls",
+        r.held, r.reach, r.there_at, r.got, r.now, r.falls
+    );
+    assert_eq!(r.held, 10);
+    assert!(r.got >= 7, "most of the herd there");
+}
+
+/// What became of a herd sent to a point (`point_scene`).
+struct PointRun {
+    held: usize,
+    reach: f32,
+    there_at: Vec<Option<f32>>,
+    now: Vec<f32>,
+    got: usize,
+    falls: u32,
+}
+
+/// Ten held sent 20 m to a point by a left click, 60 s: `calm` at their own pace as before D-211's
+/// first addition (the test's switch), else berserk.
+fn point_scene(calm: bool) -> PointRun {
     let mut g = floor(1);
+    g.herd.calm = calm;
     stand_at(&mut g, 0, AT);
     ready(&mut g, 0);
     let c = AT + Vec3::new(0.0, 0.0, -10.0);
@@ -235,9 +286,14 @@ fn a_herd_sent_to_a_point_gets_most_of_it_there() {
     assert!(cast(&mut g, 0, c).is_none());
     let held = herd.iter().filter(|s| g.herd.holds(**s)).count();
     let to = AT + Vec3::new(20.0, 0.0, -10.0);
-    order_at(&mut g, 0, &[], to);
+    left(&mut g, 0, &[], to);
     // (within the spread's edge of the point and a metre: where the herd was, reshaped no more)
     let reach = THERE + SPREAD * (herd.len() as f32).sqrt() + 1.0;
+    let falls0: u32 = herd
+        .iter()
+        .filter_map(|s| index_of(&g, *s))
+        .filter_map(|z| g.zombies[z].brain.as_ref().map(|b| b.falls))
+        .sum();
     let t0 = g.tick;
     let mut there_at: Vec<Option<f32>> = vec![None; herd.len()];
     for _ in 0..(60.0 / DT) as u32 {
@@ -263,20 +319,84 @@ fn a_herd_sent_to_a_point_gets_most_of_it_there() {
         .iter()
         .filter_map(|s| index_of(&g, *s))
         .filter_map(|z| g.zombies[z].brain.as_ref().map(|b| b.falls))
-        .sum();
-    println!(
-        "HERD ten held ({held}) sent 20 m: there (within {reach:.1} m) at {there_at:?} s; at 60 s {got} of 10 within it, each {now:?} m off; {falls} falls"
-    );
-    assert_eq!(held, 10);
-    assert!(got >= 7, "most of the herd there");
+        .sum::<u32>()
+        - falls0;
+    PointRun {
+        held,
+        reach,
+        there_at,
+        now,
+        got,
+        falls,
+    }
 }
 
-/// D-211: a herd sent at a sedan its driver sits in goes round the car, beats on the glass, breaks
-/// in and bites (within 150 s: they fall over one another at the car often); the caster, standing
-/// by, is not bitten.
+/// D-211: a herd sent at a sedan its driver sits in by a left click on it goes round the car, beats
+/// on the glass, breaks in and bites (within 150 s: they fall over one another at the car often); the
+/// caster, standing by, is not bitten. Held, they are berserk (D-211's first addition).
 #[test]
 fn a_herd_sent_at_a_car_breaks_in_and_bites() {
+    let r = car_scene(false);
+    println!(
+        "HERD eight held ({}, {:?}) sent at a sedan 14 m off with its driver in it ({:?}): at the car (within {AT_CAR} m of its outline) at {:?} s; first blow {:?} s, a window broke {:?} s, the driver bitten {:?} s; {} falls; the caster bitten {}",
+        r.held,
+        r.why,
+        r.order,
+        r.arrived,
+        r.first_blow,
+        r.broke,
+        r.bitten,
+        r.falls,
+        r.caster_bitten
+    );
+    assert_eq!(r.order, Some(Order::Attack(Aim::Vehicle(r.slot))));
+    assert!(r.broke.is_some() && r.bitten.is_some(), "broke in and bit");
+    assert!(!r.caster_bitten, "never its caster");
+}
+
+/// At the car: within this of its outline (m, across the ground), the game's own `SURROUND_NEAR`,
+/// where a held zombie leaves its place round the car for whoever sits in it.
+const AT_CAR: f32 = SURROUND_NEAR;
+
+/// How far `p` is from car `slot`'s outline across the ground (m), as `herd_eyes` reckons it.
+fn off_car(g: &Game, slot: usize, p: Vec3) -> Option<f32> {
+    let (cp, yaw, hx, hz) = g.outline(slot)?;
+    let l = yaw.inverse() * (p - cp);
+    Some(Vec3::new((l.x.abs() - hx).max(0.0), 0.0, (l.z.abs() - hz).max(0.0)).length())
+}
+
+/// The median of times, a missing one counted as `none`.
+fn median_of(t: &[Option<f32>], none: f32) -> f32 {
+    let mut t: Vec<f32> = t.iter().map(|t| t.unwrap_or(none)).collect();
+    t.sort_by(f32::total_cmp);
+    let n = t.len();
+    if n % 2 == 0 {
+        (t[n / 2 - 1] + t[n / 2]) / 2.0
+    } else {
+        t[n / 2]
+    }
+}
+
+/// What became of a herd sent at a car (`car_scene`).
+struct CarRun {
+    held: usize,
+    why: Option<String>,
+    order: Option<Order>,
+    slot: usize,
+    /// When each first came within `AT_CAR` m of the car's outline (s).
+    arrived: Vec<Option<f32>>,
+    first_blow: Option<f32>,
+    broke: Option<f32>,
+    bitten: Option<f32>,
+    falls: u32,
+    caster_bitten: bool,
+}
+
+/// Eight held sent by a left click at a sedan 14 m off with its driver in it, at most 150 s: `calm` at
+/// their own pace as before D-211's first addition, else berserk.
+fn car_scene(calm: bool) -> CarRun {
     let mut g = crate::windows::tests::far(2);
+    g.herd.calm = calm;
     // (player 0 at the wheel of a sedan at x 1000; player 1 casts from 12 m off)
     let slot = crate::windows::tests::at_wheel(&mut g, "sedan", Vec3::new(1000.0, 0.0, 0.0));
     crate::tests::smart::clear(&mut g);
@@ -289,16 +409,33 @@ fn a_herd_sent_at_a_car_breaks_in_and_bites() {
     steps(&mut g, 60);
     let why = cast(&mut g, 1, c);
     let held = herd.iter().filter(|s| g.herd.holds(**s)).count();
-    order_at(&mut g, 1, &[], car + Vec3::Y * 0.6);
+    left(&mut g, 1, &[], car + Vec3::Y * 0.6);
     let order = herd
         .iter()
         .find_map(|s| g.herd.held.get(s).map(|h| h.order));
+    let falls_of = |g: &Game| -> u32 {
+        herd.iter()
+            .filter_map(|s| index_of(g, *s))
+            .filter_map(|z| g.zombies[z].brain.as_ref().map(|b| b.falls))
+            .sum()
+    };
+    let falls0 = falls_of(&g);
     let t0 = g.tick;
     let (mut first_blow, mut broke, mut bitten) = (None, None, None);
     let log0 = g.windows.log.len();
+    let mut arrived: Vec<Option<f32>> = vec![None; herd.len()];
     for _ in 0..(150.0 / DT) as u32 {
         g.step();
         let t = (g.tick - t0) as f32 * DT;
+        for (i, s) in herd.iter().enumerate() {
+            if arrived[i].is_none()
+                && pelvis(&g, *s)
+                    .and_then(|p| off_car(&g, slot, p))
+                    .is_some_and(|d| d < AT_CAR)
+            {
+                arrived[i] = Some(t);
+            }
+        }
         if first_blow.is_none() && g.windows.log.len() > log0 {
             first_blow = Some(t);
         }
@@ -310,13 +447,165 @@ fn a_herd_sent_at_a_car_breaks_in_and_bites() {
             break;
         }
     }
+    let broken: Vec<String> = g.windows.log[log0..]
+        .iter()
+        .filter(|b| b.broke)
+        .map(|b| match b.glass {
+            crate::windows::Glass::Panel(i) => g.vehs[slot]
+                .built
+                .panels
+                .get(i)
+                .map_or(format!("panel {i}"), |p| p.id.clone()),
+            crate::windows::Glass::Hull(i) => format!("hull {i}"),
+        })
+        .collect();
+    println!("HERD the glass broken: {broken:?}");
+    CarRun {
+        held,
+        why,
+        order,
+        slot,
+        arrived,
+        first_blow,
+        broke,
+        bitten,
+        falls: falls_of(&g).saturating_sub(falls0),
+        caster_bitten: g.injured(1),
+    }
+}
+
+/// D-211's first addition (the owner: "oh any zombie she controls (or players control) should move
+/// quickly (berserk mode)"): held zombies are berserk, and a herd sent to a point gets there sooner
+/// than at its own pace as before; at a car the same is measured and printed; their falls counted.
+#[test]
+fn held_zombies_are_berserk_and_get_there_sooner() {
+    let (pc, pb) = (point_scene(true), point_scene(false));
+    let median = |r: &PointRun| median_of(&r.there_at, 60.0);
+    let (mc, mb) = (median(&pc), median(&pb));
     println!(
-        "HERD eight held ({held}, {why:?}) sent at a sedan 14 m off with its driver in it ({order:?}): first blow {first_blow:?} s, a window broke {broke:?} s, the driver bitten {bitten:?} s; the caster bitten {}",
-        g.injured(1)
+        "HERD BERSERK a point 20 m off: at their own pace there at {:?} s (median {mc:.2}), {} of 10 at 60 s, {} falls; berserk there at {:?} s (median {mb:.2}), {} of 10, {} falls",
+        pc.there_at, pc.got, pc.falls, pb.there_at, pb.got, pb.falls
     );
-    assert_eq!(order, Some(Order::Attack(Aim::Vehicle(slot))));
-    assert!(broke.is_some() && bitten.is_some(), "broke in and bit");
-    assert!(!g.injured(1), "never its caster");
+    let (cc, cb) = (car_scene(true), car_scene(false));
+    let (ac, ab) = (median_of(&cc.arrived, 150.0), median_of(&cb.arrived, 150.0));
+    println!(
+        "HERD BERSERK a sedan 14 m off: at their own pace at the car (within {AT_CAR} m of its outline) at {:?} s (median {ac:.2}), first blow {:?} s, broke {:?} s, bitten {:?} s, {} falls; berserk at the car at {:?} s (median {ab:.2}), first blow {:?} s, broke {:?} s, bitten {:?} s, {} falls",
+        cc.arrived,
+        cc.first_blow,
+        cc.broke,
+        cc.bitten,
+        cc.falls,
+        cb.arrived,
+        cb.first_blow,
+        cb.broke,
+        cb.bitten,
+        cb.falls
+    );
+    assert!(mb < mc, "berserk, the herd gets to the point sooner");
+    // (at the car, measured and printed, not held to a bar: set off from a huddle facing away,
+    // four of eight fell in their first steps and got up only after 20 to 40 s, so the median came
+    // later than at their own pace; turning before running fell more, and walking while crowded did
+    // worse at the point, both tried, D-211's first addition)
+}
+
+/// D-211's first addition (the owner: "there should be some feedback from smart zombies who resist,
+/// like they shake their head or something"): a smart zombie that shakes the cast off shakes its
+/// head on its own neck's motor, the head's turn about the chest measured; its caster is told
+/// (`herd_shake`, with its serial and the caster's id); it falls no more often in the six seconds
+/// after than the same scene without the shake.
+#[test]
+fn a_smart_zombie_that_resists_shakes_its_head() {
+    let run = |off: bool| {
+        let mut g = floor(1);
+        g.herd.shake_off = off;
+        stand_at(&mut g, 0, AT);
+        ready(&mut g, 0);
+        let c = AT + Vec3::new(0.0, 0.0, -14.0);
+        let smart = ring_of(&mut g, c, 12, 2.0, true);
+        steps(&mut g, 60);
+        aim(&mut g, 0, c);
+        g.step();
+        g.events.clear();
+        left(&mut g, 0, &[], c);
+        let id = g.players[0].id;
+        let told: Vec<u64> = g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "herd_shake" && e["by"] == id)
+            .filter_map(|e| e["z"].as_u64())
+            .collect();
+        let shook: Vec<u64> = smart
+            .iter()
+            .copied()
+            .filter(|s| !g.herd.holds(*s))
+            .collect();
+        let falls_of = |g: &Game, list: &[u64]| -> u32 {
+            list.iter()
+                .filter_map(|s| index_of(g, *s))
+                .filter_map(|z| g.zombies[z].brain.as_ref().map(|b| b.falls))
+                .sum()
+        };
+        let falls0 = falls_of(&g, &shook);
+        // the head's turn about the chest's up (its twist), each tick for 1.2 s
+        let twist = |g: &Game, s: u64| -> Option<f32> {
+            let z = index_of(g, s)?;
+            let st = State::read(&g.world, &g.zombies[z].body);
+            let q = st.rot[h::CHEST].inverse() * st.rot[h::HEAD];
+            Some(2.0 * q.y.atan2(q.w))
+        };
+        let mut span: Vec<(f32, f32)> = vec![(f32::MAX, f32::MIN); smart.len()];
+        for _ in 0..(1.2 / DT) as u32 {
+            g.step();
+            for (i, s) in smart.iter().enumerate() {
+                if let Some(t) = twist(&g, *s) {
+                    span[i] = (span[i].0.min(t), span[i].1.max(t));
+                }
+            }
+        }
+        steps(&mut g, ((6.0 - 1.2) / DT) as u64);
+        let falls = falls_of(&g, &shook) - falls0;
+        let swing: Vec<(bool, f32)> = smart
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                (
+                    shook.contains(s),
+                    ((span[i].1 - span[i].0).to_degrees() * 10.0).round() / 10.0,
+                )
+            })
+            .collect();
+        (shook, told, swing, falls)
+    };
+    let (shook, told, swing, falls) = run(false);
+    let (shook_off, _, swing_off, falls_off) = run(true);
+    let of = |w: &[(bool, f32)], k: bool| -> Vec<f32> {
+        w.iter().filter(|x| x.0 == k).map(|x| x.1).collect()
+    };
+    println!(
+        "HERD SHAKE twelve smart, one cast: {} shook it off ({:?}), told {:?}; the head's swing about the chest in the 1.2 s after (degrees, peak to peak): those who shook {:?}, those taken {:?}; falls of those who shook in 6 s: {falls}; the same scene without the shake: {} shook it off, swings {:?}, falls {falls_off}",
+        shook.len(),
+        shook,
+        told,
+        of(&swing, true),
+        of(&swing, false),
+        shook_off.len(),
+        of(&swing_off, true)
+    );
+    assert!(!shook.is_empty(), "some shook it off");
+    assert_eq!(shook, shook_off, "the same ones shook it off");
+    let mut told_sorted = told.clone();
+    told_sorted.sort();
+    assert_eq!(
+        told_sorted, shook,
+        "each one that shook it off told to its caster"
+    );
+    let min_shake = of(&swing, true).into_iter().fold(f32::MAX, f32::min);
+    let max_still = of(&swing_off, true).into_iter().fold(0.0, f32::max);
+    assert!(
+        min_shake > max_still,
+        "every head that shook turned more than any without the shake"
+    );
+    assert!(falls <= falls_off, "the shake knocks none over");
 }
 
 /// D-211 (the owner, 2026-12-02: "big herds, no fade"): a herd is held however long and however far
@@ -386,6 +675,7 @@ fn two_casters_herds_stay_apart() {
     let b_was: Vec<Order> = hb.iter().map(|s| g.herd.held[s].order).collect();
     let mut ask: Vec<u64> = ha.clone();
     ask.push(hb[0]);
+    // (a metre before A: the server's order, as a left click there would be "follow me")
     order_at(&mut g, 0, &ask, pa + Vec3::new(0.0, 0.0, -1.0));
     let a_go = ha
         .iter()
@@ -409,6 +699,8 @@ fn two_casters_herds_stay_apart() {
     // A's herd sent at B
     let t0 = g.tick;
     let b_chest = feet(&g, 1) + Vec3::Y * 1.2;
+    // (the server's order: B stands among B's herd, so A's left click there would cast on it
+    // and take it over, D-211's first addition)
     order_at(&mut g, 0, &[], b_chest);
     let at_b = g.herd.held[&ha[0]].order;
     let mut b_bitten = None;
@@ -674,9 +966,10 @@ fn herd_car_probe() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(8);
     let herd = ring_facing(&mut g, c, n, 2.0, false, c + Vec3::new(-10.0, 0.0, 0.0));
+    g.herd.calm = std::env::var("HERD_CALM").is_ok();
     steps(&mut g, 60);
     let _ = cast(&mut g, 1, c);
-    order_at(&mut g, 1, &[], car + Vec3::Y * 0.6);
+    left(&mut g, 1, &[], car + Vec3::Y * 0.6);
     let t0 = g.tick;
     for _ in 0..(60.0 / DT) as u32 {
         g.step();
@@ -698,13 +991,22 @@ fn herd_car_probe() {
                     Some(z) => {
                         let zz = &g.zombies[z];
                         let p = pose(&g.world, zz.body.parts[h::PELVIS]).unwrap().0;
+                        let goal = g.herd.goal(z);
                         format!(
-                            "{:.1}{}{}",
+                            "{:.1}/{:.1}{}{}{}",
                             (p - cp).with_y(0.0).length(),
+                            off_car(&g, slot, p).unwrap_or(-1.0),
+                            match goal {
+                                Some(gl) if gl.run => "R",
+                                Some(_) => "W",
+                                None => "",
+                            },
                             if zz.eyes.on.is_some() { "e" } else { "" },
-                            zz.brain
-                                .as_ref()
-                                .map_or("x", |b| if b.now == brain::Now::Skill { "" } else { "d" })
+                            zz.brain.as_ref().map_or("x".into(), |b| match b.now {
+                                brain::Now::Skill => format!("f{}", b.falls),
+                                brain::Now::Down => format!("D{}", b.falls),
+                                brain::Now::GettingUp => format!("G{}", b.falls),
+                            })
                         )
                     }
                     None => "-".into(),
@@ -740,7 +1042,10 @@ fn a_herd_follows_and_mauls() {
     steps(&mut g, 60);
     assert!(cast(&mut g, 0, c).is_none());
     let id = g.players[0].id;
-    g.herd_order(id, &[], None, true);
+    // ("follow me": a left click on the ground at their own feet, D-211's first addition)
+    let _ = id;
+    let at_feet = feet(&g, 0) + Vec3::new(1.0, 0.0, 0.5);
+    left(&mut g, 0, &[], at_feet);
     let follow = g.herd.held[&herd[0]].order;
     // the caster walks east 20 m over 8 s, then stands
     let yaw = (-1.0f32).atan2(0.0);
@@ -766,7 +1071,8 @@ fn a_herd_follows_and_mauls() {
         (p - e).length(),
         g.herd_click(0, e, (p - e).normalize())
     );
-    order_at(&mut g, 0, &[], p);
+    // (a left click on it: beyond the cast's reach, so the herd is sent at it)
+    left(&mut g, 0, &[], p);
     let at_it = g.herd.held[&herd[0]].order;
     let t0 = g.tick;
     let mut torn = None;

@@ -1,17 +1,19 @@
 title: The herd
 kind: feature
-summary: The wand's herd spell: a circle where you look and the zombies in it are yours, glowing in your colour; hold F for a cursor, box them, click where they should go or what they should attack, and they get there on their own feet.
+summary: The wand's herd spell: a left click on zombies and those in a circle where you look are yours, glowing in your colour and berserk; a right click or a right-button box selects them, a left click sends them where they should go or at what they should attack, and they get there on their own feet.
 order: 537
 decisions: D-211
-words: herd, command mode, follow me
+words: herd, follow me, head shake, berserk
 files: crates/play/src/herd.rs
 tests: crates/play/src/tests/herd.rs
-films: train/runs/herd/*.mp4
+films: train/runs/herd/mouse.mp4
 
 The owner wanted the zombies and the robots commanded in two different ways, and the zombies first: "click a unit, then click a location, and the unit goes to that location" [D-211], and of the zombies, "I love the idea of sending a herd of zombies, that is fun" [D-211]. Nothing is steered: a zombie given an order keeps its own body and its own brain, and the order is only a goal in it.
 
 The spell is the fifth on the wand's list ([[tour/spells]]): a cast takes the zombies standing in a circle where you look, and every page draws them glowing in their caster's colour. A smart one may shake the spell off. Then he settled two things in a few words: "big herds, no fade" [D-211], so a herd stays yours however long and however far, and "yes because they have no masters, will take commands from anyone" [D-211], so another player's cast takes yours over.
 
-Holding F turns the mouse into a cursor while the world goes on and you stand in it. A click on one of yours selects it, a box dragged round several selects those, and a click anywhere else sends them: to the ground, or at a car, a player, a robot or another zombie. They go as a mob, with stragglers and falls, and some wander off after someone or a noise on the way. At a car they spread round it, beat on its glass and reach in for whoever sits there; at a zombie they tear it apart.
+It is all done with the mouse and the crosshair. He did not want a mode for it: "i don't think there should be command modes for the wand, it should ideally use mouse clicks, not keyboard keys" [D-211], and then "right click to select specific instead of whatever is nearby, left click for directions" [D-211], and "and hold down right click to select multiple by a drag" [D-211]. A right click on one of yours selects it, the right button held and dragged draws a box round several, and a left click anywhere else sends them, or the whole herd when none is selected: to the ground, or at a car, a player, a robot or another zombie; at your own feet they follow you. Held, they run: "oh any zombie she controls (or players control) should move quickly (berserk mode)" [D-211]. They go as a mob, with stragglers and falls, and some wander off after someone or a noise on the way. At a car they spread round it, beat on its glass and reach in for whoever sits there; at a zombie they tear it apart.
+
+A smart zombie that shakes the spell off shakes its head, on its own neck, with a growl, and its outline flashes red for the one who cast it, as he asked: "there should be some feedback from smart zombies who resist, like they shake their head or something" [D-211].
 
 The robots will be the other way round, precise and few, through their own camera and a minimap [D-211].

@@ -1,9 +1,10 @@
 // D-211's two-player check: two pages on a server of this build (its own, on PORT), each holding the
 // wand (PLAY_WAND=1), on open ground with no horde, no town spiders and no cabs. Each spawns two city
 // zombies before them with the spawn spell and casts the herd on them at once; both pages must be told the same
-// herds, each player's own by their id. Then both command at once through command mode (F held: the
-// cursor, a box dragged round their own, a click on the ground to one side): each herd must head for
-// its own caster's point and never the other's; neither caster bitten by their own; no page errors.
+// herds, each player's own by their id. Then both command at once by the mouse alone (D-211's first
+// addition: the right button held and dragged into a box round their own, the view held still, then a
+// left click on the ground to one side): each herd must head for its own caster's point and never the
+// other's; neither caster bitten by their own; no page errors.
 //   node train/runs/herd/mp2.js [PORT]
 const fs = require('fs');
 const path = require('path');
@@ -67,6 +68,13 @@ function startServer() {
     const ids = { A: await A.P(() => window.__play.you()), B: await B.P(() => window.__play.you()) };
     // each looks their own way (A west, B east), spawns two city zombies 9 and 11 m out, and casts the herd
     const ways = { A: -1, B: 1 };
+    // (first B walks 4 s east, about 17 m: both start on one spot, and a held zombie is drawn off by
+    // someone not its caster it sees or hears near, berserk now, so A's ran at B beside A and bit her,
+    // D-211's first addition; west of the start A met a wall)
+    await B.P((y) => { window.__play.setYaw(y); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); }, -Math.PI / 2);
+    await sleep(4000);
+    await B.P(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })));
+    await sleep(500);
     const spots = {};
     for (const [L, p] of [['A', A], ['B', B]]) {
       const me = await p.P(() => window.__play.me().feet);
@@ -74,60 +82,91 @@ function startServer() {
       await p.key('Digit6');
       await p.P(() => window.__play.spellSet(1));
       await p.P(() => window.__play.spawnPick('city-zombie'));
-      for (const off of [-1.2, 1.2]) {
-        await p.P((a) => window.__play.lookAt(a), [spots[L][0], spots[L][1], spots[L][2] + off]);
-        await sleep(150);
-        await p.P(() => window.__play.click());
-        await sleep(600);
+      // (each spawn tried up to three times, a little further out each time; B's both on the side
+      // nearer z = 148: the other side of her spot, east of the start, said "aim at the ground or a
+      // surface" each time)
+      for (const off of (L === 'A' ? [-1.2, 1.2] : [-1.2, -3.6])) {
+        for (let t = 0; t < 3; t++) {
+          const had = (await p.P(() => window.__play.spells().mine)).spawned || 0;
+          await p.P((a) => window.__play.lookAt(a), [spots[L][0] + ways[L] * t, spots[L][1], spots[L][2] + off * (1 + t)]);
+          await sleep(150);
+          await p.P(() => window.__play.click());
+          // (clear of the casts' gap, 0.5 s of the server's time, with the server slower than real
+          // time under load: 0.6 s spawned one of the two)
+          await sleep(1500);
+          const said = await p.P(() => window.__play.spells().mine);
+          console.log(`${L} spawn at ${off}, try ${t}: ${JSON.stringify(said)}`);
+          if ((said.spawned || 0) > had) break;
+        }
       }
       // (the herd at once, before they are berserk: spawned, they run at whoever they see 2 s on)
       await p.P(() => window.__play.spellSet(5));
       // (at the zombies themselves: the look meets the first, the circle about where it meets)
       // (a smart one shakes a cast off two times in three: cast again until all are taken)
-      for (let i = 0; i < 8; i++) {
+      // (16 tries: a smart one shook off five casts running in one run, and free, it bit both)
+      for (let i = 0; i < 16; i++) {
         const left = (await p.P((a) => window.__play.zombiesNear(a, 15), spots[L])).filter((z) => z.held === null);
         console.log(`${L} try ${i}: not yet held ${JSON.stringify(left.map((z) => [z.z, z.at.map((v) => +v.toFixed(1))]))}`);
         if (!left.length) break;
         await p.P((a) => window.__play.lookAt(a), left[0].at);
         await sleep(150);
-        await p.P(() => window.__play.click());
+        // (the left button with the herd picked: the cast on zombies not yours)
+        await p.P(() => { window.__play.wandLeft(true); window.__play.wandLeft(false); });
         await sleep(600);
       }
       console.log(`${L}: the cast said ${JSON.stringify(await p.P(() => window.__play.spells().mine))}; holds ${JSON.stringify((await p.P(() => window.__play.herds())).mine)}`);
+      // (then a left click on the ground 8 m out their way, so the herd stands clear of its caster
+      // for the box: spawned, they ran at their caster before they were taken)
+      const me2 = await p.P(() => window.__play.me().feet);
+      await p.P((a) => window.__play.lookAt(a), [me2[0] + ways[L] * 8, me2[1], me2[2]]);
+      await sleep(150);
+      await p.P(() => { window.__play.wandLeft(true); window.__play.wandLeft(false); });
+
     }
-    await sleep(1500);
+    await sleep(6000);
     const hA = await A.P(() => window.__play.herds()), hB = await B.P(() => window.__play.herds());
     const same = JSON.stringify(hA.held.map((h) => [h[0], h[1]])) === JSON.stringify(hB.held.map((h) => [h[0], h[1]]));
     check('herd: each caster holds their own two, both pages told the same', hA.mine.length === 2 && hB.mine.length === 2 && same && hA.mine.every((s) => !hB.mine.includes(s)),
       `A holds ${JSON.stringify(hA.mine)}, B ${JSON.stringify(hB.mine)}; the herds A sees ${JSON.stringify(hA.held.map((h) => [h[0], h[1]]))}, B sees ${JSON.stringify(hB.held.map((h) => [h[0], h[1]]))} (ids A ${ids.A}, B ${ids.B})`);
-    // both command at once: F held, a box round their own, a click on the ground 8 m to their side
+    const hA_B = { A: hA.mine, B: hB.mine };
+    // both command at once: the right held and dragged into a box round their own, then a left click
+    // on the ground 8 m to their side
     const goal = {};
     await Promise.all([['A', A], ['B', B]].map(async ([L, p]) => {
       const me = await p.P(() => window.__play.me().feet);
       goal[L] = [me[0] + ways[L] * 10, me[1], me[2] - 8];
-      await p.P((a) => window.__play.lookAt(a), [spots[L][0], spots[L][1], spots[L][2] - 4]);
-      await p.frames();
-      await p.P(() => window.__play.herdCommand(true));
-      await p.frames();
-      const c = await p.P((a) => window.__play.herdProject(a), spots[L]);
-      await p.P(([x, y]) => window.__play.herdCursor(x, y), [c[0] - 0.4, c[1] + 0.4]);
-      await p.P(() => window.__play.herdDown());
-      await p.P(([x, y]) => window.__play.herdCursor(x, y), [c[0] + 0.4, c[1] - 0.4]);
-      p.sel = await p.P(() => window.__play.herdUp(false));
+      // (the crosshair turned to the box's top left corner round the pair as the screen shows them,
+      // then the right held and the mouse moved to its bottom right)
+      const pair = async () => { const out = []; for (const z of hA_B[L]) { const a = await p.P((x) => window.__play.herdAt(x), z); if (a) out.push(await p.P((q) => window.__play.herdProject(q), [a[0], a[1] + 0.3, a[2]])); } return out; };
+      // (at the pair where they stand now: spawned, they ran at their caster before they were taken)
+      const at3 = []; for (const z of hA_B[L]) { const a = await p.P((x) => window.__play.herdAt(x), z); if (a) at3.push(a); }
+      const mid3 = [0, 1, 2].map((k) => at3.reduce((a, q) => a + q[k], 0) / Math.max(1, at3.length));
+      await p.P((a) => window.__play.lookAt(a), mid3);
+      await p.frames(); await p.frames();
+      let v = await pair();
+      await p.P(([x, y]) => window.__play.lookScreen(x, y), [Math.min(...v.map((q) => q[0])) - 0.12, Math.max(...v.map((q) => q[1])) + 0.2]);
+      await p.frames(); await p.frames();
+      const view0 = await p.P(() => window.__play.view());
+      v = await pair();
+      const c = [Math.max(...v.map((q) => q[0])) + 0.12, Math.min(...v.map((q) => q[1])) - 0.2];
+      console.log(`${L} box: the pair at ${JSON.stringify(at3.map((q) => q.map((x) => +x.toFixed(1))))}, on screen ${JSON.stringify(v.map((q) => q.map((x) => +x.toFixed(2))))}, the far corner ${JSON.stringify(c.map((x) => +x.toFixed(2)))}`);
+      await p.P(() => window.__play.wandRight(true));
+      for (let i = 0; i < 8; i++) await p.P(([x, y]) => window.__play.wandMouse(x, y), [c[0] * 960 / 2 / 8, -c[1] * 540 / 2 / 8]);
+      p.drag = await p.P(() => window.__play.herds().drag);
+      p.still = JSON.stringify(view0) === JSON.stringify(await p.P(() => window.__play.view()));
+      p.sel = (await p.P(() => window.__play.wandRight(false))).herdSel;
       await p.frames();
       await p.frames();
       p.outlines = (await p.P(() => window.__play.herds())).outlines;
-      const g = await p.P((a) => window.__play.herdProject(a), goal[L]);
-      await p.P(([x, y]) => window.__play.herdCursor(x, y), [g[0], g[1]]);
-      await p.P(() => window.__play.herdDown());
-      await p.P(() => window.__play.herdUp(false));
+      await p.P((a) => window.__play.lookAt(a), goal[L]);
       await p.frames();
-      await p.P(() => window.__play.herdCommand(false));
+      await p.P(() => { window.__play.wandLeft(true); window.__play.wandLeft(false); });
+      await p.frames();
     }));
     // (a box round where they were: one that has wandered or fallen out of it is not in it)
     const own = (p, h) => p.sel.length >= 1 && p.sel.every((x) => h.mine.includes(x)) && p.outlines >= p.sel.length;
-    check('herd: command mode selects each caster\'s own by a box, outlined', own(A, hA) && own(B, hB),
-      `A selected ${JSON.stringify(A.sel)} (${A.outlines} outlines), B ${JSON.stringify(B.sel)} (${B.outlines} outlines)`);
+    check('herd: a right drag selects each caster\'s own by a box, outlined, the view held still', own(A, hA) && own(B, hB) && A.drag && B.drag && A.still && B.still,
+      `A selected ${JSON.stringify(A.sel)} (${A.outlines} outlines, a drag ${A.drag}, the view still ${A.still}), B ${JSON.stringify(B.sel)} (${B.outlines} outlines, a drag ${B.drag}, the view still ${B.still})`);
     const startAt = {};
     for (const [L, p] of [['A', A], ['B', B]]) { startAt[L] = []; for (const s of p.sel) startAt[L].push(await A.P((x) => window.__play.herdAt(x), s)); }
     await sleep(30000);
@@ -146,9 +185,12 @@ function startServer() {
     check('herd: both sent at once, each herd heads for its own caster\'s point', toward(res.A) && toward(res.B),
       ['A', 'B'].map((L) => `${L}'s: ${res[L].map((x) => x ? `${x.was.toFixed(1)} → ${x.now.toFixed(1)} m from their point (${x.other.toFixed(1)} m from the other's)` : 'gone').join(', ')}`).join('; '));
     const bit = { A: await A.P(() => window.__play.hurt()), B: await B.P(() => window.__play.hurt()) };
-    // (only meaningful with every zombie there held: an untaken one bites whoever it finds)
-    const all = hA.held.length === 4;
-    check('herd: neither caster bitten by their own', !all || (!bit.A && !bit.B), all ? `A hurt ${bit.A}, B hurt ${bit.B}` : `not all four taken (a smart one shook it off), not judged: A hurt ${bit.A}, B hurt ${bit.B}`);
+    // (by their own: the server's bite line names the zombie and whose herd it is in; a held zombie
+    // may be drawn off by someone else it sees near, so bitten by the other's is no fault here)
+    const log = server.log();
+    const byOwn = (L) => new RegExp(`player ${ids[L]} bitten by a zombie's mouth.*\\(player ${ids[L]}'s herd\\)`).test(log);
+    const bites = log.split('\n').filter((l) => / bitten by a zombie's mouth/.test(l)).map((l) => l.replace(/^play: /, '').replace(/, its head on them [0-9.]+ s/, ''));
+    check('herd: neither caster bitten by their own', !byOwn('A') && !byOwn('B'), `A hurt ${bit.A}, B hurt ${bit.B}; the bites ${JSON.stringify(bites.slice(0, 4))}`);
     const errs = [...A.errs.map((e) => `A: ${e}`), ...B.errs.map((e) => `B: ${e}`)];
     check('herd: no page errors', !errs.length, errs.length ? errs.slice(0, 4).join(' | ') : 'none');
     await A.screenshot({ path: path.join(OUT, 'a.png') });

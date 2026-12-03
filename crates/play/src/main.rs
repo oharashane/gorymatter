@@ -784,6 +784,7 @@ enum Cmd {
         units: Vec<u64>,
         dir: Option<[f32; 3]>,
         follow: bool,
+        click: bool,
     },
     /// An order to hacked robots from a page's command mode (D-212).
     Hack {
@@ -838,8 +839,8 @@ struct DarkWords {
 }
 
 /// The herd's order as a page sends it (`{"herd": {"units": [...], "dir": [x, y, z]}}` or with
-/// `"follow": true`, D-211): its own held zombies by serial (none: all), and the click's way from
-/// the eye.
+/// `"follow": true`, D-211; the mouse's left click with `"click": true`, D-211's first addition): its
+/// own held zombies by serial (none: all), and the crosshair's way from the eye.
 #[derive(Deserialize)]
 struct HerdSaid {
     herd: HerdWords,
@@ -853,6 +854,10 @@ struct HerdWords {
     dir: Option<[f32; 3]>,
     #[serde(default)]
     follow: bool,
+    /// The left click with the herd picked (D-211's first addition): the cast on zombies not
+    /// yours, "follow me" at your feet, else the order (`Game::herd_left`).
+    #[serde(default)]
+    click: bool,
 }
 
 /// An order to hacked robots as a page sends it (`{"hack": {"do": "go", "units": ["r3"], "dir": [x,
@@ -4235,7 +4240,9 @@ impl Game {
                         // one spawned by a spell, berserk, runs at them from anywhere (D-177's
                         // addition)
                         let gap = d.length();
-                        let berserk = z.berserk_at.is_some_and(|t| self.tick >= t);
+                        // (held by a caster, berserk too, D-211's first addition)
+                        let berserk = z.berserk_at.is_some_and(|t| self.tick >= t)
+                            || self.herd.berserk_held(zi, z.serial);
                         let charge = berserk
                             || (z.runner
                                 && (gap < self.run_near
@@ -4300,7 +4307,8 @@ impl Game {
                     // route, a dumb one straight there
                     _ if z.wits.heard.is_some() => {
                         // (spawned and berserk, it runs there, D-177's addition, spawnzs2)
-                        let berserk = z.berserk_at.is_some_and(|t| self.tick >= t);
+                        let berserk = z.berserk_at.is_some_and(|t| self.tick >= t)
+                            || self.herd.berserk_held(zi, z.serial);
                         let to = (z.wits.heard.unwrap().at - at).with_y(0.0);
                         let setting_off = br.want == Gait::Idle || br.now != brain::Now::Skill;
                         let facing = setting_off.then(|| state.rot[h::CHEST] * Vec3::Z);
@@ -4482,6 +4490,8 @@ impl Game {
         }
         // (the herd spell's zombies sent at a zombie maul it, D-211)
         self.herd_maul();
+        // (a smart zombie that shook the herd's cast off shakes its head, D-211's first addition)
+        self.herd_shakes();
     }
 
     /// Things that hit something hard enough to hear (D-21): a loose body (not a vehicle's
@@ -11546,6 +11556,7 @@ fn session(
                     units,
                     dir: said.herd.dir,
                     follow: said.herd.follow,
+                    click: said.herd.click,
                 });
             }
         } else if let Ok(said) = serde_json::from_str::<HackSaid>(&t) {
@@ -11980,6 +11991,14 @@ impl Game {
                     units,
                     dir,
                     follow,
+                    click: true,
+                }) if !follow => self.herd_left(id, &units, dir),
+                Ok(Cmd::Herd {
+                    id,
+                    units,
+                    dir,
+                    follow,
+                    ..
                 }) => self.herd_order(id, &units, dir, follow),
                 Ok(Cmd::Hack {
                     id,

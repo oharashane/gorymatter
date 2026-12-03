@@ -1141,9 +1141,17 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   player set as the one it sees (`Eyes::on`). A caster is spared by `herd_spares`/`herd_owner` (by
   serial: the zombies' list moves between `zombies` and `bites`). Nothing here draws the game's dice
   (`herd::roll` hashes): with nobody casting it the world is as it was (play's
-  `nobody_casting_it_leaves_the_world_as_it_was`). Command mode is F held on the page; a picture or a
-  check drives it through `__play.herdCommand`, `herdCursor`, `herdDown`, `herdUp`; the minimap's layer
-  is `__play.herdLayer`. `PLAY_HERD_DEMO=x,z` (`train/runs/herd/scenes.sh`) films a herd at a car.
+  `nobody_casting_it_leaves_the_world_as_it_was`). There is no command mode (D-211's first addition):
+  the page sends a left click with the herd picked as `{"herd": {"click": true, "units", "dir"}}` and
+  the server decides (`herd_left`: the cast on zombies not yours within the cast's reach, "follow me" at
+  your feet, else `herd_order`'s order); selection is the page's right button (a click, or held and
+  dragged into a box, the view held still). Tests call `herd_left` (a mouse click) or `herd_order` (the
+  order alone). A picture or a check presses the buttons through `__play.wandLeft(down)`,
+  `wandRight(down)` and moves the mouse through the game's own handler with `wandMouse(dx, dy)`.
+  Held zombies are berserk (`Herds::berserk_held`; `herd.calm` is the measure's pace before); a smart
+  one that shakes the cast off shakes its head (`herd_shakes`, its neck through `Brain::asked` and
+  `control::drive`; `herd.shake_off` for a measure). The minimap's layer is `__play.herdLayer`.
+  `PLAY_HERD_DEMO=x,z[,secs[,smart]]` (`train/runs/herd/mouse.sh`) films a herd by the mouse at a car.
 - The robot hack (D-212, `crates/play/src/hack.rs`): a unit is named by `hack::Unit` (a robot by
   `Trooper::serial`, kept through a zap; the dog by its serial; a police car by its unit's number; the
   gunship as `Gunship(0)`), never by a list index. Its hack lives in its own brain (`base::Brain::hack`,
@@ -1152,8 +1160,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   robot a task by matching `Duty | Back | Clear` leaves both alone (police's `trooper_task` skips a
   hacked one). Tests take a unit with `Game::hack_take` and give orders with `hack_order` (a way from
   the eye) or push onto `hacked_mut(u).orders`; `hacks.off` is the world without it. The page's minimap
-  is always on; a spell's layer is a function pushed onto `minimapLayers`. Command mode is one, the herd's
-  (`cmdActive`, `cmdCursor`, `cmdClick`, `cmdSend`): it selects herd zombies and hacked units together and
-  sends each kind its own message (`herd`, `hack`); `__play.hackCommand`/`hackClick` work it too. `PLAY_HACK_DEMO` and
+  is always on; a spell's layer is a function pushed onto `minimapLayers`. Orders are the mouse's (D-212's
+  third addition, `wandLeftDown`/`wandLeftUp`, `wandRightUp` on the page): a left click is `{"hack": {"do":
+  "click"}}` (the server: "follow" at the hacker's feet, else "go"), held a second off any robot "guard",
+  a double click "destruct" (on a unit of yours "release"); the right button selects herd zombies and
+  hacked units together, and a left click sends only the picked spell's kind; none selected, all of
+  that kind (`hack_order` with no units: every unit of theirs). `PLAY_HACK_DEMO` and
   `train/runs/hack/scenes.sh` film it.
 - `cargo fmt` before committing.

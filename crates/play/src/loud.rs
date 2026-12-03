@@ -20,7 +20,8 @@
 //! and a loose wheel's bounce `hit:tyre:*`, the same way that day (D-200), and `reattach` (a limb put
 //! back on, D-206) and the robots' fire dog's six, `dog_*` (D-207), the same way on 2026-11-27, the herd's
 //! `herd_cast` and `herd_release` (D-211) and the robot hack's three, `hack_in`, `hack_done` and
-//! `hack_purge` (D-212), the same way on 2026-12-02, the rest left as made.
+//! `hack_purge` (D-212), the same way on 2026-12-02, and `herd_shake` (a smart zombie shaking the herd off,
+//! D-211's first addition) the same way later that day, the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -114,6 +115,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("healed", 0.1020, 4.0, 1.2),
     ("herd_cast", 0.0470, 4.0, 1.2),
     ("herd_release", 0.0310, 4.0, 1.2),
+    ("herd_shake", 0.0231, 4.0, 1.2),
     ("hit:flesh:0", 0.0456, 4.0, 1.2),
     ("hit:flesh:1", 0.3700, 4.0, 1.2),
     ("hit:glass:0", 0.0384, 4.0, 1.2),
