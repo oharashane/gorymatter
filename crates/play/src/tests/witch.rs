@@ -5,13 +5,15 @@
 //! her and fire does; a world where she never comes steps bit for bit as one without her. Since
 //! D-213's second addition: she floats with her cloak dragging, fades out and back (and cannot stay
 //! faded burning), her draw pulls a standing player in and lets a walking one go, and her stones are
-//! the size of the town's loose things.
+//! the size of the town's loose things. Since its third addition: the page is told to draw her 85%
+//! opaque shown, 15% faded and whole burning; her cloak is one strip from her shoulders to the floor;
+//! her feet are not drawn.
 
 use super::*;
 use crate::settings::K;
 use crate::witch::{
-    CLOAK_LINK, FADE_SECS, FALLEN, FLEE_NEAR, HOVER, Mind, SCREAM_AFTER, STONE_DENSITY, STONES,
-    stone_mass, stone_size,
+    CLOAK_LINK, DRAWN, DRAWN_BURNING, FADE_SECS, FALLEN, FLEE_NEAR, HOVER, Mind, SCREAM_AFTER,
+    STONE_DENSITY, STONES, stone_mass, stone_size,
 };
 
 /// The far floor east of the town (its top at 0), as the spells' tests.
@@ -327,18 +329,19 @@ fn she_floats_with_her_cloak_dragging() {
     }
     let went = (g.witch_at().unwrap() - start).with_y(0.0).length();
     println!(
-        "WITCH floats: went {went:.1} m in 12 s; her soles {lo:.3} to {hi:.3} m over the floor (mean {:.3}, {HOVER} wanted), her feet's middles never under {feet_lo:.3} m; of {} looks at her cloak's three ends while moving, {on_ground} on the ground, {behind} behind her",
+        "WITCH floats: went {went:.1} m in 12 s; her soles {lo:.3} to {hi:.3} m over the floor (mean {:.3}, {HOVER} wanted), her feet's middles never under {feet_lo:.3} m; of {} looks at her cloak's end{} while moving, {on_ground} on the ground, {behind} behind her",
         sum / n as f32,
-        samples * 3
+        samples * ends.len(),
+        if ends.len() == 1 { "" } else { "s" }
     );
     assert!(went > 6.0, "she floated off");
     assert!((0.2..=0.4).contains(&(sum / n as f32)) && lo > 0.1 && hi < 0.5);
     assert!(feet_lo > 0.1, "her feet never on the floor");
     assert!(
-        on_ground * 10 >= samples * 3 * 7,
+        on_ground * 10 >= samples * ends.len() * 7,
         "her cloak drags on the ground"
     );
-    assert!(behind * 10 >= samples * 3 * 7, "behind her");
+    assert!(behind * 10 >= samples * ends.len() * 7, "behind her");
     // a shove moves her; she floats on
     let before = g.witch_at().unwrap();
     if let Some(w) = g.witch.witch.as_mut() {
@@ -437,6 +440,173 @@ fn she_fades_out_and_back_and_burning_shows() {
         "WITCH burning: faded, lit, 1 s on asked to fade, 2 s after the flame her fade {burning:.2}"
     );
     assert!(burning > 0.99, "burning, she shows");
+}
+
+/// The `witch` messages a page was sent since `rx` was last drained.
+fn witch_told(rx: &mpsc::Receiver<Out>) -> Vec<Value> {
+    std::iter::from_fn(|| rx.try_recv().ok())
+        .filter_map(|m| match m {
+            Out::Text(t) => serde_json::from_str::<Value>(&t).ok(),
+            _ => None,
+        })
+        .filter(|v| v["t"] == "witch")
+        .collect()
+}
+
+/// The opacity a page draws her at from the last `witch` message (`draw[0] + (draw[1] - draw[0])
+/// * a`), and its `draw`.
+fn drawn_at(told: &[Value]) -> (f32, [f32; 2]) {
+    let m = told.last().expect("a witch message");
+    let d = [
+        m["draw"][0].as_f64().unwrap() as f32,
+        m["draw"][1].as_f64().unwrap() as f32,
+    ];
+    let a = m["a"].as_f64().unwrap() as f32;
+    (d[0] + (d[1] - d[0]) * a, d)
+}
+
+/// What the page draws her at once her fade has settled (what it was sent drained, and the message a
+/// page is sent again within 2 s, `witch_tell`), and that message.
+fn settled(g: &mut Game, rx: &mpsc::Receiver<Out>) -> ((f32, [f32; 2]), Value) {
+    let _ = witch_told(rx);
+    secs(g, 2.1);
+    let told = witch_told(rx);
+    (
+        drawn_at(&told),
+        told.last().cloned().expect("told within 2 s"),
+    )
+}
+
+/// How she is drawn (D-213's third addition: "let's have her at 85% opaque when visible and %15 when
+/// invisible, and yes still physical solid"): a page that has joined is told to draw her at 0.85
+/// shown, 0.15 faded, and whole once she burns; her cloak's objects go with hers, in order.
+#[test]
+fn the_page_draws_her_85_shown_15_faded_and_whole_burning() {
+    let mut g = floor();
+    let (tx, rx) = mpsc::channel();
+    g.join(tx);
+    let her = AT + Vec3::Y * 0.02;
+    stand_at(&mut g, 0, her + Vec3::new(0.0, 0.05, 12.0));
+    face(&mut g, 0, her, true);
+    call(&mut g, her, 0.0);
+    secs(&mut g, FADE_SECS + 1.0);
+    let (shown, _) = settled(&mut g, &rx);
+    g.witch_fade(true);
+    secs(&mut g, FADE_SECS + 0.5);
+    let (faded, m) = settled(&mut g, &rx);
+    // her cloak's objects in what the page is told is hers, top first
+    let o: Vec<usize> = m["o"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap() as usize)
+        .collect();
+    let cloak: Vec<usize> = g.witch.witch.as_ref().unwrap().cloak.strips[0]
+        .iter()
+        .map(|l| l.0)
+        .collect();
+    let order: Vec<i64> = cloak
+        .iter()
+        .map(|&c| g.objs[c].parts[0].colour["cloak"].as_i64().unwrap_or(-1))
+        .collect();
+    // lit: she shows, drawn whole
+    let parts = g.witch.witch.as_ref().unwrap().body.parts.clone();
+    let at = g.body_at(parts[h::CHEST]);
+    g.fire_bodies();
+    assert!(
+        g.fire_touch(parts[h::CHEST], at, None),
+        "the flame catches her"
+    );
+    secs(&mut g, 1.0);
+    let (burning, _) = settled(&mut g, &rx);
+    println!(
+        "WITCH drawn: shown {:.2} (draw {:?}); faded {:.2} (draw {:?}); burning {:.2} (draw {:?}); her cloak's {} objects told as hers {}, in order {order:?}",
+        shown.0,
+        shown.1,
+        faded.0,
+        faded.1,
+        burning.0,
+        burning.1,
+        cloak.len(),
+        cloak.iter().all(|c| o.contains(c))
+    );
+    assert_eq!(shown.1, DRAWN);
+    assert!((shown.0 - 0.85).abs() < 0.01, "shown, 85% opaque");
+    assert!((faded.0 - 0.15).abs() < 0.01, "faded, 15% opaque");
+    assert_eq!(burning.1, [DRAWN[0], DRAWN_BURNING]);
+    assert!(burning.0 > 0.99, "burning, drawn whole");
+    assert!(cloak.iter().all(|c| o.contains(c)));
+    assert!(order.iter().enumerate().all(|(i, &j)| j == i as i64));
+}
+
+/// Her cloak (D-213's third addition: "should just be one larger dark strip, no feet"): one strip
+/// of links, end to end, from her shoulders (its top within 0.6 m of her chest's middle, above her
+/// hips) down to the floor and along it behind her; her feet drawn as nothing, every other part of
+/// her a mesh.
+#[test]
+fn her_cloak_is_one_strip_to_the_floor_and_no_feet_show() {
+    let mut g = floor();
+    stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, 90.0));
+    call(&mut g, AT + Vec3::Y * 0.02, 0.0);
+    secs(&mut g, 3.0);
+    let w = g.witch.witch.as_ref().unwrap();
+    let strips = w.cloak.strips.len();
+    let links: Vec<BodyId> = w.cloak.strips[0].iter().map(|l| l.1).collect();
+    let (chest, pelvis) = (
+        g.body_at(w.body.parts[h::CHEST]),
+        g.body_at(w.body.parts[h::PELVIS]),
+    );
+    let objs = w.objs.clone();
+    // each link's two ends (its length along its own y)
+    let ends: Vec<(Vec3, Vec3)> = links
+        .iter()
+        .map(|&b| {
+            let body = g.world.body(b).unwrap();
+            let (p, q) = (Vec3::from(body.position()), Quat::from(body.rotation()));
+            let d = q * Vec3::new(0.0, CLOAK_LINK[1] / 2.0, 0.0);
+            (p + d, p - d)
+        })
+        .collect();
+    let gap = ends
+        .windows(2)
+        .map(|e| e[0].1.distance(e[1].0))
+        .fold(0.0f32, f32::max);
+    let top = ends[0].0;
+    let last = g.body_at(*links.last().unwrap());
+    // (called facing yaw 0, her back toward -z)
+    let behind = (last - pelvis).with_y(0.0).dot(Vec3::NEG_Z);
+    let hidden: Vec<&str> = objs
+        .iter()
+        .enumerate()
+        .filter(|&(_, &o)| g.objs[o].parts[0].colour["hidden"] == json!(true))
+        .map(|(i, _)| h::PARTS[i].name)
+        .collect();
+    let meshes = objs
+        .iter()
+        .filter(|&&o| g.objs[o].parts[0].kind == "mesh")
+        .count();
+    println!(
+        "WITCH cloak: {strips} strip of {} links, {:.2} m wide; its top {:.2} m up, {:.2} m from her chest's middle (her hips {:.2} m up); the links' ends at most {gap:.3} m apart; its last link {:.3} m up, {behind:.2} m behind her; not drawn: {hidden:?}; {meshes} parts drawn as meshes",
+        links.len(),
+        CLOAK_LINK[0],
+        top.y - AT.y,
+        top.distance(chest),
+        pelvis.y - AT.y,
+        last.y - AT.y,
+    );
+    assert_eq!(strips, 1, "one strip");
+    assert!(CLOAK_LINK[0] > 0.4, "a wide one");
+    assert!(
+        top.y > pelvis.y + 0.2 && top.distance(chest) < 0.6,
+        "from her shoulders"
+    );
+    // (point constraints give a little under her hold and the cloth's weight; the page draws one
+    // sheet through the links' meeting ends)
+    assert!(gap < 0.08, "one piece, end to end");
+    assert!(last.y - AT.y < CLOAK_LINK[2] + 0.08, "on the floor");
+    assert!(behind > 0.3, "behind her");
+    assert_eq!(hidden, vec!["foot_l", "foot_r"], "no feet");
+    assert_eq!(meshes, h::PART_COUNT - 2);
 }
 
 /// Her draw (D-213's second addition: "a slight pulling sucking draw when close that can pull

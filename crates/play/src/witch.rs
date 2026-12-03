@@ -23,13 +23,15 @@
 //!   at most `LIFT_MOST` times her weight), turns her upright and to her way (capped torques) and
 //!   moves her (a capped push toward her pace), her motors holding her pose, her legs hanging in her
 //!   robe; a blow or a round that jolts her past `KNOCK_JOLT` m/s, or tips her past `KNOCK_TILT`,
-//!   lets it go `KNOCK_SECS` s, and it takes her up again over `RISE_SECS`. Her long ragged cloak
-//!   drags behind her (`Cloak`): strips of light cloth bodies hung from her hips. Nothing about her
-//!   moves but those forces, her motors and what touches her.
+//!   lets it go `KNOCK_SECS` s, and it takes her up again over `RISE_SECS`. Her long cloak drags
+//!   behind her (`Cloak`): since D-213's third addition one wide strip of light cloth bodies hung
+//!   from her shoulders, drawn by the page as one dark sheet through them; her feet are not drawn.
+//!   Nothing about her moves but those forces, her motors and what touches her.
 //! - **Fading** (`witch_fade`): she fades out and back in over `FADE_SECS` when she chooses (seen,
 //!   moving unseen, before showing herself); faded she is still there and solid (blows, rounds and
 //!   fire meet her) but unseen (no glimpse counts under `SEEN_ALPHA`); burning, she cannot stay
-//!   faded: the fire shows her (`BURN_FADE_SECS`).
+//!   faded: the fire shows her (`BURN_FADE_SECS`). The page draws her see-through (D-213's third
+//!   addition): `DRAWN`'s 85% opaque shown, 15% faded, whole while burning.
 //! - **Her draw** (`witch_draw`): a slight pull toward her on players (their feet drawn at up to
 //!   the world's `witch_pull` m/s at her side), and on everything loose that moves, zombies and
 //!   vehicles (as many m/s² of their own weight), fading to nothing at `witch_pull_reach` m: enough
@@ -76,8 +78,8 @@ use super::*;
 use crate::herd::{self, Aim, Held, Order};
 use lab::march;
 
-/// Her cloak's rags' colours.
-const RAG: [&str; 3] = ["#16120f", "#1c1814", "#120f0d"];
+/// Her cloak's colour (one dark strip, D-213's third addition).
+const RAG: &str = "#15110f";
 
 /// Her cloak's collision group (an id no other group has).
 const CLOAK_GROUP: u32 = 0x7fff_0130;
@@ -257,27 +259,36 @@ const RISE_SECS: f32 = 2.0;
 /// Her arms reach this far forward of hanging (rad), her right this far lifting a stone.
 const ARMS_FORWARD: f32 = 0.35;
 const ARM_LIFTING: f32 = 1.2;
-/// Her cloak: strips hung across her back this far apart (m, from her pelvis's middle, `CLOAK_BACK`
-/// behind it, `CLOAK_DOWN` under it), each `CLOAK_LINKS` links of cloth (width, length, thickness,
-/// m) of `CLOAK_MASS` kg, joined end to end; each strip's top held to her hips by impulses (a gain
-/// of `CLOAK_K` 1/s, at most `CLOAK_MOST` N, the opposite on her pelvis).
-const CLOAK_STRIPS: [f32; 3] = [-0.12, 0.0, 0.12];
-const CLOAK_BACK: f32 = 0.12;
-const CLOAK_DOWN: f32 = 0.05;
-const CLOAK_LINKS: usize = 4;
-pub(crate) const CLOAK_LINK: [f32; 3] = [0.2, 0.46, 0.025];
-const CLOAK_MASS: f32 = 0.15;
-/// What hangs from each strip's top off the ground (kg): its links down from her hips.
-const CLOAK_HANG: f32 = CLOAK_MASS * 2.2;
-/// A cloak link's least inertia (about its length), kg·m².
+/// Her cloak (D-213's third addition, the owner: "should just be one larger dark strip, no feet"):
+/// one strip of `CLOAK_LINKS` links of cloth (width, length, thickness, m) of `CLOAK_MASS` kg each,
+/// joined end to end, hung from her shoulders: its top link's top edge held at two points
+/// (`CLOAK_AT`'s x either side of its middle) to two places on her back (`CLOAK_AT`, her chest's
+/// frame, x either way) by impulses (a gain of `CLOAK_K` 1/s, at most `CLOAK_MOST` N in all, the
+/// opposite on her chest). Its cloth weighs per metre what the three strips' did together (0.15 kg
+/// a 0.46 m link, three abreast), and about as much of it lies on the floor, so it drags as they
+/// did; `CLOAK_MOST` is the three tops' 40 N each together.
+const CLOAK_AT: [f32; 3] = [0.14, 0.12, -0.2];
+const CLOAK_LINKS: usize = 6;
+pub(crate) const CLOAK_LINK: [f32; 3] = [0.5, 0.4, 0.025];
+const CLOAK_MASS: f32 = 0.39;
+/// What hangs from its top off the ground (kg): about four and a half links down from her
+/// shoulders, the rest lies on the floor.
+const CLOAK_HANG: f32 = CLOAK_MASS * 4.5;
+/// A cloak link's least inertia (about its width, its length the lesser way), kg·m².
 const CLOAK_LINK_INERTIA: f32 =
-    CLOAK_MASS * (CLOAK_LINK[0] * CLOAK_LINK[0] + CLOAK_LINK[2] * CLOAK_LINK[2]) / 12.0;
+    CLOAK_MASS * (CLOAK_LINK[1] * CLOAK_LINK[1] + CLOAK_LINK[2] * CLOAK_LINK[2]) / 12.0;
 const CLOAK_K: f32 = 12.0;
-const CLOAK_MOST: f32 = 40.0;
+const CLOAK_MOST: f32 = 120.0;
 /// Fading (D-213's second addition, the owner: "she should be able to slowly fade away and slowly
 /// fade back whenever she wishes"): out or in over this (s); fainter than `SEEN_ALPHA` nobody sees
 /// her; burning she shows within `BURN_FADE_SECS` s and cannot fade.
 pub(crate) const FADE_SECS: f32 = 3.0;
+/// How see-through the page draws her (D-213's third addition, the owner: "let's have her at 85%
+/// opaque when visible and %15 when invisible, and yes still physical solid"): her opacity fully
+/// faded and fully shown, eased between as her fade goes; burning or dead (the fire shows her) she
+/// is drawn whole, `DRAWN_BURNING`.
+pub(crate) const DRAWN: [f32; 2] = [0.15, 0.85];
+pub(crate) const DRAWN_BURNING: f32 = 1.0;
 pub(crate) const SEEN_ALPHA: f32 = 0.35;
 const BURN_FADE_SECS: f32 = 0.6;
 /// Her draw (the owner: "maybe a slight pulling sucking draw when close that can pull players (or
@@ -388,7 +399,8 @@ pub(crate) fn stone_mass(i: usize) -> f32 {
     s[0] * s[1] * s[2] * STONE_DENSITY
 }
 
-/// Her cloak: its strips' links (objects and bodies, top first a strip) and the joints between them;
+/// Her cloak: its strip's links (objects and bodies, top first; one strip since D-213's third
+/// addition, kept a list of strips for what goes through them all) and the joints between them;
 /// its links in a collision group of their own (`CLOAK_GROUP`: they never meet one another) and kept
 /// apart from her body by the contact listener (`FleshContacts::keep_apart`).
 pub(crate) struct Cloak {
@@ -435,8 +447,9 @@ pub(crate) struct Witch {
     faded_until: u64,
     /// When she was last knocked out of her hover.
     knocked_at: u64,
-    /// What the pages were last told (the tick, what she fades to, what her force holds).
-    told: (u64, f32, Option<usize>),
+    /// What the pages were last told (the tick, what she fades to, what her force holds, how
+    /// opaque she is drawn fully shown).
+    told: (u64, f32, Option<usize>, f32),
     /// Her draw's sound next due.
     pull_sound_at: u64,
     /// When she last burnt (she does not go while burning).
@@ -466,6 +479,23 @@ pub(crate) struct Witch {
     was: (Vec3, u64),
     /// Propping: the body's phase (0 drag, 1 stand it, 2 let go) and when it began.
     prop: (u8, u64),
+}
+
+impl Witch {
+    /// The fire shows her: burning (in the last 2 s) or dead.
+    fn shown_by_fire(&self, tick: u64) -> bool {
+        tick < self.alight + (2.0 / DT) as u64 || self.dead.is_some()
+    }
+
+    /// Her opacity on the page fully faded and fully shown (D-213's third addition): `DRAWN`, or
+    /// shown whole while the fire shows her.
+    pub(crate) fn drawn(&self, tick: u64) -> [f32; 2] {
+        if self.shown_by_fire(tick) {
+            [DRAWN[0], DRAWN_BURNING]
+        } else {
+            DRAWN
+        }
+    }
 }
 
 /// The world's witch and what she leaves.
@@ -674,12 +704,14 @@ impl Game {
                     rot: Quat::IDENTITY,
                     colour,
                 },
+                // (a part of hers with no mesh is drawn as nothing: her feet, under her robe, D-213's
+                // third addition, the owner: "no feet")
                 None => Vis {
                     kind: "box",
                     dims: [0.04, 0.04, 0.04],
                     at: Vec3::ZERO,
                     rot: Quat::IDENTITY,
-                    colour,
+                    colour: json!({"part": h::PARTS[i].name, "witch": true, "hidden": true}),
                 },
             };
             let o = self.add_obj(Some(b), None, vec![vis]);
@@ -707,7 +739,7 @@ impl Game {
             fade_rate: 1.0 / FADE_SECS,
             faded_until: 0,
             knocked_at: 0,
-            told: (0, -1.0, None),
+            told: (0, -1.0, None, 0.0),
             pull_sound_at: 0,
             alight: 0,
             mind: Mind::Roam,
@@ -739,15 +771,15 @@ impl Game {
         Ok(())
     }
 
-    /// Her cloak, hung from her hips: each strip down from its top to the floor (`floor`), then
-    /// along it behind her, its links joined end to end.
+    /// Her cloak, hung from her shoulders (D-213's third addition: one strip): down from its top to
+    /// the floor (`floor`), then along it behind her, its links joined end to end.
     fn witch_make_cloak(
         &mut self,
         body: &h::Body,
         floor: f32,
         yaw: f32,
     ) -> Result<Cloak, Box<dyn std::error::Error>> {
-        let (pelvis, rot) = pose(&self.world, body.parts[h::PELVIS]).ok_or("no pelvis")?;
+        let (chest, rot) = pose(&self.world, body.parts[h::CHEST]).ok_or("no chest")?;
         let face = Quat::from_rotation_y(yaw);
         let back = face * Vec3::NEG_Z;
         let table = oxijolt::GroupFilterTableBuilder::new(1)?.build();
@@ -759,66 +791,66 @@ impl Game {
         );
         let shape = Shape::new_box(half)?;
         let len = CLOAK_LINK[1];
-        let mut strips = Vec::new();
         let mut joints = Vec::new();
         let low = floor + CLOAK_LINK[2] / 2.0 + 0.01;
-        for &x in &CLOAK_STRIPS {
-            let top = pelvis + rot * Vec3::new(x, -CLOAK_DOWN, -CLOAK_BACK);
-            let drop = (top.y - low).max(0.0);
-            // (a point `d` m along the strip: down, then back along the floor)
-            let along = |d: f32| {
-                if d <= drop {
-                    top - Vec3::Y * d
-                } else {
-                    top.with_y(low) + back * (d - drop)
-                }
-            };
-            let mut links: Vec<(usize, BodyId)> = Vec::new();
-            for j in 0..CLOAK_LINKS {
-                let (a, b) = (along(j as f32 * len), along((j + 1) as f32 * len));
-                let mid = (a + b) / 2.0;
-                // (its length along the way from its bottom end to its top end, its width across)
-                let up = (a - b).normalize_or(Vec3::Y);
-                let tilt = up.dot(-back).atan2(up.y);
-                let q = face * Quat::from_rotation_x(tilt);
-                let b = self.world.create_body(
-                    &shape,
-                    &BodySettings::new_dynamic()
-                        .position(v3(mid))
-                        .rotation(q.into())
-                        .mass(CLOAK_MASS)
-                        .friction(0.6)
-                        .linear_damping(0.4)
-                        .angular_damping(0.4)
-                        .collision_group(group.clone()),
-                )?;
-                let o = self.add_obj(
-                    Some(b),
-                    None,
-                    vec![Vis {
-                        kind: "box",
-                        dims: [half.x, half.y, half.z],
-                        at: Vec3::ZERO,
-                        rot: Quat::IDENTITY,
-                        colour: json!({"hex": RAG[j % 3], "witch": true}),
-                    }],
-                );
-                self.objs[o].mat = "wood";
-                for &p in &body.parts {
-                    self.flesh_contacts.keep_apart(p, b);
-                }
-                if let Some(&(_, prev)) = links.last() {
-                    joints.push(self.world.create_constraint(
-                        prev,
-                        b,
-                        &oxijolt::PointConstraintSettings::new(v3(a)),
-                    )?);
-                }
-                links.push((o, b));
+        let top = chest + rot * Vec3::new(0.0, CLOAK_AT[1], CLOAK_AT[2]);
+        let drop = (top.y - low).max(0.0);
+        // (a point `d` m along the strip: down, then back along the floor)
+        let along = |d: f32| {
+            if d <= drop {
+                top - Vec3::Y * d
+            } else {
+                top.with_y(low) + back * (d - drop)
             }
-            strips.push(links);
+        };
+        let mut links: Vec<(usize, BodyId)> = Vec::new();
+        for j in 0..CLOAK_LINKS {
+            let (a, b) = (along(j as f32 * len), along((j + 1) as f32 * len));
+            let mid = (a + b) / 2.0;
+            // (its length along the way from its bottom end to its top end, its width across)
+            let up = (a - b).normalize_or(Vec3::Y);
+            let tilt = up.dot(-back).atan2(up.y);
+            let q = face * Quat::from_rotation_x(tilt);
+            let b = self.world.create_body(
+                &shape,
+                &BodySettings::new_dynamic()
+                    .position(v3(mid))
+                    .rotation(q.into())
+                    .mass(CLOAK_MASS)
+                    .friction(0.6)
+                    .linear_damping(0.4)
+                    .angular_damping(0.4)
+                    .collision_group(group.clone()),
+            )?;
+            // (the page draws the links as one sheet of cloth through them, by `cloak`'s order)
+            let o = self.add_obj(
+                Some(b),
+                None,
+                vec![Vis {
+                    kind: "box",
+                    dims: [half.x, half.y, half.z],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"hex": RAG, "witch": true, "cloak": j}),
+                }],
+            );
+            self.objs[o].mat = "wood";
+            for &p in &body.parts {
+                self.flesh_contacts.keep_apart(p, b);
+            }
+            if let Some(&(_, prev)) = links.last() {
+                joints.push(self.world.create_constraint(
+                    prev,
+                    b,
+                    &oxijolt::PointConstraintSettings::new(v3(a)),
+                )?);
+            }
+            links.push((o, b));
         }
-        Ok(Cloak { strips, joints })
+        Ok(Cloak {
+            strips: vec![links],
+            joints,
+        })
     }
 
     /// Her cloak's bodies.
@@ -1727,7 +1759,7 @@ impl Game {
         let Some(w) = self.witch.witch.as_mut() else {
             return;
         };
-        if tick < w.alight + (2.0 / DT) as u64 || w.dead.is_some() {
+        if w.shown_by_fire(tick) {
             w.fade_to = 1.0;
             w.fade_rate = w.fade_rate.max(1.0 / BURN_FADE_SECS);
         }
@@ -1740,9 +1772,10 @@ impl Game {
     }
 
     /// Every page told how seen she is and what her force holds (`{"t": "witch", "a": now, "to":
-    /// fading to, "r": a second, "o": her objects and her cloak's, "lift": [what it holds, her right
-    /// forearm] or null}`): at once when either changes, else every 2 s while she is here (a page
-    /// that joins learns it so).
+    /// fading to, "r": a second, "o": her objects and her cloak's, "draw": [her opacity faded, and
+    /// shown], "lift": [what it holds, her right forearm] or null}`): at once when any of them
+    /// changes, else every 2 s while she is here (a page that joins learns it so). The page draws
+    /// her at `draw[0] + (draw[1] - draw[0]) * a` (D-213's third addition).
     fn witch_tell(&mut self) {
         let tick = self.tick;
         let Some(w) = self.witch.witch.as_ref() else {
@@ -1753,7 +1786,11 @@ impl Game {
                 .iter()
                 .position(|o| o.alive && o.body == Some(g.body))
         });
-        let due = w.told.1 != w.fade_to || w.told.2 != lift || tick >= w.told.0 + (2.0 / DT) as u64;
+        let drawn = w.drawn(tick);
+        let due = w.told.1 != w.fade_to
+            || w.told.2 != lift
+            || w.told.3 != drawn[1]
+            || tick >= w.told.0 + (2.0 / DT) as u64;
         if !due || self.players.is_empty() {
             return;
         }
@@ -1766,75 +1803,78 @@ impl Game {
             "to": w.fade_to,
             "r": w.fade_rate,
             "o": objs,
+            "draw": drawn,
             "lift": lift.zip(hand).map(|(a, b)| json!([a, b])),
         })
         .to_string();
         let (fade_to, now) = (w.fade_to, tick);
         if let Some(w) = self.witch.witch.as_mut() {
-            w.told = (now, fade_to, lift);
+            w.told = (now, fade_to, lift, drawn[1]);
         }
         for p in &self.players {
             let _ = p.tx.send(Out::Text(m.clone()));
         }
     }
 
-    /// Her cloak each tick: each strip's top held to its place on her hips by impulses (a gain of
-    /// `CLOAK_K`, at most `CLOAK_MOST` N, the opposite on her pelvis); the rest hangs and drags on its
-    /// joints.
+    /// Her cloak each tick: its top link's top edge held at two points to their places on her back
+    /// by impulses (a gain of `CLOAK_K`, at most `CLOAK_MOST` N in all, the opposite on her chest);
+    /// the rest hangs and drags on its joints.
     fn witch_cloak_hold(&mut self) {
         let Some(w) = self.witch.witch.as_ref() else {
             return;
         };
-        let Some((pelvis, rot)) = pose(&self.world, w.body.parts[h::PELVIS]) else {
+        let cb = w.body.parts[h::CHEST];
+        let Some((chest, rot)) = pose(&self.world, cb) else {
             return;
         };
-        let pv = self
-            .world
-            .body(w.body.parts[h::PELVIS])
-            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
-        let pb = w.body.parts[h::PELVIS];
-        let tops: Vec<(BodyId, f32)> = w
-            .cloak
-            .strips
-            .iter()
-            .zip(CLOAK_STRIPS)
-            .filter_map(|(s, x)| s.first().map(|l| (l.1, x)))
-            .collect();
+        let (cv, cw) = self.world.body(cb).map_or((Vec3::ZERO, Vec3::ZERO), |b| {
+            (
+                Vec3::from(b.linear_velocity()),
+                Vec3::from(b.angular_velocity()),
+            )
+        });
+        let Some(&(_, b)) = w.cloak.strips.iter().flatten().next() else {
+            return;
+        };
+        let Ok(body) = self.world.body(b) else {
+            return;
+        };
+        let (p, q) = (Vec3::from(body.position()), Quat::from(body.rotation()));
+        let (v, av) = (
+            Vec3::from(body.linear_velocity()),
+            Vec3::from(body.angular_velocity()),
+        );
+        let (mut push, mut turn) = (Vec3::ZERO, Vec3::ZERO);
+        for side in [-1.0f32, 1.0] {
+            let anchor = chest + rot * Vec3::new(side * CLOAK_AT[0], CLOAK_AT[1], CLOAK_AT[2]);
+            let held = p + q * Vec3::new(side * CLOAK_AT[0], CLOAK_LINK[1] / 2.0, 0.0);
+            let v_held = v + av.cross(held - p);
+            // (each point's velocity to its anchor's, by a quarter of the link's mass as felt at its
+            // edge; and half the weight of what hangs from it)
+            let v_want = cv + cw.cross(anchor - chest) + (anchor - held) * CLOAK_K;
+            let j = (v_want - v_held) * CLOAK_MASS / 4.0 + Vec3::Y * CLOAK_HANG / 2.0 * 9.81 * DT;
+            push += j;
+            turn += (held - p).cross(j);
+        }
+        // (the push through its middle, the turn about its middle at most what Jolt takes in a step,
+        // its least inertia; a point impulse whole would spin the cloth past that and be refused)
+        let push = push.clamp_length_max(CLOAK_MOST * DT);
+        let most = oxijolt::limits::MAX_ANGULAR_VELOCITY * CLOAK_LINK_INERTIA;
         let mut back = Vec3::ZERO;
-        for (b, x) in tops {
-            let anchor = pelvis + rot * Vec3::new(x, -CLOAK_DOWN, -CLOAK_BACK);
-            let Ok(body) = self.world.body(b) else {
-                continue;
-            };
-            let (p, q) = (Vec3::from(body.position()), Quat::from(body.rotation()));
-            let top = p + q * Vec3::new(0.0, CLOAK_LINK[1] / 2.0, 0.0);
-            let v = Vec3::from(body.linear_velocity())
-                + Vec3::from(body.angular_velocity()).cross(top - p);
-            // (its top's velocity to the anchor's, by the link's mass as felt at its end, a
-            // quarter of it; and the weight of what hangs from it, its links off the ground)
-            let v_want = pv + (anchor - top) * CLOAK_K;
-            let j = ((v_want - v) * CLOAK_MASS / 4.0 + Vec3::Y * CLOAK_HANG * 9.81 * DT)
-                .clamp_length_max(CLOAK_MOST * DT);
-            // (at its top: the push through its middle, the turn about its middle at most what
-            // Jolt takes in a step, its thinnest way; a point impulse there whole would spin the
-            // thin link past that, be refused, and leave her the strip's pull back alone)
-            let turn = (top - p).cross(j);
-            let most = oxijolt::limits::MAX_ANGULAR_VELOCITY * CLOAK_LINK_INERTIA;
-            if let Ok(mut bm) = self.world.body_mut(b) {
-                bm.activate();
-                if bm.add_impulse(j.into()).is_ok() {
-                    back -= j;
-                }
-                let _ = bm.add_angular_impulse(turn.clamp_length_max(most).into());
+        if let Ok(mut bm) = self.world.body_mut(b) {
+            bm.activate();
+            if bm.add_impulse(push.into()).is_ok() {
+                back -= push;
             }
+            let _ = bm.add_angular_impulse(turn.clamp_length_max(most).into());
         }
-        let strips: Vec<BodyId> = self.witch_cloak_bodies();
-        for b in strips {
+        let links: Vec<BodyId> = self.witch_cloak_bodies();
+        for b in links {
             if let Ok(mut bm) = self.world.body_mut(b) {
                 bm.activate();
             }
         }
-        if let Ok(mut bm) = self.world.body_mut(pb) {
+        if let Ok(mut bm) = self.world.body_mut(cb) {
             let _ = bm.add_impulse(back.into());
         }
     }

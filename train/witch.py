@@ -12,7 +12,8 @@ code depends on the look. Her collision shapes, joints and mass shares are the r
 body on it is a lighter figure, not a weaker one (the motors scale with the mass, `humanoid::motor`).
 Pelvis 1.02 m over the soles, the head's top about 2.0 m: tall. 60 kg: thin. Since D-213's second
 addition she floats 0.3 m over the ground, so the `hood` look's robe hangs past her feet in long rags
-and no legs show; the train of her cloak dragging behind her is the game's own bodies.
+and no legs show; the train of her cloak dragging behind her is the game's own bodies (since the
+third addition one wide strip from her shoulders, drawn by the page), and her feet have no mesh.
 
 The owner, 2026-12-02: "i want a blair witch vibe". The looks are first tries for him to pick
 from: `hood` (a deep hood over a shadowed face, a long ragged robe, bare grey hands with long
@@ -204,11 +205,8 @@ def shin(m, s):
 def foot(m, s):
     x = s * 0.10
     if not L.get("legs", True):
-        # no feet to be seen: the robe's rags hanging about where they would be
-        for k in range(4):
-            a = 2 * math.pi * k / 4
-            tatter(m, (x + 0.07 * math.sin(a), -0.97, 0.07 * math.cos(a)), RNG.uniform(0.08, 0.2),
-                   0.04, L["dark"])
+        # no feet (D-213's third addition, the owner: "no feet"): nothing drawn, the robe's hem and
+        # its rags hang over where they would be; a part with no mesh the game draws as nothing
         return
     # bare, long and thin, its toes splayed (the collision box is the robots' broad plate)
     m.box((x, -0.99, 0.02), (0.03, 0.022, 0.07), L["skin"], top=L["skin"])
