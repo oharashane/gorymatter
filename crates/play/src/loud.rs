@@ -22,7 +22,9 @@
 //! `herd_cast` and `herd_release` (D-211) and the robot hack's three, `hack_in`, `hack_done` and
 //! `hack_purge` (D-212), the same way on 2026-12-02, and `herd_shake` (a smart zombie shaking the herd off,
 //! D-211's first addition) and the witch's three, `witch_laugh`, `witch_scream` and `witch_step` (D-213),
-//! the same way later that day, the rest left as made.
+//! the same way later that day, the rest left as made; and the witch's second addition's, `witch_step`
+//! again (her cloak's drag now), `witch_stone`, `witch_place`, `witch_fade` and `witch_pull`, their rows
+//! copied from a run of `loud.js` into a file of its own, so the rest stay as they were.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -242,7 +244,11 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("wheel_fit:0", 0.0252, 4.0, 1.2),
     ("wheel_fit:1", 0.2370, 4.0, 1.2),
     ("wheel_off", 0.2607, 4.0, 1.2),
+    ("witch_fade", 0.0286, 4.0, 1.2),
     ("witch_laugh", 0.1370, 4.0, 1.2),
+    ("witch_place", 0.1290, 4.0, 1.2),
+    ("witch_pull", 0.0430, 4.0, 1.2),
     ("witch_scream", 0.2158, 4.0, 1.2),
-    ("witch_step", 0.0111, 4.0, 1.2),
+    ("witch_step", 0.0135, 4.0, 1.2),
+    ("witch_stone", 0.0400, 4.0, 1.2),
 ];

@@ -190,8 +190,10 @@ pub(crate) enum K {
     WitchStay,
     WitchHerdEvery,
     WitchBurn,
+    WitchPull,
+    WitchPullReach,
 }
-pub(crate) const COUNT: usize = 101;
+pub(crate) const COUNT: usize = 103;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -561,6 +563,15 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "D-213", Now),
     row(K::WitchBurn, "witch_burn", "World", "the witch burns to death at", "x a player's", Num, (3.0, 0.5, 20.0, 0.5),
         "How much fire kills the witch, as a share of the burn that kills a player (Eisenberg's half lethal dose): blows and rounds do her no harm, but burning petrol, a burning wreck, a barrel or the fire dog's flame can catch her, and she burns on. Applies at once.",
+        "D-213", Now),
+    // (D-213's second addition: the owner, "i don't think she kills anyone directly, indirectly with
+    // spells and physics, although maybe a slight pulling sucking draw when close that can pull
+    // players (or anything else) into danger")
+    row(K::WitchPull, "witch_pull", "World", "the witch's draw", "m/s", Num, (1.5, 0.0, 5.0, 0.1),
+        "How hard the witch draws what is near her: a player standing at her side is drawn toward her at this speed (their own walk added to it, so they can walk away against it), less and less farther off, nothing at her reach; zombies, the dead, loose things and vehicles feel as many m/s² of their own weight her way. Enough to pull someone into danger, never a grip. 0 none. Applies at once.",
+        "D-213", Now),
+    row(K::WitchPullReach, "witch_pull_reach", "World", "the witch's draw reaches", "m", Num, (7.0, 1.0, 20.0, 0.5),
+        "How far from the witch her draw reaches; it fades from her side to nothing here. Applies at once.",
         "D-213", Now),
 ];
 

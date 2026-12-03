@@ -18,40 +18,55 @@
 //!   and is gone; the score and the clock start again.
 //! - **Her body** is a humanoid of the robots' skeleton (`bodies/witch.gmbd`, made by
 //!   `train/witch.py`, where every part of her look is; `PLAY_WITCH_BODY` another), 60 kg, on
-//!   flesh's layer as every ragdoll, walking on her motors by the robots' hand-written walk
-//!   (`lab::march`, its glide; its run when she comes for someone). Nothing about her moves but her
-//!   motors and what touches her.
+//!   flesh's layer as every ragdoll. Since D-213's second addition she floats (`witch_hover`): her
+//!   own hover force holds her soles `HOVER` m over the floor (a lift at her pelvis and her chest,
+//!   at most `LIFT_MOST` times her weight), turns her upright and to her way (capped torques) and
+//!   moves her (a capped push toward her pace), her motors holding her pose, her legs hanging in her
+//!   robe; a blow or a round that jolts her past `KNOCK_JOLT` m/s, or tips her past `KNOCK_TILT`,
+//!   lets it go `KNOCK_SECS` s, and it takes her up again over `RISE_SECS`. Her long ragged cloak
+//!   drags behind her (`Cloak`): strips of light cloth bodies hung from her hips. Nothing about her
+//!   moves but those forces, her motors and what touches her.
+//! - **Fading** (`witch_fade`): she fades out and back in over `FADE_SECS` when she chooses (seen,
+//!   moving unseen, before showing herself); faded she is still there and solid (blows, rounds and
+//!   fire meet her) but unseen (no glimpse counts under `SEEN_ALPHA`); burning, she cannot stay
+//!   faded: the fire shows her (`BURN_FADE_SECS`).
+//! - **Her draw** (`witch_draw`): a slight pull toward her on players (their feet drawn at up to
+//!   the world's `witch_pull` m/s at her side), and on everything loose that moves, zombies and
+//!   vehicles (as many m/s² of their own weight), fading to nothing at `witch_pull_reach` m: enough
+//!   to draw someone into danger, never a grip.
 //! - **Where she goes**: dark places (the light the page bakes, `dark::LightMap`, under
 //!   `DARK_MOST`) beside a wall, inside the ring, never in the hospital, on the walk grid's way
 //!   (`smart::plan`), 15 to 45 m from the player she follows. **Glimpses**: anyone looking her way
 //!   (within `VIEW_COS` of their look, a clear line to her head or chest, within `VIEW_FAR`) makes
 //!   her step out of their sight: she walks to the nearest place within `HIDE_FAR` m they cannot
 //!   see. Seen near the middle of their view and near (`FULL_COS`, `FULL_NEAR`) is seen fully.
-//! - **Omens** (`Tower`): near where a player has been (`Coven::trail`), out of sight, she stacks a
-//!   little tower of flat stones she makes in her hand, a bone across its top, each piece carried
-//!   and laid by her grip (`Grip`: impulses at her right hand toward where it goes, at most
-//!   `GRIP_FORCE` N, each matched by the opposite on her pelvis, the spiders' way of holding what
-//!   takes no joint) and let go once still on the stack; the stack stands or falls by itself.
+//! - **Omens** (`Tower`): near where a player has been (`Coven::trail`), out of sight, she builds a
+//!   tower of three to five stones the size of the town's loose things: each formed on the ground
+//!   beside it (`witch_form_stone`), lifted, carried over the stack and lowered onto it by her own
+//!   gravity force (`Grip`, a field: impulses on the stone toward where it goes, its weight carried
+//!   and at most `FIELD_ACC` m/s² more, no hand on it), and let go once still on the stack; the
+//!   stack stands or falls by itself.
 //! - **Imminent**: a tower falling apart (a piece moved `FALLEN` m or more from where it was laid)
 //!   with a player within `KNOCK_NEAR` m of it in the last second (on foot or in a car), or a shot
 //!   of theirs whose line passed within `SHOT_NEAR` m of it in the last `SHOT_SECS` s, is their
 //!   doing: `SCREAM_AFTER` s later she screams (`witch_scream`, a sound from where she is) and comes
-//!   for them at a run, herding the zombies near them (within her cooldown); her kills are
-//!   theirs (her touch kills only behind `PLAY_WITCH_TOUCH=1`, for the owner).
+//!   for them, herding the zombies near them (within her cooldown). She kills nobody herself: her
+//!   herd and her draw do (the owner: "i don't think she kills anyone directly, indirectly with
+//!   spells and physics").
 //! - **Her herd** (D-211's, through `herd.rs` as a caster of her own, `herd::WITCH_ID`): at most
 //!   every `witch_herd_every` s she takes the zombies within the spell's circle of where she casts;
 //!   each walks to a corner of the walls near it (`corners_near`) and stands there facing in, until
 //!   she sends them at the one she comes for. Never a robot (the owner: "i don't think she should
 //!   hack robots yet").
 //! - **Spiders flee her** within `FLEE_NEAR` m (their `told` way, as from fire).
-//! - **Sounds**: her laugh now and then from where she is, out of sight (`witch_laugh`), her steps
-//!   near someone (`witch_step`), her scream; rows in `loud.rs`.
+//! - **Sounds**: her laugh now and then from where she is, out of sight (`witch_laugh`), her
+//!   cloak's drag near someone (`witch_step`), her scream, a stone forming (`witch_stone`) and laid
+//!   (`witch_place`), her fading (`witch_fade`), her draw (`witch_pull`); rows in `loud.rs`.
 //! - **Killing her** (D-188's fire): blows and rounds push her and nothing more; her body is
 //!   flesh to the fire, so anything burning (petrol, a wreck, a barrel, the fire dog's flame) can
 //!   catch her, and a thermal dose of `witch_burn` times a player's lethal one kills her: a scream
 //!   and she collapses, and her body lies as the dead do.
-//! - Her kills, and a body she comes across, are propped face-in in a corner (`Prop`): dragged by
-//!   her grip, stood up on their own motors held to a standing pose, leant into the corner and let
+//! - A body she comes across is propped face-in in a corner (`Prop`): dragged by her force, stood up on their own motors held to a standing pose, leant into the corner and let
 //!   go.
 //!
 //! Every number drawn here is a hash of the tick and a counter of hers (`herd::roll`), never the
@@ -59,7 +74,13 @@
 
 use super::*;
 use crate::herd::{self, Aim, Held, Order};
-use lab::march::{self, Command, Style, Walker};
+use lab::march;
+
+/// Her cloak's rags' colours.
+const RAG: [&str; 3] = ["#16120f", "#1c1814", "#120f0d"];
+
+/// Her cloak's collision group (an id no other group has).
+const CLOAK_GROUP: u32 = 0x7fff_0130;
 
 /// Her body's file.
 fn body_file() -> String {
@@ -106,26 +127,33 @@ const TOWER_AFTER: f32 = 20.0;
 const TOWER_GAP: f32 = 45.0;
 const TOWER_TRAIL: f32 = 4.0;
 const TOWER_CLEAR: f32 = 12.0;
-/// A tower's stones (m, full sizes: the bottom one; each up `STONE_SHRINK` of the one under it,
-/// turned `STONE_TURN` rad), how many, their density (kg/m³), and the bone across the top.
-const STONE: [f32; 3] = [0.24, 0.06, 0.18];
+/// A tower's stones (D-213's second addition, the owner: "the debris bricks should be bigger, the
+/// game doesn't really have anything that small"): the bottom one's size (m: across, thick, deep),
+/// each up `STONE_SHRINK` of the one under it across and deep and turned `STONE_TURN` rad on it;
+/// three to five a tower (`STONES`, "three to five stones or so tall"), drawn for each; their
+/// density (kg/m³, a light, porous stone).
+const STONE: [f32; 3] = [0.46, 0.2, 0.34];
 const STONE_SHRINK: f32 = 0.9;
 const STONE_TURN: f32 = 0.45;
-pub(crate) const STONES: usize = 5;
-const STONE_DENSITY: f32 = 1500.0;
-const BONE: [f32; 3] = [0.03, 0.03, 0.2];
-const BONE_MASS: f32 = 0.15;
-/// She stands this far from a tower's middle to lay it (m).
-const LAY_FROM: f32 = 0.55;
-/// Her pace for the last steps in to a tower (m/s).
-const STEP_IN: f32 = 0.5;
-/// Her grip: the most force (N), how far from her hand it reaches (m), the speed it carries at
-/// most (m/s) and its gain (1/s); a piece is let go still within `LET_GO` m and `LET_GO_V` m/s of
-/// its place for `LET_GO_SECS` s, `LAY_GAP` m over the stack.
-const GRIP_FORCE: f32 = 100.0;
-const GRIP_REACH: f32 = 1.3;
-const GRIP_V: f32 = 0.9;
-const GRIP_K: f32 = 5.0;
+pub(crate) const STONES: [usize; 2] = [3, 5];
+pub(crate) const STONE_DENSITY: f32 = 1200.0;
+/// She floats this far from a tower's middle to build it (m), facing it; each stone forms on the
+/// ground `FORM_FROM` m from the tower's middle, to one side of her, and lies `FORM_SECS` s before
+/// she lifts it.
+const STAND_FROM: f32 = 1.6;
+const FORM_FROM: f32 = 1.25;
+const FORM_SECS: f32 = 0.9;
+/// Her gravity force on a stone: the speed it carries it at (m/s) and lowers it at, its gain (1/s),
+/// the most it gives beyond the stone's weight (m/s² of its mass), how far from her chest it reaches
+/// (m), and how far over the stack's top it carries a stone across (m); a piece is let go still
+/// within `LET_GO` m and `LET_GO_V` m/s of its place for `LET_GO_SECS` s, `LAY_GAP` m over the
+/// stack.
+const FIELD_V: f32 = 0.9;
+const FIELD_LOWER_V: f32 = 0.25;
+const FIELD_K: f32 = 5.0;
+const FIELD_ACC: f32 = 4.0;
+const FIELD_REACH: f32 = 4.5;
+const CLEAR_OVER: f32 = 0.3;
 const LET_GO: f32 = 0.015;
 const LET_GO_V: f32 = 0.03;
 const LET_GO_SECS: f32 = 0.25;
@@ -138,6 +166,10 @@ const ON_STACK: f32 = 0.06;
 const STALLED: f32 = 2.0;
 /// Held this long (s) toward its place, a piece of a tower is let go however it is.
 const HOLD_MOST: f32 = 60.0;
+/// The force holding a body she props (N), its mass taken as this (kg).
+const PROP_FORCE: f32 = 700.0;
+/// Her tower built, she fades and stays faded this long at least (s).
+const AWAY_FADED: f32 = 10.0;
 /// Her tower laid, she first walks this far straight back from it (m).
 const BACK_OFF: f32 = 3.0;
 /// A tower has fallen when a piece is this far from where it was laid (m).
@@ -149,10 +181,12 @@ const SHOT_NEAR: f32 = 0.8;
 const SHOT_SECS: f32 = 1.5;
 /// The scream this long after (s).
 pub(crate) const SCREAM_AFTER: f32 = 3.0;
-/// Coming for someone: given up after this (s); with `PLAY_WITCH_TOUCH=1` her touch within `TOUCH`
-/// m of their chest kills.
+/// Coming for someone: given up after this (s); faded farther from them than `HUNT_SHOW` m (and
+/// `HUNT_SHOW_GAP` more before she fades again), shown nearer.
 const HUNT_SECS: f32 = 180.0;
-const TOUCH: f32 = 0.9;
+const HUNT_SHOW: f32 = 8.0;
+const HUNT_SHOW_GAP: f32 = 4.0;
+const HUNT_KEEP: f32 = 2.5;
 /// Her herd: sent at the one she comes for once she is within `SEND_NEAR` m of them, or
 /// `SEND_AFTER` s after the scream; cast where most zombies are within `HERD_NEAR` m of them.
 const SEND_NEAR: f32 = 25.0;
@@ -195,11 +229,63 @@ const LAUGH_EVERY: [f32; 2] = [35.0, 100.0];
 const LAUGH_NEAR: f32 = 90.0;
 const STEP_NEAR: f32 = 20.0;
 const STEP_EVERY: f32 = 0.55;
-/// Down (her chest tipped past `DOWN_UPRIGHT`) for `DOWN_SECS`, she tries the robots' get-up;
-/// down `GONE_DOWN` s with nobody seeing her, she is gone.
-const DOWN_UPRIGHT: f32 = 0.45;
-const DOWN_SECS: f32 = 1.5;
+/// Down `GONE_DOWN` s with nobody seeing her and not burning (knocked down and never risen), she is
+/// gone.
 const GONE_DOWN: f32 = 20.0;
+/// Her hover (D-213's second addition, the owner: "i think witches should float just above the
+/// ground, dragging their cloaks on the ground, like dementors in harry potter, but hooded yes"):
+/// her soles held `HOVER` m over the floor under her, by a lift on her pelvis and chest (a spring of
+/// `LIFT_K` 1/s² and damping of `LIFT_D` 1/s on her pelvis's height, times her mass, plus her
+/// weight; at most `LIFT_MOST` times her weight); a push toward her pace across the ground (`PUSH_K`
+/// 1/s, at most `PUSH_MOST` m/s² of her mass); torques upright (the robots' assist's spring, damping
+/// and cap, `march::ASSIST_K`, `ASSIST_D`, `ASSIST_CAP`) and to her way (`YAW_K`, `YAW_D`,
+/// `YAW_CAP`). Jolted past `KNOCK_JOLT` m/s in a tick or her chest tipped past `KNOCK_TILT` rad, it
+/// lets go for `KNOCK_SECS` s and comes back over `RISE_SECS` s.
+pub(crate) const HOVER: f32 = 0.3;
+const LIFT_K: f32 = 60.0;
+const LIFT_D: f32 = 14.0;
+const LIFT_MOST: f32 = 2.0;
+const PUSH_K: f32 = 4.0;
+const PUSH_MOST: f32 = 3.0;
+const YAW_K: f32 = 300.0;
+const YAW_D: f32 = 60.0;
+const YAW_CAP: f32 = 250.0;
+const KNOCK_JOLT: f32 = 4.0;
+const KNOCK_TILT: f32 = 1.0;
+const KNOCK_SECS: f32 = 1.5;
+const RISE_SECS: f32 = 2.0;
+/// Her arms reach this far forward of hanging (rad), her right this far lifting a stone.
+const ARMS_FORWARD: f32 = 0.35;
+const ARM_LIFTING: f32 = 1.2;
+/// Her cloak: strips hung across her back this far apart (m, from her pelvis's middle, `CLOAK_BACK`
+/// behind it, `CLOAK_DOWN` under it), each `CLOAK_LINKS` links of cloth (width, length, thickness,
+/// m) of `CLOAK_MASS` kg, joined end to end; each strip's top held to her hips by impulses (a gain
+/// of `CLOAK_K` 1/s, at most `CLOAK_MOST` N, the opposite on her pelvis).
+const CLOAK_STRIPS: [f32; 3] = [-0.12, 0.0, 0.12];
+const CLOAK_BACK: f32 = 0.12;
+const CLOAK_DOWN: f32 = 0.05;
+const CLOAK_LINKS: usize = 4;
+pub(crate) const CLOAK_LINK: [f32; 3] = [0.2, 0.46, 0.025];
+const CLOAK_MASS: f32 = 0.15;
+/// What hangs from each strip's top off the ground (kg): its links down from her hips.
+const CLOAK_HANG: f32 = CLOAK_MASS * 2.2;
+/// A cloak link's least inertia (about its length), kg·m².
+const CLOAK_LINK_INERTIA: f32 =
+    CLOAK_MASS * (CLOAK_LINK[0] * CLOAK_LINK[0] + CLOAK_LINK[2] * CLOAK_LINK[2]) / 12.0;
+const CLOAK_K: f32 = 12.0;
+const CLOAK_MOST: f32 = 40.0;
+/// Fading (D-213's second addition, the owner: "she should be able to slowly fade away and slowly
+/// fade back whenever she wishes"): out or in over this (s); fainter than `SEEN_ALPHA` nobody sees
+/// her; burning she shows within `BURN_FADE_SECS` s and cannot fade.
+pub(crate) const FADE_SECS: f32 = 3.0;
+pub(crate) const SEEN_ALPHA: f32 = 0.35;
+const BURN_FADE_SECS: f32 = 0.6;
+/// Her draw (the owner: "maybe a slight pulling sucking draw when close that can pull players (or
+/// anything else) into danger"): nothing nearer her than `PULL_IN` m (they are at her), nor more
+/// than `PULL_UP` m above or below her; its sound every `PULL_SOUND` s while it draws a player.
+const PULL_IN: f32 = 0.9;
+const PULL_UP: f32 = 3.0;
+const PULL_SOUND: f32 = 2.0;
 /// Leaving: gone once nobody sees her and everyone is this far (m), or `LEAVE_MOST` s on.
 const LEAVE_FAR: f32 = 30.0;
 const LEAVE_MOST: f32 = 90.0;
@@ -207,7 +293,6 @@ const LEAVE_MOST: f32 = 90.0;
 /// pose held by their own motors at this share of their strength, leant `PROP_LEAN` m in.
 const PROP_NEAR: f32 = 20.0;
 const PROP_DRAG: f32 = 40.0;
-const PROP_GRIP: f32 = 700.0;
 const PROP_HOLD_SECS: f32 = 2.0;
 /// Her dead body lies this long (s) before it goes.
 const DEAD_LIES: f32 = 300.0;
@@ -229,7 +314,8 @@ pub(crate) enum Mind {
     Leave(u64),
 }
 
-/// Where she is in her life.
+/// Where she is in her life: floating; knocked out of her hover since a tick; rising again since a
+/// tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Life {
     Up,
@@ -237,12 +323,13 @@ pub(crate) enum Life {
     Rising(u64),
 }
 
-/// What her grip holds: a body, the point of it held (its own frame), its mass, where it goes (a
-/// place and a turn; none: in her hand), and since when it has been still there.
+/// What her force holds (D-213's second addition: a field, not a hand): a body, its mass, where it
+/// goes (a place and a turn; none: before her right hand), the most force (N), and since when it
+/// has been still there. A stone is carried in three stages (`stage`): up to `over` m (the world's
+/// height) where it is, across at that height, then lowered onto its place.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Grip {
     pub(crate) body: BodyId,
-    local: Vec3,
     mass: f32,
     inertia: f32,
     /// Its inertia across (about a level axis), for keeping it flat.
@@ -253,6 +340,10 @@ pub(crate) struct Grip {
     stalled: u64,
     /// When she took it up (to its place).
     since: u64,
+    pub(crate) stage: u8,
+    over: f32,
+    /// For the tests: how near it came to any part of her (m, between middles).
+    pub(crate) nearest: f32,
 }
 
 /// A tower: its middle on the ground, its turn, its pieces (object, where laid) bottom first, how
@@ -262,6 +353,12 @@ pub(crate) struct Tower {
     pub(crate) at: Vec3,
     pub(crate) yaw: f32,
     pub(crate) pieces: Vec<(usize, Vec3)>,
+    /// How many stones it is to have (`STONES`).
+    pub(crate) want: usize,
+    /// The stone forming on the ground beside it (its object), and when it formed; and for the
+    /// tests, where each formed and how far from her right hand.
+    pub(crate) forming: Option<(usize, u64)>,
+    pub(crate) formed: Vec<(Vec3, f32)>,
     pub(crate) done: Option<u64>,
     pub(crate) fell: Option<(u64, Option<u32>)>,
     /// The piece being laid (its object), and when the last was let go.
@@ -279,13 +376,24 @@ impl Tower {
     }
 }
 
-/// Stone `i`'s full size (the bone over the last).
-fn stone_size(i: usize) -> [f32; 3] {
-    if i >= STONES {
-        return BONE;
-    }
+/// Stone `i`'s full size (m: across, thick, deep), the bottom one first.
+pub(crate) fn stone_size(i: usize) -> [f32; 3] {
     let k = STONE_SHRINK.powi(i as i32);
     [STONE[0] * k, STONE[1], STONE[2] * k]
+}
+
+/// Stone `i`'s mass (kg).
+pub(crate) fn stone_mass(i: usize) -> f32 {
+    let s = stone_size(i);
+    s[0] * s[1] * s[2] * STONE_DENSITY
+}
+
+/// Her cloak: its strips' links (objects and bodies, top first a strip) and the joints between them;
+/// its links in a collision group of their own (`CLOAK_GROUP`: they never meet one another) and kept
+/// apart from her body by the contact listener (`FleshContacts::keep_apart`).
+pub(crate) struct Cloak {
+    pub(crate) strips: Vec<Vec<(usize, BodyId)>>,
+    joints: Vec<oxijolt::ConstraintId<oxijolt::PointConstraint>>,
 }
 
 /// A zombie of hers on its way to a corner.
@@ -303,15 +411,34 @@ pub(crate) struct Cornered {
     turned: bool,
 }
 
+/// Her way and pace (m/s) across the ground.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Command {
+    pub(crate) speed: f32,
+    pub(crate) heading: f32,
+}
+
 pub(crate) struct Witch {
     pub(crate) body: h::Body,
     pub(crate) objs: Vec<usize>,
-    walker: Walker,
+    pub(crate) cloak: Cloak,
     pub(crate) cmd: Command,
     pub(crate) life: Life,
-    rise: march::Rise,
-    /// The robots' self-balancing assist (D-197), the lab's, while she walks.
-    assist: march::Assist,
+    /// Her trunk's speeds last tick (for a jolt), and her pelvis's height wanted (for the tests).
+    last_vel: [Vec3; 2],
+    pub(crate) hover_to: f32,
+    /// How seen she is (1 seen, 0 faded), what she fades to, and how fast (a second).
+    pub(crate) fade: f32,
+    pub(crate) fade_to: f32,
+    fade_rate: f32,
+    /// Faded on purpose until this tick at least (`AWAY_FADED` s after she fades out).
+    faded_until: u64,
+    /// When she was last knocked out of her hover.
+    knocked_at: u64,
+    /// What the pages were last told (the tick, what she fades to, what her force holds).
+    told: (u64, f32, Option<usize>),
+    /// Her draw's sound next due.
+    pull_sound_at: u64,
     /// When she last burnt (she does not go while burning).
     alight: u64,
     pub(crate) mind: Mind,
@@ -322,7 +449,7 @@ pub(crate) struct Witch {
     route: Option<smart::Route>,
     leg: usize,
     plan_at: u64,
-    linger: u64,
+    pub(crate) linger: u64,
     pub(crate) came: u64,
     pub(crate) grip: Option<Grip>,
     /// When she last cast the herd, laughed, stepped, and next laughs.
@@ -335,7 +462,6 @@ pub(crate) struct Witch {
     /// Steering round what stands in her way.
     steer: f32,
     steer_until: u64,
-    spot_turning: bool,
     /// Stuck: where she was and when.
     was: (Vec3, u64),
     /// Propping: the body's phase (0 drag, 1 stand it, 2 let go) and when it began.
@@ -371,14 +497,15 @@ pub(crate) struct Coven {
     pub(crate) come_at: Option<Vec3>,
     pub(crate) odds: Option<f32>,
     /// For the tests and the log: visits (came, left), seconds seen and fully seen, glimpses,
-    /// screams, kills, props, herd casts, burnt.
+    /// screams, props, herd casts, burnt.
     pub(crate) visits: Vec<(u64, Option<u64>, Vec3)>,
     pub(crate) seen_secs: f32,
     pub(crate) full_secs: f32,
     pub(crate) glimpses: u32,
     pub(crate) seen_now: bool,
     pub(crate) screamed: Vec<(u64, Vec3)>,
-    pub(crate) kills: Vec<(u64, u32)>,
+    /// Her draw on each player this tick (their id, the speed their feet are drawn at, m/s).
+    pub(crate) drawn: Vec<(u32, Vec3)>,
     pub(crate) props: Vec<(u64, BodyId, Vec3)>,
     pub(crate) casts: Vec<(u64, usize)>,
     /// Each of her herd's corner, by the zombie's serial.
@@ -427,19 +554,6 @@ fn weight(kind: &str) -> f32 {
 /// How far `p` is inside the highway's inner edge (m; negative outside it).
 fn inside_ring(c: &city::City, p: Vec3) -> f32 {
     -city::out_of(p, c.half + city::HW_VERGE)
-}
-
-/// The way `yaw` faces across the ground.
-/// Whether she tries the robots' get-up when down (`PLAY_WITCH_RISE=1`).
-/// Whether her touch kills (`PLAY_WITCH_TOUCH=1`; off by default).
-fn touch_on() -> bool {
-    static ONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ONCE.get_or_init(|| std::env::var_os("PLAY_WITCH_TOUCH").is_some())
-}
-
-fn rise_on() -> bool {
-    static ONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ONCE.get_or_init(|| std::env::var_os("PLAY_WITCH_RISE").is_some())
 }
 
 /// How far `want` is turned from `now` about the upright (rad, -pi to pi): their long sides' ways.
@@ -529,7 +643,8 @@ impl Game {
         Ok(spec)
     }
 
-    /// She comes, standing with her soles at `feet` facing `yaw` (one at most).
+    /// She comes, floating with her soles `HOVER` m over `feet` facing `yaw` (one at most), faded,
+    /// fading in.
     pub(crate) fn witch_comes(
         &mut self,
         feet: Vec3,
@@ -540,7 +655,13 @@ impl Game {
         }
         let spec = self.witch_spec()?;
         let settings = flesh_settings(&spec);
-        let body = h::spawn_with(&mut self.world, spec.clone(), &settings, feet, yaw)?;
+        let body = h::spawn_with(
+            &mut self.world,
+            spec.clone(),
+            &settings,
+            feet + Vec3::Y * HOVER,
+            yaw,
+        )?;
         let mut objs = Vec::with_capacity(h::PART_COUNT);
         for (i, &b) in body.parts.iter().enumerate() {
             let colour =
@@ -565,22 +686,29 @@ impl Game {
             self.objs[o].mat = "flesh";
             objs.push(o);
         }
-        let mut walker = Walker::new(&self.world, &body, Style::GLIDE);
-        walker.set_tune(march::Tune::for_style("glide"));
+        let cloak = self.witch_make_cloak(&body, feet.y, yaw)?;
         let tick = self.tick;
         let near = self.witch_nearest_player(feet).map(|k| self.players[k].id);
         let first_laugh = tick + (12.0 / DT) as u64;
+        let pelvis = feet.y + HOVER + spec.pelvis_height;
         self.witch.witch = Some(Witch {
             body,
             objs,
-            walker,
+            cloak,
             cmd: Command {
                 speed: 0.0,
                 heading: yaw,
             },
             life: Life::Up,
-            rise: march::Rise::default(),
-            assist: march::Assist::default(),
+            last_vel: [Vec3::ZERO; 2],
+            hover_to: pelvis,
+            fade: 0.0,
+            fade_to: 1.0,
+            fade_rate: 1.0 / FADE_SECS,
+            faded_until: 0,
+            knocked_at: 0,
+            told: (0, -1.0, None),
+            pull_sound_at: 0,
             alight: 0,
             mind: Mind::Roam,
             near,
@@ -598,7 +726,6 @@ impl Game {
             dead: None,
             steer: 0.0,
             steer_until: 0,
-            spot_turning: false,
             was: (feet, tick),
             prop: (0, 0),
         });
@@ -612,8 +739,97 @@ impl Game {
         Ok(())
     }
 
-    /// She is gone (walked off unseen, or never got up): her body out of the world, her herd let
-    /// go by `herd_eyes`, her grip let go.
+    /// Her cloak, hung from her hips: each strip down from its top to the floor (`floor`), then
+    /// along it behind her, its links joined end to end.
+    fn witch_make_cloak(
+        &mut self,
+        body: &h::Body,
+        floor: f32,
+        yaw: f32,
+    ) -> Result<Cloak, Box<dyn std::error::Error>> {
+        let (pelvis, rot) = pose(&self.world, body.parts[h::PELVIS]).ok_or("no pelvis")?;
+        let face = Quat::from_rotation_y(yaw);
+        let back = face * Vec3::NEG_Z;
+        let table = oxijolt::GroupFilterTableBuilder::new(1)?.build();
+        let group = oxijolt::CollisionGroup::new(&table, CLOAK_GROUP, 0)?;
+        let half = oxijolt::Vec3::new(
+            CLOAK_LINK[0] / 2.0,
+            CLOAK_LINK[1] / 2.0,
+            CLOAK_LINK[2] / 2.0,
+        );
+        let shape = Shape::new_box(half)?;
+        let len = CLOAK_LINK[1];
+        let mut strips = Vec::new();
+        let mut joints = Vec::new();
+        let low = floor + CLOAK_LINK[2] / 2.0 + 0.01;
+        for &x in &CLOAK_STRIPS {
+            let top = pelvis + rot * Vec3::new(x, -CLOAK_DOWN, -CLOAK_BACK);
+            let drop = (top.y - low).max(0.0);
+            // (a point `d` m along the strip: down, then back along the floor)
+            let along = |d: f32| {
+                if d <= drop {
+                    top - Vec3::Y * d
+                } else {
+                    top.with_y(low) + back * (d - drop)
+                }
+            };
+            let mut links: Vec<(usize, BodyId)> = Vec::new();
+            for j in 0..CLOAK_LINKS {
+                let (a, b) = (along(j as f32 * len), along((j + 1) as f32 * len));
+                let mid = (a + b) / 2.0;
+                // (its length along the way from its bottom end to its top end, its width across)
+                let up = (a - b).normalize_or(Vec3::Y);
+                let tilt = up.dot(-back).atan2(up.y);
+                let q = face * Quat::from_rotation_x(tilt);
+                let b = self.world.create_body(
+                    &shape,
+                    &BodySettings::new_dynamic()
+                        .position(v3(mid))
+                        .rotation(q.into())
+                        .mass(CLOAK_MASS)
+                        .friction(0.6)
+                        .linear_damping(0.4)
+                        .angular_damping(0.4)
+                        .collision_group(group.clone()),
+                )?;
+                let o = self.add_obj(
+                    Some(b),
+                    None,
+                    vec![Vis {
+                        kind: "box",
+                        dims: [half.x, half.y, half.z],
+                        at: Vec3::ZERO,
+                        rot: Quat::IDENTITY,
+                        colour: json!({"hex": RAG[j % 3], "witch": true}),
+                    }],
+                );
+                self.objs[o].mat = "wood";
+                for &p in &body.parts {
+                    self.flesh_contacts.keep_apart(p, b);
+                }
+                if let Some(&(_, prev)) = links.last() {
+                    joints.push(self.world.create_constraint(
+                        prev,
+                        b,
+                        &oxijolt::PointConstraintSettings::new(v3(a)),
+                    )?);
+                }
+                links.push((o, b));
+            }
+            strips.push(links);
+        }
+        Ok(Cloak { strips, joints })
+    }
+
+    /// Her cloak's bodies.
+    pub(crate) fn witch_cloak_bodies(&self) -> Vec<BodyId> {
+        self.witch.witch.as_ref().map_or(Vec::new(), |w| {
+            w.cloak.strips.iter().flatten().map(|l| l.1).collect()
+        })
+    }
+
+    /// She is gone (faded off unseen, or never risen): her body and cloak out of the world, her herd
+    /// let go by `herd_eyes`, her force let go.
     fn witch_goes(&mut self, why: &str) {
         let Some(w) = self.witch.witch.take() else {
             return;
@@ -621,6 +837,7 @@ impl Game {
         for &o in &w.objs {
             self.remove_obj(o);
         }
+        self.witch_drop_cloak(&w.cloak);
         let _ = self.world.remove_ragdoll(w.body.id);
         self.witch_let_spiders_be(true);
         if let Some(v) = self.witch.visits.last_mut() {
@@ -628,6 +845,17 @@ impl Game {
         }
         self.witch.next_look = self.tick + (COME_EVERY / DT) as u64;
         println!("play: the witch is gone ({why})");
+    }
+
+    /// Her cloak out of the world.
+    fn witch_drop_cloak(&mut self, c: &Cloak) {
+        for &j in &c.joints {
+            let _ = self.world.remove_constraint(j);
+        }
+        for &(o, b) in c.strips.iter().flatten() {
+            self.flesh_contacts.release(b);
+            self.remove_obj(o);
+        }
     }
 
     /// Player `k`'s eyes and look.
@@ -667,11 +895,15 @@ impl Game {
         })
     }
 
-    /// Who sees her now: (player, fully).
-    fn witch_watchers(&self) -> Vec<(usize, bool)> {
+    /// Who sees her now: (player, fully). Faded fainter than `SEEN_ALPHA`, nobody.
+    pub(crate) fn witch_watchers(&self) -> Vec<(usize, bool)> {
         let Some(w) = self.witch.witch.as_ref() else {
             return Vec::new();
         };
+        if w.fade < SEEN_ALPHA {
+            return Vec::new();
+        }
+        let cloak = self.witch_cloak_bodies();
         let (Some((head, _)), Some((chest, _))) = (
             pose(&self.world, w.body.parts[h::HEAD]),
             pose(&self.world, w.body.parts[h::CHEST]),
@@ -696,6 +928,7 @@ impl Game {
             }
             let mut skip = self.own_bodies(k);
             skip.extend(w.body.parts.iter().copied());
+            skip.extend(cloak.iter().copied());
             let sees_head = self.sees_point(eye, head, &skip);
             let sees_chest = self.sees_point(eye, chest, &skip);
             if sees_head || sees_chest {
@@ -729,7 +962,7 @@ impl Game {
             let ray = oxijolt::RayCast::new(v3(from), d.into());
             g.world.cast_ray(&ray, &filter).ok().flatten()
         };
-        if clear(self, p + Vec3::Y * 2.3, Vec3::Y * -2.1).is_some() {
+        if clear(self, p + Vec3::Y * 2.7, Vec3::Y * -2.5).is_some() {
             return None;
         }
         let wall = (0..8).any(|i| {
@@ -766,9 +999,10 @@ impl Game {
     }
 
     /// Once a tick before the step: the score's clock, whether she comes or goes, her mind, her
-    /// walk, her grip, her towers, the spiders, her sounds.
+    /// fading, her hover and cloak, her force, her draw, her towers, the spiders, her sounds.
     pub(crate) fn witch_tick(&mut self) {
         let tick = self.tick;
+        self.witch.drawn.clear();
         let anyone = self
             .players
             .iter()
@@ -800,6 +1034,9 @@ impl Game {
             return;
         }
         if self.witch.witch.as_ref().is_some_and(|w| w.dead.is_some()) {
+            self.witch_cloak_hold();
+            self.witch_fading();
+            self.witch_tell();
             return;
         }
         if !self.witch_on()
@@ -812,8 +1049,12 @@ impl Game {
         }
         self.witch_spiders();
         self.witch_think();
-        self.witch_walk();
+        self.witch_fading();
+        self.witch_hover();
+        self.witch_cloak_hold();
         self.witch_hold();
+        self.witch_draw();
+        self.witch_tell();
     }
 
     /// Absent: past the clock and the score, at night, at a roll every `COME_EVERY` s, she comes.
@@ -874,8 +1115,8 @@ impl Game {
         }
     }
 
-    /// Her mind each tick: seen, she hides; her time up, she leaves; a scream, she comes; else she
-    /// roams, lays towers, casts her herd, props the dead.
+    /// Her mind each tick: seen, she fades and hides; her time up, she fades off and is gone; a
+    /// scream, she comes; else she roams, builds towers, casts her herd, props the dead.
     fn witch_think(&mut self) {
         let tick = self.tick;
         let Some(w) = self.witch.witch.as_ref() else {
@@ -914,6 +1155,7 @@ impl Game {
                     self.witch_drop(t);
                 }
                 let spot = self.witch_hide_spot(me, &from);
+                self.witch_fade(true);
                 self.witch_mind(Mind::Hide(until));
                 if let Some(w) = self.witch.witch.as_mut() {
                     w.goal = spot;
@@ -923,7 +1165,7 @@ impl Game {
             // sounds: her laugh, out of sight
             self.witch_laugh(me, seen);
         }
-        // her steps near someone
+        // her cloak's drag near someone (`witch_step`, as her steps were)
         let w = self.witch.witch.as_ref().unwrap();
         if w.cmd.speed > 0.1 && tick >= w.step_at {
             let near = self
@@ -933,7 +1175,8 @@ impl Game {
             let every = (STEP_EVERY / DT * PACE / w.cmd.speed.max(0.3)) as u64;
             self.witch.witch.as_mut().unwrap().step_at = tick + every.max(15);
             if near {
-                self.event_unheard("witch_step", me.with_y(me.y - 1.0), json!({}));
+                let floor = self.floor_at(me.x, me.z, me.y);
+                self.event_unheard("witch_step", me.with_y(floor + 0.05), json!({}));
             }
         }
         let time_up = tick >= came + stay;
@@ -947,12 +1190,16 @@ impl Game {
             Mind::Hunt(id, since) => self.witch_hunt(me, id, since),
             Mind::Prop(b) => self.witch_prop(me, b),
             Mind::Leave(since) => {
+                // (she fades away as she goes: faded out, or out of everyone's sight and far, she is
+                // gone)
+                self.witch_fade(true);
                 let far = (0..self.players.len()).all(|k| {
                     self.target_at(k)
                         .is_none_or(|t| (t - me).with_y(0.0).length() > LEAVE_FAR)
                 });
+                let faded = self.witch.witch.as_ref().is_some_and(|w| w.fade <= 0.0);
                 let unseen = !self.witch_seen_from_any(me + Vec3::Y * 0.6);
-                if unseen && (far || (tick - since) as f32 * DT > LEAVE_MOST) {
+                if faded || (unseen && (far || (tick - since) as f32 * DT > LEAVE_MOST)) {
                     self.witch_goes("her time was up");
                     return;
                 }
@@ -986,6 +1233,12 @@ impl Game {
                         w.prop = (0, tick);
                     }
                     return;
+                }
+                // (faded on purpose, or from someone's sight, she shows herself again once that is
+                // over)
+                let w = self.witch.witch.as_ref().unwrap();
+                if w.fade_to < 1.0 && tick >= w.faded_until {
+                    self.witch_fade(false);
                 }
                 self.witch_roam_herd(me);
                 if let Some(t) = self.witch_tower_due(me) {
@@ -1102,8 +1355,12 @@ impl Game {
         };
         let d = (wish - me).with_y(0.0);
         w.cmd.heading = d.x.atan2(d.z);
+        // (stuck ten seconds: the goal given up; counted from when she set off, not from when
+        // she last moved: she holds still building a tower a minute and more)
+        if w.cmd.speed == 0.0 {
+            w.was = (me, tick);
+        }
         w.cmd.speed = pace;
-        // (stuck ten seconds: the goal given up)
         if (me - w.was.0).with_y(0.0).length() > 1.0 {
             w.was = (me, tick);
         } else if (tick - w.was.1) as f32 * DT > 10.0 {
@@ -1115,105 +1372,186 @@ impl Game {
         false
     }
 
-    /// Her walk driving her motors, or her get-up; down and unseen long, she is gone.
-    fn witch_walk(&mut self) {
+    /// Her hover each tick (D-213's second addition): her motors hold her floating pose (her legs
+    /// hanging, her arms a little forward, her right lifted toward what her force holds); her own
+    /// force lifts her to `HOVER` over the floor, pushes her toward her pace and turns her upright
+    /// and to her way. A jolt or a tip lets it go `KNOCK_SECS` s (she falls as any body); then it
+    /// takes her up again, its caps rising over `RISE_SECS`. Down `GONE_DOWN` s, unseen and not
+    /// burning, she is gone.
+    fn witch_hover(&mut self) {
         let tick = self.tick;
-        let Some(w) = self.witch.witch.as_mut() else {
+        let Some(w) = self.witch.witch.as_ref() else {
             return;
         };
         let s = h::State::read(&self.world, &w.body);
+        let pelvis = s.pos[h::PELVIS];
+        let floor = self.floor_at(pelvis.x, pelvis.z, pelvis.y);
+        let held_at = w.grip.map(|g| self.body_at(g.body));
+        let pelvis_height = w.body.spec.pelvis_height;
+        let burning = tick < w.alight + (2.0 / DT) as u64;
+        let w = self.witch.witch.as_mut().unwrap();
+        let jolt = [h::PELVIS, h::CHEST]
+            .iter()
+            .zip(w.last_vel)
+            .map(|(&i, v)| (s.vel[i] - v - Vec3::new(0.0, -9.81 * DT, 0.0)).length())
+            .fold(0.0f32, f32::max);
+        w.last_vel = [s.vel[h::PELVIS], s.vel[h::CHEST]];
+        let tilt = s.upright().clamp(-1.0, 1.0).acos();
+        let mut ramp = 1.0;
         match w.life {
-            Life::Up => {
-                if s.upright() < DOWN_UPRIGHT {
+            Life::Up if jolt > KNOCK_JOLT || tilt > KNOCK_TILT => {
+                w.life = Life::Down(tick);
+                w.knocked_at = tick;
+                w.grip = None;
+                let _ = self
+                    .world
+                    .ragdoll_mut(w.body.id)
+                    .map(|mut r| r.stop_motors());
+                println!("play: the witch is knocked out of her hover");
+                return;
+            }
+            Life::Rising(_) if jolt > KNOCK_JOLT => {
+                w.life = Life::Down(tick);
+                let _ = self
+                    .world
+                    .ragdoll_mut(w.body.id)
+                    .map(|mut r| r.stop_motors());
+                return;
+            }
+            Life::Down(since) => {
+                let down = (tick - w.knocked_at) as f32 * DT;
+                if down >= GONE_DOWN && !burning {
+                    let me = pelvis;
+                    if !self.witch_seen_from_any(me) {
+                        self.witch_goes("down and unseen");
+                    }
+                    return;
+                }
+                if ((tick - since) as f32 * DT) < KNOCK_SECS {
+                    return;
+                }
+                w.life = Life::Rising(tick);
+                ramp = 0.0;
+            }
+            Life::Rising(since) => {
+                let k = (tick - since) as f32 * DT;
+                ramp = (k / RISE_SECS).min(1.0);
+                let up = tilt < 0.3 && (pelvis.y - w.hover_to).abs() < 0.15;
+                if up {
+                    w.life = Life::Up;
+                    println!(
+                        "play: the witch rose into her hover again ({:.1} s down)",
+                        (tick - w.knocked_at) as f32 * DT
+                    );
+                } else if k > 3.0 * RISE_SECS {
+                    // (held down: let go and try again)
                     w.life = Life::Down(tick);
                     let _ = self
                         .world
                         .ragdoll_mut(w.body.id)
                         .map(|mut r| r.stop_motors());
-                    println!("play: the witch is down");
-                    // (a piece she held falls)
-                    w.grip = None;
                     return;
                 }
-                let pelvis = s.pos[h::PELVIS];
-                let here = pelvis.with_y(0.0);
-                let mut cmd = w.cmd;
-                if cmd.speed > 0.0 {
-                    let floor = s.pos[h::FOOT_L].y.min(s.pos[h::FOOT_R].y) - 0.06;
-                    if tick >= w.steer_until {
-                        let dev = trooper::steer(
-                            &self.world,
-                            &w.body.parts,
-                            here,
-                            floor,
-                            cmd.heading,
-                            2.5,
-                        );
-                        w.steer_until = tick + if dev != w.steer { 60 } else { 15 };
-                        w.steer = dev;
-                    }
-                    cmd.heading += w.steer;
-                    let facing = march::yaw_of(s.rot[h::PELVIS]);
-                    let off = march::angle_diff(cmd.heading, facing).abs();
-                    let feet_off = march::angle_diff(cmd.heading, w.walker.feet_facing()).abs();
-                    if off >= 1.2 {
-                        w.spot_turning = true;
-                    } else if feet_off < 0.3 {
-                        w.spot_turning = false;
-                    }
-                    if w.spot_turning {
-                        cmd.speed = 0.0;
-                    }
-                }
-                // (her run coming for someone, her glide else: changed as a step starts)
-                let want = if w.running { "run" } else { "glide" };
-                let now = w.walker.switching_to().unwrap_or(w.walker.style.name);
-                if now != want {
-                    let st = if w.running { Style::RUN } else { Style::GLIDE };
-                    w.walker.switch_to(st, march::Tune::for_style(want));
-                }
-                let desired = w.walker.decide(&self.world, &s, &cmd, DT);
-                let _ = lab::control::drive(&mut self.world, &w.body, &s, &desired);
-                // (the robots' assist: a capped torque on her pelvis and chest toward the walk's
-                // tilt, let go by a knock, D-197)
-                w.assist.apply(&mut self.world, &w.body, &s, &desired, DT);
             }
-            Life::Down(since) => {
-                // (the robots' get-up, `PLAY_WITCH_RISE=1`: as theirs, D-183, it pops up off the floor
-                // and fails more than it stands, and its flailing blew out the fire on her; off, she
-                // lies until no one sees her, and is gone)
-                if rise_on()
-                    && (tick - since) as f32 * DT >= DOWN_SECS
-                    && s.com_velocity().length() < 0.5
-                {
-                    w.life = Life::Rising(tick);
-                    w.rise = march::Rise::default();
-                }
-                if (tick - since) as f32 * DT >= GONE_DOWN && tick > w.alight + (2.0 / DT) as u64 {
-                    let me = s.pos[h::PELVIS];
-                    if !self.witch_seen_from_any(me) {
-                        self.witch_goes("down and unseen");
-                    }
-                }
+            Life::Up => {}
+        }
+        // her pose on her motors
+        let yaw = march::yaw_of(s.rot[h::PELVIS]);
+        let face = Quat::from_rotation_y(yaw);
+        let droop = 80f32.to_radians();
+        let mut desired = vec![face; h::PART_COUNT];
+        for i in [h::FOOT_L, h::FOOT_R] {
+            desired[i] = face * Quat::from_rotation_x(0.7);
+        }
+        let reach = held_at.map(|p| {
+            let d = (p - s.pos[h::CHEST]).with_y(0.0);
+            march::angle_diff(d.x.atan2(d.z), yaw).clamp(-1.2, 1.2)
+        });
+        for (i, z, right) in [
+            (h::UPPER_ARM_L, -droop, false),
+            (h::FOREARM_L, -droop, false),
+            (h::UPPER_ARM_R, droop, true),
+            (h::FOREARM_R, droop, true),
+        ] {
+            let (turn, fwd) = match reach {
+                Some(r) if right => (r, ARM_LIFTING),
+                _ => (0.0, ARMS_FORWARD),
+            };
+            desired[i] = face
+                * Quat::from_rotation_y(turn)
+                * Quat::from_rotation_x(-fwd)
+                * Quat::from_rotation_z(z)
+                * h::bind_rotation(i);
+        }
+        let _ = lab::control::drive(&mut self.world, &w.body, &s, &desired);
+        // her lift: her pelvis's height held, by her pelvis and her chest by their shares of her
+        // mass (her legs hang from her pelvis); tipped, all of it by her chest, hoisting her up
+        let total: f32 = s.mass.iter().sum();
+        let low: f32 = [
+            h::PELVIS,
+            h::THIGH_L,
+            h::THIGH_R,
+            h::SHIN_L,
+            h::SHIN_R,
+            h::FOOT_L,
+            h::FOOT_R,
+        ]
+        .iter()
+        .map(|&i| s.mass[i])
+        .sum();
+        let to = floor + pelvis_height + HOVER;
+        w.hover_to = to;
+        let (err, vy) = if tilt > 0.6 {
+            let chest_to = to + (s.pos[h::CHEST].y - pelvis.y).max(0.0).max(0.4);
+            (chest_to - s.pos[h::CHEST].y, s.vel[h::CHEST].y)
+        } else {
+            (to - pelvis.y, s.vel[h::PELVIS].y)
+        };
+        let v_want = (err * LIFT_K / LIFT_D).clamp(-1.5, 0.8);
+        let a_y = LIFT_D * (v_want - vy);
+        let lift = (total * (9.81 + a_y)).clamp(0.0, LIFT_MOST * total * 9.81 * ramp);
+        let share_low = if tilt > 0.6 { 0.0 } else { low / total };
+        // her push across the ground toward her pace and way (steering round what is in it)
+        let mut cmd = w.cmd;
+        if cmd.speed > 0.0 {
+            if tick >= w.steer_until {
+                let dev = trooper::steer(
+                    &self.world,
+                    &w.body.parts,
+                    pelvis.with_y(0.0),
+                    floor,
+                    cmd.heading,
+                    2.5,
+                );
+                w.steer_until = tick + if dev != w.steer { 60 } else { 15 };
+                w.steer = dev;
             }
-            Life::Rising(since) => {
-                let (desired, up) = w.rise.tick(&s, &w.body.spec, DT);
-                let _ = lab::control::drive(&mut self.world, &w.body, &s, &desired);
-                if up {
-                    w.life = Life::Up;
-                    let mut wk = Walker::new(&self.world, &w.body, Style::GLIDE);
-                    wk.set_tune(march::Tune::for_style("glide"));
-                    wk.rise_from_here(&s);
-                    w.walker = wk;
-                    w.running = false;
-                    println!("play: the witch is up again");
-                } else if w.rise.failed() {
-                    w.life = Life::Down(since);
-                    let _ = self
-                        .world
-                        .ragdoll_mut(w.body.id)
-                        .map(|mut r| r.stop_motors());
-                }
+            cmd.heading += w.steer;
+        }
+        let v = s.com_velocity().with_y(0.0);
+        let v_goal = ahead(cmd.heading) * cmd.speed;
+        let push = ((v_goal - v) * PUSH_K).clamp_length_max(PUSH_MOST * ramp) * total;
+        // upright and to her way
+        let turn_err = march::angle_diff(cmd.heading, yaw);
+        for (i, share) in [(h::PELVIS, share_low), (h::CHEST, 1.0 - share_low)] {
+            let mut bias = Vec3::ZERO;
+            let tau = march::tilt_torque(
+                s.rot[i],
+                face,
+                s.ang[i],
+                march::ASSIST_CAP * ramp,
+                0.0,
+                &mut bias,
+                0.0,
+                0.0,
+                (march::ASSIST_K, march::ASSIST_D),
+                DT,
+            );
+            let yaw_tau = (YAW_K * turn_err - YAW_D * s.ang[i].y).clamp(-YAW_CAP, YAW_CAP) * ramp;
+            if let Ok(mut b) = self.world.body_mut(w.body.parts[i]) {
+                b.activate();
+                let _ = b.add_force((Vec3::Y * lift * share + push * share).into());
+                let _ = b.add_torque((tau + Vec3::Y * yaw_tau).into());
             }
         }
     }
@@ -1225,9 +1563,11 @@ impl Game {
         Some(p + q * Vec3::new(0.0, -0.17, 0.0))
     }
 
-    /// Her grip each tick: an impulse at the held point toward where it goes (or her hand), at most
-    /// `GRIP_FORCE`, its gravity carried, the opposite on her pelvis; a turn the same way; let go
-    /// still at its place.
+    /// Her force each tick (a field, D-213's second addition: no hand on it): an impulse on what it
+    /// holds toward where it goes (a stone: up over the stack, across, then down onto its place; else
+    /// before her right hand), its weight carried and at most its `force`; a turn the same way about
+    /// the upright, and flat; nothing back on her (her own magic, as her hover is). Let go still at
+    /// its place, at rest short of it, after `HOLD_MOST`, or out of her reach.
     fn witch_hold(&mut self) {
         let tick = self.tick;
         let Some(hand) = self.witch_hand() else {
@@ -1237,9 +1577,13 @@ impl Game {
             return;
         };
         let Some(g) = w.grip else { return };
-        // (what holding it costs her goes on her middle: on her forearm it tipped her over at the
-        // first stone, her hand 1.2 m from where it went)
-        let forearm = w.body.parts[h::PELVIS];
+        let chest = self.body_at(w.body.parts[h::CHEST]);
+        let nearest = w
+            .body
+            .parts
+            .iter()
+            .map(|&p| self.body_at(p))
+            .fold(f32::MAX, |m, p| m.min(p.distance(self.body_at(g.body))));
         let Ok(b) = self.world.body(g.body) else {
             self.witch.witch.as_mut().unwrap().grip = None;
             return;
@@ -1247,36 +1591,60 @@ impl Game {
         let (p, q) = (Vec3::from(b.position()), Quat::from(b.rotation()));
         let v = Vec3::from(b.linear_velocity());
         let wv = Vec3::from(b.angular_velocity());
-        let held = p + q * g.local;
-        let (to, rot) = match g.to {
+        if p.distance(chest) > FIELD_REACH * 1.5 {
+            self.witch.witch.as_mut().unwrap().grip = None;
+            return;
+        }
+        let (place, rot) = match g.to {
             Some((t, r)) => (t, Some(r)),
-            None => (hand - Vec3::Y * 0.06, None),
+            None => (
+                hand + (hand - chest).with_y(0.0).normalize_or_zero() * 0.4,
+                None,
+            ),
         };
-        // (within her reach of her hand only)
-        let to = hand + (to - hand).clamp_length_max(GRIP_REACH);
-        let err = to - held;
-        let v_want = (err * GRIP_K).clamp_length_max(GRIP_V);
-        let mut j = (v_want - v + Vec3::Y * 9.81 * DT) * g.mass;
-        j = j.clamp_length_max(g.force * DT);
+        // (a stone's way: up where it is, across over the stack, down onto it)
+        let mut stage = g.stage;
+        let to = match (g.to, stage) {
+            (Some(_), 0) => {
+                if (p.y - g.over).abs() < 0.06 {
+                    stage = 1;
+                }
+                p.with_y(g.over)
+            }
+            (Some(_), 1) => {
+                if (p - place).with_y(0.0).length() < 0.04 {
+                    stage = 2;
+                }
+                place.with_y(g.over)
+            }
+            _ => place,
+        };
+        let err = to - p;
+        let most_v = if g.to.is_some() && stage == 2 {
+            FIELD_LOWER_V
+        } else {
+            FIELD_V
+        };
+        let v_want = (err * FIELD_K).clamp_length_max(most_v);
+        let j = ((v_want - v + Vec3::Y * 9.81 * DT) * g.mass).clamp_length_max(g.force * DT);
         // (the turn: about the upright only, toward its place's, at most what the same force could
-        // turn it by; its tilt is left to what it rests on. Turned about every axis it spun on the
-        // ground at 7 rad/s, its inertia taken about the upright for all three.)
+        // turn it by at 0.2 m; its tilt kept flat apart. Turned about every axis with one inertia
+        // the first version's stone spun on the ground at 7 rad/s.)
         let mut l = Vec3::ZERO;
         let yaw_off = rot.map(|r| yaw_diff(r, q));
         if let Some(e) = yaw_off {
-            let w_want = (e * GRIP_K * 1.5).clamp(-3.0, 3.0);
+            let w_want = (e * FIELD_K * 1.5).clamp(-3.0, 3.0);
             l = Vec3::Y
-                * ((w_want - wv.y) * g.inertia).clamp(-g.force * 0.1 * DT, g.force * 0.1 * DT);
-            // (and flat, either face up, about its own small inertia across)
+                * ((w_want - wv.y) * g.inertia).clamp(-g.force * 0.2 * DT, g.force * 0.2 * DT);
             let mut up = q * Vec3::Y;
             if up.y < 0.0 {
                 up = -up;
             }
             let axis = up.cross(Vec3::Y);
             let tilt = axis.length().atan2(up.y);
-            let w_tilt = (axis.normalize_or_zero() * tilt * GRIP_K * 1.5).clamp_length_max(3.0);
+            let w_tilt = (axis.normalize_or_zero() * tilt * FIELD_K * 1.5).clamp_length_max(3.0);
             let across = wv - Vec3::Y * wv.y;
-            l += ((w_tilt - across) * g.inertia_t).clamp_length_max(g.force * 0.05 * DT);
+            l += ((w_tilt - across) * g.inertia_t).clamp_length_max(g.force * 0.1 * DT);
         }
         if let Ok(mut bm) = self.world.body_mut(g.body) {
             bm.activate();
@@ -1285,12 +1653,15 @@ impl Game {
                 let _ = bm.add_angular_impulse(l.into());
             }
         }
-        if let Ok(mut fb) = self.world.body_mut(forearm) {
-            let _ = fb.add_impulse((-j).into());
+        {
+            let gg = self.witch.witch.as_mut().unwrap().grip.as_mut().unwrap();
+            gg.stage = stage;
+            gg.nearest = gg.nearest.min(nearest);
         }
         // let go: still at its place
         if g.to.is_some() {
-            let still = err.length() < LET_GO
+            let still = stage == 2
+                && err.length() < LET_GO
                 && v.length() < LET_GO_V
                 && wv.length() < 0.2
                 && yaw_off.is_none_or(|e| e.abs() < 0.08);
@@ -1314,12 +1685,279 @@ impl Game {
                 w.grip = None;
                 return;
             }
-            // (and however it is after `HOLD_MOST`: the bone at the top, held over the stack,
-            // rocked on it and was never still nor at rest in two films of six)
+            // (and however it is after `HOLD_MOST`: the first version's bone at the top, held over
+            // the stack, rocked on it and was never still nor at rest in two films of six)
             if matches!(w.mind, Mind::Build(_)) && (tick - gg.since) as f32 * DT >= HOLD_MOST {
                 w.grip = None;
             }
         }
+    }
+
+    // ------------------------------------------------------------------ fading, cloak, draw
+
+    /// She fades out (`out`) or back in, over `FADE_SECS`, with its sound when it starts; burning she
+    /// cannot fade out (`witch_fading` shows her).
+    pub(crate) fn witch_fade(&mut self, out: bool) {
+        let tick = self.tick;
+        let Some(w) = self.witch.witch.as_mut() else {
+            return;
+        };
+        let to = if out { 0.0 } else { 1.0 };
+        if w.fade_to == to || (out && tick < w.alight + (2.0 / DT) as u64) {
+            return;
+        }
+        w.fade_to = to;
+        w.fade_rate = 1.0 / FADE_SECS;
+        if out {
+            // (away a while, at least, before she shows herself again of her own accord)
+            w.faded_until = w.faded_until.max(tick + (AWAY_FADED / DT) as u64);
+        }
+        let at = pose(&self.world, w.body.parts[h::CHEST]).map_or(Vec3::ZERO, |p| p.0);
+        self.event_unheard("witch_fade", at, json!({"out": out}));
+        println!(
+            "play: the witch fades {}",
+            if out { "away" } else { "back" }
+        );
+    }
+
+    /// Her fade each tick toward what she fades to; burning, the fire shows her within
+    /// `BURN_FADE_SECS` s whatever she wishes.
+    fn witch_fading(&mut self) {
+        let tick = self.tick;
+        let Some(w) = self.witch.witch.as_mut() else {
+            return;
+        };
+        if tick < w.alight + (2.0 / DT) as u64 || w.dead.is_some() {
+            w.fade_to = 1.0;
+            w.fade_rate = w.fade_rate.max(1.0 / BURN_FADE_SECS);
+        }
+        let step = w.fade_rate * DT;
+        w.fade = if w.fade < w.fade_to {
+            (w.fade + step).min(w.fade_to)
+        } else {
+            (w.fade - step).max(w.fade_to)
+        };
+    }
+
+    /// Every page told how seen she is and what her force holds (`{"t": "witch", "a": now, "to":
+    /// fading to, "r": a second, "o": her objects and her cloak's, "lift": [what it holds, her right
+    /// forearm] or null}`): at once when either changes, else every 2 s while she is here (a page
+    /// that joins learns it so).
+    fn witch_tell(&mut self) {
+        let tick = self.tick;
+        let Some(w) = self.witch.witch.as_ref() else {
+            return;
+        };
+        let lift = w.grip.and_then(|g| {
+            self.objs
+                .iter()
+                .position(|o| o.alive && o.body == Some(g.body))
+        });
+        let due = w.told.1 != w.fade_to || w.told.2 != lift || tick >= w.told.0 + (2.0 / DT) as u64;
+        if !due || self.players.is_empty() {
+            return;
+        }
+        let mut objs: Vec<usize> = w.objs.clone();
+        objs.extend(w.cloak.strips.iter().flatten().map(|l| l.0));
+        let hand = w.objs.get(h::FOREARM_R).copied();
+        let m = json!({
+            "t": "witch",
+            "a": w.fade,
+            "to": w.fade_to,
+            "r": w.fade_rate,
+            "o": objs,
+            "lift": lift.zip(hand).map(|(a, b)| json!([a, b])),
+        })
+        .to_string();
+        let (fade_to, now) = (w.fade_to, tick);
+        if let Some(w) = self.witch.witch.as_mut() {
+            w.told = (now, fade_to, lift);
+        }
+        for p in &self.players {
+            let _ = p.tx.send(Out::Text(m.clone()));
+        }
+    }
+
+    /// Her cloak each tick: each strip's top held to its place on her hips by impulses (a gain of
+    /// `CLOAK_K`, at most `CLOAK_MOST` N, the opposite on her pelvis); the rest hangs and drags on its
+    /// joints.
+    fn witch_cloak_hold(&mut self) {
+        let Some(w) = self.witch.witch.as_ref() else {
+            return;
+        };
+        let Some((pelvis, rot)) = pose(&self.world, w.body.parts[h::PELVIS]) else {
+            return;
+        };
+        let pv = self
+            .world
+            .body(w.body.parts[h::PELVIS])
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+        let pb = w.body.parts[h::PELVIS];
+        let tops: Vec<(BodyId, f32)> = w
+            .cloak
+            .strips
+            .iter()
+            .zip(CLOAK_STRIPS)
+            .filter_map(|(s, x)| s.first().map(|l| (l.1, x)))
+            .collect();
+        let mut back = Vec3::ZERO;
+        for (b, x) in tops {
+            let anchor = pelvis + rot * Vec3::new(x, -CLOAK_DOWN, -CLOAK_BACK);
+            let Ok(body) = self.world.body(b) else {
+                continue;
+            };
+            let (p, q) = (Vec3::from(body.position()), Quat::from(body.rotation()));
+            let top = p + q * Vec3::new(0.0, CLOAK_LINK[1] / 2.0, 0.0);
+            let v = Vec3::from(body.linear_velocity())
+                + Vec3::from(body.angular_velocity()).cross(top - p);
+            // (its top's velocity to the anchor's, by the link's mass as felt at its end, a
+            // quarter of it; and the weight of what hangs from it, its links off the ground)
+            let v_want = pv + (anchor - top) * CLOAK_K;
+            let j = ((v_want - v) * CLOAK_MASS / 4.0 + Vec3::Y * CLOAK_HANG * 9.81 * DT)
+                .clamp_length_max(CLOAK_MOST * DT);
+            // (at its top: the push through its middle, the turn about its middle at most what
+            // Jolt takes in a step, its thinnest way; a point impulse there whole would spin the
+            // thin link past that, be refused, and leave her the strip's pull back alone)
+            let turn = (top - p).cross(j);
+            let most = oxijolt::limits::MAX_ANGULAR_VELOCITY * CLOAK_LINK_INERTIA;
+            if let Ok(mut bm) = self.world.body_mut(b) {
+                bm.activate();
+                if bm.add_impulse(j.into()).is_ok() {
+                    back -= j;
+                }
+                let _ = bm.add_angular_impulse(turn.clamp_length_max(most).into());
+            }
+        }
+        let strips: Vec<BodyId> = self.witch_cloak_bodies();
+        for b in strips {
+            if let Ok(mut bm) = self.world.body_mut(b) {
+                bm.activate();
+            }
+        }
+        if let Ok(mut bm) = self.world.body_mut(pb) {
+            let _ = bm.add_impulse(back.into());
+        }
+    }
+
+    /// Her draw each tick (D-213's second addition): on each player on foot within the world's
+    /// `witch_pull_reach` of her (not nearer than `PULL_IN`, within `PULL_UP` up or down), their feet
+    /// drawn toward her at `witch_pull` m/s at her side, fading to nothing at the reach (kept for
+    /// their walk, `witch_drawn`); on every body that moves within it (zombies' parts, the dead,
+    /// loose things, vehicles), as many m/s² of its own mass toward her. Never her own body, cloak or
+    /// stones, nor her herd. Up, not knocked down.
+    fn witch_draw(&mut self) {
+        let tick = self.tick;
+        let Some(w) = self.witch.witch.as_ref() else {
+            return;
+        };
+        if w.life != Life::Up || w.dead.is_some() {
+            return;
+        }
+        let strength = self.settings.get(settings::K::WitchPull);
+        let reach = self.settings.get(settings::K::WitchPullReach);
+        if strength <= 0.0 || reach <= PULL_IN {
+            return;
+        }
+        let Some(me) = self.witch_at() else { return };
+        let fall = |d: f32| {
+            if d < PULL_IN || d > reach {
+                0.0
+            } else {
+                strength * (1.0 - d / reach)
+            }
+        };
+        // players on foot: their feet drawn
+        let mut drawn = Vec::new();
+        for p in &self.players {
+            if p.mode != Mode::Walk {
+                continue;
+            }
+            let Some(at) = p
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+            else {
+                continue;
+            };
+            let d = (me - at).with_y(0.0);
+            if (me.y - at.y - 1.0).abs() > PULL_UP {
+                continue;
+            }
+            let k = fall(d.length());
+            if k > 0.0 {
+                drawn.push((p.id, d.normalize_or_zero() * k));
+            }
+        }
+        // bodies: each by its own mass (an acceleration)
+        let mut skip: HashSet<BodyId> = w.body.parts.iter().copied().collect();
+        skip.extend(self.witch_cloak_bodies());
+        for &o in &self.witch.made {
+            if let Some(b) = self.objs.get(o).and_then(|ob| ob.body) {
+                skip.insert(b);
+            }
+        }
+        for z in &self.zombies {
+            if self
+                .herd
+                .held
+                .get(&z.serial)
+                .is_some_and(|h| h.id == herd::WITCH_ID)
+            {
+                skip.extend(z.body.parts.iter().copied());
+            }
+        }
+        let lo = me - Vec3::splat(reach);
+        let hi = me + Vec3::splat(reach);
+        let found = self.world.movable_bounds_in(
+            RVec3::new(lo.x, lo.y - PULL_UP, lo.z),
+            RVec3::new(hi.x, hi.y + PULL_UP, hi.z),
+        );
+        let mut pulls = Vec::new();
+        for (b, _, _) in found {
+            if skip.contains(&b) {
+                continue;
+            }
+            let Ok(body) = self.world.body(b) else {
+                continue;
+            };
+            if body.motion_type() != MotionType::Dynamic || body.is_sensor() {
+                continue;
+            }
+            let Some(mass) = body.mass() else { continue };
+            let at = Vec3::from(body.position());
+            if (at.y - me.y).abs() > PULL_UP {
+                continue;
+            }
+            let d = (me - at).with_y(0.0);
+            let k = fall(d.length());
+            if k > 0.0 {
+                pulls.push((b, d.normalize_or_zero() * k * mass * DT));
+            }
+        }
+        for (b, j) in pulls {
+            if let Ok(mut bm) = self.world.body_mut(b) {
+                bm.activate();
+                let _ = bm.add_impulse(j.into());
+            }
+        }
+        // its sound, while it draws someone
+        if !drawn.is_empty() && tick >= w.pull_sound_at {
+            let chest = self.body_at(w.body.parts[h::CHEST]);
+            if let Some(w) = self.witch.witch.as_mut() {
+                w.pull_sound_at = tick + (PULL_SOUND / DT) as u64;
+            }
+            self.event_unheard("witch_pull", chest, json!({}));
+        }
+        self.witch.drawn = drawn;
+    }
+
+    /// Her draw on player `id`'s feet this tick (m/s, toward her), for their walk.
+    pub(crate) fn witch_drawn(&self, id: u32) -> Vec3 {
+        self.witch
+            .drawn
+            .iter()
+            .find(|d| d.0 == id)
+            .map_or(Vec3::ZERO, |d| d.1)
     }
 
     // ------------------------------------------------------------------ towers
@@ -1389,17 +2027,7 @@ impl Game {
                     continue;
                 }
                 if let Some(at) = self.witch_tower_spot(p) {
-                    let yaw = self.witch.draw(tick) * std::f32::consts::TAU;
-                    self.witch.towers.push(Tower {
-                        at,
-                        yaw,
-                        pieces: Vec::new(),
-                        done: None,
-                        fell: None,
-                        laying: None,
-                        let_go: 0,
-                    });
-                    return Some(self.witch.towers.len() - 1);
+                    return Some(self.witch_new_tower(at));
                 }
             }
         }
@@ -1447,8 +2075,34 @@ impl Game {
         Some(at)
     }
 
-    /// Laying tower `t`: she walks to stand beside it facing it, makes each stone in her hand and
-    /// lays it on the stack with her grip, then the bone; done when every piece is laid.
+    /// A new tower at `at` (on the ground): its turn and how many stones it is to have drawn. Its
+    /// index.
+    fn witch_new_tower(&mut self, at: Vec3) -> usize {
+        let tick = self.tick;
+        let yaw = self.witch.draw(tick) * std::f32::consts::TAU;
+        let k = self.witch.draw(tick);
+        let want = (STONES[0] + (k * (STONES[1] - STONES[0] + 1) as f32) as usize).min(STONES[1]);
+        self.witch.towers.push(Tower {
+            at,
+            yaw,
+            pieces: Vec::new(),
+            want,
+            forming: None,
+            formed: Vec::new(),
+            done: None,
+            fell: None,
+            laying: None,
+            let_go: 0,
+        });
+        self.witch.towers.len() - 1
+    }
+
+    /// Building tower `t` (D-213's second addition, the owner: "i think the towers shouldn't just
+    /// just appear, she should build them with her own gravity force, spawning stones as needed and
+    /// then placing them / three to five stones or so tall"): she floats to `STAND_FROM` m from it,
+    /// facing it; each stone forms on the ground beside it (`witch_form_stone`) and lies
+    /// `FORM_SECS`, then her force lifts it, carries it over the stack and lowers it onto it; done
+    /// when every stone is laid, then she fades.
     fn witch_build(&mut self, me: Vec3, t: usize) {
         let tick = self.tick;
         let tower = self.witch.towers[t].clone();
@@ -1458,29 +2112,28 @@ impl Game {
         }
         let stand = {
             let d = (me - tower.at).with_y(0.0);
-            tower.at + d.normalize_or(Vec3::X) * LAY_FROM
+            tower.at + d.normalize_or(Vec3::X) * STAND_FROM
         };
-        let close = (me - tower.at).with_y(0.0).length() < LAY_FROM + 0.35;
-        if !close {
-            let near = (me - stand).with_y(0.0);
-            if near.length() < THERE + 0.5 {
-                // (the last steps straight in, slowly: her route's "there" is wider than her reach)
+        let gap = (me - tower.at).with_y(0.0).length();
+        if (gap - STAND_FROM).abs() > 0.6 {
+            if let Some(w) = self.witch.witch.as_mut() {
+                w.goal = Some(stand);
+            }
+            if (me - stand).with_y(0.0).length() < THERE + 0.5 {
+                // (the last of the way straight in, slowly: her route's "there" is wide)
                 if let Some(w) = self.witch.witch.as_mut() {
                     w.goal = None;
                     w.route = None;
                     let d = (stand - me).with_y(0.0);
                     w.cmd.heading = d.x.atan2(d.z);
-                    w.cmd.speed = STEP_IN;
+                    w.cmd.speed = 0.5;
                 }
                 return;
-            }
-            if let Some(w) = self.witch.witch.as_mut() {
-                w.goal = Some(stand);
             }
             self.witch_go_toward(me, PACE);
             return;
         }
-        // stand, facing it
+        // there, facing it
         if let Some(w) = self.witch.witch.as_mut() {
             let d = (tower.at - me).with_y(0.0);
             w.cmd.heading = d.x.atan2(d.z);
@@ -1519,116 +2172,168 @@ impl Game {
             let on = (at - tower.at).with_y(0.0).length() < ON_STACK
                 && at.y > tower.top()
                 && at.y < tower.top() + stone_size(n)[1]
-                && (n >= STONES || up.abs() > 0.97);
+                && up.abs() > 0.97;
             if on {
                 tw.pieces.push((o, at));
                 println!(
-                    "play: the witch laid piece {} of a tower at ({:.1}, {:.1})",
+                    "play: the witch laid stone {} of {} of a tower at ({:.1}, {:.1})",
                     n + 1,
+                    tower.want,
                     tower.at.x,
                     tower.at.z
                 );
-                if n + 1 > STONES {
-                    tw.done = Some(tick);
+                self.event("witch_place", at, json!({"n": n + 1}));
+                if n + 1 >= tower.want {
+                    self.witch.towers[t].done = Some(tick);
                     println!(
-                        "play: the witch's tower stands at ({:.1}, {:.1}, {:.1})",
-                        tower.at.x, tower.at.y, tower.at.z
+                        "play: the witch's tower stands at ({:.1}, {:.1}, {:.1}), {} stones",
+                        tower.at.x, tower.at.y, tower.at.z, tower.want
                     );
                     self.witch_mind(Mind::Roam);
-                    // (first straight back from it, her side: walking off to a place past it she
-                    // brushed it down in two films of four)
+                    // (she fades, and floats straight back from it, her side, before anything
+                    // else: walking off past it the first version brushed it down in two films of
+                    // four)
+                    self.witch_fade(true);
                     let away = (me - tower.at).with_y(0.0).normalize_or(Vec3::Z);
                     if let Some(w) = self.witch.witch.as_mut() {
                         w.goal = Some(me + away * BACK_OFF);
+                        w.faded_until = tick + (AWAY_FADED / DT) as u64;
                     }
                 }
             } else {
-                // (it slid off: picked up again next)
+                // (it slid off: lifted again)
                 println!(
-                    "play: the witch's piece fell off ({:.3} m off the stack's middle, {:.3} m over its top)",
+                    "play: the witch's stone fell off ({:.3} m off the stack's middle, {:.3} m over its top)",
                     (at - tower.at).with_y(0.0).length(),
                     at.y - tower.top()
                 );
                 tw.laying = Some(o);
                 tw.let_go = 0;
-                let rot = Quat::from_rotation_y(tower.yaw + n as f32 * STONE_TURN);
-                let to = tower
-                    .at
-                    .with_y(tower.top() + stone_size(n)[1] / 2.0 + LAY_GAP);
-                self.witch_grip(o, Some((to, rot)));
+                self.witch_lift(t, o);
             }
             return;
         }
-        // the next piece: made in her hand
-        let Some(hand) = self.witch_hand() else {
+        // a stone formed: lifted once it has lain its moment
+        if let Some((o, at)) = tower.forming {
+            if ((tick - at) as f32 * DT) < FORM_SECS {
+                return;
+            }
+            let tw = &mut self.witch.towers[t];
+            tw.forming = None;
+            tw.laying = Some(o);
+            tw.let_go = 0;
+            self.witch_lift(t, o);
             return;
-        };
-        let size = stone_size(n);
-        let o = self.witch_make_piece(hand - Vec3::Y * 0.08, n);
-        self.witch.towers[t].laying = Some(o);
-        self.witch.towers[t].let_go = 0;
-        let rot = Quat::from_rotation_y(tower.yaw + n as f32 * STONE_TURN);
-        let to = tower.at.with_y(tower.top() + size[1] / 2.0 + LAY_GAP);
-        self.witch_grip(o, Some((to, rot)));
+        }
+        if n >= tower.want {
+            return;
+        }
+        // the next stone, formed on the ground beside the tower
+        if let Some(o) = self.witch_form_stone(t, me, n) {
+            self.witch.towers[t].forming = Some((o, tick));
+        }
     }
 
-    /// Her grip on object `o`, to `to` (none: in her hand).
-    fn witch_grip(&mut self, o: usize, to: Option<(Vec3, Quat)>) {
+    /// Her force on stone `o` of tower `t`, to its place on the stack.
+    fn witch_lift(&mut self, t: usize, o: usize) {
+        let tower = &self.witch.towers[t];
+        let n = tower.pieces.len();
+        let size = stone_size(n);
+        let rot = Quat::from_rotation_y(tower.yaw + n as f32 * STONE_TURN);
+        let to = tower.at.with_y(tower.top() + size[1] / 2.0 + LAY_GAP);
+        let over = tower.top() + size[1] / 2.0 + CLEAR_OVER;
+        self.witch_grip(o, Some((to, rot)), stone_mass(n), size, over);
+    }
+
+    /// Her force on object `o`, to `to` (none: before her hand), its mass and size, carried across
+    /// at `over` m.
+    fn witch_grip(
+        &mut self,
+        o: usize,
+        to: Option<(Vec3, Quat)>,
+        mass: f32,
+        size: [f32; 3],
+        over: f32,
+    ) {
         let Some(b) = self.objs.get(o).and_then(|ob| ob.body) else {
             return;
-        };
-        let i = self.witch.made.iter().position(|&m| m == o);
-        let n = self
-            .witch
-            .towers
-            .iter()
-            .find(|t| t.laying == Some(o))
-            .map_or(0, |t| t.pieces.len());
-        let size = stone_size(if i.is_some() { n } else { 0 });
-        let mass = if n >= STONES {
-            BONE_MASS
-        } else {
-            size[0] * size[1] * size[2] * STONE_DENSITY
         };
         let inertia = mass * (size[0] * size[0] + size[2] * size[2]) / 12.0;
         let inertia_t = mass * (size[1] * size[1] + size[2] * size[2]) / 12.0;
         if let Some(w) = self.witch.witch.as_mut() {
             w.grip = Some(Grip {
                 body: b,
-                local: Vec3::ZERO,
                 mass,
                 inertia,
                 inertia_t,
                 to,
-                force: GRIP_FORCE,
+                force: mass * (9.81 + FIELD_ACC),
                 still: 0,
                 stalled: 0,
                 since: self.tick,
+                stage: 0,
+                over,
+                nearest: f32::MAX,
             });
         }
     }
 
-    /// A stone (or for the top, a bone) made at `at`: a loose body of the world, hers.
-    fn witch_make_piece(&mut self, at: Vec3, n: usize) -> usize {
+    /// Stone `n` of tower `t` formed on the ground beside it, `FORM_FROM` m from its middle, to one
+    /// side of her (the first of a few ways round that is level and clear), with its sound and
+    /// effect (`witch_stone`): a loose body of the world, hers. Its object.
+    fn witch_form_stone(&mut self, t: usize, me: Vec3, n: usize) -> Option<usize> {
+        let tower = self.witch.towers[t].clone();
+        let size = stone_size(n);
+        let to_her = (me - tower.at).with_y(0.0).normalize_or(Vec3::X);
+        let her_yaw = to_her.x.atan2(to_her.z);
+        let side = if n % 2 == 0 { 1.0 } else { -1.0 };
+        let half = oxijolt::Vec3::new(size[0] / 2.0, size[1] / 2.0, size[2] / 2.0);
+        let shape = Shape::new_box(half).ok()?;
+        let floor = tower.at.y;
+        let mut spot = None;
+        for turn in [1.57f32, 2.1, 1.05, 2.6, 3.14] {
+            let p = tower.at + ahead(her_yaw + side * turn) * FORM_FROM;
+            let ground = self.floor_at(p.x, p.z, floor + 1.0);
+            if (ground - floor).abs() > 0.05 {
+                continue;
+            }
+            let at = p.with_y(ground + size[1] / 2.0 + 0.005);
+            let q = Quat::from_rotation_y(her_yaw + turn);
+            let probe = oxijolt::CollideShape::new(&shape, v3(at + Vec3::Y * 0.01), q.into());
+            if self
+                .world
+                .collide_shape(&probe, &QueryFilter::new())
+                .is_ok_and(|h| h.is_empty())
+            {
+                spot = Some((at, q));
+                break;
+            }
+        }
+        let (at, q) = spot?;
+        let o = self.witch_make_piece(at, q, n);
+        let hand = self.witch_hand().unwrap_or(me);
+        self.witch.towers[t].formed.push((at, hand.distance(at)));
+        self.event(
+            "witch_stone",
+            at,
+            json!({"o": o, "s": [size[0], size[1], size[2]], "n": n + 1}),
+        );
+        Some(o)
+    }
+
+    /// Stone `n` made at `at` turned `q`: a loose body of the world, hers.
+    fn witch_make_piece(&mut self, at: Vec3, q: Quat, n: usize) -> usize {
         let size = stone_size(n);
         let half = oxijolt::Vec3::new(size[0] / 2.0, size[1] / 2.0, size[2] / 2.0);
-        let (mass, colour, mat) = if n >= STONES {
-            (BONE_MASS, "#d8d0b8", "wood")
-        } else {
-            let grey = ["#5a5853", "#4d4b47", "#66635c", "#57544e", "#4a4844"][n % 5];
-            (
-                size[0] * size[1] * size[2] * STONE_DENSITY,
-                grey,
-                "concrete",
-            )
-        };
+        let grey = ["#5a5853", "#4d4b47", "#66635c", "#57544e", "#4a4844"][n % 5];
         let body = Shape::new_box(half).ok().and_then(|shape| {
             self.world
                 .create_body(
                     &shape,
                     &BodySettings::new_dynamic()
                         .position(v3(at))
-                        .mass(mass)
+                        .rotation(q.into())
+                        .mass(stone_mass(n))
                         .friction(0.9)
                         .motion_quality(MotionQuality::LinearCast),
                 )
@@ -1642,24 +2347,23 @@ impl Game {
                 dims: [half.x, half.y, half.z],
                 at: Vec3::ZERO,
                 rot: Quat::IDENTITY,
-                colour: json!({"hex": colour}),
+                colour: json!({"hex": grey}),
             }],
         );
-        self.objs[o].mat = mat;
+        self.objs[o].mat = "concrete";
         self.witch.made.push(o);
         o
     }
 
-    /// Seen while laying: the piece in hand let go where it is.
+    /// Seen while building: the stone her force holds let go where it is, one forming left lying.
     fn witch_drop(&mut self, t: usize) {
         if let Some(w) = self.witch.witch.as_mut() {
             w.grip = None;
         }
         if let Some(tw) = self.witch.towers.get_mut(t) {
-            if let Some(o) = tw.laying.take() {
-                // (it lies where it fell, a stone like any other)
-                let _ = o;
-            }
+            // (it lies where it fell, a stone like any other)
+            tw.laying = None;
+            tw.forming = None;
             tw.let_go = 0;
         }
     }
@@ -1792,9 +2496,9 @@ impl Game {
 
     // ------------------------------------------------------------------ the hunt, the herd
 
-    /// Coming for player `id`: at a run, her herd cast near them and sent once she is near; her
-    /// herd's bites kill (her touch only behind `PLAY_WITCH_TOUCH=1`); dead, she props them; given
-    /// up after `HUNT_SECS`.
+    /// Coming for player `id`: fast, faded while far (moving unseen), shown within `HUNT_SHOW` m;
+    /// her herd cast near them and sent once she is near; her herd's bites and her draw do the rest
+    /// (she kills nobody herself); dead, she props them; given up after `HUNT_SECS`.
     fn witch_hunt(&mut self, me: Vec3, id: u32, since: u64) {
         let tick = self.tick;
         let k = self.players.iter().position(|p| p.id == id);
@@ -1830,22 +2534,23 @@ impl Game {
             w.goal = Some(them);
             w.plan_at = w.plan_at.min(tick + 30);
         }
-        self.witch_go_toward(me, if gap > 3.0 { RUN_PACE } else { PACE });
-        // her touch, behind `PLAY_WITCH_TOUCH=1` only (a kill by rule, not by force: for the
-        // owner, D-03): her hand or her chest within reach of them on foot. Otherwise her kills are
-        // her herd's bites, and her body only pushes as any body does.
-        if !touch_on() {
+        // (faded while she comes from afar, unseen; shown near them)
+        let shown = self.witch.witch.as_ref().is_some_and(|w| w.fade_to >= 1.0);
+        if gap < HUNT_SHOW {
+            self.witch_fade(false);
+        } else if !shown || gap > HUNT_SHOW + HUNT_SHOW_GAP {
+            self.witch_fade(true);
+        }
+        // (she hangs `HUNT_KEEP` m off them, facing them: her draw and her herd do the rest)
+        if gap < HUNT_KEEP {
+            if let Some(w) = self.witch.witch.as_mut() {
+                let d = (them - me).with_y(0.0);
+                w.cmd.heading = d.x.atan2(d.z);
+                w.cmd.speed = 0.0;
+            }
             return;
         }
-        let on_foot = self.players[k].character.is_some();
-        let hand = self.witch_hand().unwrap_or(me);
-        let chest = them + Vec3::Y * 1.2;
-        if on_foot && (hand.distance(chest) < TOUCH || (me - chest).length() < TOUCH) {
-            println!("play: the witch's touch killed player {id}");
-            let _ = self.kill(k, Cause::Creature);
-            self.witch.kills.push((tick, id));
-            self.event("witch_laugh", me + Vec3::Y * 0.8, json!({"near": true}));
-        }
+        self.witch_go_toward(me, if gap > 6.0 { RUN_PACE } else { PACE });
     }
 
     /// Her herd cast at the zombies near `them`, within her cooldown: where most of them are within
@@ -2287,7 +2992,7 @@ impl Game {
             .map(|x| x.0)
     }
 
-    /// Propping body `b` (its first part): to it, her grip on its chest, dragged to the nearest
+    /// Propping body `b` (its first part): to it, her force on its chest, dragged to the nearest
     /// corner, stood on its own motors held to a standing pose, leant face-in and let go.
     fn witch_prop(&mut self, me: Vec3, b: BodyId) {
         let tick = self.tick;
@@ -2344,15 +3049,17 @@ impl Game {
                 if let Some(w) = self.witch.witch.as_mut() {
                     w.grip = Some(Grip {
                         body: parts[h::CHEST],
-                        local: Vec3::ZERO,
                         mass: 30.0,
                         inertia: 1.0,
                         inertia_t: 1.0,
                         to: None,
-                        force: PROP_GRIP,
+                        force: PROP_FORCE,
                         still: 0,
                         stalled: 0,
                         since: self.tick,
+                        stage: 2,
+                        over: 0.0,
+                        nearest: f32::MAX,
                     });
                     // (she walks to stand where the body will, it dragged behind her)
                     w.goal = Some(apex - (apex - stand).normalize_or(Vec3::X) * 1.7);
@@ -2496,17 +3203,7 @@ impl Game {
     /// For tests and pictures: a tower to lay at `at` (on the ground there), her mind on it now.
     pub(crate) fn witch_lay_tower(&mut self, at: Vec3) -> usize {
         let at = at.with_y(self.floor_at(at.x, at.z, 2.0));
-        let yaw = self.witch.draw(self.tick) * std::f32::consts::TAU;
-        self.witch.towers.push(Tower {
-            at,
-            yaw,
-            pieces: Vec::new(),
-            done: None,
-            fell: None,
-            laying: None,
-            let_go: 0,
-        });
-        let t = self.witch.towers.len() - 1;
+        let t = self.witch_new_tower(at);
         self.witch_mind(Mind::Build(t));
         t
     }

@@ -10,7 +10,9 @@ proportions and colours, and the part builders draw from it. The game reads only
 code depends on the look. Her collision shapes, joints and mass shares are the robots' own
 (`trooper.PARTS`): the robots' hand-written walk (`lab::march`) fits that skeleton, and a lighter
 body on it is a lighter figure, not a weaker one (the motors scale with the mass, `humanoid::motor`).
-Pelvis 1.02 m over the soles, the head's top about 2.0 m: tall. 60 kg: thin.
+Pelvis 1.02 m over the soles, the head's top about 2.0 m: tall. 60 kg: thin. Since D-213's second
+addition she floats 0.3 m over the ground, so the `hood` look's robe hangs past her feet in long rags
+and no legs show; the train of her cloak dragging behind her is the game's own bodies.
 
 The owner, 2026-12-02: "i want a blair witch vibe". The looks are first tries for him to pick
 from: `hood` (a deep hood over a shadowed face, a long ragged robe, bare grey hands with long
@@ -32,12 +34,15 @@ MASS = 60.0
 
 # Each look: its colours (0..255) and its proportions (m). Nothing else in the file is a look.
 LOOKS = {
+    # (D-213's second addition: she floats, "like dementors in harry potter, but hooded yes": her
+    # robe down past her feet in long rags, no legs to be seen, darker; her cloak's train that drags
+    # behind her is bodies of the game's, not this mesh)
     "hood": {
-        "robe": (30, 26, 23), "rag": (48, 43, 38), "dark": (17, 15, 14), "skin": (138, 140, 126),
-        "nail": (60, 56, 48), "face": (6, 6, 6), "eye": (150, 150, 120), "hair": (90, 88, 82),
+        "robe": (22, 19, 17), "rag": (36, 32, 28), "dark": (12, 11, 10), "skin": (138, 140, 126),
+        "nail": (60, 56, 48), "face": (5, 5, 5), "eye": (150, 150, 120), "hair": (90, 88, 82),
         "hood": True, "veil": False, "hair_len": 0.0, "eyes": True,
-        "hem": 0.88, "waist": 0.14, "hip": 0.17, "shoulder": 0.17, "sleeve": 0.10, "finger": 0.13,
-        "tatters": 22, "strips": 0,
+        "hem": 1.2, "waist": 0.14, "hip": 0.17, "shoulder": 0.17, "sleeve": 0.10, "finger": 0.13,
+        "tatters": 36, "strips": 0, "legs": False, "rag_len": (0.1, 0.32),
     },
     "veil": {
         "robe": (24, 24, 26), "rag": (70, 68, 64), "dark": (14, 14, 15), "skin": (176, 172, 158),
@@ -183,12 +188,14 @@ def shin(m, s):
     hem = -0.47 - (L["hem"] - 0.47) * 0.85
     ellipse_frustum(m, hem, -0.46, (x + s * 0.035, 0.0), (x + s * 0.02, 0.0), L["hip"] + 0.04,
                     L["hip"] + 0.01, L["robe"], n=10, z_scale=0.9, ragged=0.08)
+    lo, hi = L.get("rag_len", (0.04, 0.16))
     for k in range(L["tatters"] // 2):  # torn strips below the hem
         a = 2 * math.pi * k / (L["tatters"] // 2)
         r = L["hip"] + 0.035
         tatter(m, (x + s * 0.035 + r * math.sin(a), hem + 0.02, r * 0.9 * math.cos(a)),
-               RNG.uniform(0.04, 0.16), 0.035, L["rag"])
-    m.cylinder((x, -0.75, 0), (x, -0.93, 0), 0.018, L["skin"], n=5)  # a thin grey shin
+               RNG.uniform(lo, hi), 0.035, L["rag"])
+    if L.get("legs", True):
+        m.cylinder((x, -0.75, 0), (x, -0.93, 0), 0.018, L["skin"], n=5)  # a thin grey shin
     for k in range(L["strips"] // 2):
         y = -0.6 - 0.025 * k
         m.cylinder((x - 0.04, y, 0), (x + 0.04, y, 0), 0.007, L["rag"], n=4)
@@ -196,6 +203,13 @@ def shin(m, s):
 
 def foot(m, s):
     x = s * 0.10
+    if not L.get("legs", True):
+        # no feet to be seen: the robe's rags hanging about where they would be
+        for k in range(4):
+            a = 2 * math.pi * k / 4
+            tatter(m, (x + 0.07 * math.sin(a), -0.97, 0.07 * math.cos(a)), RNG.uniform(0.08, 0.2),
+                   0.04, L["dark"])
+        return
     # bare, long and thin, its toes splayed (the collision box is the robots' broad plate)
     m.box((x, -0.99, 0.02), (0.03, 0.022, 0.07), L["skin"], top=L["skin"])
     for k in range(3):

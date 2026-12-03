@@ -1,6 +1,6 @@
 title: The witch
 kind: creature
-summary: A rare tall ragged figure in a hood who comes at night after a lot has gone on in the town, keeps out of sight, laughs in the distance and stacks little towers of stones; knock one down and she screams and comes for you, and only fire kills her.
+summary: A rare tall hooded figure who floats at night after a lot has gone on in the town, her cloak dragging, fades in and out, laughs in the distance and builds little towers of stones with her force; knock one down and she screams and comes for you, and only fire kills her.
 order: 345
 bodies: witch
 decisions: D-213
@@ -13,6 +13,10 @@ The witch began as an idea for later: "eventually i think we should add a witch,
 
 She keeps to the dark and out of sight: "yes see glimpses of her" [D-213]. Anyone who looks her way and can see her makes her step out of their sight. What you mostly get of her is her laugh, as he asked: "i like the occasional laughing in the distance of she's in the area" [D-213].
 
-Her omens are little towers: "witches should leave little symbols / maybe debris it finds on the ground, it can stack into little towers, or create its own debris, as a very bad omen" [D-213]. She makes the stones in her hand and lays each one with her grip, and the stack stands or falls by itself. Knock one down and "it becomes imminent, after a scream" [D-213]: she screams and comes for whoever did it, herding the zombies near them.
+Her second version came from a few lines of his. She floats: "i think witches should float just above the ground, dragging their cloaks on the ground, like dementors in harry potter, but hooded yes" [D-213]. Her own force holds her up, and her cloak's strips drag on the ground behind her. She fades: "she should be able to slowly fade away and slowly fade back whenever she wishes" [D-213]. Faded she is still there, solid, and fire shows her.
 
-Her herd is the wand's herd spell, with the brake he asked for, "a rate limiter, throttle, cool down thingy" [D-213], and his "zombies facing corners, interesting" [D-213]: they walk to the corners of the walls and stand there facing in until she sends them, though their own walk turns some of them round better than others. Robots she leaves alone: "i don't think she should hack robots yet" [D-213]. Spiders run from her. Nothing hurts her but fire: "not sure how to kill her, something with fire" [D-213]. Her look is a first try of three for him to pick from.
+Her omens are little towers: "witches should leave little symbols / maybe debris it finds on the ground, it can stack into little towers, or create its own debris, as a very bad omen" [D-213]. Now she builds them by force: "i think the towers shouldn't just just appear, she should build them with her own gravity force, spawning stones as needed and then placing them / three to five stones or so tall" [D-213]. Each stone forms on the ground beside her, bigger than before ("the game doesn't really have anything that small" [D-213]), and floats up onto the stack; the stack stands or falls by itself. Knock one down and "it becomes imminent, after a scream" [D-213]: she screams and comes for whoever did it, herding the zombies near them.
+
+She kills no one herself: "i don't think she kills anyone directly, indirectly with spells and physics, although maybe a slight pulling sucking draw when close that can pull players (or anything else) into danger" [D-213]. Near her you feel her draw pulling you in, toward her zombies, and you can walk out of it.
+
+Her herd is the wand's herd spell, with the brake he asked for, "a rate limiter, throttle, cool down thingy" [D-213], and his "zombies facing corners, interesting" [D-213]: they walk to the corners of the walls and stand there facing in until she sends them, though their own walk turns some of them round better than others. Robots she leaves alone: "i don't think she should hack robots yet" [D-213]. Spiders run from her. Nothing hurts her but fire: "not sure how to kill her, something with fire" [D-213].

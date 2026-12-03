@@ -1,12 +1,18 @@
 //! The witch (D-213): she does not come without the city's activity, comes after the world's
-//! threshold, never for a player at the race track; she stacks a tower that stands; a tower knocked
-//! down by a player brings her scream and her after them; her herd stands facing corners until she
-//! sends it; spiders flee her; blows and rounds do not kill her and fire does; a world where she
-//! never comes steps bit for bit as one without her.
+//! threshold, never for a player at the race track; she builds a tower of three to five stones by
+//! her own force that stands; a tower knocked down by a player brings her scream and her after them;
+//! her herd stands facing corners until she sends it; spiders flee her; blows and rounds do not kill
+//! her and fire does; a world where she never comes steps bit for bit as one without her. Since
+//! D-213's second addition: she floats with her cloak dragging, fades out and back (and cannot stay
+//! faded burning), her draw pulls a standing player in and lets a walking one go, and her stones are
+//! the size of the town's loose things.
 
 use super::*;
 use crate::settings::K;
-use crate::witch::{FALLEN, FLEE_NEAR, Mind, SCREAM_AFTER, STONES};
+use crate::witch::{
+    CLOAK_LINK, FADE_SECS, FALLEN, FLEE_NEAR, HOVER, Mind, SCREAM_AFTER, STONE_DENSITY, STONES,
+    stone_mass, stone_size,
+};
 
 /// The far floor east of the town (its top at 0), as the spells' tests.
 const AT: Vec3 = Vec3::new(1000.0, 0.0, -300.0);
@@ -175,32 +181,48 @@ fn she_never_comes_to_the_race_track() {
     assert!(g.witch.visits.is_empty());
 }
 
-/// Stacks a tower: called on the far floor, nobody looking, told to lay one 3 m off: she makes
-/// each stone in her hand and lays it with her grip; done, it stands untouched 10 s, each piece
-/// within a centimetre of where it was laid.
+/// Builds a tower by her force (D-213's second addition): called on the far floor, nobody looking,
+/// told to build one 3 m off: each stone forms on the ground beside it, away from her hand, and her
+/// force lifts it and lays it, never touching her; three to five stones; done, it stands untouched
+/// 10 s, each within a centimetre of where it was laid.
 #[test]
-fn she_stacks_a_tower_that_stands() {
+fn she_builds_a_tower_by_force_that_stands() {
     let mut g = floor();
     stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, 90.0));
     face(&mut g, 0, AT, true);
     call(&mut g, AT + Vec3::Y * 0.02, 0.0);
     let t = g.witch_lay_tower(AT + Vec3::new(0.0, 0.0, 3.0));
     let t0 = g.tick;
+    let mut nearest = f32::MAX;
     for _ in 0..(150.0 / DT) as u64 {
         g.step();
+        if let Some(gr) = g.witch.witch.as_ref().and_then(|w| w.grip) {
+            nearest = nearest.min(gr.nearest);
+        }
         if g.witch.towers[t].done.is_some() {
             break;
         }
     }
     let tw = g.witch.towers[t].clone();
     println!(
-        "WITCH tower: {} pieces laid in {:.1} s, done {}",
+        "WITCH tower: {} of {} stones laid in {:.1} s, done {}; formed {:?} m from her right hand; held by her force no nearer any part of her than {nearest:.2} m (middles)",
         tw.pieces.len(),
+        tw.want,
         (g.tick - t0) as f32 * DT,
-        tw.done.is_some()
+        tw.done.is_some(),
+        tw.formed
+            .iter()
+            .map(|f| (f.1 * 100.0).round() / 100.0)
+            .collect::<Vec<_>>()
     );
     assert!(tw.done.is_some(), "the tower done");
-    assert_eq!(tw.pieces.len(), STONES + 1);
+    assert!((STONES[0]..=STONES[1]).contains(&tw.want));
+    assert_eq!(tw.pieces.len(), tw.want);
+    assert!(
+        tw.formed.iter().all(|f| f.1 > 0.5),
+        "formed away from her hand"
+    );
+    assert!(nearest > 0.3, "held by her force, not in her hand");
     secs(&mut g, 10.0);
     let moved: Vec<f32> = tw
         .pieces
@@ -213,7 +235,7 @@ fn she_stacks_a_tower_that_stands() {
         .map(|&(o, _)| g.body_at(g.objs[o].body.unwrap()).y)
         .fold(0.0, f32::max);
     println!(
-        "WITCH tower stands: 10 s on, each piece moved {:?} m, its top {top:.3} m up",
+        "WITCH tower stands: 10 s on, each stone moved {:?} m, the top one's middle {top:.3} m up",
         moved
             .iter()
             .map(|m| (m * 1000.0).round() / 1000.0)
@@ -223,8 +245,279 @@ fn she_stacks_a_tower_that_stands() {
     assert!(g.witch.towers[t].fell.is_none());
 }
 
+/// Her stones are the size of the town's loose things (the owner: "the debris bricks should be
+/// bigger, the game doesn't really have anything that small"): each 0.3 to 0.5 m across its longest
+/// side, at least 0.15 m thick.
+#[test]
+fn her_stones_are_the_size_of_the_town_s_loose_things() {
+    for i in 0..STONES[1] {
+        let s = stone_size(i);
+        let long = s[0].max(s[2]);
+        println!(
+            "WITCH stone {}: {:.2} x {:.2} x {:.2} m, {:.1} kg ({STONE_DENSITY} kg/m3)",
+            i + 1,
+            s[0],
+            s[1],
+            s[2],
+            stone_mass(i)
+        );
+        assert!((0.3..=0.5).contains(&long) && s[1] >= 0.15);
+    }
+}
+
+/// She floats (D-213's second addition: "float just above the ground, dragging their cloaks on the
+/// ground, like dementors"): called on the far floor and sent 12 m, her soles (her pelvis less its
+/// standing height) between 0.2 and 0.4 m over the floor on the way and her feet never touching it,
+/// her cloak's last links on the ground behind her; a shove of `SHOVE` moves her; she floats on.
+#[test]
+fn she_floats_with_her_cloak_dragging() {
+    let mut g = floor();
+    stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, 90.0));
+    face(&mut g, 0, AT, true);
+    call(&mut g, AT + Vec3::Y * 0.02, 0.0);
+    secs(&mut g, 2.0);
+    let (parts, ph) = {
+        let w = g.witch.witch.as_ref().unwrap();
+        (w.body.parts.clone(), w.body.spec.pelvis_height)
+    };
+    let ends: Vec<BodyId> = g
+        .witch
+        .witch
+        .as_ref()
+        .unwrap()
+        .cloak
+        .strips
+        .iter()
+        .filter_map(|s| s.last().map(|l| l.1))
+        .collect();
+    let start = g.witch_at().unwrap();
+    if let Some(w) = g.witch.witch.as_mut() {
+        w.goal = Some(start + Vec3::new(0.0, 0.0, -12.0));
+    }
+    let (mut lo, mut hi, mut sum, mut n) = (f32::MAX, f32::MIN, 0.0, 0);
+    let (mut feet_lo, mut on_ground, mut behind, mut samples) = (f32::MAX, 0, 0, 0);
+    for i in 0..(12.0 / DT) as u64 {
+        g.step();
+        let p = g.body_at(parts[h::PELVIS]);
+        let v = g
+            .world
+            .body(parts[h::PELVIS])
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+        let hover = p.y - ph;
+        lo = lo.min(hover);
+        hi = hi.max(hover);
+        sum += hover;
+        n += 1;
+        for f in [h::FOOT_L, h::FOOT_R] {
+            feet_lo = feet_lo.min(g.body_at(parts[f]).y);
+        }
+        if i % 15 == 0 && v.with_y(0.0).length() > 0.3 {
+            samples += 1;
+            let way = v.with_y(0.0).normalize();
+            for &e in &ends {
+                let at = g.body_at(e);
+                if at.y < CLOAK_LINK[2] + 0.08 {
+                    on_ground += 1;
+                }
+                if (at - p).with_y(0.0).dot(way) < -0.3 {
+                    behind += 1;
+                }
+            }
+        }
+    }
+    let went = (g.witch_at().unwrap() - start).with_y(0.0).length();
+    println!(
+        "WITCH floats: went {went:.1} m in 12 s; her soles {lo:.3} to {hi:.3} m over the floor (mean {:.3}, {HOVER} wanted), her feet's middles never under {feet_lo:.3} m; of {} looks at her cloak's three ends while moving, {on_ground} on the ground, {behind} behind her",
+        sum / n as f32,
+        samples * 3
+    );
+    assert!(went > 6.0, "she floated off");
+    assert!((0.2..=0.4).contains(&(sum / n as f32)) && lo > 0.1 && hi < 0.5);
+    assert!(feet_lo > 0.1, "her feet never on the floor");
+    assert!(
+        on_ground * 10 >= samples * 3 * 7,
+        "her cloak drags on the ground"
+    );
+    assert!(behind * 10 >= samples * 3 * 7, "behind her");
+    // a shove moves her; she floats on
+    let before = g.witch_at().unwrap();
+    if let Some(w) = g.witch.witch.as_mut() {
+        w.goal = None;
+    }
+    secs(&mut g, 2.0);
+    let before2 = g.witch_at().unwrap();
+    if let Ok(mut b) = g.world.body_mut(parts[h::CHEST]) {
+        let _ = b.add_impulse(oxijolt::Vec3::new(SHOVE, 0.0, 0.0));
+    }
+    let mut most = 0.0f32;
+    for _ in 0..(3.0 / DT) as u64 {
+        g.step();
+        most = most.max((g.witch_at().unwrap() - before2).with_y(0.0).length());
+    }
+    let life = g.witch.witch.as_ref().unwrap().life;
+    let hover = g.witch_at().unwrap().y - ph;
+    println!(
+        "WITCH shoved ({SHOVE} N·s at her chest): moved up to {most:.2} m; 3 s on {life:?}, floating {hover:.3} m (stood {:.1} m from where she stopped)",
+        (before2 - before).with_y(0.0).length()
+    );
+    assert!(most > 0.2, "a blow moves her");
+}
+
+/// Fading (D-213's second addition: "she should be able to slowly fade away and slowly fade back
+/// whenever she wishes"): seen by a player looking at her; faded out over `FADE_SECS` and nobody
+/// sees her, though she is still solid (a shove moves her); faded back in; burning, she cannot fade
+/// and shows.
+#[test]
+fn she_fades_out_and_back_and_burning_shows() {
+    let mut g = floor();
+    let her = AT + Vec3::Y * 0.02;
+    stand_at(&mut g, 0, her + Vec3::new(0.0, 0.05, 12.0));
+    face(&mut g, 0, her, true);
+    call(&mut g, her, 0.0);
+    secs(&mut g, FADE_SECS + 0.5);
+    let fade = |g: &Game| g.witch.witch.as_ref().unwrap().fade;
+    let seen = |g: &mut Game| {
+        let at = g.witch_at().unwrap() + Vec3::Y * 0.3;
+        face(g, 0, at, false);
+        let n = g.witch_watchers().len();
+        face(g, 0, at, true);
+        n
+    };
+    let shown = (fade(&g), seen(&mut g));
+    g.witch_fade(true);
+    secs(&mut g, FADE_SECS / 2.0);
+    let half = (fade(&g), seen(&mut g));
+    secs(&mut g, FADE_SECS / 2.0 + 0.2);
+    let gone = (fade(&g), seen(&mut g));
+    let chest = g.witch.witch.as_ref().unwrap().body.parts[h::CHEST];
+    let before = g.witch_at().unwrap();
+    if let Ok(mut b) = g.world.body_mut(chest) {
+        let _ = b.add_impulse(oxijolt::Vec3::new(0.0, 0.0, SHOVE));
+    }
+    let mut moved = 0.0f32;
+    for _ in 0..(1.5 / DT) as u64 {
+        g.step();
+        moved = moved.max((g.witch_at().unwrap() - before).with_y(0.0).length());
+    }
+    g.witch_fade(false);
+    secs(&mut g, FADE_SECS + 0.2);
+    let back = (fade(&g), seen(&mut g));
+    println!(
+        "WITCH fade: shown {:.2} seen by {}; {:.1} s into fading out {:.2} seen by {}; faded {:.2} seen by {}, a shove moved her {moved:.2} m; faded back {:.2} seen by {}",
+        shown.0,
+        shown.1,
+        FADE_SECS / 2.0,
+        half.0,
+        half.1,
+        gone.0,
+        gone.1,
+        back.0,
+        back.1
+    );
+    assert!(shown.0 > 0.99 && shown.1 == 1);
+    assert!((0.35..0.65).contains(&half.0));
+    assert!(gone.0 < 0.01 && gone.1 == 0, "faded, unseen");
+    assert!(moved > 0.2, "faded, still solid");
+    assert!(back.0 > 0.99 && back.1 == 1);
+    // faded again, then lit: she shows, and cannot fade while she burns
+    g.witch_fade(true);
+    secs(&mut g, FADE_SECS + 0.2);
+    let parts = g.witch.witch.as_ref().unwrap().body.parts.clone();
+    let at = g.body_at(parts[h::CHEST]);
+    g.fire_bodies();
+    assert!(
+        g.fire_touch(parts[h::CHEST], at, None),
+        "the flame catches her"
+    );
+    secs(&mut g, 1.0);
+    g.witch_fade(true);
+    secs(&mut g, 1.0);
+    let burning = fade(&g);
+    println!(
+        "WITCH burning: faded, lit, 1 s on asked to fade, 2 s after the flame her fade {burning:.2}"
+    );
+    assert!(burning > 0.99, "burning, she shows");
+}
+
+/// Her draw (D-213's second addition: "a slight pulling sucking draw when close that can pull
+/// players (or anything else) into danger"): a player standing still 2, 4 and 6 m from her is drawn
+/// toward her for 5 s (measured: how far); one walking away from 2 m gets away; a loose ball 4 m off
+/// rolls to her.
+#[test]
+fn her_draw_pulls_a_player_who_can_walk_away() {
+    let mut g = floor();
+    let her = AT + Vec3::Y * 0.02;
+    call(&mut g, her, 0.0);
+    secs(&mut g, 2.0);
+    let me = g.witch_at().unwrap().with_y(0.0);
+    // (she is kept where she is: roaming, she would float off at her pace, faster than the draw
+    // at its edge)
+    let mut secs = |g: &mut Game, s: f32| {
+        for _ in 0..(s / DT) as u64 {
+            if let Some(w) = g.witch.witch.as_mut() {
+                w.goal = None;
+                w.linger = g.tick + 600;
+                w.came = g.tick;
+                w.mind = Mind::Roam;
+            }
+            g.step();
+        }
+    };
+    let reach = g.settings.get(K::WitchPullReach);
+    let pull = g.settings.get(K::WitchPull);
+    let mut drawn = Vec::new();
+    for d in [2.0f32, 4.0, 6.0] {
+        let from = me + Vec3::new(0.0, 0.05, d);
+        stand_at(&mut g, 0, from);
+        face(&mut g, 0, me, true);
+        let d0 = (feet(&g, 0) - me).with_y(0.0).length();
+        secs(&mut g, 5.0);
+        let d1 = (feet(&g, 0) - me).with_y(0.0).length();
+        println!(
+            "WITCH draw: standing {d0:.2} m from her, 5 s on {d1:.2} m (drawn {:.2} m)",
+            d0 - d1
+        );
+        drawn.push((d0, d1));
+    }
+    // walking away from 2 m
+    stand_at(&mut g, 0, me + Vec3::new(0.0, 0.05, 2.0));
+    face(&mut g, 0, me, true);
+    g.players[0].input.f = 1.0;
+    let w0 = (feet(&g, 0) - me).with_y(0.0).length();
+    secs(&mut g, 3.0);
+    g.players[0].input.f = 0.0;
+    let w1 = (feet(&g, 0) - me).with_y(0.0).length();
+    // a loose ball 4 m off
+    let ball = g
+        .world
+        .create_body(
+            &Shape::new_sphere(0.15).unwrap(),
+            &BodySettings::new_dynamic()
+                .position(v3(me + Vec3::new(4.0, 0.16, 0.0)))
+                .mass(3.0)
+                .friction(0.8),
+        )
+        .unwrap();
+    stand_at(&mut g, 0, me + Vec3::new(0.0, 0.05, 30.0));
+    let b0 = (g.body_at(ball) - me).with_y(0.0).length();
+    secs(&mut g, 5.0);
+    let b1 = (g.body_at(ball) - me).with_y(0.0).length();
+    println!(
+        "WITCH draw ({pull} m/s at her side, reach {reach} m): walking away from {w0:.2} m, 3 s on {w1:.2} m; a 3 kg ball {b0:.2} m off, 5 s on {b1:.2} m"
+    );
+    assert!(drawn[0].1 < drawn[0].0 - 0.5, "drawn in from 2 m");
+    assert!(drawn[1].1 < drawn[1].0 - 0.3, "drawn in from 4 m");
+    assert!(
+        drawn[2].1 <= drawn[2].0,
+        "drawn, if at all, toward her from 6 m"
+    );
+    assert!(w1 > w0 + 3.0, "walks away against it");
+    assert!(b1 < b0 - 0.5, "a loose thing drawn too");
+}
+
 /// A tower knocked down by a player walking into it: the fall is theirs, `SCREAM_AFTER` s on she
-/// screams from where she is and comes for them, nearer 8 s later.
+/// screams from where she is and comes for them, nearer 8 s later, and they are alive (she kills
+/// nobody herself).
 #[test]
 fn a_tower_knocked_down_brings_her_scream_and_her() {
     let mut g = floor();
@@ -239,7 +532,7 @@ fn a_tower_knocked_down_brings_her_scream_and_her() {
         }
     }
     assert!(g.witch.towers[t].done.is_some(), "the tower done");
-    // she walks off (sent 12 m off, as she would roam to a dark place near a player; the far floor
+    // she floats off (sent 12 m off, as she would roam to a dark place near a player; the far floor
     // has none), up to 30 s to 8 m or more; the player walks through the tower
     let tower = g.witch.towers[t].at;
     if let Some(w) = g.witch.witch.as_mut() {
@@ -293,25 +586,21 @@ fn a_tower_knocked_down_brings_her_scream_and_her() {
         matches!(mind, Mind::Hunt(p, _) if p == id),
         "she comes for them: {mind:?}"
     );
-    // (the player stands where they are)
+    // (the player stands where they are; she kills nobody herself, D-213's second addition)
     let mut nearest = d0;
-    let mut killed = None;
-    for i in 0..(8.0 / DT) as u64 {
+    for _ in 0..(8.0 / DT) as u64 {
         g.step();
-        if killed.is_none() && g.witch.kills.iter().any(|k| k.1 == id) {
-            killed = Some(i as f32 * DT);
-        }
-        if killed.is_none()
-            && let Some(w) = witch_at(&g)
-        {
+        if let Some(w) = witch_at(&g) {
             nearest = nearest.min((w - me).with_y(0.0).length());
         }
     }
+    let alive = !matches!(g.players[0].mode, Mode::Dead { .. });
     println!(
-        "WITCH comes: {d0:.1} m off at the scream (she had walked {:.1} m from the tower), {nearest:.1} m at the nearest in 8 s, killed by her touch {killed:?} s after",
+        "WITCH comes: {d0:.1} m off at the scream (she had floated {:.1} m from the tower), {nearest:.1} m at the nearest in 8 s, the player alive {alive}",
         (her - tower).with_y(0.0).length()
     );
-    assert!(killed.is_some() || nearest < d0 - 3.0);
+    assert!(nearest < d0 - 3.0);
+    assert!(alive, "she kills nobody herself");
 }
 
 /// Her herd faces the corners: a room 8 m square on the far floor (3 m walls, a doorway), four
@@ -632,7 +921,7 @@ fn witch_tower_probe() {
         let w = g.witch.witch.as_ref().unwrap();
         let tw = &g.witch.towers[t];
         let hand = g.body_at(w.body.parts[h::FOREARM_R]);
-        let held = w.grip.map(|gr| g.body_at(gr.body));
+        let held = w.grip.map(|gr| (g.body_at(gr.body), gr.stage));
         if let Some(gr) = w.grip {
             let b = g.world.body(gr.body).unwrap();
             let q = Quat::from(b.rotation());
@@ -645,8 +934,9 @@ fn witch_tower_probe() {
             );
         }
         println!(
-            "PROBE {s}: life {:?} mind {:?} at {:.2?} goal {:.2?} cmd {:.2}/{:.2} seen {} | tower pieces {} laying {:?} let_go {} hand {:.2?} held {:.2?} to {:.2?}",
+            "PROBE {s}: life {:?} fade {:.2} mind {:?} at {:.2?} goal {:.2?} cmd {:.2}/{:.2} seen {} | tower pieces {} of {} forming {:?} laying {:?} let_go {} hand {:.2?} held {:.2?} to {:.2?}",
             w.life,
+            w.fade,
             w.mind,
             g.witch_at(),
             w.goal,
@@ -654,6 +944,8 @@ fn witch_tower_probe() {
             w.cmd.heading,
             g.witch.seen_now,
             tw.pieces.len(),
+            tw.want,
+            tw.forming,
             tw.laying,
             tw.let_go,
             hand,
