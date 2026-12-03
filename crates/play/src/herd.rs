@@ -1,4 +1,4 @@
-//! The herd spell and its command mode (D-211). The owner, 2026-12-02: zombie control and robot
+//! The herd spell (D-211). The owner, 2026-12-02: zombie control and robot
 //! control must feel different, zombies about numbers and chaos, robots (a later spell) precise and
 //! few; no direct steering of bodies, "click a unit, then click a location, and the unit goes to
 //! that location", "I love the idea of sending a herd of zombies, that is fun"; real time only,
@@ -10,7 +10,11 @@
 //!   a free one is: it obeys whoever cast on it last (the owner, 2026-12-02: "yes because they have
 //!   no masters, will take commands from anyone"). Every page is told who holds which
 //!   (`{"t": "herds"}`) and draws them glowing in their caster's colour.
-//! - **Orders** (`herd_order`, a page's `{"herd": ...}` in command mode): go to a point, attack a
+//! - **The mouse** (`herd_left`, D-211's first addition: no command mode): a left click with the herd
+//!   picked casts on zombies not yours, is "follow me" at your own feet, else an order; the page's right
+//!   button selects. Held zombies are berserk; a smart one that shakes the cast off shakes its head
+//!   (`herd_shakes`).
+//! - **Orders** (`herd_order`, a page's `{"herd": ...}`): go to a point, attack a
 //!   player, a vehicle, a zombie or a robot, or follow the caster. They are goals in each zombie's
 //!   own brain (`herd_eyes` before the zombies decide; taken, each stands its ground, an order to
 //!   where it stood): it walks or crawls there on its own body, a
@@ -102,6 +106,18 @@ pub(crate) const MAUL_GAP: f32 = 0.08;
 /// Every page is told the herds at least this often (ticks) while any is held, and at once when
 /// one changes.
 const TELL_EVERY: u64 = 30;
+/// A left click whose point lands within this of the caster's own feet (m, across the ground, and
+/// within `FOLLOW_CLICK_UP` up or down) is "follow me" (D-211's first addition: no command mode,
+/// the mouse alone).
+pub(crate) const FOLLOW_CLICK: f32 = 2.0;
+pub(crate) const FOLLOW_CLICK_UP: f32 = 1.0;
+/// A smart zombie that shakes the cast off shakes its head (D-211's first addition, the owner:
+/// "there should be some feedback from smart zombies who resist, like they shake their head or
+/// something"): its neck's motor turned side to side about its chest's up, `SHAKE_TURN` rad at
+/// most, `SHAKE_HZ` times a second, for `SHAKE_FOR` s, eased in and out (a path, never a step).
+pub(crate) const SHAKE_FOR: f32 = 1.0;
+pub(crate) const SHAKE_HZ: f32 = 2.5;
+pub(crate) const SHAKE_TURN: f32 = 0.5;
 
 /// What an attack is at.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -181,6 +197,16 @@ pub(crate) struct Herds {
     changed: bool,
     /// The picture's scene made (`herd_demo`).
     demo: bool,
+    /// Smart zombies shaking a cast off, by serial: the tick it began.
+    pub(crate) shakes: BTreeMap<u64, u64>,
+    /// For the tests: the head shake left out (its sound and its cue to the caster kept), to
+    /// measure falls with and without it.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) shake_off: bool,
+    /// For the tests: held zombies at their own pace, as before D-211's first addition, to measure
+    /// berserk against it.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) calm: bool,
     /// For the tests: each let go (tick, serial, why) and each limb torn (tick, by, from, part).
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) gone: Vec<(u64, u64, &'static str)>,
@@ -197,6 +223,23 @@ impl Herds {
     /// The goal of the zombie at `zi` this tick.
     pub(crate) fn goal(&self, zi: usize) -> Option<Goal> {
         self.goals.get(zi).copied().flatten()
+    }
+
+    /// Whether a held zombie is berserk (D-211's first addition: always, but in a measure of the pace
+    /// before).
+    pub(crate) fn berserk(&self) -> bool {
+        !self.calm
+    }
+
+    /// Whether zombie `serial` (at `zi` in the zombies' list) is held and so berserk (D-211's first
+    /// addition): not while it goes at whoever sits in a car it was sent at, at the car (it walks in
+    /// to the window as before: running there, the windows broke soon and the driver went unbitten
+    /// in 150 s).
+    pub(crate) fn berserk_held(&self, zi: usize, serial: u64) -> bool {
+        self.berserk()
+            && self.held.get(&serial).is_some_and(|h| {
+                !(matches!(h.order, Order::Attack(Aim::Vehicle(_))) && self.goal(zi).is_none())
+            })
     }
 
     /// How many caster `by` holds.
@@ -298,6 +341,8 @@ impl Game {
             let smart = self.zombies[zi].wits.is_smart();
             if smart && roll(serial, tick) >= SMART_TAKES {
                 shook += 1;
+                // (it shakes its head, D-211's first addition)
+                self.herd_shake(zi, id);
                 continue;
             }
             // (taken, it stands its ground until it is sent: free, it went after whoever it saw)
@@ -351,9 +396,9 @@ impl Game {
         })
     }
 
-    /// Player `id`'s order from command mode (`{"herd": ...}`): `units` (their own held zombies by
-    /// serial; none: all of them) to follow them, or to what a click along `dir` from their eye
-    /// meets within `ORDER_REACH`.
+    /// Player `id`'s order (`{"herd": ...}`): `units` (their own held zombies by serial; none: all
+    /// of them) to follow them, or to what a click along `dir` from their eye meets within
+    /// `ORDER_REACH`.
     pub(crate) fn herd_order(
         &mut self,
         id: u32,
@@ -368,29 +413,14 @@ impl Game {
             self.tell_spells(k, Some("no wand"));
             return;
         }
-        let by = self.players[k].name.clone();
-        let mut mine: Vec<u64> = self
-            .herd
-            .held
-            .iter()
-            .filter(|(s, h)| h.by == by && (units.is_empty() || units.contains(s)))
-            .map(|(s, _)| *s)
-            .collect();
-        if mine.is_empty() {
+        if self.herd_mine(k, units).is_empty() {
             self.tell_spells(k, Some("none of yours"));
             return;
         }
         let order = if follow {
             Order::Follow
         } else {
-            let Some(d) = dir
-                .map(Vec3::from)
-                .filter(|d| d.is_finite() && d.length() > 0.1)
-                .map(Vec3::normalize)
-            else {
-                return;
-            };
-            let Some(eye) = self.hand_eye(k) else {
+            let Some((eye, d)) = self.herd_way(k, dir) else {
                 return;
             };
             match self.herd_click(k, eye, d) {
@@ -401,6 +431,115 @@ impl Game {
                 }
             }
         };
+        self.herd_command(k, units, order);
+    }
+
+    /// Player `id`'s left click with the herd picked (`{"herd": {"click": true, ...}}`, D-211's first
+    /// addition: no command mode, the mouse alone, the crosshair's way `dir`): on zombies not
+    /// theirs within the cast's reach (any within `CIRCLE` of where the look lands), the cast; on the
+    /// ground within `FOLLOW_CLICK` of their own feet, "follow me"; else `units` (none: the whole
+    /// herd) sent to the point or at what it is on, as `herd_order`.
+    pub(crate) fn herd_left(&mut self, id: u32, units: &[u64], dir: Option<[f32; 3]>) {
+        let Some(k) = self.players.iter().position(|p| p.id == id) else {
+            return;
+        };
+        // (the wand in hand with the herd picked, as the cast's own click needs)
+        let input = self.players[k].input;
+        if self.players[k].wand != Some(Tool::Spell) || input.spell != HERD {
+            return;
+        }
+        let Some((eye, d)) = self.herd_way(k, dir) else {
+            return;
+        };
+        if self.herd_free_near(k, eye, d) {
+            let tick = self.tick;
+            let c = self.caster_of(k);
+            if self.spells.casters[c]
+                .cast_at
+                .is_some_and(|t| tick < t + spells::CAST_GAP)
+            {
+                return;
+            }
+            self.spells.casters[c].cast_at = Some(tick);
+            let done = self.cast_herd(k, eye, d);
+            if let Err(why) = done {
+                let at = self.wand_tip(k).unwrap_or(eye + d * 0.6);
+                self.event("spell_fizzle", at, json!({"by": id, "why": why}));
+            }
+            self.tell_spells(k, done.err());
+            return;
+        }
+        if self.herd_mine(k, units).is_empty() {
+            let why = "no zombie there: aim at zombies to take them";
+            let at = self.wand_tip(k).unwrap_or(eye + d * 0.6);
+            self.event("spell_fizzle", at, json!({"by": id, "why": why}));
+            self.tell_spells(k, Some(why));
+            return;
+        }
+        let order = match self.herd_click(k, eye, d) {
+            Some(Order::Go(p)) if self.at_own_feet(k, p) => Order::Follow,
+            Some(o) => o,
+            None => {
+                self.tell_spells(k, Some("nothing there within reach"));
+                return;
+            }
+        };
+        self.herd_command(k, units, order);
+    }
+
+    /// Player `k`'s eye and the way `dir` from it (unit), if both are sound.
+    fn herd_way(&self, k: usize, dir: Option<[f32; 3]>) -> Option<(Vec3, Vec3)> {
+        let d = dir
+            .map(Vec3::from)
+            .filter(|d| d.is_finite() && d.length() > 0.1)
+            .map(Vec3::normalize)?;
+        Some((self.hand_eye(k)?, d))
+    }
+
+    /// Whether a cast by player `k` along `look` would reach a zombie not theirs: within the spell's
+    /// reach, the look lands within `CIRCLE` of one (`cast_herd`'s own test).
+    fn herd_free_near(&self, k: usize, eye: Vec3, look: Vec3) -> bool {
+        let Some((_, point, _, _)) = self.spell_ray(k, eye, look) else {
+            return false;
+        };
+        let by = &self.players[k].name;
+        self.zombies
+            .iter()
+            .filter(|z| z.brain.is_some() && !z.gibbed)
+            .filter(|z| !self.herd.held.get(&z.serial).is_some_and(|h| &h.by == by))
+            .any(|z| {
+                pose(&self.world, z.body.parts[h::PELVIS]).is_some_and(|(at, _)| {
+                    (at - point).with_y(0.0).length() <= CIRCLE
+                        && (at.y - point.y).abs() <= CIRCLE_UP
+                })
+            })
+    }
+
+    /// Whether `p` is at player `k`'s own feet (a left click there is "follow me").
+    pub(crate) fn at_own_feet(&self, k: usize, p: Vec3) -> bool {
+        self.base_player_at(k).is_some_and(|f| {
+            (p - f).with_y(0.0).length() <= FOLLOW_CLICK && (p.y - f.y).abs() <= FOLLOW_CLICK_UP
+        })
+    }
+
+    /// Player `k`'s own held zombies among `units` (none: all of them).
+    fn herd_mine(&self, k: usize, units: &[u64]) -> Vec<u64> {
+        let by = &self.players[k].name;
+        self.herd
+            .held
+            .iter()
+            .filter(|(s, h)| &h.by == by && (units.is_empty() || units.contains(s)))
+            .map(|(s, _)| *s)
+            .collect()
+    }
+
+    /// `order` given to player `k`'s own `units` (none: all of theirs).
+    fn herd_command(&mut self, k: usize, units: &[u64], order: Order) {
+        let id = self.players[k].id;
+        let mut mine = self.herd_mine(k, units);
+        if mine.is_empty() {
+            return;
+        }
         // (each its place: the nearest to where they go first)
         let to = match order {
             Order::Go(p) => Some(p),
@@ -779,7 +918,11 @@ impl Game {
                 hh.order = order;
                 self.herd.changed = true;
             }
-            let Some(goal) = goal else { continue };
+            let Some(mut goal) = goal else { continue };
+            // (held, it is berserk, D-211's first addition, the owner: "oh any zombie she controls
+            // (or players control) should move quickly (berserk mode)": it runs to its goal as a
+            // berserk one does, wherever it is)
+            goal.run |= self.herd.berserk();
             // drawn off its order: someone it sees near, or a sound near, at its own chance
             let z = &self.zombies[zi];
             let sees = z
@@ -811,6 +954,62 @@ impl Game {
             self.herd.goals[zi] = Some(goal);
         }
         self.herd_tell();
+    }
+
+    /// The zombie at `zi` shook off player `by`'s cast (D-211's first addition): it shakes its head
+    /// for `SHAKE_FOR` s (`herd_shakes`), a sound of its own (`herd_shake`, a row in `loud.rs`), and
+    /// the caster's page flashes its outline red (the event's `by`).
+    fn herd_shake(&mut self, zi: usize, by: u32) {
+        let z = &self.zombies[zi];
+        if z.body.spec.parts[h::HEAD].cut {
+            return;
+        }
+        let serial = z.serial;
+        let Some((head, _)) = pose(&self.world, z.body.parts[h::HEAD]) else {
+            return;
+        };
+        // (one already shaking goes on with the shake it began)
+        self.herd.shakes.entry(serial).or_insert(self.tick);
+        self.event("herd_shake", head, json!({"z": serial, "by": by}));
+    }
+
+    /// Each tick after the zombies decide (`herd_maul`'s place): each shaking zombie on its feet has
+    /// its neck's motor turned side to side through its own muscles, the rest of its body as its
+    /// walk or stand asked (`Brain::asked`, as the bite and the window's arms do); off its feet,
+    /// crawling or biting, it skips the shake. Done after `SHAKE_FOR` s.
+    pub(crate) fn herd_shakes(&mut self) {
+        if self.herd.shakes.is_empty() {
+            return;
+        }
+        let tick = self.tick;
+        let list: Vec<(u64, u64)> = self.herd.shakes.iter().map(|(s, t)| (*s, *t)).collect();
+        for (serial, from) in list {
+            let t = (tick - from) as f32 * DT;
+            let Some(zi) = self.zombies.iter().position(|z| z.serial == serial) else {
+                self.herd.shakes.remove(&serial);
+                continue;
+            };
+            if t >= SHAKE_FOR || self.zombies[zi].body.spec.parts[h::HEAD].cut {
+                self.herd.shakes.remove(&serial);
+                continue;
+            }
+            if self.herd.shake_off || tick < self.zombies[zi].stunned {
+                continue;
+            }
+            let z = &self.zombies[zi];
+            let state = State::read(&self.world, &z.body);
+            let Some(mut want) = z.brain.as_ref().and_then(|b| b.asked(&state)) else {
+                continue;
+            };
+            // (eased in and out over the shake: never a step)
+            let ease = (std::f32::consts::PI * t / SHAKE_FOR).sin();
+            let turn = SHAKE_TURN * ease * (std::f32::consts::TAU * SHAKE_HZ * t).sin();
+            let up = state.rot[h::CHEST] * Vec3::Y;
+            want[h::HEAD] = Quat::from_axis_angle(up, turn) * want[h::HEAD];
+            if let Err(e) = control::drive(&mut self.world, &z.body, &state, &want) {
+                eprintln!("play: a zombie's head shake: {e}");
+            }
+        }
     }
 
     /// Each held zombie sent at a zombie: its head on the other's body for the world's `bite_after`
@@ -954,10 +1153,11 @@ impl Game {
 }
 
 impl Game {
-    /// For pictures, `PLAY_HERD_DEMO=x,z[,secs]`: from `secs` s in (6 by default), once two players
-    /// are in, once: a sedan at (x + 6, z) facing north with the first player at its wheel, ten city
-    /// zombies (no runners) on a spread about (x - 6, z) facing west, away from it, and the second
-    /// player 14 m south of them.
+    /// For pictures, `PLAY_HERD_DEMO=x,z[,secs[,smart]]`: from `secs` s in (6 by default), once two
+    /// players are in, once: a sedan at (x + 6, z) facing north with the first player at its wheel,
+    /// ten city zombies (no runners) on a spread about (x - 6, z) facing west, away from it, the first
+    /// `smart` of them smart (none by default; D-211's first addition, a head shake to film), and the
+    /// second player 14 m south of them.
     pub(crate) fn herd_demo(&mut self) {
         if self.herd.demo || self.tick % 30 != 0 || self.players.len() < 2 {
             return;
@@ -990,14 +1190,22 @@ impl Game {
         for i in 0..10u32 {
             let p = at + spiral(i, 0.95);
             let p = p.with_y(self.floor_at(p.x, p.z, 3.0) + 0.03);
-            let _ = self.spawn_zombie_as(
-                0,
-                i as usize,
-                Variant::default(),
-                false,
-                p,
-                -std::f32::consts::FRAC_PI_2,
-            );
+            let made = self
+                .spawn_zombie_as(
+                    0,
+                    i as usize,
+                    Variant::default(),
+                    false,
+                    p,
+                    -std::f32::consts::FRAC_PI_2,
+                )
+                .is_ok();
+            if made
+                && (i as f32) < v.get(3).copied().unwrap_or(0.0)
+                && let Some(z) = self.zombies.last_mut()
+            {
+                z.wits = crate::smart::Wits::smart();
+            }
         }
         if let Some(cid) = self.players[1].character {
             let me = at + Vec3::new(0.0, 0.0, 14.0);

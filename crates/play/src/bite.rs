@@ -765,8 +765,18 @@ impl Game {
                 let low = h.head.y < self.body_at_feet(j).y + 0.9;
                 self.bite.log.push((tick, pid, h.zombie, gap, h.held, low));
             }
+            // (which zombie, and whose herd it is in if held, D-211's first addition: the two
+            // players' herd check tells a caster bitten by their own from one bitten by another's)
+            let who = self
+                .zombies
+                .iter()
+                .find(|z| z.body.parts[h::PELVIS] == h.zombie)
+                .map_or(String::new(), |z| match self.herd.held.get(&z.serial) {
+                    Some(hh) => format!(", zombie {} (player {}'s herd)", z.serial, hh.id),
+                    None => format!(", zombie {}", z.serial),
+                });
             println!(
-                "play: player {pid} bitten by a zombie's mouth, its head on them {:.2} s ({})",
+                "play: player {pid} bitten by a zombie's mouth, its head on them {:.2} s ({}){who}",
                 h.held,
                 match self.aboard(j) {
                     Some(Car::Jolt(s)) if self.closed_car(s) =>

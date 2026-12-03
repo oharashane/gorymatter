@@ -229,7 +229,7 @@ fn a_hacked_robot_goes_to_a_clicked_point_and_attacks_a_clicked_target() {
     let u = Unit::Trooper(r);
     // to a point 6 m to its side
     let to = AT + Vec3::new(6.0, 0.0, 9.0);
-    order(&mut g, 0, &[], "go", Some(to), false);
+    order(&mut g, 0, &[], "click", Some(to), false);
     let mut t = 0.0;
     while t < 25.0 && pelvis(&g, r).with_y(0.0).distance(to.with_y(0.0)) > crate::hack::THERE {
         secs(&mut g, 0.1);
@@ -249,7 +249,7 @@ fn a_hacked_robot_goes_to_a_clicked_point_and_attacks_a_clicked_target() {
     let zs = g.zombies[z].serial;
     secs(&mut g, 0.5);
     let head = g.zombie_head(z);
-    order(&mut g, 0, &[], "go", Some(head - Vec3::Y * 0.4), false);
+    order(&mut g, 0, &[], "click", Some(head - Vec3::Y * 0.4), false);
     assert_eq!(
         g.hacked(u).unwrap().orders.front().copied(),
         Some(crate::hack::Order::Attack(crate::hack::Target::Zombie(zs)))
@@ -266,6 +266,58 @@ fn a_hacked_robot_goes_to_a_clicked_point_and_attacks_a_clicked_target() {
         g.base.zombie_heads
     );
     assert!(g.base.zombie_parts > parts0, "no blow took anything");
+}
+
+/// D-212's third addition (the owner: "right click to select specific instead of whatever is nearby,
+/// left click for directions"): a left click with none selected sends all your robots; one on the
+/// ground at your own feet is "follow me"; one on a robot of your own sends the others to where it
+/// stands, never at it; named units alone take an order.
+#[test]
+fn the_left_click_sends_all_follows_at_your_feet_and_spares_your_own() {
+    let (mut g, _rx) = floor(1);
+    let a = guard(&mut g, AT + Vec3::new(-3.0, 0.0, 6.0), std::f32::consts::PI);
+    let b = guard(&mut g, AT + Vec3::new(3.0, 0.0, 6.0), std::f32::consts::PI);
+    stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, 0.0));
+    ready(&mut g, 0);
+    hack_robot(&mut g, 0, a);
+    hack_robot(&mut g, 0, b);
+    let (ua, ub) = (Unit::Trooper(a), Unit::Trooper(b));
+    let first = |g: &Game, u: Unit| g.hacked(u).and_then(|h| h.orders.front().copied());
+    // none selected: both
+    let to = AT + Vec3::new(0.0, 0.0, 14.0);
+    order(&mut g, 0, &[], "click", Some(to), false);
+    let (oa, ob) = (first(&g, ua), first(&g, ub));
+    // at their own feet: follow me
+    let at_feet = feet(&g, 0) + Vec3::new(1.2, 0.0, 0.6);
+    order(&mut g, 0, &[], "click", Some(at_feet), false);
+    let (fa, fb) = (first(&g, ua), first(&g, ub));
+    // on robot a, b selected: b goes to where a stands
+    let ca = chest(&g, a);
+    order(&mut g, 0, &[ub], "click", Some(ca), false);
+    let (oa2, ob2) = (first(&g, ua), first(&g, ub));
+    println!(
+        "HACK mouse: none selected, a click 14 m off: {oa:?}, {ob:?}; at their feet: {fa:?}, {fb:?}; b alone sent by a click on a: a {oa2:?}, b {ob2:?}"
+    );
+    assert!(
+        matches!(oa, Some(crate::hack::Order::Go(_)))
+            && matches!(ob, Some(crate::hack::Order::Go(_)))
+    );
+    assert_eq!(
+        (fa, fb),
+        (
+            Some(crate::hack::Order::Follow),
+            Some(crate::hack::Order::Follow)
+        )
+    );
+    assert_eq!(
+        oa2,
+        Some(crate::hack::Order::Follow),
+        "a, not named, kept its order"
+    );
+    assert!(
+        matches!(ob2, Some(crate::hack::Order::Go(_))),
+        "b went to a, not at it"
+    );
 }
 
 /// D-212: three points shift-queued are walked to in the order given.
@@ -458,7 +510,7 @@ fn two_players_each_hack_one_and_one_can_take_the_others() {
     assert_eq!(g.hacked(Unit::Trooper(b)).map(|h| h.by), Some(ib));
     // player 0's order: their robot alone
     let to = AT + Vec3::new(-3.0, 0.0, 11.0);
-    order(&mut g, 0, &[], "go", Some(to), false);
+    order(&mut g, 0, &[], "click", Some(to), false);
     // (naming the other's robot does nothing)
     order(
         &mut g,
@@ -501,9 +553,10 @@ fn a_robot_hacked_before_keeps_its_orders_while_another_is_hacked() {
     ready(&mut g, 0);
     hack_robot(&mut g, 0, a);
     let to = AT + Vec3::new(-8.0, 0.0, 14.0);
-    order(&mut g, 0, &[], "go", Some(to), false);
+    order(&mut g, 0, &[], "click", Some(to), false);
     hack_robot(&mut g, 0, b);
-    // (the latest is the one an order with none named goes to)
+    // (the latest is the one the camera follows; an order with none named goes to all, D-212's
+    // third addition)
     assert_eq!(g.hacks.last.get(&g.players[0].id), Some(&Unit::Trooper(b)));
     let mut t = 0.0;
     while t < 25.0 && pelvis(&g, a).with_y(0.0).distance(to.with_y(0.0)) > crate::hack::THERE {

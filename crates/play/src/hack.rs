@@ -13,10 +13,13 @@
 //!   of its middle and nothing in the way, for the world's `hack_hold` s (`HOLD`) makes it the
 //!   player's. Losing the aim or the line starts it again. One hold at a time; units hacked before
 //!   keep doing their last orders. The page draws the hold's ring from what it is told (`hack_hud`).
-//! - **Orders** (`hack_order`, a page's `{"hack": ...}` from command mode): go to a point, attack
+//! - **Orders** (`hack_order`, a page's `{"hack": ...}` from the mouse, D-212's third addition: a left
+//!   click is "click", "follow" at the hacker's own feet else "go"; the left held a second off any
+//!   robot "guard"; a double click "destruct", on a unit of theirs "release"): go to a point, attack
 //!   what is clicked (a player, a zombie, a robot, the dog), guard a point (strike what comes within
-//!   `GUARD_NEAR` of it), follow the hacker, and for the dog destroy itself at a point; shift queues
-//!   them (`ORDERS_MOST`). A robot does them through its own brain (`hacked_mind`: `walk_to` and
+//!   `GUARD_NEAR` of it), follow the hacker, and for the dog destroy itself at a point; none named,
+//!   every unit of theirs. Orders may be queued (`queue`, `ORDERS_MOST`), which the page no longer
+//!   sends: the shift-queue went with the keyboard. A robot does them through its own brain (`hacked_mind`: `walk_to` and
 //!   `close_and_strike`, its balance as ever), the dog through its `dog::Input` (`hacked_dog`).
 //! - **The network fights back** (`hack_tick`): the world's `hack_detect` s after the hack (`DETECT`,
 //!   at once if the unit strikes a robot of theirs) the robots know it: every free robot within
@@ -939,10 +942,11 @@ impl Game {
     }
 
     // ------------------------------------------------------------ orders
-    /// A page's order from command mode (`{"hack": {"do", "units", "dir", "queue"}}`): `what` is
-    /// "go" (attack, if the click is on something to attack), "guard", "follow", "destruct",
-    /// "stop" or "release"; `units` the page's picked units (none: the latest); `dir` the click's way
-    /// from the eye.
+    /// A page's order (`{"hack": {"do", "units", "dir", "queue"}}`, D-212's third addition: from the
+    /// mouse, no command mode): `what` is "click" (the left click: "follow" on the ground at their own
+    /// feet, else "go"), "go" (attack, if the click is on something to attack), "guard", "follow",
+    /// "destruct", "stop" or "release"; `units` the page's selected units (none: all of theirs); `dir`
+    /// the crosshair's way from the eye.
     pub(crate) fn hack_order(
         &mut self,
         id: u32,
@@ -964,14 +968,20 @@ impl Game {
             .map(|u| self.unit_now(u, id))
             .filter(|&u| self.hacked(u).is_some_and(|h| h.by == id))
             .collect();
+        // (none named: every unit of theirs, D-212's third addition, the mouse's "all your units of
+        // that spell's kind if none are selected"; before, their latest)
+        if units.is_empty() {
+            mine = self
+                .hacks
+                .held
+                .iter()
+                .filter(|(_, by)| **by == id)
+                .map(|(u, _)| *u)
+                .filter(|&u| self.hacked(u).is_some_and(|h| h.by == id))
+                .collect();
+        }
         mine.sort();
         mine.dedup();
-        if units.is_empty()
-            && let Some(&u) = self.hacks.last.get(&id)
-            && self.hacked(u).is_some_and(|h| h.by == id)
-        {
-            mine.push(u);
-        }
         if mine.is_empty() {
             self.hacks.say.insert(
                 id,
@@ -994,6 +1004,16 @@ impl Game {
             })?;
             Some(self.order_click(k, eye, d.normalize()))
         });
+        // (the left click, D-212's third addition: on the ground at their own feet "follow me", else
+        // as "go": to the point, or at what it is on)
+        let what = match (what, click) {
+            ("click", Some(Click::At(p))) if self.at_own_feet(k, p) => "follow",
+            ("click", _) => "go",
+            _ => what,
+        };
+        // (a click on a unit of their own is no attack on it: those sent go to where it stands)
+        let on_own = matches!(click, Some(Click::On(Target::Unit(v), _))
+            if self.hacked(v).is_some_and(|h| h.by == id));
         let mut said = String::new();
         for u in mine {
             let order = match (what, click) {
@@ -1010,7 +1030,9 @@ impl Game {
                     continue;
                 }
                 ("follow", _) => Order::Follow,
-                ("go", Some(Click::On(tg, _))) if tg != Target::Unit(u) => Order::Attack(tg),
+                ("go", Some(Click::On(tg, _))) if tg != Target::Unit(u) && !on_own => {
+                    Order::Attack(tg)
+                }
                 ("go", Some(Click::On(_, p) | Click::At(p))) => Order::Go(p),
                 ("guard", Some(Click::On(_, p) | Click::At(p))) => Order::Guard(p),
                 ("destruct", Some(Click::On(_, p) | Click::At(p))) => {

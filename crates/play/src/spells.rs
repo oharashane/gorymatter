@@ -361,7 +361,7 @@ pub(crate) enum Target {
 
 impl Game {
     /// The caster player `k` is (by their name), made if new.
-    fn caster_of(&mut self, k: usize) -> usize {
+    pub(crate) fn caster_of(&mut self, k: usize) -> usize {
         let name = self.players[k].name.clone();
         match self.spells.casters.iter().position(|c| c.name == name) {
             Some(c) => c,

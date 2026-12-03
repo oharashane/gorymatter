@@ -2,12 +2,11 @@
 # D-212's film: a server of this build on PORT (8233 unless given) with the hack's scene
 # (`PLAY_HACK_DEMO`: the robot nearest the first player named with its head's object, three points
 # about it and a zombie beyond them), the hacker's page (film.js: PLAY_WAND=1 gives them the wand)
-# holding the hack spell on that robot, then in command mode clicking the points (shifted) and the
-# zombie; the hacker's own view filmed with the robot camera's inset and the minimap. Made an MP4
-# phone-sized (640 wide) with a contact sheet (a frame every 2 s): train/runs/hack/hack.mp4 and
-# hack-sheet.png. MIX=1: the one command mode with the herd (D-211): mix.js hacks the robot, casts
-# the herd on three zombies it spawns, boxes the herd and the robot together and sends them with one
-# click (no demo zombie): mix.mp4 and mix-sheet.png.
+# holding the hack spell on that robot, then left-clicking the first point and the zombie with the
+# crosshair (D-212's third addition: no command mode); the hacker's own view filmed with the robot
+# camera's inset and the minimap. Made an MP4 phone-sized (640 wide) with a contact sheet (a frame
+# every 2 s): train/runs/hack/hack.mp4 and hack-sheet.png. (MIX=1, the one command mode's film with
+# the herd, went with command mode.)
 #   bash train/runs/hack/scenes.sh [PORT]
 cd "$(dirname "$0")/../../.."
 OUT=train/runs/hack
@@ -16,7 +15,6 @@ PORT=${1:-8233}
 START=${START:-150,122}
 DUR=${DUR:-75}
 FILM=film.js; CUT=hack; ZAT=${ZAT:-8}; FR=frames
-if [ -n "$MIX" ]; then FILM=mix.js; CUT=mix; ZAT=100000; FR=mixframes; DUR=${MIXDUR:-45}; fi
 # DOG=1 (D-212's 2nd addition): the network's fire dog set down 12 m beyond the robot
 # (`PLAY_HACK_DOG`), no zombie: the robot hacked and sent through its points, the dog after it once
 # the robots know, its flame on it, the hack purged; dog.mp4 and dog-sheet.png.
