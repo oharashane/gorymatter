@@ -600,6 +600,10 @@ impl Game {
                 };
                 if gap_box(Vec3::from(lo), Vec3::from(hi), a.lo, a.hi) < NEAR + speed * LOOK {
                     wake.push((s, 0));
+                    // (the census, a diagnosis: what came near, and whether it slept)
+                    if self.census.on() {
+                        self.census.near.push((p.id, a.asleep));
+                    }
                     #[cfg(test)]
                     self.sleep.near.insert(
                         s,
@@ -787,6 +791,9 @@ impl Game {
                 });
                 if near {
                     wake.push((s, 0));
+                    if self.census.on() {
+                        self.census.near_way[a.asleep as usize] += 1;
+                    }
                     #[cfg(test)]
                     self.sleep.near.insert(
                         s,
