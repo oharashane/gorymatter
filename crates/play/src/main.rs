@@ -5805,12 +5805,18 @@ impl Game {
         }
     }
 
+    #[track_caller]
     fn add_obj(
         &mut self,
         body: Option<BodyId>,
         wheel: Option<(usize, usize)>,
         parts: Vec<Vis>,
     ) -> usize {
+        // (the census, a diagnosis: who makes the objects, by where it is asked for)
+        if self.census.on() {
+            let at = std::panic::Location::caller();
+            *self.census.made.entry((at.file(), at.line())).or_default() += 1;
+        }
         self.objs.push(Obj {
             body,
             wheel,
@@ -5900,6 +5906,7 @@ impl Game {
 
     /// Spawns a vehicle into slot `group - 1` (a new one, or in place of the one there).
     #[allow(clippy::too_many_arguments)]
+    #[track_caller]
     fn spawn_vehicle(
         &mut self,
         model: &'static str,

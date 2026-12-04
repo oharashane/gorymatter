@@ -44,6 +44,11 @@ pub(crate) struct Census {
     /// and the times it was a vehicle under way or a player on foot (awake, asleep).
     pub(crate) near: Vec<(BodyId, bool)>,
     pub(crate) near_way: [u32; 2],
+    /// The vehicles under way that came near resting ones (model, slot): vehicle-ticks, and the
+    /// most of its box's diagonal (m), its speed (m/s), its turning (rad/s), its reach (m).
+    pub(crate) way: HashMap<(&'static str, usize), [f32; 5]>,
+    /// Objects made since the last line, by where `add_obj` was asked for.
+    pub(crate) made: HashMap<(&'static str, u32), u32>,
     /// `PLAY_CENSUS_END=secs`: the server stops itself at that second of the world (a run's end).
     end: u64,
 }
@@ -431,6 +436,81 @@ impl Game {
                 (way[0] + way[1], way[1]),
             );
         }
+        let mut made: Vec<((&'static str, u32), u32)> = self.census.made.drain().collect();
+        made.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let made: Vec<Value> = made
+            .iter()
+            .take(8)
+            .map(|((f, l), n)| json!([format!("{}:{l}", f.rsplit('/').next().unwrap_or(f)), n]))
+            .collect();
+        let mut way: Vec<((&'static str, usize), [f32; 5])> = self.census.way.drain().collect();
+        way.sort_by(|a, b| b.1[0].total_cmp(&a.1[0]).then(a.0.cmp(&b.0)));
+        let way: Vec<Value> = way
+            .iter()
+            .take(6)
+            .map(|((m, s), e)| {
+                json!({"model": m, "slot": s, "vehicle_ticks": e[0], "box_m": e[1].round(),
+                    "speed": (e[2] * 10.0).round() / 10.0, "turning": (e[3] * 10.0).round() / 10.0,
+                    "reach_m": (e[4] * 10.0).round() / 10.0})
+            })
+            .collect();
+        // (the widest vehicles as the sleep rule measures them, chassis and welded panels and cage
+        // frames in one box: which body of each lies farthest from its chassis, and how far)
+        let mut wide: Vec<(f32, Value)> = Vec::new();
+        for s in 0..self.vehs.len() {
+            let v = &self.vehs[s];
+            let Some((at, _)) = crate::pose(&self.world, v.built.chassis) else {
+                continue;
+            };
+            let mut far: (f32, String) = (0.0, String::new());
+            for p in v.built.panels.iter().filter(|p| p.weld.is_some()) {
+                if let Some((q, _)) = crate::pose(&self.world, p.body) {
+                    if q.distance(at) > far.0 {
+                        far = (
+                            q.distance(at),
+                            format!(
+                                "welded panel {} at ({:.0}, {:.0}, {:.0}), asleep {}, its chassis asleep {}",
+                                p.id,
+                                q.x,
+                                q.y,
+                                q.z,
+                                self.world.body(p.body).is_ok_and(|b| b.is_sleeping()),
+                                self.world
+                                    .body(v.built.chassis)
+                                    .is_ok_and(|b| b.is_sleeping())
+                            ),
+                        );
+                    }
+                }
+            }
+            let cages = self.cagecars.iter().filter(|c| c.slot == s).count();
+            for (k, c) in self.cagecars.iter().filter(|c| c.slot == s).enumerate() {
+                for (i, f) in c.frames.iter().enumerate() {
+                    if let Some((q, _)) = crate::pose(&self.world, f.ghost) {
+                        if q.distance(at) > far.0 {
+                            let same = c.chassis == v.built.chassis;
+                            far = (
+                                q.distance(at),
+                                format!(
+                                    "cage {k} of {cages} frame {i} at ({:.0}, {:.0}, {:.0}), \
+                                     its cage's chassis this one: {same}",
+                                    q.x, q.y, q.z
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+            if far.0 > 15.0 {
+                wide.push((
+                    far.0,
+                    json!({"model": v.model, "slot": s, "far_m": far.0.round(), "what": far.1,
+                        "chassis_at": [at.x.round(), at.y.round(), at.z.round()]}),
+                ));
+            }
+        }
+        wide.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let wide: Vec<Value> = wide.into_iter().take(4).map(|w| w.1).collect();
         let woke = self.sleep.woke;
         let put = self.sleep.put;
         let c = &mut self.census;
@@ -461,6 +541,9 @@ impl Game {
             "kinds": by.iter().map(|(k, v)| (k.clone(), json!([v.0, v.1]))).collect::<serde_json::Map<_, _>>(),
             "veh_models": models.iter().map(|(k, v)| (k.clone(), json!([v.0, v.1]))).collect::<serde_json::Map<_, _>>(),
             "veh_why": whys,
+            "objs_made": made,
+            "near_under_way": way,
+            "wide": wide,
             "near": near.iter().map(|(k, v)| (k.clone(), json!([v.0, v.1]))).collect::<serde_json::Map<_, _>>(),
             "woke_total": {"near": woke[0], "a part awake": woke[1], "the ground": woke[2], "put to sleep by the rule": put},
             "counts": {
