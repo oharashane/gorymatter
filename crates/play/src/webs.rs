@@ -374,9 +374,14 @@ impl Game {
 
     /// Before the step: every web awake (something moving near it) catches what touches its strands
     /// and pulls on what holds them; strands that pull past their strength part.
+    /// Webs off: a test's (`webs.off`), or the world's `webs` setting off (triage, D-214).
+    pub(crate) fn webs_off(&self) -> bool {
+        self.webs.off || !self.settings.on(crate::settings::K::Webs)
+    }
+
     pub(crate) fn webs_tick(&mut self) {
         self.webs.held.clear();
-        if self.webs.list.is_empty() || self.webs.off {
+        if self.webs.list.is_empty() || self.webs_off() {
             return;
         }
         #[cfg(test)]
@@ -850,7 +855,7 @@ impl Game {
     /// `spin`), a strand laid each `SPIN_SECS / n`. Its way and its pace for this tick, if webs
     /// have it doing anything.
     pub(crate) fn spider_webs(&mut self, i: usize, pos: Vec3) -> Option<(Vec3, f32)> {
-        if self.webs.off || self.spiders[i].dead.is_some() {
+        if self.webs_off() || self.spiders[i].dead.is_some() {
             return None;
         }
         let tick = self.tick;

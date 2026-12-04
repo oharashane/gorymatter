@@ -120,6 +120,10 @@ pub(crate) fn strength_for(model: &str, file: &VehicleFile) -> Option<f32> {
     if std::env::var("PLAY_CAGE").as_deref() == Ok("0") {
         return None;
     }
+    // (or the world's `cabin_cage` off, triage, D-214: for cars made after it)
+    if crate::settings::now(crate::settings::K::CabinCage) < 0.5 {
+        return None;
+    }
     // (`PLAY_CAGE_ONLY`: only these kinds, comma separated, a measure; a kind named there is
     // caged even if its file's cage is off)
     let only = std::env::var("PLAY_CAGE_ONLY")

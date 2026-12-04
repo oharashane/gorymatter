@@ -143,6 +143,7 @@ mod tow;
 mod track;
 mod transit;
 mod trash;
+mod triage;
 mod trooper;
 mod usable;
 mod van;
@@ -7145,7 +7146,7 @@ impl Game {
             .ok()?
             .mass(75.0)
             .max_strength(400.0)
-            .collide_with_characters(!self.collide.pass);
+            .collide_with_characters(!self.players_pass());
         let id = self
             .world
             .create_character(&settings, v3(feet), Quat::IDENTITY.into())
@@ -8158,7 +8159,7 @@ impl Game {
         // walker held by a wall would shove whoever is beside them at their whole pace)
         let went = (now - feet) / DT;
         self.players[k].went = went;
-        if !self.collide.pass
+        if !self.players_pass()
             && let Ok(mut cm) = self.world.character_mut(cid)
         {
             let _ = cm.set_linear_velocity(went.into());
@@ -11666,6 +11667,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let page = root.join("crates/play/web/index.html");
     // (this process is the server: its settings are the ones vehicles are made with, D-75)
     settings::serving();
+    // (triage, D-214: the cars at their files' own lengths if the world's `car_size` is off as
+    // the server starts)
+    if settings::at_start(settings::K::CarSize) < 0.5 {
+        gmat::vehicle::sizes_off();
+        println!("play: triage: car sizes off, every vehicle file at its own lengths");
+    }
     // (the town's seed: `--seed`, else the world's setting, D-76)
     let seed = seed
         .unwrap_or_else(|| settings::Live::open(settings::path_from_env()).n(settings::K::Seed));
@@ -12165,6 +12172,8 @@ fn town_cars(cars: &[city::CarProp]) -> Vec<&'static str> {
 }
 
 fn tune(file: &mut VehicleFile) {
+    // (triage, D-214: the car changes switched off taken out of the file; nothing by default)
+    triage::untune(file, triage::Cars::now());
     // (the world's setting, as the server has it: for vehicles made after a change, D-76)
     file.wheels.brake *= settings::now(settings::K::Brakes);
     // (an electric motor has no redline to pass, and its file is already the game's, D-52)
@@ -12572,6 +12581,7 @@ mod tests {
     mod trackspec;
     mod transit;
     pub(crate) mod trash;
+    mod triage;
     mod troopers;
     mod trucks2;
     mod tyres;

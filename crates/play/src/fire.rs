@@ -727,12 +727,20 @@ impl Game {
     /// The fires, every `EVERY` ticks (after the world's step): where each entry is, what reaches
     /// what, each surface's heat, what catches, burns and goes out, what that does to the living,
     /// the dead and vehicles, and what the page is told.
+    /// Fire off: a test's (`fire.off`), or the world's `fire` setting off (triage, D-214).
+    pub(crate) fn fire_off(&self) -> bool {
+        self.fire.off || !self.settings.on(settings::K::Fire)
+    }
+
     pub(crate) fn fire_tick(&mut self) {
-        if self.fire.off || self.tick % EVERY != 0 {
+        if self.fire_off() || self.tick % EVERY != 0 {
             return;
         }
-        self.fire_motors();
-        self.fire_engines();
+        // (the world's `engine_heat` off, triage, D-214: no engine or motor heats)
+        if self.settings.on(settings::K::EngineHeat) {
+            self.fire_motors();
+            self.fire_engines();
+        }
         // (nothing burning and no barrel alight: nothing to do; the barrels are sources always)
         let barrels = self.barrels.iter().any(|b| b.burning);
         if self.fire.entries.is_empty() && !barrels {
@@ -2223,7 +2231,7 @@ impl Game {
     /// tears instead when a crumple panel round it and no higher has been pushed in its `guard`.
     /// Once each.
     pub(crate) fn fire_crash_check(&mut self, slot: usize, v: Vec3, rot: Quat, change: Vec3) {
-        if self.fire.off {
+        if self.fire_off() {
             return;
         }
         if self.fire.vels.len() <= slot {
@@ -2313,7 +2321,7 @@ impl Game {
     /// Vehicle `slot`'s engines shot out (the attack helicopter's, D-205): its engine bay catches,
     /// `share` of it alight.
     pub(crate) fn fire_engine_shot(&mut self, slot: usize, share: f32) {
-        if self.fire.off {
+        if self.fire_off() {
             return;
         }
         self.fire_bodies();
@@ -2328,7 +2336,7 @@ impl Game {
     /// engine bay a `share` alight and its tank torn open, the fuel running out alight; `by` who
     /// shot it.
     pub(crate) fn fire_fuel_shot(&mut self, slot: usize, share: f32, by: Option<u32>) {
-        if self.fire.off {
+        if self.fire_off() {
             return;
         }
         self.fire_bodies();
@@ -2349,7 +2357,7 @@ impl Game {
     /// Vehicle `slot` blew up (D-30): its engine bay catches and its tank gives, the blast lighting
     /// what spills.
     pub(crate) fn fire_blown(&mut self, slot: usize, by: Option<u32>) {
-        if self.fire.off {
+        if self.fire_off() {
             return;
         }
         self.fire_bodies();
@@ -2372,7 +2380,7 @@ impl Game {
     /// nearest part of it that burns within `SPRAY_NEAR`. Whether it caught or burns already
     /// (false: the fuel runs off it). `fire_bodies` first, once a tick.
     pub(crate) fn fire_touch(&mut self, body: BodyId, point: Vec3, by: Option<u32>) -> bool {
-        if self.fire.off {
+        if self.fire_off() {
             return false;
         }
         let key = match self.fire.by_body.get(&body).copied() {
@@ -2411,7 +2419,7 @@ impl Game {
     /// it as a pool (D-188's spilled petrol), joined to a sprayed pool within `SPRAY_JOIN` of it,
     /// alight. Nothing from more than 4 m over the ground (it burns out as it falls).
     pub(crate) fn fire_splash(&mut self, at: Vec3, litres: f32, by: Option<u32>) {
-        if self.fire.off || litres <= 0.0 {
+        if self.fire_off() || litres <= 0.0 {
             return;
         }
         self.fire_statics();

@@ -263,7 +263,9 @@ fn yawed(yaw: f32) -> Quat {
 impl Game {
     /// Whether players get in and out along a path (D-193), not at once.
     pub(crate) fn transits(&self) -> bool {
-        self.transit_on
+        // (and the world's `player_paths`, triage, D-214: off, every way in and out at once as
+        // before D-193; a move under way finishes)
+        self.transit_on && self.settings.on(settings::K::PlayerPaths)
     }
 
     /// Whether player `k`, in a vehicle, would tumble out of it if they left it now (D-171's bail: a
@@ -928,7 +930,7 @@ impl Game {
         if let Some(now) = self.feet_of(k) {
             let went = (now - feet) / DT;
             self.players[k].went = went;
-            if !self.collide.pass
+            if !self.players_pass()
                 && let Ok(mut cm) = self.world.character_mut(cid)
             {
                 let _ = cm.set_linear_velocity(went.into());
@@ -1073,6 +1075,20 @@ impl Game {
             at,
             json!({"by": id, "veh": why.slot, "tried": why.tried.len()}),
         ); // (stuck: off the wheel, your wand out if you carry one, to pry your way out, D-196)
+        // (the world's `stuck_in_wreck` off, triage, D-214: out at once the way a seat is left
+        // with no path, as before D-193)
+        if !self.settings.on(settings::K::StuckInWreck) {
+            match self.players[k].mode {
+                Mode::Drive { .. } => self.quit_vehicle(k),
+                Mode::Ride { .. } => {
+                    if !self.bail(k) {
+                        self.leave_shotgun(k);
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
         self.make_stuck(k, why.slot, why.seat);
     }
 

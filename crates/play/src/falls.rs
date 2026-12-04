@@ -93,6 +93,11 @@ impl Game {
     /// `ROLLS_FROM`'s, else on their feet. `kept` is what the world let them keep of it (their way
     /// across the ground, for the roll).
     pub(crate) fn landing(&self, k: usize, asked: Vec3, kept: Vec3) -> Landing {
+        // (the world's `fall_damage` off, triage, D-214: on your feet from any height, as before
+        // D-175)
+        if !self.settings.on(settings::K::FallDamage) {
+            return Landing::Feet;
+        }
         let into = self.landed_into(k, asked);
         let (kills, rolls) = self.fall_bars();
         if into >= kills {
@@ -200,6 +205,13 @@ impl Game {
         // (a body falls at the world's gravity, not the players' own: from 10 m it lands at 14.0
         // m/s, so its bar is the same height's at that gravity)
         let kills = landing_speed(GRAVITY, KILLS_FROM) * BAR_SHARE;
+        // (the world's `fall_damage` off, triage, D-214: no thrown body dies of its landing)
+        if !self.settings.on(settings::K::FallDamage) {
+            for p in &mut self.players {
+                p.fell.clear();
+            }
+            return;
+        }
         let mut dead = Vec::new();
         for k in 0..self.players.len() {
             let Mode::Thrown { body, .. } = self.players[k].mode else {

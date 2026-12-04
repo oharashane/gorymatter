@@ -13,7 +13,7 @@ const AT: Vec3 = Vec3::new(1000.0, 0.0, 200.0);
 
 /// What a knock is.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Knock {
+pub(super) enum Knock {
     /// Its left side square into a wall along it, sliding sideways.
     Side,
     /// Its front left wheel square into a post 0.24 m across, nose first.
@@ -22,7 +22,7 @@ enum Knock {
 
 /// A game on the far floor (the horde and the spiders sent away, no players), a fresh `model` at
 /// `AT` facing +z, a wall along its left side or a post before its front left wheel; its slot.
-fn set_up(model: &str, knock: Knock, watch: bool) -> (Game, usize) {
+pub(super) fn set_up(model: &str, knock: Knock, watch: bool) -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     g.world
         .create_body(
@@ -91,7 +91,7 @@ fn set_up(model: &str, knock: Knock, watch: bool) -> (Game, usize) {
 }
 
 /// Every body of car `slot` set going at `v`.
-fn launch(g: &mut Game, slot: usize, v: Vec3) {
+pub(super) fn launch(g: &mut Game, slot: usize, v: Vec3) {
     let veh = &g.vehs[slot];
     let bodies: Vec<BodyId> = std::iter::once(veh.built.chassis)
         .chain(veh.built.panels.iter().map(|p| p.body))

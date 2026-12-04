@@ -192,8 +192,36 @@ pub(crate) enum K {
     WitchBurn,
     WitchPull,
     WitchPullReach,
+    // (D-214: triage, the owner's "see what features could be toggled or feature flagged")
+    Bare,
+    BackDriving,
+    BackCarDamage,
+    BackZombies,
+    BackSpiders,
+    BackRobots,
+    BackTown,
+    BackSpells,
+    CarSprings,
+    TreadMiddle,
+    CarSize,
+    PlayerPaths,
+    SprungBumpers,
+    CabinCage,
+    BentAxles,
+    CrashBodies,
+    StuckInWreck,
+    EngineHeat,
+    CrushRule,
+    Fire,
+    Webs,
+    RobotBase,
+    PoliceCars,
+    PoliceBikes,
+    Bats,
+    PlayersCollide,
+    FallDamage,
 }
-pub(crate) const COUNT: usize = 103;
+pub(crate) const COUNT: usize = 130;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -573,7 +601,144 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::WitchPullReach, "witch_pull_reach", "World", "the witch's draw reaches", "m", Num, (7.0, 1.0, 20.0, 0.5),
         "How far from the witch her draw reaches; it fades from her side to nothing here. Applies at once.",
         "D-213", Now),
+    // (D-214: triage. The owner, 2026-12-04: "let's just work through systematically and see what
+    // features could be toggled or feature flagged". Every one at its default is the game as it
+    // was; `bare` masks the stored values (`bare_mask`), it never writes over them)
+    row(K::Bare, "bare", "Triage", "bare town", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "On, everything optional is off at once, whatever its own setting says: no zombies, spiders, webs, robots' base, police robots, helicopter, fire dog, bats, witch, cabs, tow or trash trucks, no hills, the town frozen on its first day, no fire, and the car changes since 14 November that have a switch off (springs, treads, sizes, sprung bumpers, cabin cage, bent axles, crash bodies, stuck in a wreck, engine heat, the crush rule, doors and get-ups along a path). The town, its parked cars, walking, guns, getting in and driving stay. Nothing stored is changed: off again, every setting is as it was. The seven switches below bring groups back over it. Whole only after a restart (creatures, the base, the town and the cars are made at the start); at once for the rest.",
+        "D-214", Restart),
+    row(K::BackDriving, "back_driving", "Triage", "over bare, 1: driving changes back", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "With bare on, gives back their own settings to: car_springs, tread_middle, car_size, player_paths. Nothing without bare.",
+        "D-214", Restart),
+    row(K::BackCarDamage, "back_car_damage", "Triage", "over bare, 2: car damage back", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "With bare on, gives back their own settings to: sprung_bumpers, cabin_cage, bent_axles, crash_bodies, stuck_in_wreck, engine_heat, crush_rule, fire. Nothing without bare.",
+        "D-214", Restart),
+    row(K::BackZombies, "back_zombies", "Triage", "over bare, 3: zombies back", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "With bare on, gives back their own settings to: horde, horde_start. Nothing without bare.",
+        "D-214", Restart),
+    row(K::BackSpiders, "back_spiders", "Triage", "over bare, 4: spiders back", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "With bare on, gives back their own settings to: spiders, webs. Nothing without bare.",
+        "D-214", Restart),
+    row(K::BackRobots, "back_robots", "Triage", "over bare, 5: robots back", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "With bare on, gives back their own settings to: robot_base, police_cars, police_bikes, gunship, firedog. Nothing without bare.",
+        "D-214", Restart),
+    row(K::BackTown, "back_town", "Triage", "over bare, 6: town systems back", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "With bare on, gives back their own settings to: cabs, trash_trucks, tow_trucks, bats, hills, town_day. Nothing without bare.",
+        "D-214", Restart),
+    row(K::BackSpells, "back_spells", "Triage", "over bare, 7: the witch back", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "With bare on, gives back its own setting to: witch. The spells on 6 are never off (nothing of theirs runs unless cast). Nothing without bare.",
+        "D-214", Now),
+    row(K::CarSprings, "car_springs", "Triage", "springs that carry the whole car (22 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, the sedan, hatchback, police car, muscle car and jeep2 stand on their springs' numbers of 14 November (on their bump stops). For cars made after the change: a restart for all of them.",
+        "D-204", New),
+    row(K::TreadMiddle, "tread_middle", "Triage", "tyres push at their treads' middles (22 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, every car's tyres push where Jolt's cast finds the ground, as on 14 November (an awake parked car rocks and never rests). Jolt's anti-roll change stays either way. For cars made after the change: a restart for all of them.",
+        "D-204", New),
+    row(K::CarSize, "car_size", "Triage", "car sizes of 27 Nov (7 to 21% bigger)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, the sedan, police car, wagon, saloon, hatchback, mini and muscle car are made at their files' own lengths, as on 14 November. The leant-back driver's pose made for the bigger cars stays (the old pose is not in the code), so a driver may show through the smaller car. Only at a restart.",
+        "D-202", Restart),
+    row(K::PlayerPaths, "player_paths", "Triage", "in and out of cars along a path (18 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, you are in the seat, out of the car, on or off a bike and up off the ground at once, as on 14 November: no walk to the doorway, no squeeze, no kneel; with it off nobody is ever stuck in a wreck. E still opens a door first. Applies at once (a move under way finishes).",
+        "D-193", Now),
+    row(K::SprungBumpers, "sprung_bumpers", "Triage", "sprung bumpers (22 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, the nine cars with sprung bumpers have none: each bumper crushes as far as it did on 14 November. The sedan's bumpers stay 5 cm narrower. For cars made after the change: a restart for all of them.",
+        "D-202", New),
+    row(K::CabinCage, "cabin_cage", "Triage", "cabin cage in the sedan, police car and wagon (28 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, no car is made with a cabin cage: the plain car of before. For cars made after the change: a restart for all of them.",
+        "D-202", New),
+    row(K::BentAxles, "bent_axles", "Triage", "bent axles and wheels knocked off (19 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, a blow at a wheel bends nothing and knocks no wheel off. What is already bent or off stays so. Applies at once.",
+        "D-200", Now),
+    row(K::CrashBodies, "crash_bodies", "Triage", "a crash throws you about inside the car (15 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, a body thrown loose in a crash passes through its own car's glass, doors and roof and no cabin floor holds it, as before. The dead still stay in their seats and getting out at speed still tumbles (no switch: the old code is gone). For crashes after the change.",
+        "D-171", New),
+    row(K::StuckInWreck, "stuck_in_wreck", "Triage", "stuck in a wreck (18 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, a car whose doors will not open lets you out at once the old way: nobody is stuck, no wreck heats to a fire for trapping someone. Applies at once.",
+        "D-196", Now),
+    row(K::EngineHeat, "engine_heat", "Triage", "engines and motors overheat (17 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, no engine or electric motor heats, smokes or catches fire from being driven hard, and the dial stays where it is. The blow-up from over-revving that this replaced does not come back (the old code is gone). Applies at once.",
+        "D-188", Now),
+    row(K::CrushRule, "crush_rule", "Triage", "heavy things coming down crush a player (29 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, nothing kills by coming down on a player. Applies at once.",
+        "D-209", Now),
+    row(K::Fire, "fire", "Triage", "fire (16 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, nothing catches, spreads or burns anyone: no crash fires, no petrol from a torn tank, no overheating, the fire spell lights nothing. What is alight stops where it is. The barrels' own flames are older and stay. Applies at once.",
+        "D-188", Now),
+    row(K::Webs, "webs", "Triage", "spider webs (16 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, spiders spin no webs and the webs there hold nothing. Applies at once.",
+        "D-184", Now),
+    row(K::RobotBase, "robot_base", "Triage", "the robots' base (16 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, the base is not built: no walls, tower, cells, guards or black motorbikes, and so no helicopter and no fire dog. Only at a restart.",
+        "D-189", Restart),
+    row(K::PoliceCars, "police_cars", "Triage", "police cars driven by robots (18 Nov)", "", Int, (crate::police::CARS as f32, 0.0, 4.0, 1.0),
+        "How many the robots drive about the roads; 0 none (PLAY_POLICE, when set, still wins). The town's own parked police car is older and stays. Only at a restart.",
+        "D-191", Restart),
+    row(K::PoliceBikes, "police_bikes", "Triage", "police motorbikes ridden by robots (18 Nov)", "", Int, (crate::police::BIKES as f32, 0.0, 4.0, 1.0),
+        "How many the robots ride about the roads; 0 none (PLAY_POLICE, when set, still wins). Only at a restart.",
+        "D-191", Restart),
+    row(K::Bats, "bats", "Triage", "bats (15 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, no bats are made. Only at a restart.",
+        "D-181", Restart),
+    row(K::PlayersCollide, "players_collide", "Triage", "players collide and push (15 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, players pass through each other as on 14 November: no blocking, no push, nobody moved aside to fit. For players made after the change (joining, starting again, getting out of a car).",
+        "D-170", New),
+    row(K::FallDamage, "fall_damage", "Triage", "falls hurt (15 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "Off, a fall from any height lands you on your feet, as on 14 November: no roll from 4 m, no death from 10 m, and a thrown body's hard landing does not kill. Applies at once.",
+        "D-175", Now),
 ];
+
+/// What `bare` turns off (D-214): the setting, what it reads as while bare is on, and the
+/// switch that gives it back its own value.
+pub(crate) const BARE: [(K, f32, K); 28] = [
+    (K::CarSprings, 0.0, K::BackDriving),
+    (K::TreadMiddle, 0.0, K::BackDriving),
+    (K::CarSize, 0.0, K::BackDriving),
+    (K::PlayerPaths, 0.0, K::BackDriving),
+    (K::SprungBumpers, 0.0, K::BackCarDamage),
+    (K::CabinCage, 0.0, K::BackCarDamage),
+    (K::BentAxles, 0.0, K::BackCarDamage),
+    (K::CrashBodies, 0.0, K::BackCarDamage),
+    (K::StuckInWreck, 0.0, K::BackCarDamage),
+    (K::EngineHeat, 0.0, K::BackCarDamage),
+    (K::CrushRule, 0.0, K::BackCarDamage),
+    (K::Fire, 0.0, K::BackCarDamage),
+    (K::Horde, 0.0, K::BackZombies),
+    (K::HordeStart, 0.0, K::BackZombies),
+    (K::Spiders, 0.0, K::BackSpiders),
+    (K::Webs, 0.0, K::BackSpiders),
+    (K::RobotBase, 0.0, K::BackRobots),
+    (K::PoliceCars, 0.0, K::BackRobots),
+    (K::PoliceBikes, 0.0, K::BackRobots),
+    (K::Gunship, 0.0, K::BackRobots),
+    (K::Firedog, 0.0, K::BackRobots),
+    (K::Cabs, 0.0, K::BackTown),
+    (K::TrashTrucks, 0.0, K::BackTown),
+    (K::TowTrucks, 0.0, K::BackTown),
+    (K::Bats, 0.0, K::BackTown),
+    (K::Hills, 0.0, K::BackTown),
+    (K::TownDay, 0.0, K::BackTown),
+    (K::Witch, 0.0, K::BackSpells),
+];
+
+/// `v` as the game reads it: with `bare` on, each of `BARE`'s settings reads as off unless its
+/// group was brought back; with it off, `v` itself.
+pub(crate) fn bare_mask(mut v: Values) -> Values {
+    if v.0[K::Bare as usize] >= 0.5 {
+        for (k, off, back) in BARE {
+            if v.0[back as usize] < 0.5 {
+                v.0[k as usize] = off;
+            }
+        }
+    }
+    v
+}
+
+/// A setting as the settings file has it now, `bare` over it: for what is decided before the
+/// game is made (the town's parts, the cars' sizes). Its default with no file (a test).
+pub(crate) fn at_start(k: K) -> f32 {
+    static V: OnceLock<Values> = OnceLock::new();
+    V.get_or_init(|| Live::open(path_from_env()).v).0[k as usize]
+}
 
 /// One value of each setting, in `K`'s order.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -796,7 +961,7 @@ impl Live {
             match read_file(path) {
                 Ok(map) => {
                     l.base = values_of(&map);
-                    l.v = l.base;
+                    l.v = bare_mask(l.base);
                     println!(
                         "play: world settings in {} ({} changed from their defaults)",
                         path.display(),
@@ -823,6 +988,14 @@ impl Live {
     pub(crate) fn set_for_test(&mut self, k: K, v: f32) {
         self.v.0[k as usize] = v;
         self.base.0[k as usize] = v;
+        // (and `bare` over it, D-214: nothing while it is off and was off)
+        if k == K::Bare || self.base.0[K::Bare as usize] >= 0.5 {
+            let mut own = self.v;
+            for (k, _, _) in BARE {
+                own.0[k as usize] = self.base.0[k as usize];
+            }
+            self.v = bare_mask(own);
+        }
     }
 
     /// The owner's values with the court house's over them.
@@ -833,7 +1006,7 @@ impl Live {
                 v.0[i] = *x;
             }
         }
-        self.v = v;
+        self.v = bare_mask(v);
         publish(&self.v);
     }
 
@@ -1020,6 +1193,8 @@ impl Live {
                     "kind": match s.kind { Kind::Num => "num", Kind::Int => "int", Kind::Bool => "bool" },
                     "value": self.v.0[s.k as usize], "default": s.default,
                     "court": self.layer[s.k as usize].is_some(), "owners": self.base.0[s.k as usize],
+                    "bare": self.v.0[K::Bare as usize] >= 0.5
+                        && BARE.iter().any(|(k, _, back)| *k == s.k && self.v.0[*back as usize] < 0.5),
                     "min": s.min, "max": s.max, "step": s.step,
                     "what": s.what, "decision": s.decision,
                     "applies": match s.applies { Applies::Now => "now", Applies::New => "new", Applies::Restart => "restart" },

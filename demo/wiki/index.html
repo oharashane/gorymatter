@@ -424,6 +424,8 @@ ul.from-record li { margin-bottom: 8px; }
       NIGHT.map(function (n) { return '<button type="button" data-night="' + n[1] + '"' + off + '>' + n[0] + '</button>'; }).join('') + '</div>';
     var groups = [];
     v.settings.forEach(function (s) { if (groups.indexOf(s.group) < 0) groups.push(s.group); });
+    // (the triage switches first, D-214: what the owner is working through)
+    if (groups.indexOf('Triage') > 0) { groups.splice(groups.indexOf('Triage'), 1); groups.unshift('Triage'); }
     groups.forEach(function (g) {
       h += '<h3>' + esc(g) + '</h3><div class="ws-rows">';
       v.settings.filter(function (s) { return s.group === g; }).forEach(function (s) {
@@ -439,7 +441,9 @@ ul.from-record li { margin-bottom: 8px; }
           '<div class="ws-meta">default ' + dflt + range + ' · <a class="d" href="#/' + esc(s.decision) + '">' + esc(s.decision) + '</a>' +
           (changed ? ' · <button type="button" data-reset="' + esc(s.key) + '"' + off + '>reset</button>' : '') +
           // (set at the court house's kiosks over yours, D-146's addition: in memory only)
-          (s.court ? ' · <b>set at the court house</b> (yours: ' + esc(s.kind === 'bool' ? (s.owners >= 0.5 ? 'on' : 'off') : fmt(s.owners, s.step) + unit) + ')' : '') + '</div>' +
+          (s.court ? ' · <b>set at the court house</b> (yours: ' + esc(s.kind === 'bool' ? (s.owners >= 0.5 ? 'on' : 'off') : fmt(s.owners, s.step) + unit) + ')' : '') +
+          // (held off by the bare town over yours, D-214: nothing stored is changed)
+          (s.bare ? ' · <b>off while bare town is on</b> (yours: ' + esc(s.kind === 'bool' ? (s.owners >= 0.5 ? 'on' : 'off') : fmt(s.owners, s.step) + unit) + ')' : '') + '</div>' +
           '<p class="ws-what">' + esc(s.what) + '</p></div>';
       });
       h += '</div>';

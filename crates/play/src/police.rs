@@ -437,7 +437,12 @@ impl Game {
             let mut it = s.split(',').map(|x| x.trim().parse::<usize>().unwrap_or(0));
             return (it.next().unwrap_or(0), it.next().unwrap_or(0));
         }
-        (CARS, BIKES)
+        // (the world's `police_cars` and `police_bikes`, triage, D-214: `CARS` and `BIKES` by
+        // default)
+        (
+            self.settings.n(crate::settings::K::PoliceCars) as usize,
+            self.settings.n(crate::settings::K::PoliceBikes) as usize,
+        )
     }
 
     /// The robots' cars and bikes, at the end of the first step after the base (D-191): every body

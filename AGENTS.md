@@ -1096,6 +1096,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   floor stands off the hill. A lot's rooms' hulls are `City::room_solids`, kept with a part index of
   the lot's (remapped in `take_props`) so a plot re-made takes them away; `PLAY_HILLS_DOORS=0` is
   D-186's drape for a comparison. Play's `hills_doors_meet_the_street` measures every door.
+- Triage switches (D-214, `crates/play/src/triage.rs`, the settings' "Triage" group): every feature
+  that had no switch has a row, on by default, and at its defaults the game is unchanged. `bare`
+  masks the stored values of `settings::BARE` (it never writes them); `back_*` give a group its own
+  values back. The car files' switches put 4a9cadf9's numbers over a loaded file in `untune`,
+  before `tune`. A new optional feature gets a row there or a setting of its own, and joins `BARE`.
 - Rounds fly (D-198, `crates/play/src/flight.rs`, the world's `flying_rounds` setting, on): a shot
   `launch`es its rounds into `Game::flight` and `rounds_tick` (just before `sleep_tick`) steps each
   a falling segment through `round_way` (the old `round_path_by` with the skip kept), its first the

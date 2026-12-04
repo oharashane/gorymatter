@@ -6191,11 +6191,26 @@ mod seam_tests {
     }
 }
 
+/// Every file's `scale` left out, as `PLAY_CAR_SCALE='*=1'` (`sizes_off`).
+static SIZES_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// From now every vehicle file is made at its own lengths, its `scale` left out (play's
+/// `car_size` setting off, a triage switch, D-214: set once by the server before any file is
+/// read; never in a test). `PLAY_CAR_SCALE`, when set, still wins.
+pub fn sizes_off() {
+    SIZES_OFF.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Carscale (a measure for the owner's review of the legs through the floor, never on by default):
 /// `PLAY_CAR_SCALE`, `name=scale` pairs comma separated (`sedan=1.24,police=1.24`; `*=1.1` for
 /// every file), the scale a file named so is made at.
 pub fn car_scale(name: &str) -> Option<f32> {
-    let spec = std::env::var("PLAY_CAR_SCALE").ok()?;
+    let Ok(spec) = std::env::var("PLAY_CAR_SCALE") else {
+        // (play's `car_size` setting off, D-214: every file at its own lengths)
+        return SIZES_OFF
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .then_some(1.0);
+    };
     spec.split(',').find_map(|kv| {
         let (k, v) = kv.split_once('=')?;
         let k = k.trim();

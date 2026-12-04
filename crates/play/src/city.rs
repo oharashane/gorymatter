@@ -4627,7 +4627,10 @@ fn generate_layout_all(
         // (and the robots' base round it and the factory, the last of its parts, D-189)
         let base0 = g.c.parts.len();
         // (`PLAY_NO_BASE=1` leaves it out, for comparing what it costs)
-        if std::env::var_os("PLAY_NO_BASE").is_none() {
+        // (or the world's `robot_base` off as the server started, triage, D-214)
+        if std::env::var_os("PLAY_NO_BASE").is_none()
+            && crate::settings::at_start(crate::settings::K::RobotBase) >= 0.5
+        {
             g.base();
         }
         g.c.base_parts = g.c.parts.len() - base0;

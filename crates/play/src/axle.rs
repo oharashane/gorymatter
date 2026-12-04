@@ -396,6 +396,11 @@ impl Game {
         if !self.axle_able(slot) {
             return;
         }
+        // (the world's `bent_axles` off, triage, D-214: no blow bends an axle or takes a wheel)
+        if !self.settings.on(settings::K::BentAxles) {
+            self.vehs[slot].axles.trail.clear();
+            return;
+        }
         let chassis = self.vehs[slot].built.chassis;
         let Ok(b) = self.world.body(chassis) else {
             return;

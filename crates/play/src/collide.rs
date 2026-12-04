@@ -89,6 +89,14 @@ impl Collide {
     }
 }
 
+impl Game {
+    /// Players pass through each other: `PLAY_PLAYERS_PASS`, or the world's `players_collide` off
+    /// (triage, D-214).
+    pub(crate) fn players_pass(&self) -> bool {
+        self.collide.pass || !self.settings.on(settings::K::PlayersCollide)
+    }
+}
+
 /// How a player's character meets another's in Jolt (D-170): one beside you does not move you
 /// (`shove_players` pushes; a walker into one standing would shove them at the whole pace of their
 /// move), unless you are inside them (Jolt eases you out); one under you lifts you as they rise.
@@ -164,7 +172,7 @@ impl Game {
         for p in &mut self.players {
             p.shove = Vec3::ZERO;
         }
-        if self.collide.pass {
+        if self.players_pass() {
             return;
         }
         let walkers: Vec<(usize, Vec3)> = (0..self.players.len())
@@ -227,7 +235,7 @@ impl Game {
     /// does, on the same floor (ground under their feet within half a metre) and reached from
     /// there without passing through anything; `feet` itself if nowhere within reach is clear.
     pub(crate) fn clear_feet(&self, feet: Vec3, me: Option<CharacterId>) -> Vec3 {
-        if self.collide.pass || self.feet_clear(feet, me) {
+        if self.players_pass() || self.feet_clear(feet, me) {
             return feet;
         }
         for ring in 1..=CLEAR_RINGS {
@@ -339,7 +347,7 @@ impl Game {
             .world
             .body(self.vehs[slot].built.chassis)
             .is_ok_and(|b| Vec3::from(b.linear_velocity()).length() > EXIT_MOVING);
-        if moving && !self.collide.pass {
+        if moving && !self.players_pass() {
             usual.max(self.exit_reach(slot))
         } else {
             usual

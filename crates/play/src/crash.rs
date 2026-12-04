@@ -217,6 +217,11 @@ impl Game {
             let table = GroupFilterTableBuilder::new(1)?.build();
             return Ok(CollisionGroup::new(&table, v.group, 0)?);
         }
+        // (or the world's `crash_bodies` off, triage, D-214: the same, for bodies let go after it)
+        if !self.settings.on(settings::K::CrashBodies) {
+            let table = GroupFilterTableBuilder::new(1)?.build();
+            return Ok(CollisionGroup::new(&table, v.group, 0)?);
+        }
         Ok(CollisionGroup::new(
             v.built.collision.table(),
             v.group,
@@ -325,6 +330,10 @@ impl Game {
         // (`PLAY_NO_CABIN_FLOOR=1`, a test's switch for comparisons)
         #[cfg(test)]
         if std::env::var_os("PLAY_NO_CABIN_FLOOR").is_some() {
+            return;
+        }
+        // (or the world's `crash_bodies` off, triage, D-214)
+        if !self.settings.on(settings::K::CrashBodies) {
             return;
         }
         let half = Vec3::from(DRIVER_HALF);

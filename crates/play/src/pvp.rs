@@ -131,6 +131,10 @@ impl Game {
     /// carries them, at `at`) crushes someone on foot standing at `feet` (`CRUSH_IMPULSE`): the
     /// impulse it brings them downward (N·s).
     pub(crate) fn crushes(&self, b: BodyId, n: Vec3, v: Vec3, at: Vec3, feet: Vec3) -> Option<f32> {
+        // (the world's `crush_rule` off, triage, D-214: nothing crushes)
+        if !self.settings.on(settings::K::CrushRule) {
+            return None;
+        }
         let down = -v.y;
         if at.y < feet.y + CRUSH_OVER
             || down <= 0.0

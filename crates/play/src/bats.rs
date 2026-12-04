@@ -470,7 +470,10 @@ impl Game {
             return Ok(());
         }
         self.bats.made = true;
-        if std::env::var("PLAY_BATS").is_ok_and(|v| v == "0") {
+        // (or the world's `bats` off, triage, D-214)
+        if std::env::var("PLAY_BATS").is_ok_and(|v| v == "0")
+            || !self.settings.on(settings::K::Bats)
+        {
             return Ok(());
         }
         if self.bats.scale <= 0.0 {
