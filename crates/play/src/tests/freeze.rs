@@ -267,3 +267,15 @@ fn freeze_object_ids_wrap_past_65535() {
         "the crate's pose is sent under the id of object {short}"
     );
 }
+
+/// The watchdog's stacks (`census::dump_stacks`): gdb, started by the process itself, attaches to
+/// it and prints every thread's stack. Run to see that it does on this machine:
+///
+///     cargo test -p play --release freeze_stacks -- --ignored --nocapture
+#[test]
+#[ignore = "a check by eye (the freeze diagnosis)"]
+fn freeze_stacks_print() {
+    let t0 = Instant::now();
+    crate::census::dump_stacks();
+    println!("FREEZE STACKS: took {:.1} s", t0.elapsed().as_secs_f32());
+}
