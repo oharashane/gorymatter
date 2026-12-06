@@ -13027,6 +13027,8 @@ function eFrom(u) {
     // (a seat on the tuk tuk's bench, D-109: the glow on the seat itself)
     const seats = PASSENGERS[v.model];
     if (u.n != null && seats && seats[u.n] && poseAt(v.chassis, tmpP, tmpQ)) { const q = seats[u.n]; return { kind: 'handle', v, side: u.side, at: new T.Vector3(q[0], q[1], q[2]).applyQuaternion(tmpQ).add(tmpP) }; }
+    // (its door open: the glow on the seat E now gets you into, not where the shut door's handle was)
+    if (u.seat) return { kind: 'handle', v, side: u.side, seat: u.seat };
     return { kind: 'handle', v, side: u.side };
   }
   if (u.k === 'inside' || u.k === 'peg') return { kind: u.k, v, side: u.side, n: u.n };
@@ -13065,6 +13067,13 @@ function showE(t, now) {
   if (t.kind === 'handle' && t.at) {
     // (a seat with no door: the glow on it, D-109)
     eHalo.position.copy(t.at); eHalo.scale.setScalar(0.3); eHalo.visible = true;
+  } else if (t.kind === 'handle' && t.seat) {
+    // (the seat behind an open door, in the car's frame: a little over its cushion, where the
+    // sitter's hips go, so it shows over the sill from outside)
+    const cg = objs.get(t.v.chassis);
+    if (!cg) { eShown = null; return; }
+    cg.group.updateMatrixWorld(true);
+    eHalo.position.set(t.seat[0], t.seat[1] + 0.15, t.seat[2]).applyMatrix4(cg.group.matrixWorld); eHalo.scale.setScalar(0.35); eHalo.visible = true;
   } else if (t.kind === 'handle' || t.kind === 'inside') {
     const cg = objs.get(t.v.chassis), h = cg && handleAt(t.v, t.side);
     if (!h) { eShown = null; return; }

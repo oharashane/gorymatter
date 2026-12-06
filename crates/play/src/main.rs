@@ -276,7 +276,27 @@ fn seat_breaks() -> f32 {
     SEAT_BREAKS
 }
 const SEAT_TWIST: f32 = 3000.0;
+/// `SEAT_TWIST`, or in a test `PLAY_SEAT_TWIST` (a measure, as `PLAY_SEAT_BREAKS`).
+fn seat_twist() -> f32 {
+    #[cfg(test)]
+    if let Some(v) = std::env::var("PLAY_SEAT_TWIST")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        return v;
+    }
+    SEAT_TWIST
+}
 const SEAT_SETTLE: u32 = 30;
+/// What of a seat weld's push on its sitter's body `f` (N, the world's frame) would take them off
+/// the seat, the car's up being `up`: all of it but the part pushing them up into the seat, which the
+/// cushion and the floor under it carry (the thrown branch's addition to D-171; the owner, 2026-12-04:
+/// "thrown out of the car constantly"). A kerb or a board under a wheel jolts the car up and presses
+/// the sitter into the seat; a crash stops the car under them, forward, back or sideways, or drops it
+/// away beneath them, and that is still judged against `SEAT_BREAKS` whole.
+fn seat_pull(f: Vec3, up: Vec3) -> f32 {
+    (f - up * f.dot(up).max(0.0)).length()
+}
 /// Thrown: back on your feet once the body has been slower than this for `STILL_FOR` s.
 const STILL: f32 = 1.2;
 const STILL_FOR: f32 = 0.6;
@@ -10774,6 +10794,8 @@ impl Game {
     /// Tears the jeep driver off the seat when the weld carries more than it holds.
     fn check_seat(&mut self, slot: usize) {
         let model = self.vehs[slot].model;
+        let up =
+            pose(&self.world, self.vehs[slot].built.chassis).map_or(Vec3::Y, |p| p.1 * Vec3::Y);
         let Some(seat) = self.vehs[slot].seat.as_mut() else {
             return;
         };
@@ -10785,7 +10807,7 @@ impl Game {
             return;
         };
         let now = (
-            Vec3::from(c.total_lambda_position()).length() / DT,
+            seat_pull(Vec3::from(c.total_lambda_position()) / DT, up),
             Vec3::from(c.total_lambda_rotation()).length() / DT,
         );
         seat.recent.push_back(now);
@@ -10795,7 +10817,7 @@ impl Game {
         let n = seat.recent.len() as f32;
         let force = seat.recent.iter().map(|r| r.0).sum::<f32>() / n;
         let torque = seat.recent.iter().map(|r| r.1).sum::<f32>() / n;
-        if force > seat_breaks() || torque > SEAT_TWIST {
+        if force > seat_breaks() || torque > seat_twist() {
             let _ = self.world.remove_constraint(seat.weld);
             println!(
                 "play: driver thrown from the {} ({:.1} kN, {:.1} kN·m)",
@@ -12488,6 +12510,7 @@ mod tests {
     mod blocks;
     mod breakables;
     mod bubble;
+    mod bumps;
     mod bus;
     mod busroll;
     mod cabs;

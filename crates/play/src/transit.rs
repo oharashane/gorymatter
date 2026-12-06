@@ -1950,12 +1950,18 @@ impl Game {
         let Some(at) = self.feet_of(0) else {
             return;
         };
+        // (`car`: the sedan, or the car `PLAY_TRANSIT_MODEL` names, put in the sedan's slot)
+        let asked = std::env::var("PLAY_TRANSIT_MODEL").ok();
         let (model, off) = match what.as_str() {
             "bike" | "bikelift" => ("motorbike", Vec3::new(1.2, 0.0, 0.0)),
             _ => ("sedan", Vec3::new(2.2, 0.0, 0.6)),
         };
         let Some(slot) = self.vehs.iter().position(|v| v.model == model) else {
             return;
+        };
+        let model: &'static str = match asked {
+            Some(m) if model == "sedan" => Box::leak(m.into_boxed_str()),
+            _ => model,
         };
         let group = self.vehs[slot].group;
         let Ok(mut file) = vehicle::load(&repo_root().join(vehicle::model_path(model))) else {

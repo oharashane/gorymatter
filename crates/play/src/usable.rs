@@ -1293,6 +1293,20 @@ impl Game {
         }
     }
 
+    /// The top of seat `seat` (none: the driver's) of Jolt car `slot` in its frame, where E's glow
+    /// is once the door to it is open; none for a car without doors (its glow stays on its side).
+    fn seat_glow(&self, slot: usize, seat: Option<usize>) -> Option<[f32; 3]> {
+        let v = self.vehs.get(slot)?;
+        if ignition::doorless(v.model) || v.file.kind == "bike" {
+            return None;
+        }
+        let p = match seat {
+            None => v.file.panels.iter().find(|p| p.id == "seat_l")?,
+            Some(n) => *Self::passenger_panels(&v.file).get(n)?,
+        };
+        Some((Vec3::from(p.at) + Vec3::Y * (p.size[1] / 2.0 + 0.05)).to_array())
+    }
+
     /// What the page draws the glow on for `u` (D-103's addition), for player `k`: none for the
     /// key.
     pub(crate) fn use_json(&self, k: usize, u: Option<Use>) -> Value {
@@ -1303,11 +1317,24 @@ impl Game {
             None => json!({"k": "handle", "veh": veh, "side": 1}),
             Some(n) => json!({"k": "handle", "veh": veh, "side": -1, "n": n}),
         };
+        // (a seat behind a door: E there gets you in only once its door is open, D-172, so the
+        // glow is on the seat, its cushion's top in the car's frame, not where the shut door's
+        // handle was)
+        let on_seat = |mut j: Value, slot: usize, seat: Option<usize>| {
+            if let Some(at) = self.seat_glow(slot, seat) {
+                j["seat"] = json!(at);
+            }
+            j
+        };
         match u {
-            Use::Drive { slot, door: d } => door(slot, d),
+            Use::Drive { slot, door: d } => on_seat(door(slot, d), slot, d),
             Use::Beam { car, door: d } => door(self.vehs.len() + car, d),
             Use::Shotgun { car, n } => {
-                json!({"k": "handle", "veh": self.car_index(car), "side": -1, "n": n})
+                let j = json!({"k": "handle", "veh": self.car_index(car), "side": -1, "n": n});
+                match car {
+                    Car::Jolt(slot) => on_seat(j, slot, Some(n)),
+                    _ => j,
+                }
             }
             // (on the door's own handle, so it swings with it, D-172)
             Use::CarDoor { slot, panel } => self.door_handle(slot, panel),

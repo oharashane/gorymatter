@@ -807,6 +807,7 @@ impl Game {
                 r += 1;
                 continue;
             }
+            let up = self.car_pose(car).map_or(Vec3::Y, |p| p.1 * Vec3::Y);
             let Some(seat) = self.riders[r].seat.as_mut() else {
                 r += 1;
                 continue;
@@ -821,7 +822,7 @@ impl Game {
                 continue;
             };
             let now = (
-                Vec3::from(c.total_lambda_position()).length() / DT,
+                seat_pull(Vec3::from(c.total_lambda_position()) / DT, up),
                 Vec3::from(c.total_lambda_rotation()).length() / DT,
             );
             seat.recent.push_back(now);
@@ -831,7 +832,7 @@ impl Game {
             let n = seat.recent.len() as f32;
             let force = seat.recent.iter().map(|q| q.0).sum::<f32>() / n;
             let torque = seat.recent.iter().map(|q| q.1).sum::<f32>() / n;
-            if force > seat_breaks() || torque > SEAT_TWIST {
+            if force > seat_breaks() || torque > seat_twist() {
                 let _ = self.world.remove_constraint(seat.weld);
                 let (body, obj) = (seat.body, seat.obj);
                 println!(
