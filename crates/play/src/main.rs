@@ -192,6 +192,11 @@ use stats::Cause;
 
 /// Snapshots go out every other tick: 30 a second.
 const SNAPSHOT_EVERY: u64 = 2;
+/// A snapshot's "no object" for a player's eye or what their hands hold; no object has it
+/// (`Game::add_obj` leaves that index dead).
+const NO_OBJ: usize = u16::MAX as usize;
+/// The snapshot's pose count's top bit: its object ids are 32 bits (`Game::wide_ids`).
+const WIDE_IDS: u16 = 0x8000;
 /// A pose is sent again once it has moved this far (m) or turned this much (rad) since it
 /// was last sent, and anyway once in `REFRESH` snapshots (D-25).
 const SENT_MOVE: f32 = 0.002;
@@ -5818,6 +5823,25 @@ impl Game {
             let at = std::panic::Location::caller();
             *self.census.made.entry((at.file(), at.line())).or_default() += 1;
         }
+        // (index 65,535 is the snapshot's "none" for an eye or a hand, `NO_OBJ`: never an object's,
+        // a dead one in its place)
+        if self.objs.len() == NO_OBJ {
+            self.objs.push(Obj {
+                body: None,
+                wheel: None,
+                puppet: None,
+                parts: Vec::new(),
+                alive: false,
+                mat: "metal",
+                sheet: None,
+                fixed: None,
+                mesh: None,
+                thing: false,
+                half: false,
+                burns: fire::Burnable::No,
+                mesh_car: None,
+            });
+        }
         self.objs.push(Obj {
             body,
             wheel,
@@ -5836,6 +5860,13 @@ impl Game {
         let id = self.objs.len() - 1;
         self.added.push(id);
         id
+    }
+
+    /// Whether the snapshot's object ids are 32 bits (the count's top bit, `WIDE_IDS`): once there
+    /// are more objects than 16 bits number, or always with `PLAY_IDS_WIDE=1` (to check a page
+    /// against them).
+    pub(crate) fn wide_ids(&self) -> bool {
+        self.objs.len() > NO_OBJ || std::env::var_os("PLAY_IDS_WIDE").is_some()
     }
 
     /// Makes a loose thing from its file by name (D-127): its parts' shapes as one body at `at`
@@ -10982,8 +11013,19 @@ impl Game {
             .iter()
             .map(|v| v.rec.tracked().into_iter().map(|t| t.pose).collect())
             .collect();
-        let mut out = Vec::with_capacity(16 + self.objs.len() * 30);
+        let mut out = Vec::with_capacity(16 + self.objs.len() * 32);
         out.extend((self.tick as u32).to_le_bytes());
+        // (objects' ids past 16 bits, the freeze of 2026-12-04: an empty world made 65,535 objects
+        // in 4 to 5 hours, and the ids wrapped; past that every object id here is 32 bits, the
+        // count's top bit saying so, `wide_ids`)
+        let wide = self.wide_ids();
+        let id_bytes = |i: usize, out: &mut Vec<u8>| {
+            if wide {
+                out.extend((i as u32).to_le_bytes());
+            } else {
+                out.extend((i as u16).to_le_bytes());
+            }
+        };
         let count_at = out.len();
         out.extend(0u16.to_le_bytes());
         self.sent.resize(self.objs.len(), None);
@@ -11041,11 +11083,12 @@ impl Game {
                 self.sent[i] = Some((p, r));
             }
             n += 1;
-            out.extend((i as u16).to_le_bytes());
+            id_bytes(i, &mut out);
             for f in [p.x, p.y, p.z, r.x, r.y, r.z, r.w] {
                 out.extend(f.to_le_bytes());
             }
         }
+        let n = if wide { n | WIDE_IDS } else { n };
         out[count_at..count_at + 2].copy_from_slice(&n.to_le_bytes());
         out.push(self.players.len() as u8);
         for p in &self.players {
@@ -11062,10 +11105,8 @@ impl Game {
                 Mode::Dead { .. } => (3, u16::MAX),
             };
             let eye = match p.mode {
-                Mode::Thrown { obj, .. } | Mode::Dead { obj, .. } | Mode::Bubble { obj, .. } => {
-                    obj as u16
-                }
-                _ => p.eye.map_or(u16::MAX, |e| e as u16),
+                Mode::Thrown { obj, .. } | Mode::Dead { obj, .. } | Mode::Bubble { obj, .. } => obj,
+                _ => p.eye.unwrap_or(NO_OBJ),
             };
             let feet = p
                 .character
@@ -11089,7 +11130,7 @@ impl Game {
             out.extend((p.id as u16).to_le_bytes());
             out.push(mode);
             out.extend(veh.to_le_bytes());
-            out.extend(eye.to_le_bytes());
+            id_bytes(eye, &mut out);
             for f in [feet.x, feet.y, feet.z, p.input.yaw, kmh] {
                 out.extend(f.to_le_bytes());
             }
@@ -11105,8 +11146,8 @@ impl Game {
                         .and_then(|(c, _)| self.beams.get(*c))
                         .map(|c| c.obj)
                 })
-                .map_or(u16::MAX, |i| i as u16);
-            out.extend(held.to_le_bytes());
+                .unwrap_or(NO_OBJ);
+            id_bytes(held, &mut out);
             // held by a zombie, 0 to 1 of the way to its bite
             out.push((p.grabbed / bite_after * 255.0).clamp(0.0, 255.0) as u8);
             // driving: the engine's speed (rpm) and the gear (−1 reverse, 0 neutral), for its
@@ -11192,7 +11233,7 @@ impl Game {
         sheets.truncate(255);
         out.push(sheets.len() as u8);
         for (i, pts) in sheets {
-            out.extend((i as u16).to_le_bytes());
+            id_bytes(i, &mut out);
             out.extend((pts.len() as u16).to_le_bytes());
             for p in pts {
                 for f in [p.x, p.y, p.z] {

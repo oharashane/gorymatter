@@ -216,10 +216,11 @@ fn freeze_truck_into_a_post() {
 /// and cleared, their pieces, debris, wrecks' parts), so a server left up passes 65,535. Here the
 /// world of 1987 has as many made and taken away as brings its count there, then a crate set down
 /// awake: its index is past 65,535, and the snapshot's 16 bits of it are the index of an object
-/// made at the start that is still there. Fails today: the snapshot holds that id twice (the old
-/// object's pose and the crate's), so a page moves the old object to where the crate is.
+/// made at the start that is still there. Failed then: the snapshot held that id twice (the old
+/// object's pose and the crate's), so a page moved the old object to where the crate was. Fixed:
+/// past 65,535 objects the snapshot's ids are 32 bits, its count's top bit saying so
+/// (`Game::wide_ids`), and index 65,535 (the "none" of an eye or a hand) is never an object's.
 #[test]
-#[ignore = "fails today (the freeze diagnosis): object ids wrap past 65,535 in the snapshot"]
 fn freeze_object_ids_wrap_past_65535() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
@@ -243,28 +244,48 @@ fn freeze_object_ids_wrap_past_65535() {
         .expect("a crate");
     g.step();
     let snap = g.snapshot(true);
-    let n = u16::from_le_bytes([snap[4], snap[5]]) as usize;
-    let mut seen: HashMap<u16, u32> = HashMap::new();
+    let count = u16::from_le_bytes([snap[4], snap[5]]);
+    let wide = count & 0x8000 != 0;
+    let n = (count & 0x7fff) as usize;
+    let size = if wide { 32 } else { 30 };
+    let mut seen: HashMap<u32, u32> = HashMap::new();
     for k in 0..n {
-        let o = 6 + k * 30;
-        *seen
-            .entry(u16::from_le_bytes([snap[o], snap[o + 1]]))
-            .or_default() += 1;
+        let o = 6 + k * size;
+        let id = if wide {
+            u32::from_le_bytes([snap[o], snap[o + 1], snap[o + 2], snap[o + 3]])
+        } else {
+            u16::from_le_bytes([snap[o], snap[o + 1]]) as u32
+        };
+        *seen.entry(id).or_default() += 1;
     }
     let short = crate_obj as u16;
     let alive = g.objs.iter().filter(|o| o.alive).count();
     println!(
-        "FREEZE IDS: {at_start} objects at the start, {made} made and taken away, the crate is object {crate_obj}, sent as {short} (object {short} is {}); the full snapshot holds {n} poses for {alive} objects alive, {} ids more than once",
+        "FREEZE IDS: {at_start} objects at the start, {made} made and taken away, the crate is object {crate_obj} (16 bits of it {short}: object {short} is {}); the full snapshot's ids wide {wide}, {n} poses for {alive} objects alive, the crate's id {} times, {} ids more than once; object 65,535 alive {}",
         if g.objs[short as usize].alive {
             "alive"
         } else {
             "gone"
         },
-        seen.values().filter(|&&c| c > 1).count()
+        seen.get(&(crate_obj as u32)).copied().unwrap_or(0),
+        seen.values().filter(|&&c| c > 1).count(),
+        g.objs[65_535].alive
     );
     assert!(
-        crate_obj <= u16::MAX as usize || seen.get(&short) == Some(&1),
-        "the crate's pose is sent under the id of object {short}"
+        crate_obj > u16::MAX as usize,
+        "the crate is object {crate_obj}"
+    );
+    assert!(wide, "the snapshot's ids are 16 bits");
+    assert_eq!(n, alive, "poses for every object alive");
+    assert_eq!(
+        seen.get(&(crate_obj as u32)),
+        Some(&1),
+        "the crate's pose once"
+    );
+    assert!(seen.values().all(|&c| c == 1), "an id sent twice");
+    assert!(
+        !g.objs[65_535].alive,
+        "object 65,535 is the snapshot's none"
     );
 }
 

@@ -14,10 +14,14 @@ function parseSnapshot(buf) {
   const dv = new DataView(buf instanceof ArrayBuffer ? buf : buf.buffer, buf.byteOffset || 0, buf.byteLength);
   let o = 0;
   const tick = dv.getUint32(o, true); o += 4;
-  const n = dv.getUint16(o, true); o += 2;
+  // (the count's top bit: object ids 32 bits, eye and held too, once a world has made more than 16
+  // bits number)
+  const n0 = dv.getUint16(o, true); o += 2;
+  const wide = (n0 & 0x8000) !== 0, n = n0 & 0x7fff, W = wide ? 2 : 0;
+  const objId = (at) => (wide ? dv.getUint32(at, true) : dv.getUint16(at, true));
   const poses = new Map();
   for (let i = 0; i < n; i++) {
-    const id = dv.getUint16(o, true); o += 2;
+    const id = objId(o); o += 2 + W;
     const a = [];
     for (let k = 0; k < 7; k++) { a.push(dv.getFloat32(o, true)); o += 4; }
     poses.set(id, a);
@@ -30,14 +34,14 @@ function parseSnapshot(buf) {
       id: dv.getUint16(b, true),
       mode: dv.getUint8(b + 2),
       veh: dv.getUint16(b + 3, true),
-      eye: dv.getUint16(b + 5, true),
-      feet: [dv.getFloat32(b + 7, true), dv.getFloat32(b + 11, true), dv.getFloat32(b + 15, true)],
-      yaw: dv.getFloat32(b + 19, true),
-      kmh: dv.getFloat32(b + 23, true),
-      tool: dv.getUint8(b + 27),
+      eye: objId(b + 5),
+      feet: [dv.getFloat32(b + 7 + W, true), dv.getFloat32(b + 11 + W, true), dv.getFloat32(b + 15 + W, true)],
+      yaw: dv.getFloat32(b + 19 + W, true),
+      kmh: dv.getFloat32(b + 23 + W, true),
+      tool: dv.getUint8(b + 27 + W),
     };
     players.push(p);
-    o += RECORD;
+    o += RECORD + 2 * W;
   }
   return { tick, t: tick * STEP, poses, players };
 }
