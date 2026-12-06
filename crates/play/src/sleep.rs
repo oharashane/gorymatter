@@ -600,6 +600,10 @@ impl Game {
                 };
                 if gap_box(Vec3::from(lo), Vec3::from(hi), a.lo, a.hi) < NEAR + speed * LOOK {
                     wake.push((s, 0));
+                    // (the census, a diagnosis: what came near, and whether it slept)
+                    if self.census.on() {
+                        self.census.near.push((p.id, a.asleep));
+                    }
                     #[cfg(test)]
                     self.sleep.near.insert(
                         s,
@@ -787,6 +791,30 @@ impl Game {
                 });
                 if near {
                     wake.push((s, 0));
+                    if self.census.on() {
+                        self.census.near_way[a.asleep as usize] += 1;
+                        // (which vehicle under way it was: its model, its box's size, its speed,
+                        // its turning, how far its reach goes past its box)
+                        for &(m, lo, hi, vel, ang) in &under_way {
+                            let on = vel * CAR_LOOK;
+                            let swing = ang * (hi - lo).length() / 2.0 * CAR_LOOK;
+                            if m != s
+                                && gap_box(lo.min(lo + on), hi.max(hi + on), a.lo, a.hi)
+                                    < CAR_NEAR + swing
+                            {
+                                let e = self
+                                    .census
+                                    .way
+                                    .entry((self.vehs[m].model, m))
+                                    .or_insert([0.0; 5]);
+                                e[0] += 1.0;
+                                e[1] = e[1].max((hi - lo).length());
+                                e[2] = e[2].max(vel.length());
+                                e[3] = e[3].max(ang);
+                                e[4] = e[4].max(swing + on.length());
+                            }
+                        }
+                    }
                     #[cfg(test)]
                     self.sleep.near.insert(
                         s,

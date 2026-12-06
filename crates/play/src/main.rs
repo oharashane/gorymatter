@@ -24,6 +24,7 @@ mod bus;
 mod cab;
 mod cabshell;
 mod cagecar;
+mod census;
 mod city;
 mod coaster;
 mod collide;
@@ -1797,6 +1798,8 @@ struct Game {
     crane: Option<crane::Crane>,
     /// Parked vehicles asleep, and what wakes them (D-168).
     sleep: sleep::Sleep,
+    /// The census of the awake and the step's phases (a diagnosis, `PLAY_CENSUS`).
+    census: census::Census,
     /// Ground laid outside the town that the road driver should know the height of (a measure's
     /// or a training environment's road pieces, D-201): `Game::road_level` reads it where it lies.
     laid_grounds: Vec<autodrive::LaidGround>,
@@ -2760,6 +2763,7 @@ impl Game {
             },
             crane: None,
             sleep: sleep::Sleep::made(),
+            census: census::Census::made(),
             laid_grounds: Vec::new(),
             naps: wander::Naps::default(),
             solids: solid::Solids::default(),
@@ -5802,12 +5806,18 @@ impl Game {
         }
     }
 
+    #[track_caller]
     fn add_obj(
         &mut self,
         body: Option<BodyId>,
         wheel: Option<(usize, usize)>,
         parts: Vec<Vis>,
     ) -> usize {
+        // (the census, a diagnosis: who makes the objects, by where it is asked for)
+        if self.census.on() {
+            let at = std::panic::Location::caller();
+            *self.census.made.entry((at.file(), at.line())).or_default() += 1;
+        }
         self.objs.push(Obj {
             body,
             wheel,
@@ -5897,6 +5907,7 @@ impl Game {
 
     /// Spawns a vehicle into slot `group - 1` (a new one, or in place of the one there).
     #[allow(clippy::too_many_arguments)]
+    #[track_caller]
     fn spawn_vehicle(
         &mut self,
         model: &'static str,
@@ -7215,6 +7226,7 @@ impl Game {
 
     // ------------------------------------------------------------ one tick
     fn step(&mut self) {
+        self.census_begin();
         // (the alleys' walls, after everything the town and a scene made, so every body made
         // before is made as it was, D-100)
         if !self.alleys_made {
@@ -7362,7 +7374,7 @@ impl Game {
                 eprintln!("play: the broadcast's screens: {e}");
             }
             // (and the centre screens' map of it all, D-178's addition)
-            self.refresh_map();
+            census::timed!(self, "refresh_map", self.refresh_map());
             // (and the bats in their colonies, hulks and cars, the last bodies of all, D-181)
             if let Err(e) = self.make_bats() {
                 eprintln!("play: the bats: {e}");
@@ -7387,107 +7399,108 @@ impl Game {
                 eprintln!("play: the fire dog: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
-            self.test_gun_at();
+            census::timed!(self, "test_gun_at", self.test_gun_at());
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
-            self.probe_boxes();
+            census::timed!(self, "probe_boxes", self.probe_boxes());
         }
         // (for pictures, "respawn the lot" at a set second, D-41's addition)
-        self.test_respawn_lot();
+        census::timed!(self, "test_respawn_lot", self.test_respawn_lot());
         // (for pictures, a pile of the dead fading, D-130's addition)
-        self.fade_demo();
+        census::timed!(self, "fade_demo", self.fade_demo());
         // (for pictures, the dump truck tipping out a load of the dead, D-133)
-        self.dump_demo();
+        census::timed!(self, "dump_demo", self.dump_demo());
         // (for pictures, a trash truck picking up the dead, D-143)
-        self.trash_demo();
+        census::timed!(self, "trash_demo", self.trash_demo());
         // (for pictures, a delivery driven in by its robot, and a robot shot at, D-154)
-        self.valet_demo();
+        census::timed!(self, "valet_demo", self.valet_demo());
         // (flat tyres for pictures, D-165)
-        self.flat_demo();
-        self.wheel_demo();
+        census::timed!(self, "flat_demo", self.flat_demo());
+        census::timed!(self, "wheel_demo", self.wheel_demo());
         // (for pictures, electrics at the pit stop's charging posts, D-167)
-        self.pit_charge_demo();
-        self.robot_shoot_demo();
+        census::timed!(self, "pit_charge_demo", self.pit_charge_demo());
+        census::timed!(self, "robot_shoot_demo", self.robot_shoot_demo());
         // (for pictures, the junk yard's press and a tow, D-147)
-        self.junk_demo();
+        census::timed!(self, "junk_demo", self.junk_demo());
         // (for pictures, the helicopter flown by a script, and zombies on a block, D-134)
-        self.heli_demo();
+        census::timed!(self, "heli_demo", self.heli_demo());
         // (for pictures, a race's count started or a finish staged, D-136)
-        self.race_demo();
+        census::timed!(self, "race_demo", self.race_demo());
         // (for pictures, a centre screen's wake and welcome, D-178)
-        self.welcome_demo();
-        self.rig_demo();
+        census::timed!(self, "welcome_demo", self.welcome_demo());
+        census::timed!(self, "rig_demo", self.rig_demo());
         // (for pictures, a ready car rolled out of its spot in the pit garage, D-156)
-        self.ready_demo();
+        census::timed!(self, "ready_demo", self.ready_demo());
         // (for pictures, the red ready track car driven round the track, D-156's addition)
-        self.trackspec_demo();
-        self.tend_garage();
+        census::timed!(self, "trackspec_demo", self.trackspec_demo());
+        census::timed!(self, "tend_garage", self.tend_garage());
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
-        self.tend_gates();
+        census::timed!(self, "tend_gates", self.tend_gates());
         // (the track car and the 18-wheeler home again a minute after they are taken, D-113)
-        self.comebacks();
+        census::timed!(self, "comebacks", self.comebacks());
         // (what spells took and made, D-177: homes' fresh ones, places cleared)
-        self.spells_tick();
-        self.posts_tick();
+        census::timed!(self, "spells_tick", self.spells_tick());
+        census::timed!(self, "posts_tick", self.posts_tick());
         // (dark magic's answers and what is due, D-203: nothing while none waits)
-        self.dark_tick();
+        census::timed!(self, "dark_tick", self.dark_tick());
         // (an e-bike's rack lets it go to a hard knock, D-119)
-        self.racks_tick();
+        census::timed!(self, "racks_tick", self.racks_tick());
         self.tick += 1;
         // (the town's day: a new day's plots re-made, one a tick, D-176)
-        self.day_tick();
-        self.settings_tick();
+        census::timed!(self, "day_tick", self.day_tick());
+        census::timed!(self, "settings_tick", self.settings_tick());
         // (the sun switch's sun setting when its time is up, D-125)
-        self.sun_tick();
+        census::timed!(self, "sun_tick", self.sun_tick());
         // (the court house's changes gone once the server has stood empty a while, D-146's addition)
-        self.court_tick();
+        census::timed!(self, "court_tick", self.court_tick());
         // (for pictures, two players bumping, D-170)
-        self.bump_demo();
+        census::timed!(self, "bump_demo", self.bump_demo());
         // (for pictures, a sedan into a wall or bailed out of, D-171)
-        self.crash_demo();
+        census::timed!(self, "crash_demo", self.crash_demo());
         // (for pictures, a run off a pillar, D-175)
-        self.fall_demo();
+        census::timed!(self, "fall_demo", self.fall_demo());
         // (for pictures, a zombie's bite by contact, D-185)
-        self.bite_demo();
+        census::timed!(self, "bite_demo", self.bite_demo());
         // (for pictures, a sneak past a zombie and a door slammed, D-179)
-        self.ears_demo();
+        census::timed!(self, "ears_demo", self.ears_demo());
         // (the black robots' pictures, D-183)
-        self.trooper_demo();
+        census::timed!(self, "trooper_demo", self.trooper_demo());
         // (for pictures, the robots' base at work, D-189)
-        self.base_demo();
+        census::timed!(self, "base_demo", self.base_demo());
         // (for pictures, the robots' attack helicopter hunting and brought down, D-205)
-        self.gunship_demo();
+        census::timed!(self, "gunship_demo", self.gunship_demo());
         // (for pictures, the robots' fire dog, D-207)
-        self.dogs_demo();
+        census::timed!(self, "dogs_demo", self.dogs_demo());
         // (for pictures, a robot to hack and a zombie to send it at, D-212)
-        self.hack_demo();
-        self.witch_demo();
+        census::timed!(self, "hack_demo", self.hack_demo());
+        census::timed!(self, "witch_demo", self.witch_demo());
         // (for pictures, a friend's rescue from a robot's bubble, D-194)
-        self.bubble_demo();
+        census::timed!(self, "bubble_demo", self.bubble_demo());
         // (for pictures, D-172's hands and doors)
-        self.hands_demo();
+        census::timed!(self, "hands_demo", self.hands_demo());
         // (for pictures, D-193's ways in and out)
-        self.transit_demo();
+        census::timed!(self, "transit_demo", self.transit_demo());
         // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
-        self.bats_demo();
+        census::timed!(self, "bats_demo", self.bats_demo());
         // (for pictures, the spiders v2, D-182)
-        self.spider_demo();
-        self.moves_demo();
+        census::timed!(self, "spider_demo", self.spider_demo());
+        census::timed!(self, "moves_demo", self.moves_demo());
         // (for pictures, the webs, D-184)
-        self.webs_demo();
-        self.slice_demo();
-        self.reattach_demo();
+        census::timed!(self, "webs_demo", self.webs_demo());
+        census::timed!(self, "slice_demo", self.slice_demo());
+        census::timed!(self, "reattach_demo", self.reattach_demo());
         // (fire's pictures, D-188)
-        self.fire_demo();
+        census::timed!(self, "fire_demo", self.fire_demo());
         // (prying your way out's pictures, D-196)
-        self.pry_demo();
+        census::timed!(self, "pry_demo", self.pry_demo());
         // (the webs catch what touches them and pull on what they hold, D-184)
-        self.webs_tick();
+        census::timed!(self, "webs_tick", self.webs_tick());
         #[cfg(test)]
         let players_from = Instant::now();
         // (the players touching side on push each other, before anyone walks, D-170)
-        self.shove_players();
+        census::timed!(self, "shove_players", self.shove_players());
         // (and a punch's push, D-172)
-        self.punch_pushes();
+        census::timed!(self, "punch_pushes", self.punch_pushes());
+        let census_from = self.census.start("players", self.tick);
         for k in 0..self.players.len() {
             let input = self.players[k].input;
             // (getting in or out, D-193: nothing but the look until it is done; E and Q let pass)
@@ -7552,117 +7565,120 @@ impl Game {
                 }
             }
         }
+        self.census.stop("players", census_from);
         #[cfg(test)]
         {
             self.collide.walk_ns += players_from.elapsed().as_nanos() as u64;
         }
         // (who is in the town, for what sleeps while nobody is, D-168's additions)
-        self.town_tick();
+        census::timed!(self, "town_tick", self.town_tick());
         // (the trash trucks' jobs and their drivers' inputs, D-143)
-        self.trash_tick();
+        census::timed!(self, "trash_tick", self.trash_tick());
         // (the cybercabs' jobs and their drivers' inputs, riders in them or not, D-148)
-        self.cabs_tick();
+        census::timed!(self, "cabs_tick", self.cabs_tick());
         // (the factory's line, and its deliveries' drivers' inputs, D-149)
-        self.factory_demo();
-        self.metal_demo(); // (D-164: metal paints for pictures)
-        self.factory_tick();
-        self.crane_tick();
+        census::timed!(self, "factory_demo", self.factory_demo());
+        census::timed!(self, "metal_demo", self.metal_demo()); // (D-164: metal paints for pictures)
+        census::timed!(self, "factory_tick", self.factory_tick());
+        census::timed!(self, "crane_tick", self.crane_tick());
         // (the tow trucks' jobs and the junk yard's crane and press, D-147)
-        self.tow_tick();
-        self.junk_tick();
+        census::timed!(self, "tow_tick", self.tow_tick());
+        census::timed!(self, "junk_tick", self.junk_tick());
         // (the robot drivers: who sits where, the deliveries' drivers, looks, lines, healing, D-154)
-        self.robots_tick();
+        census::timed!(self, "robots_tick", self.robots_tick());
         // (the roadsters driving themselves with someone in them, D-145's second step)
-        self.roadsters_drive();
+        census::timed!(self, "roadsters_drive", self.roadsters_drive());
         // (the robot race: its challenge and the robot at its wheel, D-173)
-        self.rival_tick();
+        census::timed!(self, "rival_tick", self.rival_tick());
         // (the robots' police cars and bikes, what they answer, D-191)
-        self.police_tick();
+        census::timed!(self, "police_tick", self.police_tick());
         // (the robots' attack helicopter: its job, its pilot's keys, its guns, D-205)
-        self.gunship_tick();
+        census::timed!(self, "gunship_tick", self.gunship_tick());
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
-        self.limo_demo();
+        census::timed!(self, "limo_demo", self.limo_demo());
         // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96;
         // a driver's inputs for one with a driver of its own, D-143)
-        self.engines_before();
+        census::timed!(self, "engines_before", self.engines_before());
         // (for pictures, the monster truck driven over a sedan, D-132)
-        self.monster_demo();
+        census::timed!(self, "monster_demo", self.monster_demo());
         // (for pictures, the monster truck's wheelie and the plow up and down, D-137)
-        self.monster_launch_demo();
-        self.plow_demo();
+        census::timed!(self, "monster_launch_demo", self.monster_launch_demo());
+        census::timed!(self, "plow_demo", self.plow_demo());
         // (for pictures, a car fitted with kits on the station's pad, D-158)
-        self.kit_demo();
+        census::timed!(self, "kit_demo", self.kit_demo());
         // (for pictures, the first player put at a vehicle's wheel, D-162)
-        self.seat_demo();
+        census::timed!(self, "seat_demo", self.seat_demo());
         // (for pictures, a herd's scene, D-211)
-        self.herd_demo();
+        census::timed!(self, "herd_demo", self.herd_demo());
         // (for pictures, the lowrider's switches worked, D-141)
-        self.lowrider_demo();
+        census::timed!(self, "lowrider_demo", self.lowrider_demo());
         // (for pictures, the roadster launched and jumped, D-145)
-        self.roadster_demo();
-        self.retro_demo();
+        census::timed!(self, "roadster_demo", self.roadster_demo());
+        census::timed!(self, "retro_demo", self.retro_demo());
         // (for pictures, the first player at the wheel of each model in turn, D-153)
-        self.seat_views_demo();
+        census::timed!(self, "seat_views_demo", self.seat_views_demo());
         // (for pictures, the works yard's machines at work, D-142)
-        self.works_demo();
-        self.roller_demo();
+        census::timed!(self, "works_demo", self.works_demo());
+        census::timed!(self, "roller_demo", self.roller_demo());
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
-        self.semi_demo();
-        self.cover_demo();
-        self.covers_tick();
-        self.bus_turn_demo();
+        census::timed!(self, "semi_demo", self.semi_demo());
+        census::timed!(self, "cover_demo", self.cover_demo());
+        census::timed!(self, "covers_tick", self.covers_tick());
+        census::timed!(self, "bus_turn_demo", self.bus_turn_demo());
         // (each trailer braked as its tractor is, D-112)
-        self.trailers_before();
+        census::timed!(self, "trailers_before", self.trailers_before());
         // (each limo's back half braked as its front half is, D-155)
-        self.limos_before();
+        census::timed!(self, "limos_before", self.limos_before());
         // (the dump trucks' hoists as the settings have them, their tailgates' latches, D-133)
-        self.dump_tick();
+        census::timed!(self, "dump_tick", self.dump_tick());
         // (the bolt-on kits' keys, winches, saws and small trailers, D-158)
-        self.kits_tick();
+        census::timed!(self, "kits_tick", self.kits_tick());
         // (the lowriders' switches, their rams' valves set from them, D-141)
-        self.lowrider_tick();
+        census::timed!(self, "lowrider_tick", self.lowrider_tick());
         // (the roadsters' motors' torque split and their thrusters, D-145)
-        self.roadster_tick();
+        census::timed!(self, "roadster_tick", self.roadster_tick());
         // (the stuck, the roofs folding, the crawls out, D-196)
-        self.pry_tick();
+        census::timed!(self, "pry_tick", self.pry_tick());
         // (the car doors opened by hand: swung, let hang, shut and latched again, D-172)
-        self.doors_tick();
+        census::timed!(self, "doors_tick", self.doors_tick());
+        let census_from = self.census.start("vehs_ride_sheets_motors", self.tick);
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
             // (a hinge with a motor, the dump truck's bed and its tailgate's latch, D-133)
             v.built.tend_motors(&mut self.world);
         }
-        self.sheet_objects();
-        self.places();
-        self.zombies();
+        self.census.stop("vehs_ride_sheets_motors", census_from);
+        census::timed!(self, "sheet_objects", self.sheet_objects());
+        census::timed!(self, "places", self.places());
+        census::timed!(self, "zombies", self.zombies());
         // (and those putting a limb back on, D-206)
-        self.reattach_tick();
-        self.spiders();
+        census::timed!(self, "reattach_tick", self.reattach_tick());
+        census::timed!(self, "spiders", self.spiders());
         // (the bats on the wing, what disturbs them, D-181)
-        self.bats_tick();
-        self.rise();
+        census::timed!(self, "bats_tick", self.bats_tick());
+        census::timed!(self, "rise", self.rise());
         if self.tick % 30 == 0 {
-            self.gun_circle();
+            census::timed!(self, "gun_circle", self.gun_circle());
         }
         if self.tick % ON_TOP_EVERY == 0 {
-            self.back_on_top();
+            census::timed!(self, "back_on_top", self.back_on_top());
         }
-        self.clear_remains();
+        census::timed!(self, "clear_remains", self.clear_remains());
         // (wrecks and the dead left long enough, unseen, clear out, D-130)
-        self.tidy_up();
+        census::timed!(self, "tidy_up", self.tidy_up());
         // (and what players made and the guns dropped, past their caps or left long, D-159)
-        self.tidy_made();
-        self.bites();
-        self.spider_bites();
+        census::timed!(self, "tidy_made", self.tidy_made());
+        census::timed!(self, "bites", self.bites());
+        census::timed!(self, "spider_bites", self.spider_bites());
         // (a name that waited out its gap, D-159)
-        self.names_due();
-        self.tend_stats();
+        census::timed!(self, "names_due", self.names_due());
+        census::timed!(self, "tend_stats", self.tend_stats());
         // (lap times on the race track, D-135)
-        self.tend_laps();
+        census::timed!(self, "tend_laps", self.tend_laps());
         // (the billboard's rows, when they change, D-126)
-        self.tend_screens();
+        census::timed!(self, "tend_screens", self.tend_screens());
         // a connection whose thing is gone (put away, or a zombie's part rebuilt) goes too
         let gone: Vec<usize> = self
             .links
@@ -7687,65 +7703,65 @@ impl Game {
                 r.before_step(&mut self.world);
             }
         }
-        self.tyres_on_flesh();
-        self.flesh_sides();
+        census::timed!(self, "tyres_on_flesh", self.tyres_on_flesh());
+        census::timed!(self, "flesh_sides", self.flesh_sides());
         // (the bodies fading out sink, and go when their time is up, D-130's addition)
-        self.fades_tick();
+        census::timed!(self, "fades_tick", self.fades_tick());
         // the wand's currents, swords thrown, pulses and erasers in flight (D-95)
-        self.shocks();
-        self.swords_flying();
+        census::timed!(self, "shocks", self.shocks());
+        census::timed!(self, "swords_flying", self.swords_flying());
         // (the wands lying about, D-169)
-        self.tend_wands();
-        self.pulses();
-        self.balls();
+        census::timed!(self, "tend_wands", self.tend_wands());
+        census::timed!(self, "pulses", self.pulses());
+        census::timed!(self, "balls", self.balls());
         #[cfg(test)]
         let beams_from = Instant::now();
-        self.step_beams();
+        census::timed!(self, "step_beams", self.step_beams());
         #[cfg(test)]
         {
             self.sleep.beams_spent += beams_from.elapsed();
         }
         // (a tyre pushes at its tread's middle only while it stands on its tread, D-111's
         // 2026-11-15 addition)
-        self.treads();
+        census::timed!(self, "treads", self.treads());
         // (a body loose in a car's cabin stands on its floor, D-171)
-        self.cabin_floors();
+        census::timed!(self, "cabin_floors", self.cabin_floors());
         // (the black robots walk, D-183)
         // (the robot hack: holds, hacked units, the network after them, D-212)
-        self.hack_tick();
+        census::timed!(self, "hack_tick", self.hack_tick());
         // (the robots' base: who is wanted, every base robot's mind, D-189)
-        self.base_tick();
-        self.troopers_tick();
+        census::timed!(self, "base_tick", self.base_tick());
+        census::timed!(self, "troopers_tick", self.troopers_tick());
         // (the witch: her coming and going, her mind, walk and grip, D-213)
-        self.witch_tick();
+        census::timed!(self, "witch_tick", self.witch_tick());
         // (the robots' fire dogs: their minds, their trot, their flame, D-207)
-        self.dogs_tick();
+        census::timed!(self, "dogs_tick", self.dogs_tick());
         // (the robots' bubbles pushed by their fields toward where their robots want them, D-194)
-        self.bubble_tick();
+        census::timed!(self, "bubble_tick", self.bubble_tick());
         // (the rounds in flight, D-198: those fired this tick on their first segment)
-        self.rounds_tick();
+        census::timed!(self, "rounds_tick", self.rounds_tick());
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
-        self.sleep_tick();
-        self.meshes_before();
+        census::timed!(self, "sleep_tick", self.sleep_tick());
+        census::timed!(self, "meshes_before", self.meshes_before());
         #[cfg(test)]
         let cages_from = Instant::now();
-        self.cages_before();
+        census::timed!(self, "cages_before", self.cages_before());
         #[cfg(test)]
         let cages_before = cages_from.elapsed();
-        if let Err(e) = self.world.step(DT) {
+        if let Err(e) = census::timed!(self, "jolt", self.world.step(DT)) {
             eprintln!("play: step: {e}");
         }
         #[cfg(test)]
         let cages_from = Instant::now();
         // (the mesh cars' meshes after their chassis's step, D-202's addition)
-        self.meshes_after();
+        census::timed!(self, "meshes_after", self.meshes_after());
         #[cfg(test)]
         {
             self.sleep.cages_spent += cages_before + cages_from.elapsed();
         }
         // (what hit the robots' bubbles or the robots holding them: a friend's rescue, D-194)
-        self.bubble_after();
+        census::timed!(self, "bubble_after", self.bubble_after());
         let mut snapped = Vec::new();
         for (i, l) in self.links.iter_mut().enumerate() {
             if let Some(r) = l.rope.as_mut() {
@@ -7766,7 +7782,8 @@ impl Game {
             self.send_links(at);
         }
         // (each helicopter's rotor: what it struck, a blade or its mast off, D-134)
-        self.heli_after();
+        census::timed!(self, "heli_after", self.heli_after());
+        let census_from = self.census.start("vehs_welds_crash_dent", self.tick);
         for slot in 0..self.vehs.len() {
             let torn = self.vehs[slot].built.break_welds(&mut self.world);
             for (panel, why) in torn {
@@ -7862,60 +7879,61 @@ impl Game {
             }
             self.check_seat(slot);
         }
+        self.census.stop("vehs_welds_crash_dent", census_from);
         // (starters catching, engines stopped by a crash or lying on their side, D-96)
-        self.engines_after();
+        census::timed!(self, "engines_after", self.engines_after());
         // (a trailer's coupling torn by a crash, D-112)
-        self.hitches_after();
+        census::timed!(self, "hitches_after", self.hitches_after());
         // (the kits' ropes, saws and couplings after the step, D-158)
-        self.kits_after();
+        census::timed!(self, "kits_after", self.kits_after());
         // (a limo's weld at its middle snapped by a blow, D-155)
-        self.limos_after();
-        self.tend_riders();
+        census::timed!(self, "limos_after", self.limos_after());
+        census::timed!(self, "tend_riders", self.tend_riders());
         // (the dead left in cars' seats, D-171)
-        self.seated_tick();
+        census::timed!(self, "seated_tick", self.seated_tick());
         // (a thrown body that came down hard enough to kill, D-175)
-        self.thrown_landings();
+        census::timed!(self, "thrown_landings", self.thrown_landings());
         // (the robots' jolts: a limb off, a head wrecked, D-183)
-        self.troopers_after();
-        self.base_after();
-        self.run_over();
+        census::timed!(self, "troopers_after", self.troopers_after());
+        census::timed!(self, "base_after", self.base_after());
+        census::timed!(self, "run_over", self.run_over());
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
-        self.punctures_after();
+        census::timed!(self, "punctures_after", self.punctures_after());
         // (hubs jolted: an axle bent, a wheel knocked off; the hubs grinding; hands fitting wheels,
         // D-200)
-        self.axles_after();
-        self.spider_hits();
+        census::timed!(self, "axles_after", self.axles_after());
+        census::timed!(self, "spider_hits", self.spider_hits());
         // (a bat knocked past what its wings did dies, D-181)
-        self.bats_after();
-        self.burn_fuses();
-        self.fire_tick();
-        self.stuck();
+        census::timed!(self, "bats_after", self.bats_after());
+        census::timed!(self, "burn_fuses", self.burn_fuses());
+        census::timed!(self, "fire_tick", self.fire_tick());
+        census::timed!(self, "stuck", self.stuck());
         // (and one cut through the legs or the upper chest bleeds out, D-199's addition)
-        self.bleed_out();
-        self.range_step();
-        self.barrel_bursts();
-        self.sheet_demo();
-        self.car_demo();
-        self.beam_demo();
-        self.bus_demo();
+        census::timed!(self, "bleed_out", self.bleed_out());
+        census::timed!(self, "range_step", self.range_step());
+        census::timed!(self, "barrel_bursts", self.barrel_bursts());
+        census::timed!(self, "sheet_demo", self.sheet_demo());
+        census::timed!(self, "car_demo", self.car_demo());
+        census::timed!(self, "beam_demo", self.beam_demo());
+        census::timed!(self, "bus_demo", self.bus_demo());
         if self.tick % 30 == 0 {
-            self.police_again();
+            census::timed!(self, "police_again", self.police_again());
         }
         if self.tick % 2 == 0 {
-            self.vehicle_noise();
+            census::timed!(self, "vehicle_noise", self.vehicle_noise());
         }
-        self.impacts();
-        self.props();
-        self.things();
+        census::timed!(self, "impacts", self.impacts());
+        census::timed!(self, "props", self.props());
+        census::timed!(self, "things", self.things());
         // (the race track's boards stood up again a minute after they fell, D-157's addition)
-        self.mend_things();
-        self.break_demo();
-        self.tipped();
-        self.pose_puppets();
+        census::timed!(self, "mend_things", self.mend_things());
+        census::timed!(self, "break_demo", self.break_demo());
+        census::timed!(self, "tipped", self.tipped());
+        census::timed!(self, "pose_puppets", self.pose_puppets());
         // (the police robots at their controls, D-191's addition)
-        self.police_pose();
-        self.gunship_pose();
-        self.pose_arms();
+        census::timed!(self, "police_pose", self.police_pose());
+        census::timed!(self, "gunship_pose", self.gunship_pose());
+        census::timed!(self, "pose_arms", self.pose_arms());
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
                 self.damage(slot);
@@ -7925,7 +7943,8 @@ impl Game {
             self.check_driver(k);
             self.check_thrown(k);
         }
-        self.harms();
+        census::timed!(self, "harms", self.harms());
+        self.census_end();
     }
 
     fn walk(&mut self, k: usize) {
@@ -11819,6 +11838,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // on-failure, 3 s): the live build of 2026-11-03 02:58 stepped last at 03:32:37 and sat
     // seven hours with its stepping thread asleep in Jolt's barrier and its four workers idle
     // (the same hang three test runs caught under gdb that day), using 15 min of CPU in 7.5 h.
+    let fast = std::env::var_os("PLAY_FAST").is_some();
     let born = Instant::now();
     let alive = Arc::new(std::sync::atomic::AtomicU64::new(0));
     {
@@ -11834,6 +11854,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "play: no step has finished for {:.1} s: the physics is stuck; stopping so the server starts again",
                         quiet as f64 / 1000.0
                     );
+                    // (where the step was, for the next one that hangs: the freeze of 2026-12-04)
+                    let (phase, tick) = census::phase_now();
+                    eprintln!("play: the step that never ended was in \"{phase}\" at tick {tick}");
+                    census::dump_stacks();
                     std::process::abort();
                 }
             })?;
@@ -11989,7 +12013,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         game.send_out();
         next += dt;
         let now = Instant::now();
-        if next > now {
+        // (`PLAY_FAST=1`, a diagnosis's: with nobody on, the next step at once, so hours of an
+        // empty world pass in less; the steps themselves are the same, census.rs)
+        if fast && game.players.is_empty() {
+            next = now;
+        } else if next > now {
             std::thread::sleep(next - now);
         } else if now - next > Duration::from_millis(250) {
             next = now;
@@ -12513,6 +12541,7 @@ mod tests {
     mod fastcars;
     mod fire;
     mod fishtail;
+    mod freeze;
     mod getup;
     mod grip;
     mod gunship;
