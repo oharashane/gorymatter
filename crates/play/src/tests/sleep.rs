@@ -3884,3 +3884,78 @@ fn a_torn_panels_own_panels_are_not_the_cars() {
     );
     assert!(asleep, "the car is not asleep 15 s on");
 }
+
+/// D-168's addition (the owner, 2026-12-04: "yes town should go quiet when nobody online"): with
+/// nobody on, the robots' police cars and bike and the tow and trash trucks brake to a stop, are
+/// parked and sleep, and no zombie rises; a player joins and they drive on.
+#[test]
+fn the_town_goes_quiet_with_nobody_on_and_wakes_for_a_player() {
+    let mut g = crate::tests::police::town(0, 2, 1);
+    (g.trash.on, g.tow.on) = (true, true);
+    // (under way first, as a server's town is when its last player leaves)
+    for _ in 0..(20.0 / DT) as usize {
+        g.step();
+    }
+    let slots = |g: &Game| -> Vec<(&'static str, usize)> {
+        g.police
+            .units
+            .iter()
+            .filter_map(|u| u.slot)
+            .chain(g.trash.trucks.iter().filter_map(|t| t.slot))
+            .chain(g.tow.trucks.iter().filter_map(|t| t.slot))
+            .map(|s| (g.vehs[s].model, s))
+            .collect()
+    };
+    let moving: Vec<(&str, usize)> = slots(&g)
+        .into_iter()
+        .filter(|&(_, s)| speed_of(&g, s) > 1.0)
+        .collect();
+    let zombies0 = g.zombies.len();
+    g.quiet.test = true;
+    for _ in 0..(40.0 / DT) as usize {
+        g.step();
+    }
+    let all = slots(&g);
+    let asleep: Vec<(&str, usize, bool)> = all.iter().map(|&(m, s)| (m, s, g.asleep(s))).collect();
+    for &(m, s) in &all {
+        let (p, r) = at_of(&g, s);
+        println!(
+            "QUIET {m} slot {s}: at {p:.1}, up {:.2}, speed {:.2}, parked {}, awake {:?}, why {}",
+            (r * Vec3::Y).y,
+            speed_of(&g, s),
+            g.vehs[s].ign.parked,
+            awake_of(&g, s),
+            g.vehs[s].rest.why
+        );
+    }
+    // (a robot's bike stands on its rider's feet, awake, stopped)
+    let bikes_still = all
+        .iter()
+        .filter(|a| a.0 == "motorbike")
+        .all(|&(_, s)| speed_of(&g, s) < 0.2);
+    let risen = g.zombies.len() as i64 - zombies0 as i64;
+    let awake_quiet = g.world.active_body_poses().len();
+    let driven0: f32 = g.police.units.iter().map(|u| u.driven).sum();
+    let (tx, rx) = mpsc::channel();
+    drop(rx);
+    g.join(tx);
+    for _ in 0..(20.0 / DT) as usize {
+        g.players[0].input = Input::default();
+        g.step();
+    }
+    let driven: f32 = g.police.units.iter().map(|u| u.driven).sum::<f32>() - driven0;
+    println!(
+        "QUIET: under way when nobody was on: {moving:?}; 40 s quiet: asleep {asleep:?}, zombies risen {risen}, bodies awake {awake_quiet}; a player joined: the police drove {driven:.0} m in 20 s"
+    );
+    assert!(!moving.is_empty(), "nothing was under way to stop");
+    assert!(
+        asleep.iter().all(|a| a.2 || a.0 == "motorbike"),
+        "not asleep after 40 s quiet: {asleep:?}"
+    );
+    assert!(bikes_still, "a robot's bike still moving after 40 s quiet");
+    assert!(risen <= 0, "{risen} zombies rose while quiet");
+    assert!(
+        driven > 50.0,
+        "the police drove {driven} m after a player came"
+    );
+}

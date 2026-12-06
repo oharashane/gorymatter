@@ -97,6 +97,7 @@ mod pryout;
 mod pulse;
 mod puncture;
 mod pvp;
+mod quiet;
 mod race;
 mod rage;
 mod raised;
@@ -1805,6 +1806,8 @@ struct Game {
     sleep: sleep::Sleep,
     /// The census of the awake and the step's phases (a diagnosis, `PLAY_CENSUS`).
     census: census::Census,
+    /// The town quiet while nobody is on (`quiet.rs`).
+    quiet: quiet::Quiet,
     /// Ground laid outside the town that the road driver should know the height of (a measure's
     /// or a training environment's road pieces, D-201): `Game::road_level` reads it where it lies.
     laid_grounds: Vec<autodrive::LaidGround>,
@@ -2769,6 +2772,7 @@ impl Game {
             crane: None,
             sleep: sleep::Sleep::made(),
             census: census::Census::made(),
+            quiet: quiet::Quiet::default(),
             laid_grounds: Vec::new(),
             naps: wander::Naps::default(),
             solids: solid::Solids::default(),
@@ -7603,8 +7607,13 @@ impl Game {
         }
         // (who is in the town, for what sleeps while nobody is, D-168's additions)
         census::timed!(self, "town_tick", self.town_tick());
+        // (nobody on: the robots' traffic, the tow and trash trucks and the rising stop, their
+        // vehicles braked and parked, D-168's addition; `quiet.rs`)
+        let quiet = census::timed!(self, "quiet_tick", self.quiet_tick());
         // (the trash trucks' jobs and their drivers' inputs, D-143)
-        census::timed!(self, "trash_tick", self.trash_tick());
+        if !quiet {
+            census::timed!(self, "trash_tick", self.trash_tick());
+        }
         // (the cybercabs' jobs and their drivers' inputs, riders in them or not, D-148)
         census::timed!(self, "cabs_tick", self.cabs_tick());
         // (the factory's line, and its deliveries' drivers' inputs, D-149)
@@ -7613,7 +7622,9 @@ impl Game {
         census::timed!(self, "factory_tick", self.factory_tick());
         census::timed!(self, "crane_tick", self.crane_tick());
         // (the tow trucks' jobs and the junk yard's crane and press, D-147)
-        census::timed!(self, "tow_tick", self.tow_tick());
+        if !quiet {
+            census::timed!(self, "tow_tick", self.tow_tick());
+        }
         census::timed!(self, "junk_tick", self.junk_tick());
         // (the robot drivers: who sits where, the deliveries' drivers, looks, lines, healing, D-154)
         census::timed!(self, "robots_tick", self.robots_tick());
@@ -7622,7 +7633,9 @@ impl Game {
         // (the robot race: its challenge and the robot at its wheel, D-173)
         census::timed!(self, "rival_tick", self.rival_tick());
         // (the robots' police cars and bikes, what they answer, D-191)
-        census::timed!(self, "police_tick", self.police_tick());
+        if !quiet {
+            census::timed!(self, "police_tick", self.police_tick());
+        }
         // (the robots' attack helicopter: its job, its pilot's keys, its guns, D-205)
         census::timed!(self, "gunship_tick", self.gunship_tick());
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
@@ -7689,7 +7702,9 @@ impl Game {
         census::timed!(self, "spiders", self.spiders());
         // (the bats on the wing, what disturbs them, D-181)
         census::timed!(self, "bats_tick", self.bats_tick());
-        census::timed!(self, "rise", self.rise());
+        if !quiet {
+            census::timed!(self, "rise", self.rise());
+        }
         if self.tick % 30 == 0 {
             census::timed!(self, "gun_circle", self.gun_circle());
         }
