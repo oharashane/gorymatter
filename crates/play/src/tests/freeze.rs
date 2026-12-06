@@ -10,9 +10,9 @@ use super::*;
 /// until they left the page. In a bubble a player has no character (`bubble_make` takes it), and
 /// `Game::kill_as` returns at once for a player with none; `kill_aboard`'s match has no arm for
 /// `Mode::Bubble`. So the pause screen's Respawn (D-196) does nothing while a robot holds you.
-/// On foot the same press kills at once (`respawn_from_the_pause_screen`).
+/// On foot the same press kills at once (`respawn_from_the_pause_screen`). Fixed (D-194's
+/// addition, the owner: "yes respawn should be available at all times"): `Game::bubble_burst`.
 #[test]
-#[ignore = "fails today (the freeze diagnosis): Respawn does nothing in a robot's bubble"]
 fn freeze_respawn_in_a_robots_bubble() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
@@ -278,4 +278,73 @@ fn freeze_stacks_print() {
     let t0 = Instant::now();
     crate::census::dump_stacks();
     println!("FREEZE STACKS: took {:.1} s", t0.elapsed().as_secs_f32());
+}
+
+/// The audit for the fix above (D-194's addition, the owner: "yes respawn should be available at
+/// all times"): the pause screen's Respawn kills at once from every way a player can be: on foot,
+/// at a car's wheel, on a motorbike, beside a driver, at a beam car's wheel, thrown and rolling,
+/// in a robot's bubble. Each from the town of 1987, its horde away.
+#[test]
+fn respawn_works_from_every_mode() {
+    let mut out = Vec::new();
+    for case in [
+        "walk", "drive", "bike", "shotgun", "beam", "thrown", "bubble",
+    ] {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        for _ in 0..2 {
+            let (tx, rx) = mpsc::channel();
+            drop(rx);
+            g.join(tx);
+        }
+        crate::tests::smart::clear(&mut g);
+        for _ in 0..30 {
+            g.step();
+        }
+        let find = |g: &Game, m: &str| g.vehs.iter().position(|v| v.model == m);
+        let ok = match case {
+            "walk" => true,
+            "drive" => find(&g, "sedan").is_some_and(|s| g.enter_running(0, s).is_ok()),
+            "bike" => find(&g, "motorbike").is_some_and(|s| g.enter_running(0, s).is_ok()),
+            "shotgun" => find(&g, "sedan").is_some_and(|s| {
+                g.enter_running(1, s).is_ok()
+                    && g.ride_shotgun_in(0, crate::seats::Car::Jolt(s), 0).is_ok()
+            }),
+            "beam" => {
+                if g.beams.is_empty() {
+                    false
+                } else {
+                    g.enter_beam_running(0, 0);
+                    true
+                }
+            }
+            "thrown" => {
+                g.fall_rolls(0, Vec3::new(4.0, 0.0, 0.0), 6.0);
+                true
+            }
+            "bubble" => g.bubble_make(0, None),
+            _ => false,
+        };
+        for _ in 0..20 {
+            g.step();
+        }
+        let mode = match g.players[0].mode {
+            Mode::Walk => "on foot",
+            Mode::Drive { .. } => "driving",
+            Mode::Beam { .. } => "a beam car",
+            Mode::Thrown { .. } => "thrown",
+            Mode::Ride { .. } => "riding",
+            Mode::Bubble { .. } => "a bubble",
+            Mode::Dead { .. } => "dead",
+        };
+        g.players[0].input.respawns += 1;
+        g.step();
+        let dead = matches!(g.players[0].mode, Mode::Dead { .. });
+        println!("RESPAWN AUDIT {case}: set up {ok}, {mode} when asked, dead the next tick {dead}");
+        out.push((case, ok, dead));
+    }
+    let holes: Vec<&str> = out.iter().filter(|c| c.1 && !c.2).map(|c| c.0).collect();
+    let unset: Vec<&str> = out.iter().filter(|c| !c.1).map(|c| c.0).collect();
+    // (the town of 1987 may have no beam car)
+    assert!(unset.iter().all(|&c| c == "beam"), "not set up: {unset:?}");
+    assert!(holes.is_empty(), "Respawn did nothing: {holes:?}");
 }

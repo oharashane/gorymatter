@@ -1115,7 +1115,16 @@ impl Game {
         }
         let id = self.players[k].id;
         println!("play: player {id} asked to respawn");
+        // (in a robot's bubble too, D-194's addition, the owner: "yes respawn should be available
+        // at all times": out of it where it is, then dead as on foot)
+        if matches!(self.players[k].mode, Mode::Bubble { .. }) {
+            self.bubble_burst(k);
+        }
         self.kill_aboard(k, crate::stats::Cause::Other);
+        // (a hole left anywhere shows in the journal)
+        if !matches!(self.players[k].mode, Mode::Dead { .. }) {
+            eprintln!("play: player {id}'s respawn did nothing (no body to die in)");
+        }
     }
 }
 
