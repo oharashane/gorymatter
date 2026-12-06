@@ -703,3 +703,65 @@ fn police_cost() {
         }
     }
 }
+
+/// The freeze of 2026-12-04, fourth fix: a robot's bike that tips over is stood up again after
+/// `BIKE_DOWN` as it always was, but it is the same bike, not a new one (a new one each time made
+/// about 95 objects a minute in an empty world): here the town's one bike is laid on its side; it
+/// is up again, the same chassis, with its robot on it and no new objects, and rides on.
+#[test]
+fn a_tipped_police_bike_is_the_same_bike_stood_up() {
+    let mut g = town(1, 0, 1);
+    for _ in 0..(4.0 / DT) as usize {
+        g.players[0].input = Input::default();
+        g.step();
+    }
+    let slot = g.police.units[0].slot.expect("the bike");
+    let chassis = g.vehs[slot].built.chassis;
+    let (c, cr) = pose(&g.world, chassis).expect("its chassis");
+    let tip = Quat::from_axis_angle(cr * Vec3::Z, 1.45);
+    let on = g.vehs[slot].built.on_car();
+    let bodies: Vec<BodyId> = std::iter::once(chassis)
+        .chain(
+            g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .zip(on)
+                .filter(|(_, on)| *on)
+                .map(|(p, _)| p.body),
+        )
+        .collect();
+    for b in bodies {
+        let (bp, br) = pose(&g.world, b).unwrap();
+        let mut bm = g.world.body_mut(b).unwrap();
+        let _ = bm.set_position(v3(c + tip * (bp - c)), oxijolt::Activation::Activate);
+        let _ = bm.set_rotation((tip * br).normalize().into(), oxijolt::Activation::Activate);
+        let _ = bm.set_linear_velocity(oxijolt::Vec3::new(0.0, 0.0, 0.0));
+    }
+    let objs0 = g.objs.len();
+    let ups0 = g.police.units[0].bike_ups;
+    for _ in 0..(5.0 / DT) as usize {
+        g.players[0].input = Input::default();
+        g.step();
+    }
+    let ups = g.police.units[0].bike_ups - ups0;
+    let slot1 = g.police.units[0].slot.expect("the bike");
+    let same = g.vehs[slot1].built.chassis == chassis;
+    let made = g.objs.len() - objs0;
+    let up = pose(&g.world, g.vehs[slot1].built.chassis).map_or(0.0, |p| (p.1 * Vec3::Y).y);
+    let ridden = g.vehs[slot1].built.ridden();
+    let d0 = g.police.units[0].driven;
+    for _ in 0..(10.0 / DT) as usize {
+        g.players[0].input = Input::default();
+        g.step();
+    }
+    let rode = g.police.units[0].driven - d0;
+    println!(
+        "POLICE BIKE UP: stood up {ups} times in 5 s; the same chassis {same}, {made} objects made, its up {up:.2}, its robot on it {ridden}; rode {rode:.0} m in the next 10 s"
+    );
+    assert!(ups >= 1, "not stood up");
+    assert!(same, "a new bike");
+    assert_eq!(made, 0, "objects made");
+    assert!(ridden, "its robot is off it");
+    assert!(rode > 20.0, "it rode {rode} m");
+}

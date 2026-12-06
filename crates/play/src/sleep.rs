@@ -294,24 +294,59 @@ impl Game {
     }
 
     /// Vehicle `slot`'s bodies that hang together: its chassis and every panel still on it.
+    /// (Still on it: welded, to the chassis, a cabin cage's frame or a panel itself on it,
+    /// `held_panels`. A panel welded to another that tore off, a police car's bonnet_front on its
+    /// bonnet_rear or its lightbar on its roof, is welded still but lies in the road: counted as
+    /// the car's, its box was 100 to 380 m across and woke the parked cars of half the town, the
+    /// freeze of 2026-12-04.)
     fn whole(&self, slot: usize) -> Vec<BodyId> {
         let v = &self.vehs[slot];
+        let frames = self.cage_frames(slot);
+        let on = self.held_panels(slot);
         std::iter::once(v.built.chassis)
             .chain(
                 v.built
                     .panels
                     .iter()
-                    .filter(|p| p.weld.is_some())
-                    .map(|p| p.body),
+                    .zip(on)
+                    .filter(|(_, on)| *on)
+                    .map(|(p, _)| p.body),
             )
             // (its cabin cage's frames, D-202 step two: they sleep and wake with it)
-            .chain(
-                self.cagecars
-                    .iter()
-                    .filter(|c| c.slot == slot)
-                    .flat_map(|c| c.frames.iter().map(|f| f.ghost)),
-            )
+            .chain(frames)
             .collect()
+    }
+
+    /// Vehicle `slot`'s cabin cage's frames (D-202 step two).
+    fn cage_frames(&self, slot: usize) -> Vec<BodyId> {
+        self.cagecars
+            .iter()
+            .filter(|c| c.slot == slot)
+            .flat_map(|c| c.frames.iter().map(|f| f.ghost))
+            .collect()
+    }
+
+    /// Which of vehicle `slot`'s panels are on it: welded to its chassis or a cage frame of it, or
+    /// to a panel that is (the census reads the same).
+    pub(crate) fn held_panels(&self, slot: usize) -> Vec<bool> {
+        let v = &self.vehs[slot];
+        let mut held: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(self.cage_frames(slot))
+            .collect();
+        let mut on = vec![false; v.built.panels.len()];
+        loop {
+            let mut more = false;
+            for (i, p) in v.built.panels.iter().enumerate() {
+                if !on[i] && p.weld.is_some() && held.contains(&p.base) {
+                    on[i] = true;
+                    held.push(p.body);
+                    more = true;
+                }
+            }
+            if !more {
+                return on;
+            }
+        }
     }
 
     /// Vehicle `slot` woken whole, asleep or not, still let sleep again: every body that hangs
@@ -366,9 +401,25 @@ impl Game {
     }
 
     /// The box round vehicle `slot`'s bodies that hang together, in the world.
-    fn box_of(&self, slot: usize) -> Option<(Vec3, Vec3)> {
+    /// (A body of it farther from its chassis than the car is long, twice its farthest panel's
+    /// place as built, is left out: whatever the records say, it is not on the car.)
+    pub(crate) fn box_of(&self, slot: usize) -> Option<(Vec3, Vec3)> {
+        let v = &self.vehs[slot];
+        let chassis = pose(&self.world, v.built.chassis).map(|p| p.0);
+        let long = 2.0
+            * v.built
+                .panels
+                .iter()
+                .map(|p| p.at.length())
+                .fold(0.0f32, f32::max)
+                .max(1.0);
         let mut out: Option<(Vec3, Vec3)> = None;
         for b in self.whole(slot) {
+            if let (Some(c), Some((at, _))) = (chassis, pose(&self.world, b))
+                && at.distance(c) > long
+            {
+                continue;
+            }
             if let Some((lo, hi)) = self.world.body(b).ok().and_then(|b| b.world_bounds()) {
                 let (lo, hi) = (Vec3::from(lo), Vec3::from(hi));
                 out = Some(out.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
@@ -600,6 +651,10 @@ impl Game {
                 };
                 if gap_box(Vec3::from(lo), Vec3::from(hi), a.lo, a.hi) < NEAR + speed * LOOK {
                     wake.push((s, 0));
+                    // (the census, a diagnosis: what came near, and whether it slept)
+                    if self.census.on() {
+                        self.census.near.push((p.id, a.asleep));
+                    }
                     #[cfg(test)]
                     self.sleep.near.insert(
                         s,
@@ -787,6 +842,30 @@ impl Game {
                 });
                 if near {
                     wake.push((s, 0));
+                    if self.census.on() {
+                        self.census.near_way[a.asleep as usize] += 1;
+                        // (which vehicle under way it was: its model, its box's size, its speed,
+                        // its turning, how far its reach goes past its box)
+                        for &(m, lo, hi, vel, ang) in &under_way {
+                            let on = vel * CAR_LOOK;
+                            let swing = ang * (hi - lo).length() / 2.0 * CAR_LOOK;
+                            if m != s
+                                && gap_box(lo.min(lo + on), hi.max(hi + on), a.lo, a.hi)
+                                    < CAR_NEAR + swing
+                            {
+                                let e = self
+                                    .census
+                                    .way
+                                    .entry((self.vehs[m].model, m))
+                                    .or_insert([0.0; 5]);
+                                e[0] += 1.0;
+                                e[1] = e[1].max((hi - lo).length());
+                                e[2] = e[2].max(vel.length());
+                                e[3] = e[3].max(ang);
+                                e[4] = e[4].max(swing + on.length());
+                            }
+                        }
+                    }
                     #[cfg(test)]
                     self.sleep.near.insert(
                         s,

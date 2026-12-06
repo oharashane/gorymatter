@@ -3076,10 +3076,13 @@ function onSnapshot(buf) {
   const dv = new DataView(buf);
   let o = 0;
   const tick = dv.getUint32(o, true); o += 4;
-  const n = dv.getUint16(o, true); o += 2;
+  // (the count's top bit: object ids 32 bits, once a world has made more than 16 bits number)
+  const n0 = dv.getUint16(o, true); o += 2;
+  const wide = (n0 & 0x8000) !== 0, n = n0 & 0x7fff, IDB = wide ? 4 : 2;
+  const objId = (at) => (wide ? dv.getUint32(at, true) : dv.getUint16(at, true));
   const poses = new Map();
   for (let i = 0; i < n; i++) {
-    const id = dv.getUint16(o, true); o += 2;
+    const id = objId(o); o += IDB;
     const a = new Float32Array(7);
     for (let k = 0; k < 7; k++) { a[k] = dv.getFloat32(o, true); o += 4; }
     poses.set(id, a);
@@ -3097,11 +3100,11 @@ function onSnapshot(buf) {
     const id = dv.getUint16(o, true); o += 2;
     const mode = dv.getUint8(o); o += 1;
     const veh = dv.getUint16(o, true); o += 2;
-    const eye = dv.getUint16(o, true); o += 2;
+    const eye = objId(o); o += IDB;
     const f = [];
     for (let k = 0; k < 5; k++) { f.push(dv.getFloat32(o, true)); o += 4; }
     const tool = dv.getUint8(o); o += 1;
-    const held = dv.getUint16(o, true); o += 2;
+    const held = objId(o); o += IDB;
     const grabbed = dv.getUint8(o) / 255; o += 1;
     const rpm = dv.getUint16(o, true); o += 2;
     const gear = dv.getInt8(o); o += 1;
@@ -3122,8 +3125,8 @@ function onSnapshot(buf) {
   // the sheets of metal that moved (D-32): each one's points in its object's frame, mm
   if (o < dv.byteLength) {
     const ns = dv.getUint8(o); o += 1;
-    for (let i = 0; i < ns && o + 4 <= dv.byteLength; i++) {
-      const id = dv.getUint16(o, true); o += 2;
+    for (let i = 0; i < ns && o + IDB + 2 <= dv.byteLength; i++) {
+      const id = objId(o); o += IDB;
       const n = dv.getUint16(o, true); o += 2;
       const pts = new Float32Array(n * 3);
       for (let k = 0; k < n * 3; k++) { pts[k] = dv.getInt16(o, true) / 1000; o += 2; }

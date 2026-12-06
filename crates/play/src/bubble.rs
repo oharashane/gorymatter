@@ -850,6 +850,37 @@ impl Game {
         }
     }
 
+    /// Player `k`'s bubble gone at once, for a death in it (the pause screen's Respawn, D-194's
+    /// addition: "yes respawn should be available at all times"): whatever held it holds nobody,
+    /// and they stand where its middle was, their own body back, to die there as on foot.
+    pub(crate) fn bubble_burst(&mut self, k: usize) {
+        let id = self.players[k].id;
+        let Some(i) = self.bubble_of(id) else {
+            return;
+        };
+        match self.bubble_holder(id) {
+            Some(Holder::Robot(t)) => {
+                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                    b.holding = None;
+                }
+            }
+            Some(Holder::Unit(u)) => self.police.units[u].custody = None,
+            None => {}
+        }
+        let b = self.bubbles.list.remove(i);
+        let at = self.body_at(b.body);
+        self.remove_obj(b.obj);
+        let floor = self.floor_at(at.x, at.z, at.y);
+        self.players[k].character = self.make_character(Vec3::new(at.x, floor, at.z));
+        let p = &mut self.players[k];
+        p.mode = Mode::Walk;
+        p.eye = None;
+        p.vel = Vec3::ZERO;
+        p.stride.pose = None;
+        let tick = self.tick;
+        self.bubbles.note(tick, id, "out of it to respawn");
+    }
+
     /// Each player freed by a rescue: caught again, jailed or gone, forgotten; more than
     /// `ESCAPE_FROM` from where they stood free while still wanted, escaping: termination.
     pub(crate) fn freed_tick(&mut self) {

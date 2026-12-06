@@ -220,8 +220,9 @@ pub(crate) enum K {
     Bats,
     PlayersCollide,
     FallDamage,
+    QuietEmpty,
 }
-pub(crate) const COUNT: usize = 130;
+pub(crate) const COUNT: usize = 131;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -685,6 +686,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::FallDamage, "fall_damage", "Triage", "falls hurt (15 Nov)", "", Bool, (1.0, 0.0, 1.0, 1.0),
         "Off, a fall from any height lands you on your feet, as on 14 November: no roll from 4 m, no death from 10 m, and a thrown body's hard landing does not kill. Applies at once.",
         "D-175", Now),
+    // (D-168's addition: the owner, 2026-12-04, "yes town should go quiet when nobody online")
+    row(K::QuietEmpty, "quiet_empty", "World", "the town goes quiet when nobody is on", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "On, while no player is in the world the robots' police cars and bikes and the tow and trash trucks brake to a stop and are parked where they are, and no zombie rises from the town's holes; what still moves comes to rest and sleeps. When someone joins, everything goes on from where it stopped. Off, the town carries on with nobody there. Applies at once.",
+        "D-168", Now),
 ];
 
 /// What `bare` turns off (D-214): the setting, what it reads as while bare is on, and the

@@ -1695,6 +1695,16 @@ impl Game {
         let (p, r) = pose(&self.world, self.vehs[slot].built.chassis).ok_or("no bike")?;
         let (p, fwd) = at.unwrap_or((p, r * Vec3::Z));
         let heading = fwd.x.atan2(fwd.z).to_degrees();
+        // (a bike whole and ridden is the same bike stood up, not a new one: a new one each time it
+        // tipped made about 95 objects a minute in an empty world, the freeze of 2026-12-04; one
+        // worn or with its robot off is made again as before, as good as new)
+        if self.vehs[slot].built.ridden() && !self.worn(slot) {
+            self.stand_bike(slot, p, heading);
+            self.vehs[slot].ign.run = ignition::Run::On;
+            self.set_gear(slot, 1);
+            self.police.units[u].driver.replan();
+            return Ok(());
+        }
         let mut file = vehicle::load(&self.root.join(vehicle::model_path("motorbike")))
             .map_err(|e| e.join("; "))?;
         tune(&mut file);
@@ -1715,6 +1725,45 @@ impl Game {
         self.police.units[u].chassis = Some(self.vehs[slot].built.chassis);
         self.police.units[u].driver.replan();
         Ok(())
+    }
+
+    /// Bike `slot` stood up where a new one would be made (`spawn_vehicle` at `p` on the floor,
+    /// facing `heading` degrees): its chassis and every body on it carried there as one, still.
+    fn stand_bike(&mut self, slot: usize, p: Vec3, heading: f32) {
+        let v = &self.vehs[slot];
+        let Some((c, cr)) = pose(&self.world, v.built.chassis) else {
+            return;
+        };
+        let w = &v.file.wheels;
+        let floor = self.floor_at(p.x, p.z, p.y + 1.5);
+        let to = self.not_under_hills(Vec3::new(p.x, floor, p.z))
+            + Vec3::Y * (w.radius + w.suspension[1] - w.attach + 0.02);
+        let turn = Quat::from_rotation_y(heading.to_radians()) * cr.inverse();
+        let on = v.built.on_car();
+        let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(
+                v.built
+                    .panels
+                    .iter()
+                    .zip(on)
+                    .filter(|(_, on)| *on)
+                    .map(|(q, _)| q.body),
+            )
+            .collect();
+        for b in bodies {
+            let Some((bp, br)) = pose(&self.world, b) else {
+                continue;
+            };
+            if let Ok(mut bm) = self.world.body_mut(b) {
+                let _ = bm.set_position(v3(to + turn * (bp - c)), oxijolt::Activation::Activate);
+                let _ = bm.set_rotation(
+                    (turn * br).normalize().into(),
+                    oxijolt::Activation::Activate,
+                );
+                let _ = bm.set_linear_velocity(oxijolt::Vec3::new(0.0, 0.0, 0.0));
+                let _ = bm.set_angular_velocity(oxijolt::Vec3::new(0.0, 0.0, 0.0));
+            }
+        }
     }
 
     /// Robot `t`'s task set.
