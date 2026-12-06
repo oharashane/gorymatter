@@ -3820,3 +3820,67 @@ fn park_kick_probe() {
         (end - start).length() * 1000.0
     );
 }
+
+/// The freeze of 2026-12-04, first fix: a panel welded to another panel (a police car's
+/// bonnet_front on its bonnet_rear, its lightbar on its roof) stays welded to it when that one
+/// tears off, and the two lie in the road together. The sleep rule counted every welded panel as
+/// the car's, so the car's box reached from where it stood to where the pair lay (100 to 380 m on
+/// dev) and, under way, woke every parked car in it. Here the town's first car with such a pair has
+/// the pair torn off and set down 80 m away: its box stays the car's own size, and it sleeps.
+#[test]
+fn a_torn_panels_own_panels_are_not_the_cars() {
+    let mut g = town(0.5);
+    let (slot, parent, child) = (0..g.vehs.len())
+        .filter(|&s| g.standing(s))
+        .find_map(|s| {
+            let ps = &g.vehs[s].built.panels;
+            let ch = g.vehs[s].built.chassis;
+            ps.iter().enumerate().find_map(|(c, p)| {
+                if p.base == ch || p.weld.is_none() {
+                    return None;
+                }
+                let k = ps.iter().position(|q| q.body == p.base)?;
+                // (a parent held by its mount alone, so tearing it frees the pair)
+                (ps[k].base == ch && ps[k].weld.is_some()).then_some((s, k, c))
+            })
+        })
+        .expect("a standing car with a panel on a panel");
+    let (model, pid, cid) = (
+        g.vehs[slot].model,
+        g.vehs[slot].built.panels[parent].id.clone(),
+        g.vehs[slot].built.panels[child].id.clone(),
+    );
+    let size = |g: &Game| g.box_of(slot).map_or(0.0, |(lo, hi)| (hi - lo).length());
+    let before = size(&g);
+    g.vehs[slot].built.panels[parent].detach(&mut g.world);
+    let (at, _) = at_of(&g, slot);
+    for i in [parent, child] {
+        let b = g.vehs[slot].built.panels[i].body;
+        let (p, _) = pose(&g.world, b).expect("a panel");
+        if let Ok(mut b) = g.world.body_mut(b) {
+            let _ = b.set_position(
+                v3(p + Vec3::new(80.0, 0.5, 0.0)),
+                oxijolt::Activation::Activate,
+            );
+        }
+    }
+    for _ in 0..30 {
+        g.step();
+    }
+    let after = size(&g);
+    let far =
+        pose(&g.world, g.vehs[slot].built.panels[child].body).map_or(0.0, |p| p.0.distance(at));
+    for _ in 0..900 {
+        g.step();
+    }
+    let asleep = g.asleep(slot);
+    println!(
+        "TORN PAIR: the {model} (slot {slot}): {pid} torn off with {cid} welded to it, set down {far:.0} m from its chassis; the car's box {before:.1} m across before, {after:.1} m after; asleep 15 s on: {asleep}"
+    );
+    assert!(far > 40.0, "the pair did not go far: {far} m");
+    assert!(
+        after < before + 1.0,
+        "the car's box is {after} m across, {before} m before"
+    );
+    assert!(asleep, "the car is not asleep 15 s on");
+}

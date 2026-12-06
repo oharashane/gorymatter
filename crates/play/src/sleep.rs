@@ -294,15 +294,22 @@ impl Game {
     }
 
     /// Vehicle `slot`'s bodies that hang together: its chassis and every panel still on it.
+    /// (Still on it: welded, and held to the chassis through what it is welded to,
+    /// `Built::on_car`. A panel welded to another that tore off, a police car's bonnet_front on
+    /// its bonnet_rear or its lightbar on its roof, is welded still but lies in the road: counted
+    /// as the car's, its box was 100 to 380 m across and woke the parked cars of half the town,
+    /// the freeze of 2026-12-04.)
     fn whole(&self, slot: usize) -> Vec<BodyId> {
         let v = &self.vehs[slot];
+        let on = v.built.on_car();
         std::iter::once(v.built.chassis)
             .chain(
                 v.built
                     .panels
                     .iter()
-                    .filter(|p| p.weld.is_some())
-                    .map(|p| p.body),
+                    .zip(on)
+                    .filter(|(p, on)| p.weld.is_some() && *on)
+                    .map(|(p, _)| p.body),
             )
             // (its cabin cage's frames, D-202 step two: they sleep and wake with it)
             .chain(
@@ -366,9 +373,25 @@ impl Game {
     }
 
     /// The box round vehicle `slot`'s bodies that hang together, in the world.
-    fn box_of(&self, slot: usize) -> Option<(Vec3, Vec3)> {
+    /// (A body of it farther from its chassis than the car is long, twice its farthest panel's
+    /// place as built, is left out: whatever the records say, it is not on the car.)
+    pub(crate) fn box_of(&self, slot: usize) -> Option<(Vec3, Vec3)> {
+        let v = &self.vehs[slot];
+        let chassis = pose(&self.world, v.built.chassis).map(|p| p.0);
+        let long = 2.0
+            * v.built
+                .panels
+                .iter()
+                .map(|p| p.at.length())
+                .fold(0.0f32, f32::max)
+                .max(1.0);
         let mut out: Option<(Vec3, Vec3)> = None;
         for b in self.whole(slot) {
+            if let (Some(c), Some((at, _))) = (chassis, pose(&self.world, b))
+                && at.distance(c) > long
+            {
+                continue;
+            }
             if let Some((lo, hi)) = self.world.body(b).ok().and_then(|b| b.world_bounds()) {
                 let (lo, hi) = (Vec3::from(lo), Vec3::from(hi));
                 out = Some(out.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
