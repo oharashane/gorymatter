@@ -464,14 +464,8 @@ impl Game {
             };
             let mut far: (f32, String) = (0.0, String::new());
             // (the panels the sleep rule counts as the car's, `Game::whole`)
-            let on = v.built.on_car();
-            for (p, _) in v
-                .built
-                .panels
-                .iter()
-                .zip(on)
-                .filter(|(p, on)| p.weld.is_some() && *on)
-            {
+            let on = self.held_panels(s);
+            for (p, _) in v.built.panels.iter().zip(on).filter(|(_, on)| *on) {
                 if let Some((q, _)) = crate::pose(&self.world, p.body) {
                     if q.distance(at) > far.0 {
                         far = (

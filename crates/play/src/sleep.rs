@@ -294,31 +294,59 @@ impl Game {
     }
 
     /// Vehicle `slot`'s bodies that hang together: its chassis and every panel still on it.
-    /// (Still on it: welded, and held to the chassis through what it is welded to,
-    /// `Built::on_car`. A panel welded to another that tore off, a police car's bonnet_front on
-    /// its bonnet_rear or its lightbar on its roof, is welded still but lies in the road: counted
-    /// as the car's, its box was 100 to 380 m across and woke the parked cars of half the town,
-    /// the freeze of 2026-12-04.)
+    /// (Still on it: welded, to the chassis, a cabin cage's frame or a panel itself on it,
+    /// `held_panels`. A panel welded to another that tore off, a police car's bonnet_front on its
+    /// bonnet_rear or its lightbar on its roof, is welded still but lies in the road: counted as
+    /// the car's, its box was 100 to 380 m across and woke the parked cars of half the town, the
+    /// freeze of 2026-12-04.)
     fn whole(&self, slot: usize) -> Vec<BodyId> {
         let v = &self.vehs[slot];
-        let on = v.built.on_car();
+        let frames = self.cage_frames(slot);
+        let on = self.held_panels(slot);
         std::iter::once(v.built.chassis)
             .chain(
                 v.built
                     .panels
                     .iter()
                     .zip(on)
-                    .filter(|(p, on)| p.weld.is_some() && *on)
+                    .filter(|(_, on)| *on)
                     .map(|(p, _)| p.body),
             )
             // (its cabin cage's frames, D-202 step two: they sleep and wake with it)
-            .chain(
-                self.cagecars
-                    .iter()
-                    .filter(|c| c.slot == slot)
-                    .flat_map(|c| c.frames.iter().map(|f| f.ghost)),
-            )
+            .chain(frames)
             .collect()
+    }
+
+    /// Vehicle `slot`'s cabin cage's frames (D-202 step two).
+    fn cage_frames(&self, slot: usize) -> Vec<BodyId> {
+        self.cagecars
+            .iter()
+            .filter(|c| c.slot == slot)
+            .flat_map(|c| c.frames.iter().map(|f| f.ghost))
+            .collect()
+    }
+
+    /// Which of vehicle `slot`'s panels are on it: welded to its chassis or a cage frame of it, or
+    /// to a panel that is (the census reads the same).
+    pub(crate) fn held_panels(&self, slot: usize) -> Vec<bool> {
+        let v = &self.vehs[slot];
+        let mut held: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(self.cage_frames(slot))
+            .collect();
+        let mut on = vec![false; v.built.panels.len()];
+        loop {
+            let mut more = false;
+            for (i, p) in v.built.panels.iter().enumerate() {
+                if !on[i] && p.weld.is_some() && held.contains(&p.base) {
+                    on[i] = true;
+                    held.push(p.body);
+                    more = true;
+                }
+            }
+            if !more {
+                return on;
+            }
+        }
     }
 
     /// Vehicle `slot` woken whole, asleep or not, still let sleep again: every body that hangs
