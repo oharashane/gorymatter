@@ -396,7 +396,7 @@ fn attitude(r: &Rig) -> (f32, f32, f32) {
 }
 
 /// Every part of `body` moved by `by` and turned by `turn` about `about`, still.
-fn carry(g: &mut Game, parts: &[BodyId], about: Vec3, by: Vec3, turn: Quat) {
+pub(super) fn carry(g: &mut Game, parts: &[BodyId], about: Vec3, by: Vec3, turn: Quat) {
     for &p in parts {
         let Some((at, rot)) = pose(&g.world, p) else {
             continue;

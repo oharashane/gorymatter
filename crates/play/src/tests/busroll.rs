@@ -676,6 +676,23 @@ fn town_corner(
     clear: bool,
     trace: bool,
 ) -> (Run, Pinch) {
+    town_corner_laid(model, kmh, s, secs, x, clear, trace, None)
+}
+
+/// `town_corner`, the horde's first zombie knocked down and laid with its chest at `lay` (m
+/// across from the street's middle and along from the cross street's) before the vehicle sets
+/// off.
+#[allow(clippy::too_many_arguments)]
+fn town_corner_laid(
+    model: &str,
+    kmh: f32,
+    s: f32,
+    secs: f32,
+    x: f32,
+    clear: bool,
+    trace: bool,
+    lay: Option<Vec3>,
+) -> (Run, Pinch) {
     let num = |k: &str, or: f32| {
         std::env::var(k)
             .ok()
@@ -702,6 +719,22 @@ fn town_corner(
         .unwrap();
     for _ in 0..120 {
         g.step();
+    }
+    if let Some(o) = lay {
+        let spot = Vec3::new(street + o.x, 0.0, cross + o.z);
+        g.stun_zombie(0, 100_000);
+        for _ in 0..180 {
+            g.step();
+        }
+        let parts = g.zombies[0].body.parts.clone();
+        let chest = g.body_at(parts[h::CHEST]);
+        crate::tests::roadkill::carry(
+            &mut g,
+            &parts,
+            chest,
+            spot.with_y(chest.y) - chest,
+            Quat::IDENTITY,
+        );
     }
     g.enter_running(0, slot).expect("in it");
     for _ in 0..30 {
@@ -964,6 +997,11 @@ fn the_bus_takes_the_corner_by_the_lot() {
 /// is left of it, and a flattened part holds a tyre up with `roadkill::FLAT_HOLDS` at most:
 /// upright every time, nothing holding a tyre up past the bar beyond that tick; as laid at 40 it
 /// flattens at least one in the turn (nudged 1 mm right, none comes under a tyre so hard).
+/// Where the zombie lies for the run as laid at 40 (`town_corner_laid`): on the bus's inside rear
+/// tyres' line 1.3 s into the turn. The owner, asked whether its zombies could be moved so one
+/// really goes under a tyre, the bar the same: "Yes, move the zombies".
+const LAID_AT_40: Vec3 = Vec3::new(2.4, 0.0, -3.3);
+
 #[test]
 fn the_bus_runs_zombies_over_at_the_lots_corner() {
     let jobs: Vec<(&str, f32, f32, f32)> =
@@ -971,8 +1009,12 @@ fn the_bus_runs_zombies_over_at_the_lots_corner() {
             .into_iter()
             .flat_map(|(what, kmh, s)| NUDGES.map(|x| (what, kmh, s, x)))
             .collect();
+    // (as laid at 40, the horde's first zombie lies across the inside rear tyres' line in the
+    // turn: the zombies the bus came near walk clear of it now that only a touch gibs, and it had
+    // flattened what was left of two it never touched, rpmgib)
     let runs = crate::tests::smart::pool(&jobs, |&(_, kmh, s, x)| {
-        town_corner("bus", kmh, s, 3.0, x, false, false)
+        let lay = (kmh == 40.0 && x == 0.0).then_some(LAID_AT_40);
+        town_corner_laid("bus", kmh, s, 3.0, x, false, false, lay)
     });
     for ((what, _, _, x), (r, p)) in jobs.iter().zip(&runs) {
         println!(
