@@ -8403,9 +8403,9 @@ impl Game {
     /// at any speed (D-93, `crushed`).
     fn run_over(&mut self) {
         let gib_speed = self.settings.get(settings::K::GibSpeed) / 3.6;
-        // (a Jolt vehicle's only on a zombie it touched this step: the flesh its chassis or
-        // panels met, rpmgib)
-        let touched = self.flesh_contacts.take_touched();
+        // (a Jolt vehicle's only on a zombie it touched this step: the flesh its chassis,
+        // panels or wheels met, rpmgib)
+        let touched = self.touched_flesh();
         let mut fast: Vec<(Vec3, Vec3, f32)> = Vec::new();
         for v in &self.vehs {
             let Ok(b) = self.world.body(v.built.chassis) else {

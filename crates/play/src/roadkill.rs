@@ -559,6 +559,25 @@ impl oxijolt::ContactListener for FleshContacts {
 }
 
 impl Game {
+    /// The flesh a Jolt vehicle touched in the step (`Game::run_over`): what its chassis and
+    /// panels met (`FleshContacts::touched`) and what its wheels stand on, since Jolt's wheels
+    /// are casts, not bodies, and meet no listener (the bus's tyres over the horde at the lots'
+    /// corner); `None` when nothing can be known (`ROADKILL_HULL=0`).
+    pub(crate) fn touched_flesh(&self) -> Option<HashSet<BodyId>> {
+        let mut t = self.flesh_contacts.take_touched()?;
+        for &slot in &self.tyres.near_vehs {
+            let v = &self.vehs[slot];
+            let wheels = match v.built.vehicle {
+                Ride::Car(id) => self.world.vehicle(id).map(|c| c.wheels()),
+                Ride::Bike(id) => self.world.vehicle(id).map(|c| c.wheels()),
+                Ride::Tracked(id) => self.world.vehicle(id).map(|c| c.wheels()),
+            }
+            .unwrap_or_default();
+            t.extend(wheels.iter().filter_map(|w| w.contact.map(|c| c.body)));
+        }
+        Some(t)
+    }
+
     /// The vehicles' bodies and the flesh for the contact listener, before the step.
     pub(crate) fn flesh_sides(&mut self) {
         if hull_off() {
