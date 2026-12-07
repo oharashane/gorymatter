@@ -8403,6 +8403,9 @@ impl Game {
     /// at any speed (D-93, `crushed`).
     fn run_over(&mut self) {
         let gib_speed = self.settings.get(settings::K::GibSpeed) / 3.6;
+        // (a Jolt vehicle's only on a zombie it touched this step: the flesh its chassis or
+        // panels met, rpmgib)
+        let touched = self.flesh_contacts.take_touched();
         let mut fast: Vec<(Vec3, Vec3, f32)> = Vec::new();
         for v in &self.vehs {
             let Ok(b) = self.world.body(v.built.chassis) else {
@@ -8421,6 +8424,7 @@ impl Game {
                 }
             }
         }
+        let jolt_fast = fast.len();
         // and a beam car as fast (D-71: none was ever asked, and none ever took one apart)
         if !beam_old_push() {
             fast.extend(self.beams.iter().filter_map(|c| {
@@ -8490,6 +8494,7 @@ impl Game {
                 }
             }
         }
+        let jolt_brisk = brisk.len();
         brisk.extend(
             self.beams
                 .iter()
@@ -8510,14 +8515,21 @@ impl Game {
                 })
                 .collect();
             if !zb.gibbed && !(fast.is_empty() && brisk.is_empty()) && zb.last.len() == now.len() {
+                // (whether a Jolt vehicle touched it this step: theirs count only then)
+                let met = touched
+                    .as_ref()
+                    .is_none_or(|t| zb.body.parts.iter().any(|p| t.contains(p)));
                 let hit = (0..now.len())
                     .filter(|&i| !zb.body.spec.parts[i].cut)
                     .filter(|&i| (now[i] - zb.last[i]).length() > GIB_DV)
                     .find_map(|i| {
                         let at = pose(&self.world, zb.body.parts[i])?.0;
                         fast.iter()
-                            .find(|(c, _, near)| c.distance(at) < *near)
-                            .map(|f| f.1)
+                            .enumerate()
+                            .find(|(k, (c, _, near))| {
+                                c.distance(at) < *near && (met || *k >= jolt_fast)
+                            })
+                            .map(|(_, f)| f.1)
                     });
                 if let Some(vel) = hit {
                     gibs.push((z, vel));
@@ -8529,7 +8541,9 @@ impl Game {
                         .filter(|&(_, dv)| dv > gore::CAR_LIMB_DV)
                         .filter_map(|(i, dv)| {
                             let at = pose(&self.world, zb.body.parts[i])?.0;
-                            let car = brisk.iter().find(|(c, _, near)| c.distance(at) < *near)?;
+                            let (_, car) = brisk.iter().enumerate().find(|(k, (c, _, near))| {
+                                c.distance(at) < *near && (met || *k >= jolt_brisk)
+                            })?;
                             Some((i, dv, at, car.1))
                         })
                         .max_by(|a, b| a.1.total_cmp(&b.1));

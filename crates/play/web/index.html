@@ -1747,6 +1747,12 @@ const heads = new Map(), nameTags = new Map();
 const objs = new Map();
 const snaps = [];
 let renderT = null, newestT = 0;
+// A hit's events wait to be shown until the bodies are drawn where they were at its tick: the page
+// draws everything 0.1 s behind the newest snapshot, and a gib's blood shown as it came had a car at
+// 50 km/h burst a zombie 1.8 m short of it. Each waits for the snapshot after it (sent straight after
+// the events of its tick) to know its time, and goes when renderT reaches that time.
+const EV_DRAWN = new Set(['gib', 'cut', 'crush', 'splat', 'sever', 'instagib', 'hit']);
+let evWait = [];
 
 // ---------------------------------------------------------------- the city
 function dropMeshes(list) {
@@ -3260,6 +3266,7 @@ function onSnapshot(buf) {
   while (snaps.length > 40) snaps.shift();
   newestT = t;
   if (renderT === null || Math.abs(renderT - (t - 0.1)) > 0.3) renderT = t - 0.1;
+  for (const w of evWait) if (w.t === null) w.t = t;
   if (mpTap) mpTap.snap(snaps[snaps.length - 1]); // (the multiplayer tests', D-161)
 }
 const pA = new T.Vector3(), pB = new T.Vector3(), qA = new T.Quaternion(), qB = new T.Quaternion();
@@ -7292,11 +7299,14 @@ function dashLayout() {
   take.sort((a, b) => a - b);
   const key = take.map((i) => `${i}:${faces.get(i).key}:${vehicles[i].chassis}`).join(',');
   if (key === dashKey) return;
-  const was = new Map(dashCars.map((c) => [c.v, c]));
+  // (by its number and chassis, not its entry: the list of vehicles is sent again whenever objects
+  // come or go, and a dash looked up by the old entry lost its needles, which sprang to the dial's
+  // top and eased back, two or three times a second while driving past parked cars)
+  const was = new Map(dashCars.map((c) => [`${c.i}:${c.v.chassis}`, c]));
   dashKey = key; dashCars = [];
   n.f = n.b = n.r = 0;
   for (const i of take) {
-    const v = vehicles[i], face = faces.get(i), kit = face.kit, slots = kit.map((p) => n[p.mesh]++), old = was.get(v);
+    const v = vehicles[i], face = faces.get(i), kit = face.kit, slots = kit.map((p) => n[p.mesh]++), old = was.get(`${i}:${v.chassis}`);
     // (a dash kept through a new layout keeps its needles where they were)
     dashCars.push({ i, v, face, kit, slots, spd: old ? old.spd : 0, rpm: old ? old.rpm : 0, heat: old ? old.heat : tempAngle(0), steer: old ? old.steer : 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
   }
@@ -7700,7 +7710,7 @@ function connect() {
       for (const o of m.add) addObj(o);
       // (each one's objects and wheels come only when objects came or went, D-97)
       if (m.vehicles) { const was = vehicles; vehicles = m.vehicles; vehicles.forEach((v, i) => { if (!v.objs && was[i] && was[i].chassis === v.chassis) { v.objs = was[i].objs; v.wheels = was[i].wheels; v.name = was[i].name; v.keys = was[i].keys; v.riders = was[i].riders; } }); }
-      if (m.ev) for (const e of m.ev) onEvent(e);
+      if (m.ev) for (const e of m.ev) { if (EV_DRAWN.has(e.k) && renderT !== null) evWait.push({ e, t: null }); else onEvent(e); }
     }
   };
   ws.onopen = () => sendName();
@@ -13325,6 +13335,12 @@ function glowJoints() {
 }
 function render(dt) {
   if (renderT !== null) { renderT += dt; const target = newestT - 0.1; renderT += (target - renderT) * 0.05; }
+  // (a hit's events at their time, in order; all at once if they ever pile up)
+  if (evWait.length && evWait[0].t !== null && (evWait[0].t <= renderT || evWait.length > 400)) {
+    let n = 0;
+    while (n < evWait.length && evWait[n].t !== null && (evWait[n].t <= renderT || evWait.length - n > 400)) n++;
+    for (const w of evWait.splice(0, n)) onEvent(w.e);
+  }
   glowJoints();
   placeWebs();
   updateRumble(playersAt()); // (running engines shake what they drive, D-96)

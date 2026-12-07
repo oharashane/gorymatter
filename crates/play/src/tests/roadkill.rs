@@ -738,3 +738,71 @@ fn roadkill_cost() {
         g.zombies.len()
     );
 }
+
+/// `model` held at `kmh` past a zombie set down standing `side` m left of its line, far enough
+/// ahead that it has turned to the car: whether it came apart, and whether the old distance rule
+/// would have had it (a part's speed changed by more than `GIB_DV` in a tick within `GIB_NEAR` of
+/// the car's middle).
+fn past(model: &'static str, kmh: f32, side: f32) -> (bool, bool) {
+    let mut r = Rig::new(model);
+    r.up_to(kmh, 60.0);
+    for _ in 0..60 {
+        let k = r.forward() * 3.6;
+        r.step(cruise(k, kmh), 0.0);
+    }
+    let (at, heading, _) = r.pose();
+    let (fwd, left) = axes(heading);
+    let spot = at.with_y(0.0) + fwd * (kmh / 3.6 + 7.0) + left * side;
+    r.g.spawn_zombie(spot, heading + std::f32::consts::PI)
+        .expect("a zombie");
+    let z = r.g.zombies.len() - 1;
+    let speeds = |g: &Game| -> Vec<(Vec3, Vec3)> {
+        g.zombies[z]
+            .body
+            .parts
+            .iter()
+            .filter_map(|&p| {
+                let b = g.world.body(p).ok()?;
+                Some((Vec3::from(b.position()), Vec3::from(b.linear_velocity())))
+            })
+            .collect()
+    };
+    let mut was = speeds(&r.g);
+    let mut old_rule = false;
+    for _ in 0..(6.0 / DT) as u32 {
+        let k = r.forward() * 3.6;
+        r.step(cruise(k, kmh), 0.0);
+        let now = speeds(&r.g);
+        let (car, _, _) = r.pose();
+        old_rule |= now.len() == was.len()
+            && now
+                .iter()
+                .zip(&was)
+                .any(|(n, w)| (n.1 - w.1).length() > GIB_DV && n.0.distance(car) < GIB_NEAR);
+        was = now;
+        if r.g.zombies[z].gibbed || (car - spot).dot(fwd) > 8.0 {
+            break;
+        }
+    }
+    (r.g.zombies[z].gibbed, old_rule)
+}
+
+/// rpmgib (the owner, watching the demo: "collisions with zombies seem to miss but still gib"): a
+/// car gibs only a zombie it touches. A sedan at 50 km/h past a zombie 2.2 m off its line never
+/// met it (no contact between them), yet its foot, swinging round after the car, changed speed by
+/// 5.09 m/s in a tick 3.26 m from the car's middle, and the distance rule took it apart; one in
+/// its way still comes apart.
+#[test]
+fn a_car_gibs_only_a_zombie_it_touches() {
+    let (gibbed, _) = past("sedan", 50.0, 0.0);
+    assert!(gibbed, "a zombie in the sedan's way comes apart");
+    let (gibbed, old_rule) = past("sedan", 50.0, 2.2);
+    assert!(
+        old_rule,
+        "the old distance rule would have taken the one passed apart"
+    );
+    assert!(
+        !gibbed,
+        "the zombie the sedan passed, never touching it, is whole"
+    );
+}

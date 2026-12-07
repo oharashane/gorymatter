@@ -384,6 +384,10 @@ pub(crate) struct FleshContacts {
     /// Cage cars' cabin panels and every vehicle's parts (D-202 step two): the two never meet,
     /// a vehicle's parts meet the cage's points instead.
     cabins: std::sync::RwLock<(HashSet<BodyId>, std::sync::Arc<HashSet<BodyId>>)>,
+    /// The flesh a vehicle's chassis or panel touched in the step (`Game::run_over` takes it):
+    /// a vehicle gibs or takes a limb off only a zombie it met (rpmgib: one passed 2.2 m off
+    /// the car's line came apart as its own foot swung within reach of the old distance rule).
+    touched: std::sync::Mutex<HashSet<BodyId>>,
     /// A test's bodies whose new contacts are printed (`CONTACT`), with their names.
     #[cfg(test)]
     pub(crate) trace: std::sync::RwLock<std::collections::HashMap<BodyId, String>>,
@@ -441,10 +445,29 @@ impl FleshContacts {
         if sides.vehicles.contains(&a) && sides.flesh.contains(&b) {
             let _ = s.set_inverse_mass_scale1(FLESH_SCALE);
             let _ = s.set_inverse_inertia_scale1(FLESH_SCALE);
+            self.touch(b);
         } else if sides.vehicles.contains(&b) && sides.flesh.contains(&a) {
             let _ = s.set_inverse_mass_scale2(FLESH_SCALE);
             let _ = s.set_inverse_inertia_scale2(FLESH_SCALE);
+            self.touch(a);
         }
+    }
+
+    fn touch(&self, flesh: BodyId) {
+        if let Ok(mut t) = self.touched.lock() {
+            t.insert(flesh);
+        }
+    }
+
+    /// The flesh a vehicle touched since the last call (`touched`); `None` while the vehicles'
+    /// side of the contacts is not told apart (`ROADKILL_HULL=0`), when nothing can be known.
+    pub(crate) fn take_touched(&self) -> Option<HashSet<BodyId>> {
+        let t = self
+            .touched
+            .lock()
+            .map(|mut t| std::mem::take(&mut *t))
+            .unwrap_or_default();
+        (!hull_off()).then_some(t)
     }
 }
 
