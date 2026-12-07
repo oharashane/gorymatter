@@ -1,18 +1,18 @@
 title: The open bodies
 kind: creature
-summary: The first bodies cut from open models: the LibreQuake zombie that walked in the first horde, the Quake zombie kept as a comparison piece, and the capsule man where it all began.
+summary: The first bodies cut from open models: the LibreQuake zombie that walked in the first horde, the Quake zombie once kept as a comparison piece, and the capsule man where it all began.
 order: 315
 model: zombie lq-zombie
-bodies: lq-zombie quake-zombie capsule
+bodies: lq-zombie capsule
 decisions: D-10 D-11 D-12 D-13 D-29
 words: librequake zombie, quake-style zombie, quake zombie, capsule man
-files: bodies/lq-zombie.gmbd bodies/quake-zombie.gmbd bodies/README.md bodies/cuts.sh train/body.py train/idpo.py train/blend2glb.py train/anim.py crates/lab/src/humanoid.rs crates/lab/src/crowd.rs policies/lq-zombie policies/quake-zombie policies/capsule
+files: bodies/lq-zombie.gmbd bodies/README.md bodies/cuts.sh train/body.py train/idpo.py train/blend2glb.py train/anim.py crates/lab/src/humanoid.rs crates/lab/src/crowd.rs policies/lq-zombie policies/capsule
 tests: crates/lab/src/humanoid.rs
-runs: walk-lq-* walk-quake-zombie-* getup-lq-zombie-* idle-lq-zombie* steer-lq-zombie-* walk-hl-* walk-ps2-* walk-psx-* walk-ww2-* walk-kenney-* walk-xcvg-* walk-quat-* walk-cs-*
-policies: lq-zombie quake-zombie capsule
+runs: walk-lq-* getup-lq-zombie-* idle-lq-zombie* steer-lq-zombie-* walk-hl-* walk-ps2-* walk-psx-* walk-ww2-* walk-kenney-* walk-xcvg-* walk-quat-* walk-cs-*
+policies: lq-zombie capsule
 
 Before there was a town there was the capsule man on the lab's floor, learning to stand and then to walk (see [[tour/learned-motion|learned motion]]). When his first walks on recorded human motion came back, the owner wrote "i'm actually very impressed! some are decent human gait, some are excellent zombie gait!" [D-11], but he did not care for the body itself: "the proportions are all wrong, torso too long, legs too short" [D-11]. He wanted "more models loaded into the system, each with its own learning" [D-11]. So a body became data, cut from an open model into the humanoid's fourteen rigid pieces, and every body walks the same clips on a policy trained for it alone. The capsule man stayed built in, his walkers kept for reference.
 
-Two batches followed within a day: humans, zombies and robots from open packs, from LibreQuake, and from old Half-Life and Counter-Strike player models. Some walked near their clip's speed, some only shuffled, and a few went on his word along the way. Then came the verdict that settled the cast: "i like the two zombies (city and lq) and the evil cyborg" [D-13], and the rest were tossed. He had also noticed that "the textures are on the inside of the model" [D-13]; it was the old engines winding their triangles the other way, and both loaders now turn them round. The Quake zombie itself, read straight from the shareware's own files, is his comparison piece: "i want to see the actual quake zombie model and animation, even if we're never use it" [file:bodies/README.md]. Its licence keeps it in the lab, never shipped.
+Two batches followed within a day: humans, zombies and robots from open packs, from LibreQuake, and from old Half-Life and Counter-Strike player models. Some walked near their clip's speed, some only shuffled, and a few went on his word along the way. Then came the verdict that settled the cast: "i like the two zombies (city and lq) and the evil cyborg" [D-13], and the rest were tossed. He had also noticed that "the textures are on the inside of the model" [D-13]; it was the old engines winding their triangles the other way, and both loaders now turn them round. The Quake zombie itself, read straight from the shareware's own files, is his comparison piece: "i want to see the actual quake zombie model and animation, even if we're never use it" [file:bodies/README.md]. Its licence kept it in the lab; it was taken out of the repository and its history before the repository went public.
 
 The LibreQuake zombie went furthest. It got a brain of its own, with get-ups from the back and the front and an idle, and joined the horde as two of the first six [D-29]; D-55 dealt it a second walk on the `12_01` capture. It never learned the kerb or a crawl, and legless it lay. When every kind in the town was held to one bar for falls (D-87), it fell too often and left the spawns with the cyborg and the strong zombie; its brain and files stay, and a scene can still call it up. What it proved lives on in [[tour/city-zombie|the city zombie]].

@@ -24,7 +24,6 @@ f A B C            (NF lines)
 | `city-zombie-strong` | the city zombie's file with stronger muscles (`strength`: arms 1.6, forearms 1.8, abdomen and chest 1.25), its own body so the city zombie's policies stay as they are | as `city-zombie` | 1.80 m, 80 kg | 24,046 | copied from `city-zombie.gmbd` (2026-10-28, the owner: "let's try a stronger zombie model as a new model so we can still keep some the existing stuff") |
 | `evil-cyborg` | Evil Cyborg, `CyborgLowPoly.fbx` (ASCII FBX 6.1) | Irondust, CC0 | 1.90 m, 94 kg | 2,062 | `--height 1.9` |
 | `lq-zombie` | LibreQuake `zombie.mdl.blend`, exported to glTF by `train/blend2glb.py` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 426 | `--forward=+x --drop IK --drop Torso_bot.00 --texture zombie.mdl.0.png` |
-| `quake-zombie` | Quake's own `progs/zombie.mdl` (1996), read from the shareware's `pak0.pak` by `train/body.py` itself | id Software, the shareware licence: **for the lab and the demo only, never shipped** | 1.80 m, 80 kg | 347 | `--palette gfx/palette.lmp --rest-frame 0` (the stand's first frame) |
 
 The black robots (D-183, 2026-11-15): one skeleton, three looks, made by `train/trooper.py`
 (`--look cyborg|skeleton|bones`), no model cut. Every look has the same parts, shapes, joints and
@@ -73,15 +72,13 @@ the open end of the part above.
 | `city-zombie-one-arm` | `city-zombie` | the right arm at the shoulder |
 | `city-zombie-no-arms` | `city-zombie` | both arms at the shoulder |
 
-The Quake model is the owner's comparison piece (2026-10-27, "i want to see the actual
-quake zombie model and animation, even if we're never use it"). A Quake `.mdl` has no
-skeleton, every frame is the mesh again, so `train/idpo.py` sorts the rest frame's 177
-vertices into the fourteen parts by height and reach, lets the animation settle the
-doubtful ones (a hanging hand and an outer thigh sit at the same reach; the part whose rigid
-motion over the 198 frames explains a vertex best takes it), fits each part from the rings
-of vertices at its joints (this mesh's shins are a knee ring and an ankle ring with nothing
-between), and gives each face to the part whose motion explains its corners. Its walk and
-run are fitted the same way into `clips/` (`clips/README.md`).
+The Quake model was the owner's comparison piece (2026-10-27, "i want to see the actual
+quake zombie model and animation, even if we're never use it"): id Software's own
+`progs/zombie.mdl` from the shareware, fitted into the fourteen parts by `train/idpo.py`
+(a Quake `.mdl` has no skeleton). id's shareware licence does not allow it to be passed on,
+so its body, its two clips and its walkers were taken out of the repository and out of its
+history before the repository was made public (the owner, 2026-12-06: "were can remove
+quake models"). `train/idpo.py` stays; the model files never were in the repo.
 
 Sources: the OpenGameArt pages of each (PS2 Styled Characters `ps2characterbase_0.zip`,
 `lowpolysoldier.zip`, `Animated Human by @Quaternius_0.zip`, `animated humanoid.zip`,

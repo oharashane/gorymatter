@@ -12,7 +12,7 @@ What the owner asked for: humans "that are or look like half life, counter strik
 - **The city zombie**: Male City Zombie, Rikindle3D, CC0. Its strong variant is the same file with stronger muscles, and the crawlers are it with parts cut off.
 - **The evil cyborg**: Evil Cyborg, Irondust, CC0.
 - **The Quake-style zombie and the players' Ranger**: from LibreQuake's Blender sources, BSD-3, exported by the owner in his own Blender.
-- **Quake's own zombie**: id Software's, from the shareware, "for the lab and the demo only, never shipped" [file:bodies/README.md]; "the owner unpacks the shareware's LHA archive himself" [file:AGENTS.md].
+- **Quake's own zombie**: id Software's, from the shareware, a lab comparison piece for a while; taken out of the repository and its history before it went public [file:bodies/README.md].
 - **The spider** has no model; its body is boxes and capsules the lab builds.
 
 The licences, in the README's words: "CC0 asks nothing and the authors are named as a courtesy; BSD-3 asks for the notice" [file:bodies/README.md]. Models from GameBanana carry their authors' own terms, so "a body from there is for the lab and the private demo until its author is asked, and none ships in a game" [file:bodies/README.md]. The whole list, with the dropped models and how each was cut, is [[bodies/README.md]]; each kept body has its own page under [[creatures]].

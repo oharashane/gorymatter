@@ -55,3 +55,10 @@ clips (`clips/README.md`: the source, the licence, the trials).
 
 `docs/jolt-spike.md` is the engine decision's evidence; `docs/climb.md` is where the step
 climb stands by hand; `docs/learned-motion.md` is the learned controller.
+
+## Licence
+
+The code is licensed under MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`). The owner's
+own art, levels, bodies, models and sounds are all rights reserved unless a notice says
+otherwise; third-party code and assets keep their own licences. See `LICENSE.md` and
+`THIRD_PARTY_NOTICES.md`.

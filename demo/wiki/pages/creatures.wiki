@@ -164,7 +164,6 @@ The players' body is "the LibreQuake Ranger (bodies/lq-player.gmbd, BSD-3, broug
 
 ## In the lab only
 
-- [[body/quake-zombie]]: id Software's own model from the Quake shareware, "for the lab and the demo only, never shipped" [file:bodies/README.md]. The owner: "i want to see the actual quake zombie model and animation, even if we're never use it" [file:bodies/README.md].
 - [[body/capsule]]: the lab's built-in humanoid, "the capsule man is the built-in default" [file:AGENTS.md]; his walkers are kept for reference.
 
 {{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84 D-86 D-87 D-88 D-89 D-92 D-93 D-97 D-100 D-101 D-105 D-107 D-108 D-116 D-139 D-168 D-181 D-184 D-213}}

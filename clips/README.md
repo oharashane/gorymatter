@@ -109,7 +109,6 @@ reads the same as one that travels.
 | `walk-07_01-march.gmcl` | `clipedit.py --arms 0 --trunk 0.2 --knee 0.6 --feet 0.4`: too short a stride, its walker stands | as 07_01 | as 07_01 |
 | `walk-16_15-robot.gmcl`, `walk-07_01-robot.gmcl` | `clipedit.py --arms 0 --trunk 0.1 --hold 0.2 --stoop 0.1`, then the rate and speed at three quarters: the cyborg's heavy gait, every pose held a fifth of a second (2026-10-27: "heavier and slower, more controlled, zero flailing, just perfect swivels") | 1.57 and 1.43 s | 0.83 and 1.02 m/s |
 | `walk-lq-zombie.gmcl`, `run-lq-zombie.gmcl` | LibreQuake's zombie (`lq-zombie.blend`, exported with `--anim`): Quake's `walk1..19` and `run1..18`, frames 16..35 and 35..53 of the one action | 19 and 18 frames at 10 a second, 1.9 s and 1.8 s | 0.31 and 0.66 m/s |
-| `walk-quake-zombie.gmcl`, `run-quake-zombie.gmcl` | Quake's own zombie (`progs/zombie.mdl`, lab and demo only, `bodies/README.md`): `walk1..19` and `run1..18`, frames 15..34 and 34..52, fitted part by part from the vertex frames by `train/idpo.py` (`--rest-frame 0`) | 19 and 18 frames at 10 a second, 1.9 s and 1.8 s | 0.32 and 0.24 m/s from the feet (the game slides the running zombie faster than its feet carry it) |
 | `run-lq-player.gmcl` | LibreQuake's player: `axrun1..6`, frames 1..7 (the player has no walk) | 6 frames at 10 a second, 0.6 s | 1.61 m/s |
 | `walk-lq-enforcer.gmcl`, `run-lq-enforcer.gmcl` | LibreQuake's enforcer: `walk1..16` (frames 8..24), `run1..8` (24..32) | 16 and 8 frames, 1.6 s and 0.8 s | 0.76 and 1.53 m/s |
 | `walk-lq-ogre.gmcl`, `run-lq-ogre.gmcl` | LibreQuake's ogre: `walk1..16` (frames 10..26), `run1..8` (26..34) | 16 and 8 frames, 1.6 s and 0.8 s | 0.54 and 0.63 m/s |
@@ -117,7 +116,7 @@ reads the same as one that travels.
 | `walk-lq-knight.gmcl`, `run-lq-knight.gmcl` | LibreQuake's knight: `walk1..14` (frames 54..68), `runb1..8` (10..18) | 14 and 8 frames, 1.4 s and 0.8 s | 0.92 and 1.95 m/s |
 | `walk-lq-hknight.gmcl`, `run-lq-hknight.gmcl` | LibreQuake's hell knight (2.1 m tall): `walk1..20` (frames 10..30), `run1..8` (30..38) | 20 and 8 frames, 2.0 s and 0.8 s | 0.61 and 2.27 m/s |
 
-The LibreQuake clips (GPL, as the models in `bodies/README.md`) are read at Quake's ten
+The LibreQuake clips (BSD-3, as the models in `bodies/README.md`) are read at Quake's ten
 frames a second (`--rate 10`, whatever rate the `.blend` was saved at), with the cut's
 `--map`, `--drop` and `--forward`, except the grunt, whose animation faces `+x` where his
 rest export faced `-x` (with `-x` his knees bend backward and his feet walk him in reverse).

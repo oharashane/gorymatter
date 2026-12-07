@@ -12542,7 +12542,6 @@ mod tests {
         // (a body whose meshes nothing has made yet: what a kit loaded after the pages came makes)
         let mut after = before;
         for name in [
-            "quake-zombie",
             "city-zombie-strong",
             "evil-cyborg",
             "trooper-manny",
